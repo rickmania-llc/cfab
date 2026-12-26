@@ -275,6 +275,60 @@ def config_cmd(leave_key: Optional[str], as_json: bool) -> None:
     _answer(as_json, text, files_touched=[here.settings] if leave_key is not None else [], extra={"leave_key": key})
 
 
+def _start_up_line(yes: bool) -> dict:
+    """Ask the question setup asks, unless it is answered, and put the line where it says."""
+    from ..setup import engine, payload
+    from . import setup
+
+    question = None if yes else engine.startup_question(payload.locate(None), again=True)
+    choice = "add" if yes else setup.ask(question) if question and setup.can_ask() else None
+    try:
+        return engine.set_startup_line(choice)
+    except engine.SetupRefused as exc:
+        raise Refused(exc.message) from exc
+    except engine.SetupLockTimeout as exc:
+        raise Refused(exc.message, code=env.EC_LOCK_TIMEOUT, exit_code=env.EXIT_LOCK_TIMEOUT) from exc
+    except engine.SetupIOError as exc:
+        raise Refused(exc.message, code=env.EC_IO, exit_code=env.EXIT_IO) from exc
+
+
+@sessions_group.command("on")
+@click.option("--yes", is_flag=True, default=False, help="Add the start-up line without a question.")
+@_speaks_both
+def on_cmd(yes: bool, as_json: bool) -> None:
+    """Hold new agent sessions, so that they go on without their terminal."""
+    from ..sessionlib import places
+
+    line = _start_up_line(yes)
+    off = places.resolve().off
+    touched = list(line["files_touched"])
+    if os.path.lexists(off):
+        os.unlink(off)
+        touched.append(off)
+    for text in line["warnings"] + line["notes"]:
+        click.echo(text, err=True)
+    held = line["startup_line"] in ("added", "present", "repaired")
+    text = ("New sessions are held. A terminal that was open before may have to be opened again." if held else
+            "The helper is on, but no shell uses it: its start-up line is not there.")
+    _answer(as_json, text, files_touched=touched,
+            extra={"helper": "on", "startup_line": line["startup_line"], "warnings": line["warnings"]})
+
+
+@sessions_group.command("off")
+@_speaks_both
+def off_cmd(as_json: bool) -> None:
+    """Start agents directly from now on; the sessions that are held go on."""
+    from ..sessionlib import places
+
+    off = places.resolve().off
+    there = os.path.lexists(off)
+    if not there:
+        os.makedirs(os.path.dirname(off), exist_ok=True)
+        places.write_private(off, b"")
+    _answer(as_json, "New sessions start without the helper. Those that are held go on.",
+            files_touched=[] if there else [off], extra={"helper": "off"})
+
+
 def _work(given: dict[str, str]) -> Optional[dict]:
     """The work one of the link options names, which has to exist in this store."""
     from ..sessionlib import links, places

@@ -55,7 +55,7 @@ def running(places: Places, now: Optional[float] = None) -> Found:
             entry["reason"] = not_connected(entry)
         entry["same_conversation"] = [other["id"] for other in entries if other is not entry
                                       and _conversation(other) and _conversation(other) == _conversation(entry)]
-    return Found(sorted(entries, key=_place_in_order), len(unreadable), os.path.exists(places.off))
+    return Found(sorted(entries, key=_place_in_order), len(unreadable), settings.helper_off(places))
 
 
 def ended(places: Places) -> Found:

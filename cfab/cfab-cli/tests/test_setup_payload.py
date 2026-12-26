@@ -22,6 +22,7 @@ LINKS = {
     "cfab_cli/payload/claude-skills": "../../../deploy/claude-skills",
     "cfab_cli/payload/cfab": "../../../deploy/cfab",
     "cfab_cli/payload/codex": "../../../deploy/codex",
+    "cfab_cli/payload/sessions": "../../../deploy/sessions",
     "cfab_cli/branchlib": "../../branch-lib/cfab_branch",
     "cfab_cli/sessionlib": "../../deploy/sessions/cfab_sessions",
 }
@@ -76,7 +77,7 @@ def _snapshot(root: Path) -> dict:
 
 
 def test_R5_T1_payload_entries_are_relative_links(tmp_path):
-    for rel, text in list(LINKS.items())[:4]:
+    for rel, text in list(LINKS.items())[:5]:
         path = CLI_ROOT / rel
         assert path.is_symlink(), rel
         assert os.readlink(path) == text

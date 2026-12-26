@@ -315,11 +315,11 @@ def test_R13_T20_check_with_dry_run_or_remove_is_a_validation_error(acct, other)
     assert list(acct.home.iterdir()) == []
 
 
-def test_R13_T21_options_are_exactly_the_five(setup_account):
+def test_R13_T21_options_are_exactly_these(setup_account):
     from cfab_cli.verbs.setup import setup_cmd
 
     names = {opt for p in setup_cmd.params for opt in p.opts}
-    assert names == {"--check", "--remove", "--dry-run", "--payload", "--components"}
+    assert names == {"--check", "--remove", "--dry-run", "--payload", "--components", "--startup-line"}
 
 
 def test_R13_T22_there_is_no_force_option(acct):

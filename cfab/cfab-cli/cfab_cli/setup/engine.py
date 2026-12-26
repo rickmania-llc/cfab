@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
@@ -11,13 +12,15 @@ from . import assets
 from . import codex as codex_mod
 from . import payload as payload_mod
 from . import record as record_mod
+from . import sessions as sessions_mod
+from . import startup_line as startup_mod
 from ..manifest import MANIFEST_FILENAME, bump_manifest
 from .roots import Roots, prerequisites, resolve_roots
 
-COMPONENTS = ("store", "claude", "codex", "agy")
+COMPONENTS = ("store", "claude", "codex", "agy", "sessions")
 
 LEFT_UNDONE = ["the store layout", "the shared assets", "the Claude files", "the Codex adapter",
-               "the Antigravity adapter", "the record"]
+               "the Antigravity adapter", "the session helper", "the record"]
 BACKUP_HINT = ("to keep a real backup first, run 'cfab export --all-projects --include-planning'")
 
 
@@ -65,7 +68,7 @@ def _cli_version() -> str:
 
 
 def choose_components(requested: Optional[Iterable[str]], codex_present: bool, agy_present: bool = False) -> list[str]:
-    """The default, auto, is store and claude, plus codex/agy when each binary is present."""
+    """The default, auto, is store, claude and sessions, plus codex/agy when each binary is present."""
     if requested is None:
         return [c for c in COMPONENTS if (c != "codex" or codex_present) and (c != "agy" or agy_present)]
     return [c for c in COMPONENTS if c in set(requested)]
@@ -137,14 +140,32 @@ def _store_status_planned(state: str) -> str:
     return {"absent": "created", "interrupted": "completed", "plain": "migrated"}.get(state, "unchanged")
 
 
+def _sessions_ready(payload_root: Path, selected: list) -> Optional[sessions_mod.Ready]:
+    return sessions_mod.readiness(payload_root) if "sessions" in selected else None
+
+
 def _plan_assets(roots: Roots, payload_root: Path, files: list, ident: dict, selected: list,
-                 recorded: dict) -> dict:
+                 recorded: dict, ready: Optional[sessions_mod.Ready], with_agy: bool) -> dict:
     plans = {}
     if "store" in selected:
         plans["store"] = assets.plan_store(roots, payload_root, files, ident, recorded, _current_shared(roots))
     if "claude" in selected:
         plans["claude"] = assets.plan_claude(roots, files, recorded)
+    if ready is not None and ready.interpreter is not None:
+        plans["sessions"] = sessions_mod.plan(roots, payload_root, ready.interpreter, with_agy, _cli_version(),
+                                              recorded)
     return plans
+
+
+def _sessions_entry(ready: sessions_mod.Ready, old_entry: Optional[dict],
+                    startup: Optional[startup_mod.Change]) -> dict:
+    """The answer about the start-up line is kept with the component; a skipped run leaves what is placed."""
+    if ready.interpreter is None:
+        if (old_entry or {}).get("status") == "deployed":
+            return old_entry
+        return {"status": "skipped", "reason": ready.reason}
+    line = startup.entry if startup is not None else (old_entry or {}).get("startup_line")
+    return {"status": "deployed", "startup_line": line}
 
 
 def _adapter_entry(result: dict, old_entry: Optional[dict]) -> dict:
@@ -158,7 +179,8 @@ def _adapter_entry(result: dict, old_entry: Optional[dict]) -> dict:
 
 def _build_record(roots: Roots, ident: dict, selected: list, plans: dict, codex_result: Optional[dict],
                   old: Optional[dict], store_status: str, carried: Optional[list] = None,
-                  agy_result: Optional[dict] = None) -> dict:
+                  agy_result: Optional[dict] = None, ready: Optional[sessions_mod.Ready] = None,
+                  startup: Optional[startup_mod.Change] = None) -> dict:
     """*carried* are a legacy manifest's entries for components this run leaves alone; they stay recorded."""
     old = old or {}
     old_components = old.get("components") or {}
@@ -169,14 +191,17 @@ def _build_record(roots: Roots, ident: dict, selected: list, plans: dict, codex_
             components[name] = _adapter_entry(codex_result, old_components.get("codex"))
         elif name == "agy" and agy_result is not None:
             components[name] = _adapter_entry(agy_result, old_components.get("agy"))
+        elif name == "sessions" and ready is not None:
+            components[name] = _sessions_entry(ready, old_components.get("sessions"), startup)
         elif name not in selected:
             components[name] = old_components.get(name) or (
                 {"status": "deployed"} if any(f.get("component") == name for f in carried or [])
                 else {"status": "not_selected"})
         else:
             components[name] = {"status": "deployed"}
-    files = [f for f in old_files if f.get("component") not in selected]
-    for name in ("store", "claude"):
+    replaced = [name for name in selected if name != "sessions" or name in plans]
+    files = [f for f in old_files if f.get("component") not in replaced]
+    for name in ("store", "claude", "sessions"):
         if name in plans:
             files.extend(plans[name].files)
     files.sort(key=lambda f: (f.get("component") or "", f.get("dest") or ""))
@@ -222,8 +247,105 @@ def _common(roots: Roots, payload_root: Path, explicit: bool, components: Option
     return files, ident, prereqs, selected
 
 
+def _recorded_line(record: Optional[dict]) -> Optional[dict]:
+    return (((record or {}).get("components") or {}).get("sessions") or {}).get("startup_line")
+
+
+def _planned_startup(roots: Roots, record: Optional[dict], choice: Optional[str]) -> startup_mod.Change:
+    """What happens to the start-up line; a file that cannot be read is a warning, and nothing is done to it."""
+    entry = _recorded_line(record)
+    try:
+        return startup_mod.planned(roots.home, os.environ, roots.sessions_dir, entry, choice)
+    except OSError as exc:
+        return _startup_failed(entry, exc)
+
+
+def _startup_failed(entry: Optional[dict], exc: OSError) -> startup_mod.Change:
+    return startup_mod.Change("failed", entry, warnings=(
+        f"the shell's start-up file {exc.filename or ''} could not be changed ({exc.strerror}); it is as it was",))
+
+
+def _startup_paths(change: Optional[startup_mod.Change]) -> list[str]:
+    return [str(each.path) for each in (change and change.before, change) if each and each.writes]
+
+
+def _carry_out_startup(change: startup_mod.Change, before: Optional[dict]) -> startup_mod.Change:
+    """Write the start-up file; a failure leaves it alone and the setup goes on."""
+    try:
+        for each in (change.before, change):
+            if each is not None and each.writes:
+                startup_mod.replace(each.path, each.data)
+    except OSError as exc:
+        return _startup_failed(before, OSError(exc.errno, exc.strerror, str(change.path)))
+    return change
+
+
+def startup_question(payload_root: Path, components: Optional[Iterable[str]] = None, again: bool = False,
+                     roots: Optional[Roots] = None) -> Optional[dict]:
+    """The file and the lines to ask about, or None when nothing is to be asked; *again* repeats an answered one."""
+    roots = roots or resolve_roots()
+    if components is not None and "sessions" not in components or _refusal(roots) is not None:
+        return None
+    path = startup_mod.startup_file(roots.home, os.environ)
+    entry = _recorded_line(record_mod.read_record(roots)) or {}
+    wanted = startup_mod.block(roots.sessions_dir)
+    if path is None or (entry.get("answer") == "no" and not again):
+        return None
+    try:
+        data = startup_mod.read(path)
+    except OSError:
+        return None
+    found = startup_mod.ABSENT if data is None else startup_mod.state(data, wanted)
+    if found == startup_mod.DAMAGED or (entry.get("answer") == "yes" and found != startup_mod.ABSENT):
+        return None
+    if sessions_mod.readiness(payload_root).interpreter is None:
+        return None
+    return {"file": str(path), "lines": wanted.decode("utf-8").splitlines()}
+
+
+def set_startup_line(choice: Optional[str], roots: Optional[Roots] = None) -> dict:
+    """Add the start-up line on an account that is set up, and record the answer; nothing else is touched."""
+    roots = roots or resolve_roots()
+    try:
+        with _layout_mod().branch_lock(roots.layout):
+            record = record_mod.read_record(roots)
+            entry = ((record or {}).get("components") or {}).get("sessions") or {}
+            if entry.get("status") != "deployed":
+                raise SetupRefused("the session helper is not set up in this account; run cfab setup",
+                                   {"store_path": str(roots.store_path), "remedy": "cfab setup"})
+            change = _carry_out_startup(_planned_startup(roots, record, choice), entry.get("startup_line"))
+            touched = _startup_paths(change)
+            if change.entry != entry.get("startup_line"):
+                components = {**record["components"], "sessions": {**entry, "startup_line": change.entry}}
+                record_mod.write_record(roots, {**record, "components": components})
+                touched.append(str(record_mod.record_path(roots)))
+    except TimeoutError as exc:
+        raise SetupLockTimeout(str(exc), {"store_path": str(roots.store_path)}) from exc
+    except OSError as exc:
+        raise SetupIOError(f"the setup record could not be written: {exc}", {}) from exc
+    return {"startup_line": change.status, "file": change.path and str(change.path), "files_touched": touched,
+            "warnings": list(change.warnings), "notes": list(change.notes)}
+
+
+def _report_sessions(base: dict, roots: Roots, ready: Optional[sessions_mod.Ready],
+                     startup: Optional[startup_mod.Change]) -> None:
+    """The parts of a run's answer that are about the session helper."""
+    base["startup_line"] = startup.status if startup is not None else None
+    base["sessions"] = None
+    if ready is None:
+        return
+    base["sessions"] = {"status": base["statuses"]["sessions"], "reason": ready.reason,
+                        "runtime": str(roots.sessions_dir), "interpreter": ready.interpreter,
+                        "startup_file": str(startup.path) if startup is not None and startup.path else None}
+    if ready.reason:
+        base["skipped"] = base["skipped"] + [f"the session helper: {ready.reason}"]
+    if startup is not None:
+        base["notes"] = base["notes"] + list(startup.notes)
+        base["warnings"] = base["warnings"] + list(startup.warnings)
+
+
 def dry_run(payload_root: Path, explicit: bool = False, components: Optional[Iterable[str]] = None,
-            roots: Optional[Roots] = None) -> dict:
+            roots: Optional[Roots] = None, startup_line: Optional[str] = None) -> dict:
     """The actions an apply would take now, as a plan; nothing is written."""
     roots = roots or resolve_roots()
     files, ident, prereqs, selected = _common(roots, payload_root, explicit, components)
@@ -236,7 +358,8 @@ def dry_run(payload_root: Path, explicit: bool = False, components: Optional[Ite
         return base
     source, earlier = record_mod.earlier_deployment(roots)
     recorded = {f["dest"]: f for f in earlier}
-    plans = _plan_assets(roots, payload_root, files, ident, selected, recorded)
+    ready = _sessions_ready(payload_root, selected)
+    plans = _plan_assets(roots, payload_root, files, ident, selected, recorded, ready, prereqs["agy"]["present"])
     actions = [a for p in plans.values() for a in p.actions]
     if state != "branch":
         actions = [a for a in actions if not (a.op == assets.MKDIR and a.kind == "dir")]
@@ -252,15 +375,18 @@ def dry_run(payload_root: Path, explicit: bool = False, components: Optional[Ite
         agy_result = agy_mod.run_adapter(roots, payload_root, agy_mod.DRY_RUN, prereqs["agy"]["present"],
                                          store_dir=store_dir)
     old = record_mod.read_record(roots)
+    startup = _planned_startup(roots, old, startup_line) if "sessions" in plans else None
     store_status = _store_status_planned(state) if "store" in selected else "not_selected"
     new_record = _build_record(roots, ident, selected, plans, codex_result, old, store_status,
-                               _carried(source, earlier, selected), agy_result=agy_result)
+                               _carried(source, earlier, selected), agy_result=agy_result, ready=ready,
+                               startup=startup)
     record_planned = not _same_record(new_record, old)
     touched = [str(a.dest) for a in actions]
     if codex_result and codex_result["status"] != "skipped":
         touched += [c["path"] for c in codex_result["changes"]]
     if agy_result and agy_result["status"] != "skipped":
         touched += [c["path"] for c in agy_result["changes"]]
+    touched += _startup_paths(startup)
     if record_planned:
         touched.append(str(record_mod.record_path(roots)))
     manifest = record_mod.legacy_manifest_path(roots) if source == "manifest" else None
@@ -273,10 +399,11 @@ def dry_run(payload_root: Path, explicit: bool = False, components: Optional[Ite
         store_status = "refreshed"
     base.update({
         "refusal": None,
-        "statuses": _statuses(store_status, plans, selected, codex_result, record_planned, agy_result=agy_result),
+        "statuses": _statuses(store_status, plans, selected, codex_result, record_planned, agy_result=agy_result,
+                              ready=ready),
         "actions": [_action_view(a) for a in actions],
         "files_touched": touched,
-        "written": sum(1 for a in actions if a.op == assets.WRITE),
+        "written": sum(1 for a in actions if a.op == assets.WRITE) + len(_startup_paths(startup)),
         "removed": sum(1 for a in actions if a.op == assets.REMOVE),
         "unchanged": sum(p.unchanged for p in plans.values()),
         "backups": [str(a.dest) for a in actions if a.backup or a.backup_beside],
@@ -284,6 +411,7 @@ def dry_run(payload_root: Path, explicit: bool = False, components: Optional[Ite
         + (codex_result["warnings"] if codex_result else [])
         + (agy_result["warnings"] if agy_result else []),
     })
+    _report_sessions(base, roots, ready, startup)
     if store_status == "migrated":
         base["notes"] = base["notes"] + [f"the plain store at {roots.store_path} will be migrated; {BACKUP_HINT}"]
     return base
@@ -328,7 +456,8 @@ def _result_base(roots: Roots, ident: dict, prereqs: dict, selected: list) -> di
 
 
 def _statuses(store_status: str, plans: dict, selected: list, codex_result: Optional[dict],
-              record_written: bool, agy_result: Optional[dict] = None) -> dict:
+              record_written: bool, agy_result: Optional[dict] = None,
+              ready: Optional[sessions_mod.Ready] = None) -> dict:
     claude = "not_selected"
     if "claude" in selected:
         claude = "deployed" if plans["claude"].actions else "unchanged"
@@ -338,12 +467,16 @@ def _statuses(store_status: str, plans: dict, selected: list, codex_result: Opti
     agy = "not_selected"
     if agy_result is not None:
         agy = agy_result["status"] if agy_result["status"] in ("skipped", "unchanged") else "deployed"
-    return {"store": store_status, "claude": claude, "codex": codex, "agy": agy,
+    sessions = "not_selected"
+    if ready is not None:
+        sessions = ("skipped" if "sessions" not in plans else
+                    "deployed" if plans["sessions"].actions else "unchanged")
+    return {"store": store_status, "claude": claude, "codex": codex, "agy": agy, "sessions": sessions,
             "record": "written" if record_written else "unchanged"}
 
 
 def apply(payload_root: Path, explicit: bool = False, components: Optional[Iterable[str]] = None,
-          roots: Optional[Roots] = None) -> dict:
+          roots: Optional[Roots] = None, startup_line: Optional[str] = None) -> dict:
     """Bring the account to a complete and current install; refused before any write when unsafe."""
     roots = roots or resolve_roots()
     files, ident, prereqs, selected = _common(roots, payload_root, explicit, components)
@@ -384,6 +517,8 @@ def apply(payload_root: Path, explicit: bool = False, components: Optional[Itera
     backups: list[str] = []
     codex_result = _codex_absent_result(components, selected)
     agy_result = _agy_absent_result(components, selected)
+    ready = _sessions_ready(payload_root, selected)
+    startup: Optional[startup_mod.Change] = None
     plans: dict = {}
     record_written = False
     try:
@@ -391,8 +526,11 @@ def apply(payload_root: Path, explicit: bool = False, components: Optional[Itera
             old = record_mod.read_record(roots)
             source, earlier = record_mod.earlier_deployment(roots)
             recorded = {f["dest"]: f for f in earlier}
-            plans = _plan_assets(roots, payload_root, files, ident, selected, recorded)
-            for name in ("store", "claude"):
+            plans = _plan_assets(roots, payload_root, files, ident, selected, recorded, ready,
+                                 prereqs["agy"]["present"])
+            if "sessions" in plans:
+                sessions_mod.make_private(roots)
+            for name in ("store", "claude", "sessions"):
                 if name in plans:
                     outcome = assets.execute(roots, plans[name].actions)
                     touched += outcome.written + outcome.removed + outcome.created_dirs
@@ -412,8 +550,12 @@ def apply(payload_root: Path, explicit: bool = False, components: Optional[Itera
                                                  prereqs["agy"]["present"])
                 if agy_result["status"] != "skipped":
                     touched += [c["path"] for c in agy_result["changes"]]
+            if "sessions" in plans:
+                startup = _carry_out_startup(_planned_startup(roots, old, startup_line), _recorded_line(old))
+                touched += _startup_paths(startup)
             new_record = _build_record(roots, ident, selected, plans, codex_result, old, store_status,
-                                       _carried(source, earlier, selected), agy_result=agy_result)
+                                       _carried(source, earlier, selected), agy_result=agy_result, ready=ready,
+                                       startup=startup)
             if not _same_record(new_record, old):
                 record_mod.write_record(roots, new_record)
                 record_written = True
@@ -433,9 +575,10 @@ def apply(payload_root: Path, explicit: bool = False, components: Optional[Itera
         store_status = "refreshed"
     actions = [a for p in plans.values() for a in p.actions]
     base.update({
-        "statuses": _statuses(store_status, plans, selected, codex_result, record_written, agy_result=agy_result),
+        "statuses": _statuses(store_status, plans, selected, codex_result, record_written, agy_result=agy_result,
+                              ready=ready),
         "files_touched": touched,
-        "written": sum(1 for a in actions if a.op == assets.WRITE),
+        "written": sum(1 for a in actions if a.op == assets.WRITE) + len(_startup_paths(startup)),
         "removed": sum(1 for a in actions if a.op == assets.REMOVE),
         "unchanged": sum(p.unchanged for p in plans.values()),
         "backups": backups,
@@ -452,6 +595,7 @@ def apply(payload_root: Path, explicit: bool = False, components: Optional[Itera
         "codex": codex_result and {k: codex_result[k] for k in ("status", "reason", "changes", "kept")},
         "agy": agy_result and {k: agy_result[k] for k in ("status", "reason", "changes", "kept")},
     })
+    _report_sessions(base, roots, ready, startup)
     return base
 
 
@@ -547,9 +691,11 @@ def check(payload_root: Path, explicit: bool = False, components: Optional[Itera
     _, earlier = record_mod.earlier_deployment(roots)
     recorded = {f["dest"]: f for f in earlier}
 
+    ready = _sessions_ready(payload_root, selected)
     differences: list[dict] = []
     if layout.state in ("branch", "plain", "interrupted") or record is not None:
-        plans = _plan_assets(roots, payload_root, files, ident, selected, recorded)
+        plans = _plan_assets(roots, payload_root, files, ident, selected, recorded, ready,
+                             prereqs["agy"]["present"])
         for plan in plans.values():
             differences += [_difference(a) for a in plan.actions if a.kind not in ("deploy_json", "tiers", "dir")]
         if "store" in selected and record is not None:
@@ -560,6 +706,10 @@ def check(payload_root: Path, explicit: bool = False, components: Optional[Itera
         differences += _codex_differences(roots, payload_root)
     if "agy" in selected and prereqs["agy"]["present"]:
         differences += _agy_differences(roots, payload_root)
+    if ready is not None and ready.interpreter is not None:
+        kind = startup_mod.difference(roots.sessions_dir, _recorded_line(record))
+        if kind:
+            differences.append({"component": "sessions", "path": _recorded_line(record)["file"], "kind": kind})
 
     if record is None:
         state = "never_set_up"
@@ -581,7 +731,8 @@ def check(payload_root: Path, explicit: bool = False, components: Optional[Itera
         "payload": {k: ident.get(k) for k in ("origin", "commit", "dirty", "digest")},
         "components": {
             name: {"recorded": (record_components.get(name) or {}).get("status"),
-                   "would_deploy": name in selected and (name not in ("codex", "agy") or prereqs[name]["present"])}
+                   "would_deploy": name in selected and (name not in ("codex", "agy") or prereqs[name]["present"])
+                   and (name != "sessions" or ready.interpreter is not None)}
             for name in COMPONENTS
         },
         "differences": differences,
@@ -637,12 +788,20 @@ def _plan_remove(roots: Roots, selected: list, components: Optional[Iterable[str
             actions.append(assets.Action(assets.REMOVE, "store", "deploy_json", deploy_json, assets.OBSOLETE))
     record = record_mod.read_record(roots)
     record_components = (record or {}).get("components") or {}
+    startup = startup_mod.Change("absent")
+    if "sessions" in selected:
+        try:
+            startup = startup_mod.removal(_recorded_line(record))
+        except OSError as exc:
+            startup = _startup_failed(None, exc)
+        warnings += startup.warnings
+        kept += [str(startup.path)] if startup.status == "damaged" else []
     recorded_codex = (record_components.get("codex") or {}).get("status")
     recorded_agy = (record_components.get("agy") or {}).get("status")
     remaining = [e for e in ((record or {}).get("files", []) if record is not None else entries)
                  if isinstance(e, dict) and e.get("component") not in selected]
     return {"source": source, "record": record, "actions": actions, "warnings": warnings, "kept": kept,
-            "remaining": remaining,
+            "remaining": remaining, "startup": startup,
             "run_codex": "codex" in selected and (recorded_codex == "deployed" or components is not None),
             "run_agy": "agy" in selected and (recorded_agy == "deployed" or components is not None)}
 
@@ -672,7 +831,7 @@ def _remove_result(roots: Roots, plan: dict, selected: list, codex_result: Optio
                    new_record: Optional[dict], agy_result: Optional[dict] = None) -> dict:
     actions = plan["actions"]
     warnings, kept = list(plan["warnings"]), list(plan["kept"])
-    touched = [str(a.dest) for a in actions]
+    touched = [str(a.dest) for a in actions] + _startup_paths(plan["startup"])
     for name, label, adapter_result in (
         ("codex", "Codex", codex_result),
         ("agy", "Antigravity", agy_result),
@@ -699,7 +858,7 @@ def _remove_result(roots: Roots, plan: dict, selected: list, codex_result: Optio
         touched.append(str(manifest))
     statuses = {name: ("not_selected" if name not in selected else
                        "removed" if any(a.component == name for a in actions) else "unchanged")
-                for name in ("store", "claude")}
+                for name in ("store", "claude", "sessions")}
     statuses["codex"] = ("not_selected" if codex_result is None else
                          "skipped" if codex_result["status"] == "skipped" else "removed")
     statuses["agy"] = ("not_selected" if agy_result is None else
@@ -736,7 +895,13 @@ def remove(payload_root: Path, explicit: bool = False, components: Optional[Iter
     try:
         with _layout_mod().branch_lock(roots.layout):
             plan = _plan_remove(roots, selected, components)
+            # The start-up line goes first: a shell that opens in between then finds nothing half removed.
+            startup = _carry_out_startup(plan["startup"], None)
+            plan["warnings"] += startup.warnings if startup.status == "failed" else ()
+            plan["startup"] = startup
             outcome = assets.execute(roots, plan["actions"])
+            if "sessions" in selected:
+                sessions_mod.clear_caches(roots)
             codex_result = None
             if plan["run_codex"]:
                 codex_result = codex_mod.run_adapter(roots, payload_root, codex_mod.UNINSTALL,

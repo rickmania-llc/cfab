@@ -388,6 +388,12 @@ class SetupAccount:
     def small_payload(self, name: str = "payload") -> Path:
         return build_small_payload(self.tmp_path / name)
 
+    def sessions_payload(self) -> Path:
+        """A small payload that also carries the session helper of this checkout."""
+        root = build_small_payload(self.tmp_path / "sessions-payload")
+        (root / "sessions").symlink_to(REPO_DEPLOY_DIR / "sessions")
+        return root
+
     @property
     def real_payload(self) -> Path:
         return REPO_DEPLOY_DIR

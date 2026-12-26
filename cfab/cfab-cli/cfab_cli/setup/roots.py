@@ -19,6 +19,7 @@ class Roots:
     codex_skills: Path
     codex_home: Path
     gemini_config: Path
+    sessions_dir: Path
 
     @property
     def branches_root(self) -> Path:
@@ -35,7 +36,7 @@ class Roots:
     def allowed(self) -> tuple[Path, ...]:
         """The only directories setup ever writes, removes or backs up under."""
         return (self.branches_root, self.claude_dir / "agents", self.claude_dir / "skills",
-                self.codex_skills, self.codex_home, self.gemini_config)
+                self.codex_skills, self.codex_home, self.gemini_config, self.sessions_dir)
 
 
 def _absolute(value: str) -> Path:
@@ -43,8 +44,9 @@ def _absolute(value: str) -> Path:
 
 
 def resolve_roots(environ=None) -> Roots:
-    """Resolve the roots from HOME, CFAB_DIR, CODEX_HOME and GEMINI_CONFIG_DIR as they are now."""
+    """Resolve the roots from HOME, CFAB_DIR, CODEX_HOME, GEMINI_CONFIG_DIR and XDG_DATA_HOME as they are now."""
     from ..branchlib.layout import resolve_layout
+    from ..sessionlib import places
 
     env = os.environ if environ is None else environ
     home = _absolute(env.get("HOME") or os.path.expanduser("~"))
@@ -59,6 +61,7 @@ def resolve_roots(environ=None) -> Roots:
         codex_skills=home / ".agents" / "skills",
         codex_home=codex_home,
         gemini_config=gemini_config,
+        sessions_dir=_absolute(places.resolve({**env, "HOME": str(home)}).data),
     )
 
 

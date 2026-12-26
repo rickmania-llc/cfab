@@ -145,11 +145,11 @@ done
 # The components cfab setup acts on, for every mode.
 ADAPTER_ONLY=false
 case "$TARGET" in
-  claude) COMPONENTS="store,claude" ;;
+  claude) COMPONENTS="store,claude,sessions" ;;
   codex)  COMPONENTS="codex"; ADAPTER_ONLY=true ;;
   agy)    COMPONENTS="agy"; ADAPTER_ONLY=true ;;
-  both)   COMPONENTS="store,claude,codex" ;;
-  all)    COMPONENTS="store,claude,codex,agy" ;;
+  both)   COMPONENTS="store,claude,codex,sessions" ;;
+  all)    COMPONENTS="store,claude,codex,agy,sessions" ;;
   *) echo "Unknown target: $TARGET (expected claude, codex, agy, both, or all)" >&2; exit 1 ;;
 esac
 
@@ -720,6 +720,14 @@ stage_setup() {
         c_err "the installed cfab does not know 'setup'; the install in stage 1 did not take"
         exit 1
       fi
+      ;;
+    "error VALIDATION_ERROR"*"unknown component"*)
+      if ! $DRY_RUN; then
+        c_err "cfab setup refused or failed: $(sed -n '2p' <<< "$verdict")"
+        exit 1
+      fi
+      run_action "$(planned_setup_line "${extra[@]}")"
+      c_info "the installed cfab does not know every component yet; a real deploy installs the CLI first"
       ;;
     error*)
       c_err "cfab setup refused or failed: $(sed -n '2p' <<< "$verdict")"

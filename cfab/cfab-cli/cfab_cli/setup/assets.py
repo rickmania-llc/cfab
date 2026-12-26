@@ -44,6 +44,7 @@ class Action:
     content: Optional[bytes] = None
     backup: bool = False
     backup_beside: bool = False
+    mode: Optional[int] = None
 
 
 @dataclass
@@ -285,7 +286,7 @@ def _content_of(action: Action) -> tuple[bytes, Optional[int]]:
         data["deployed_at"] = datetime.now(timezone.utc).isoformat()
         return (json.dumps(data, indent=2) + "\n").encode("utf-8"), deployed_mode()
     if action.content is not None:
-        return action.content, deployed_mode()
+        return action.content, deployed_mode() if action.mode is None else action.mode
     return action.source.read_bytes(), deployed_mode(action.source.stat().st_mode)
 
 
@@ -320,8 +321,9 @@ def execute(roots, actions: list, stamp: Optional[str] = None) -> Outcome:
 
 def _prune_empty_dirs(roots, directory: Path) -> None:
     """Remove directories a removal left empty, up to (not including) a mirrored directory or skills/."""
-    stops = {roots.shared_dir / d for d in payload_mod.MIRRORED_DIRS} | {roots.shared_dir, roots.claude_dir / "skills",
-                                                                         roots.claude_dir / "agents"}
+    stops = {roots.shared_dir / d for d in payload_mod.MIRRORED_DIRS} | {
+        roots.shared_dir, roots.claude_dir / "skills", roots.claude_dir / "agents", roots.gemini_config / "plugins",
+        roots.sessions_dir.parent}
     current = directory
     while current not in stops and any(current.is_relative_to(s) for s in stops):
         try:

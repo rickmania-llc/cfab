@@ -74,7 +74,7 @@ def test_R11_T3_apply_with_no_store_exits_0_with_post_cascade(account):
 
 def test_R11_T4_apply_envelope_carries_every_field(account):
     post = _envelope(_setup(account, "--components", "store,claude"))["post_cascade"]
-    assert set(post["statuses"]) == {"store", "claude", "codex", "agy", "record"}
+    assert set(post["statuses"]) == {"store", "claude", "codex", "agy", "sessions", "record"}
     for key in ("state_before", "written", "removed", "unchanged", "backups", "skipped", "warnings",
                 "prerequisites", "payload"):
         assert key in post, key

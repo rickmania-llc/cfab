@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, Optional
 
-PAYLOAD_DIRS = ("claude-agents", "claude-skills", "cfab", "codex", "agy")
+PAYLOAD_DIRS = ("claude-agents", "claude-skills", "cfab", "codex", "agy", "sessions")
 SHARED_ENTRIES = ("templates", "guides", "scripts", "CLAUDE.md")
 MIRRORED_DIRS = ("templates", "guides", "scripts")
 BOOKKEEPING_MAIN = ("cfab", "templates", "factory", "factory_bookkeeping", "__main__.py")
@@ -61,7 +61,7 @@ def is_cache(parts: tuple[str, ...]) -> bool:
     return any(p in ("__pycache__", ".pytest_cache") for p in parts) or (bool(parts) and parts[-1].endswith(".pyc"))
 
 
-def _walk_files(top: Path) -> list[Path]:
+def walk_files(top: Path) -> list[Path]:
     found = []
     for dirpath, dirnames, filenames in os.walk(top):
         dirnames[:] = sorted(d for d in dirnames if not is_cache((d,)))
@@ -111,14 +111,14 @@ def enumerate_files(root: Path) -> Iterator[PayloadFile]:
     for path in _agents(root):
         yield PayloadFile(AGENT, f"claude-agents/{path.name}", path.name, path)
     for skill in _skill_dirs(root):
-        for path in _walk_files(skill):
+        for path in walk_files(skill):
             rel = path.relative_to(skill.parent).as_posix()
             yield PayloadFile(SKILL, f"claude-skills/{rel}", rel, path)
     scaffold = root / "cfab"
     shared = []
     for entry in MIRRORED_DIRS:
         if (scaffold / entry).is_dir():
-            shared.extend(_walk_files(scaffold / entry))
+            shared.extend(walk_files(scaffold / entry))
     if (scaffold / "CLAUDE.md").is_file():
         shared.append(scaffold / "CLAUDE.md")
     for path in sorted(shared):
@@ -128,12 +128,17 @@ def enumerate_files(root: Path) -> Iterator[PayloadFile]:
 
 def codex_sources(root: Path) -> list[Path]:
     codex = root / "codex"
-    return _walk_files(codex) if codex.is_dir() else []
+    return walk_files(codex) if codex.is_dir() else []
 
 
 def agy_sources(root: Path) -> list[Path]:
     agy = root / "agy"
-    return _walk_files(agy) if agy.is_dir() else []
+    return walk_files(agy) if agy.is_dir() else []
+
+
+def sessions_sources(root: Path) -> list[Path]:
+    sessions = root / "sessions"
+    return walk_files(sessions) if sessions.is_dir() else []
 
 
 def sha256_file(path: Path) -> str:
@@ -168,6 +173,7 @@ def identity(root: Path) -> dict:
     lines = [f"{f.payload_path}\0{sha256_file(f.path)}\n" for f in files]
     lines += [f"{p.relative_to(root).as_posix()}\0{sha256_file(p)}\n" for p in codex_sources(root)]
     lines += [f"{p.relative_to(root).as_posix()}\0{sha256_file(p)}\n" for p in agy_sources(root)]
+    lines += [f"{p.relative_to(root).as_posix()}\0{sha256_file(p)}\n" for p in sessions_sources(root)]
     digest = hashlib.sha256("".join(sorted(lines)).encode("utf-8")).hexdigest()
 
     resolved = root.resolve()

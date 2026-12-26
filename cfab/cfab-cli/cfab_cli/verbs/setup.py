@@ -7,6 +7,8 @@ inside the command, as the other verbs import theirs.
 
 from __future__ import annotations
 
+import os
+import sys
 from typing import Optional
 
 import click
@@ -14,7 +16,8 @@ import click
 from .. import envelope as env
 
 VERB = "setup"
-COMPONENT_NAMES = ("store", "claude", "codex", "agy")
+COMPONENT_NAMES = ("store", "claude", "codex", "agy", "sessions")
+CHOICES = ", ".join(COMPONENT_NAMES)
 
 
 def no_store(verb: Optional[str], store_path) -> None:
@@ -34,18 +37,38 @@ def _components(value: Optional[str]) -> Optional[list[str]]:
         return None
     names = [n.strip() for n in value.split(",") if n.strip()]
     if not names:
-        env.error(VERB, env.EC_VALIDATION, "--components needs at least one of store, claude, codex, agy",
+        env.error(VERB, env.EC_VALIDATION, f"--components needs at least one of {CHOICES}",
                   {"components": value}, exit_code=env.EXIT_VALIDATION)
     unknown = [n for n in names if n not in COMPONENT_NAMES]
     if unknown:
         env.error(VERB, env.EC_VALIDATION,
-                  f"unknown component(s) {', '.join(unknown)}; choose from store, claude, codex, agy",
+                  f"unknown component(s) {', '.join(unknown)}; choose from {CHOICES}",
                   {"unknown": unknown, "allowed": list(COMPONENT_NAMES)}, exit_code=env.EXIT_VALIDATION)
     return names
 
 
 def _echo(line: str) -> None:
     click.echo(line, err=True)
+
+
+def can_ask() -> bool:
+    return os.isatty(0) and os.isatty(2)
+
+
+def ask(question: Optional[dict]) -> Optional[str]:
+    """Put the question about the start-up line on stderr; None when there is none, or when the input ends."""
+    if question is None:
+        return None
+    _echo("New terminals can hold claude and agy sessions: they go on when a terminal closes, and open from any other.")
+    _echo(f"For that, these lines would be added at the end of {question['file']}:\n")
+    for line in question["lines"]:
+        _echo(f"  {line}")
+    click.echo("\nAdd them? Type yes, or anything else to leave the file as it is: ", err=True, nl=False)
+    answer = sys.stdin.readline()
+    if not answer:
+        _echo("")
+        return None
+    return "add" if answer.strip().lower() in ("y", "yes") else "skip"
 
 
 def _summary(result: dict, planned: bool) -> None:
@@ -55,7 +78,7 @@ def _summary(result: dict, planned: bool) -> None:
     _echo(f"cfab setup ({'dry run' if planned else 'apply'}): store {result.get('store_state')}")
     if result.get("refusal"):
         _echo(f"  refused: {result['refusal']['message']}")
-    for name in ("store", "claude", "codex", "agy", "record"):
+    for name in (*COMPONENT_NAMES, "record"):
         if name in statuses:
             _echo(f"  {name}: {statuses[name]}")
     _echo(f"  {verb} write {result.get('written', 0)}, remove {result.get('removed', 0)}; "
@@ -64,6 +87,8 @@ def _summary(result: dict, planned: bool) -> None:
         _echo(f"  backup: {path}")
     for name, info in (result.get("prerequisites") or {}).items():
         _echo(f"  {name}: {'present at ' + info['path'] if info['present'] else 'missing'}")
+    if result.get("startup_line"):
+        _echo(f"  start-up line: {result['startup_line']}")
     for line in result.get("skipped") or []:
         _echo(f"  skipped: {line}")
     for line in result.get("notes") or []:
@@ -110,7 +135,7 @@ def _fail(exc: Exception) -> None:
 
 
 _EXTRA = ("state_before", "store_state", "components", "written", "removed", "unchanged", "backups", "skipped",
-          "warnings", "notes", "prerequisites", "payload", "in_flight_runs", "codex", "agy")
+          "warnings", "notes", "prerequisites", "payload", "in_flight_runs", "codex", "agy", "sessions", "startup_line")
 
 
 @click.command("setup")
@@ -118,9 +143,11 @@ _EXTRA = ("state_before", "store_state", "components", "written", "removed", "un
 @click.option("--remove", is_flag=True, default=False, help="Remove what the record lists; branch data stays.")
 @click.option("--dry-run", "dry_run", is_flag=True, default=False, help="Plan the actions and write nothing.")
 @click.option("--payload", "payload_dir", default=None, help="Deploy from this directory instead of the package's own payload.")
-@click.option("--components", default=None, help="Comma-separated subset of store, claude, codex, agy (default: auto).")
+@click.option("--components", default=None, help=f"Comma-separated subset of {CHOICES} (default: auto).")
+@click.option("--startup-line", type=click.Choice(["ask", "add", "skip"]), default="ask", show_default=True,
+              help="The line in the shell's start-up file that lets new terminals hold agent sessions.")
 def setup_cmd(check: bool, remove: bool, dry_run: bool, payload_dir: Optional[str],
-              components: Optional[str]) -> None:
+              components: Optional[str], startup_line: str) -> None:
     """Create or migrate the store's branch layout and deploy the shared assets, agents and skills."""
     from ..setup import engine, payload
 
@@ -128,7 +155,12 @@ def setup_cmd(check: bool, remove: bool, dry_run: bool, payload_dir: Optional[st
         other = "--dry-run" if dry_run else "--remove"
         env.error(VERB, env.EC_VALIDATION, f"--check is read-only and does not take {other}",
                   {"options": ["--check", other]}, exit_code=env.EXIT_VALIDATION)
+    if (check or remove) and startup_line != "ask":
+        other = "--check" if check else "--remove"
+        env.error(VERB, env.EC_VALIDATION, f"{other} does not take --startup-line",
+                  {"options": [other, "--startup-line"]}, exit_code=env.EXIT_VALIDATION)
     selected = _components(components)
+    choice = None if startup_line == "ask" else startup_line
     try:
         root = payload.locate(payload_dir)
         if check:
@@ -136,9 +168,13 @@ def setup_cmd(check: bool, remove: bool, dry_run: bool, payload_dir: Optional[st
         elif remove:
             result = engine.remove(root, explicit=payload_dir is not None, components=selected, dry_run=dry_run)
         elif dry_run:
-            result = engine.dry_run(root, explicit=payload_dir is not None, components=selected)
+            result = engine.dry_run(root, explicit=payload_dir is not None, components=selected,
+                                    startup_line=choice)
         else:
-            result = engine.apply(root, explicit=payload_dir is not None, components=selected)
+            payload.validate(root, payload_dir is not None)
+            if choice is None and can_ask():
+                choice = ask(engine.startup_question(root, components=selected))
+            result = engine.apply(root, explicit=payload_dir is not None, components=selected, startup_line=choice)
     except Exception as exc:
         _fail(exc)
     if check:

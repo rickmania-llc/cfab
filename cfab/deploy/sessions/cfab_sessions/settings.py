@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+from typing import Mapping, Optional
 
-from .places import Places, write_private
+from .places import Places, store_path, write_private
 from .typed import DEFAULT_LEAVE_KEY, LEAVE_KEYS
+
+
+# Where setup keeps its record, beside the branch the store's link leads to.
+SETUP_RECORD = ("_setup", "record.json")
 
 
 def read(places: Places) -> dict:
@@ -28,6 +33,19 @@ def change(places: Places, **values: object) -> None:
 def leave_key(places: Places) -> str:
     key = read(places).get("leave_key")
     return key if key in LEAVE_KEYS else DEFAULT_LEAVE_KEY
+
+
+def helper_off(places: Places, environ: Optional[Mapping[str, str]] = None) -> bool:
+    """Turned off by the user, or set up without the line that turns it on; nothing recorded says neither."""
+    if os.path.exists(places.off):
+        return True
+    path = os.path.join(os.path.dirname(os.path.realpath(store_path(environ))), *SETUP_RECORD)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            part = json.load(handle)["components"]["sessions"]
+        return part["status"] == "deployed" and (part.get("startup_line") or {}).get("answer") != "yes"
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return False
 
 
 def key_label(key: str) -> str:

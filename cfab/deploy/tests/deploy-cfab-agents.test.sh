@@ -482,14 +482,14 @@ for banned in "cfab-branch init" "pipx inject" "rsync"; do
   grep -qF -- "$banned" "$SCRIPT" && fail "script still contains $banned" || pass "no $banned"
 done
 
-case_hdr "[R16-T3] a normal deploy calls setup exactly once with the deploy directory and store,claude"
+case_hdr "[R16-T3] a normal deploy calls setup exactly once with the deploy directory and store,claude,sessions"
 H="$(make_home)"; CLOG="$H/cfab.log"; : > "$CLOG"
 OUT="$(CFAB_LOG="$CLOG" wire_run "$H" --yes)"; RC=$?
 assert_eq 0 "$RC" "deploy exit code"
 assert_num 1 "$(setup_calls "$CLOG" | wc -l)" "setup calls"
 CALL="$(setup_calls "$CLOG")"
 [[ "$CALL" == *"--payload $DEPLOY_DIR "* ]] && pass "payload is the script's directory" || fail "setup call: '$CALL'"
-[[ "$CALL" == *"--components store,claude"* ]] && pass "components store,claude" || fail "setup call: '$CALL'"
+[[ "$CALL" == *"--components store,claude,sessions"* ]] && pass "components store,claude,sessions" || fail "setup call: '$CALL'"
 
 case_hdr "[R16-T4] setup is called after the install of stage 1"
 H="$(make_home)"; LOG="$H/shared.log"; : > "$LOG"
@@ -516,11 +516,11 @@ assert_num 1 "$(setup_calls "$CLOG" | wc -l)" "setup calls"
 assert_eq "" "$(grep -v '^pipx environment ' "$LOG")" "pipx calls other than the bin-directory lookup"
 [[ "$OUT" != *"Stage 0"* ]] && pass "no pre-flight tool check" || fail "pre-flight ran"
 
-case_hdr "[R16-T7] --target both makes one call with store,claude,codex"
+case_hdr "[R16-T7] --target both makes one call with store,claude,codex,sessions"
 H="$(make_home)"; CLOG="$H/cfab.log"; : > "$CLOG"
 CFAB_LOG="$CLOG" wire_run "$H" --target both --yes >/dev/null
 assert_num 1 "$(setup_calls "$CLOG" | wc -l)" "setup calls"
-[[ "$(setup_calls "$CLOG")" == *"--components store,claude,codex"* ]] && pass "components store,claude,codex" || fail "setup call: '$(setup_calls "$CLOG")'"
+[[ "$(setup_calls "$CLOG")" == *"--components store,claude,codex,sessions"* ]] && pass "components store,claude,codex,sessions" || fail "setup call: '$(setup_calls "$CLOG")'"
 grep -qF "codex/deploy.py" "$SCRIPT" && fail "script still runs codex/deploy.py" || pass "the script does not run codex/deploy.py"
 assert_absent "$H/.codex"
 
@@ -541,8 +541,17 @@ case_hdr "[R16-T10] UNKNOWN_VERB in a dry run prints the planned setup command a
 H="$(make_home)"
 OUT="$(STUB_SETUP_OUT="$(error_envelope UNKNOWN_VERB "Unknown verb: 'setup'")" STUB_SETUP_RC=3 wire_run "$H" --dry-run)"; RC=$?
 assert_eq 0 "$RC" "exit code"
-grep -F 'cfab setup --payload' <<< "$OUT" | grep -qF -- '--components store,claude' && pass "showed the planned setup command" || fail "no planned setup command"
+grep -F 'cfab setup --payload' <<< "$OUT" | grep -qF -- '--components store,claude,sessions' && pass "showed the planned setup command" || fail "no planned setup command"
 [[ "$OUT" == *"a real deploy installs the CLI first"* ]] && pass "said a real deploy installs the CLI first" || fail "no install note"
+
+case_hdr "a dry run with an installed CLI that lacks a component prints the planned setup command and exits 0"
+H="$(make_home)"
+OLDER="$(error_envelope VALIDATION_ERROR "unknown component(s) sessions; choose from store, claude, codex, agy")"
+OUT="$(STUB_SETUP_OUT="$OLDER" STUB_SETUP_RC=1 wire_run "$H" --dry-run)"; RC=$?
+assert_eq 0 "$RC" "dry run exit code"
+[[ "$OUT" == *"cfab setup --payload"* ]] && pass "showed the planned setup command" || fail "no planned setup command"
+STUB_SETUP_OUT="$OLDER" STUB_SETUP_RC=1 wire_run "$H" --yes >/dev/null; RC=$?
+assert_eq 1 "$RC" "deploy exit code"
 
 case_hdr "[R16-T11] UNKNOWN_VERB in --check exits 1 with the cannot-check message"
 H="$(make_home)"
@@ -582,7 +591,7 @@ case_hdr "[R16-T16] --check calls setup --check with the same payload and compon
 H="$(make_home)"; CLOG="$H/cfab.log"; : > "$CLOG"
 CFAB_LOG="$CLOG" wire_run "$H" --check --target both >/dev/null
 CALL="$(setup_calls "$CLOG")"
-[[ "$CALL" == *"--check"* && "$CALL" == *"--payload $DEPLOY_DIR "* && "$CALL" == *"--components store,claude,codex"* ]] \
+[[ "$CALL" == *"--check"* && "$CALL" == *"--payload $DEPLOY_DIR "* && "$CALL" == *"--components store,claude,codex,sessions"* ]] \
   && pass "setup --check with payload and components" || fail "setup call: '$CALL'"
 
 case_hdr "[R16-T17] --uninstall answered no exits 2 and makes no setup call"
@@ -676,7 +685,7 @@ for dirpath, dirnames, filenames in os.walk(home):
     for name in sorted(filenames + [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))]):
         path = os.path.join(dirpath, name)
         rel = os.path.relpath(path, home)
-        if rel.startswith("xdg") or name == ".branch-lock":
+        if rel.startswith("xdg/cfab/models") or name == ".branch-lock":
             continue
         if os.path.islink(path):
             print(rel, "->", os.readlink(path).replace(home, "~"))
@@ -688,7 +697,7 @@ for dirpath, dirnames, filenames in os.walk(home):
                 b["created_at"] = "*"
             print(rel, json.dumps(data, sort_keys=True))
         else:
-            print(rel, hashlib.sha256(open(path, "rb").read()).hexdigest())
+            print(rel, hashlib.sha256(open(path, "rb").read().replace(home.encode(), b"~")).hexdigest())
 PY
 }
 
@@ -699,10 +708,19 @@ if real_verb_guard; then
   [[ "$H1" != "$INVOKING_HOME" && "$H2" != "$INVOKING_HOME" ]] && pass "neither home is the invoking one" || fail "a home is the invoking one"
   HOME="$H1" CODEX_HOME="$H1/.codex" XDG_DATA_HOME="$H1/xdg" STUB_SETUP_REAL=1 bash "$SCRIPT" --yes >/dev/null 2>&1; RC=$?
   assert_eq 0 "$RC" "script deploy exit code"
-  HOME="$H2" CODEX_HOME="$H2/.codex" env -u PYTHONPATH PYTHONUSERBASE="$CLI_USER_BASE" "$CLI_VENV_PY" -m cfab_cli.cli \
-    setup --payload "$DEPLOY_DIR" --components store,claude >/dev/null 2>&1; RC=$?
+  HOME="$H2" CODEX_HOME="$H2/.codex" XDG_DATA_HOME="$H2/xdg" env -u PYTHONPATH PYTHONUSERBASE="$CLI_USER_BASE" "$CLI_VENV_PY" -m cfab_cli.cli \
+    setup --payload "$DEPLOY_DIR" --components store,claude,sessions >/dev/null 2>&1; RC=$?
   assert_eq 0 "$RC" "direct setup exit code"
   assert_eq "$(home_listing "$H2")" "$(home_listing "$H1")" "files under the two homes"
+fi
+
+case_hdr "[R5-T33] the session helper is placed with the targets claude, both and all, and not with codex"
+if real_verb_guard; then
+  for target in claude both all codex; do
+    H="$(make_home)"
+    HOME="$H" CODEX_HOME="$H/.codex" XDG_DATA_HOME="$H/xdg" STUB_SETUP_REAL=1 bash "$SCRIPT" --target "$target" --yes >/dev/null 2>&1
+    if [[ "$target" == codex ]]; then assert_absent "$H/xdg/cfab/sessions"; else assert_present "$H/xdg/cfab/sessions/run.py"; fi
+  done
 fi
 
 case_hdr "[R16-T24] with the real verb an uncommitted payload edit is deployed and marked dirty"

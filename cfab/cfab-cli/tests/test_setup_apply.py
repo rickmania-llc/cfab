@@ -318,7 +318,7 @@ def test_R10_T13_record_holds_every_field(env):
     assert record["store"]["branches_root"] == str(roots.branches_root)
     assert record["store"]["layout_created_at"]
     assert record["store"]["migrated_at"] is None
-    assert set(record["components"]) == {"store", "claude", "codex", "agy"}
+    assert set(record["components"]) == {"store", "claude", "codex", "agy", "sessions"}
     assert all("status" in c for c in record["components"].values())
 
 
@@ -850,11 +850,11 @@ def test_R10_T46_a_run_without_codex_keeps_a_recorded_codex_deployment(env):
 
 def test_R10_T47_auto_without_codex_selects_store_and_claude_and_reports_codex_skipped(env):
     result = env.apply(components=None)
-    assert result["components"] == ["store", "claude"]
+    assert result["components"] == ["store", "claude", "sessions"]
     assert result["statuses"]["codex"] == "skipped"
     assert env.record()["components"]["codex"] == {"status": "skipped", "reason": "codex not found on PATH"}
     env.account.add_stub("codex")
-    assert env.dry(components=None)["components"] == ["store", "claude", "codex"]
+    assert env.dry(components=None)["components"] == ["store", "claude", "codex", "sessions"]
 
 
 def test_R10_T48_fresh_account_dry_run_plans_the_codex_changes_apply_makes(env, monkeypatch):

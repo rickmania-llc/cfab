@@ -27,9 +27,16 @@ set_up_ok() {
 
 case "$CASE" in
   C1)
+    before="$(cat /home/alice/.bashrc /home/alice/.profile 2>/dev/null | sha256sum)"
     check "apt exits 0" apt_as_alice "$NEW"
     check "alice has the store link, branches root, record, agents and skills" set_up_ok alice
     check "setup --check as alice answers current" check_state alice current
+    if /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+      check "alice has the session helper" test -f /home/alice/.local/share/cfab/sessions/run.py
+    else
+      check "without Python 3.10 alice has no session helper" test ! -e /home/alice/.local/share/cfab/sessions
+    fi
+    check "alice's start-up files are unchanged" test "$(cat /home/alice/.bashrc /home/alice/.profile 2>/dev/null | sha256sum)" = "$before"
     check "no file under alice's home is owned by root" test -z "$(find /home/alice ! -user alice)"
     check "root's home has no store" test ! -e /root/.cfab
     check "cfab --version from a new login shell" test "$(as alice 'cfab --version')" = "cfab, version $NEW_V"
