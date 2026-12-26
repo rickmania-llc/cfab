@@ -32,12 +32,31 @@ _ONCE_OSC = frozenset({b"0", b"1", b"2", b"9", b"52", b"99", b"777", b"7501", b"
                        b"112"})
 
 
+# Puts back everything a program may have left switched on, but neither the screen it is on nor its text.
+RESET = (b"\x1b[?2026l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l"
+         b"\x1b[?2004l\x1b[?2031l\x1b[?2048l\x1b[?1l\x1b>\x1b[?7h\x1b[?25h\x1b[0 q\x1b(B\x0f\x1b[m")
+RESET_COLOURS = b"\x1b]104\x1b\\\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\"
+
+
+# What of a terminal must be undone step by step: the second screen, two depths of keyboard flags, and colours.
+CLEAN = (False, 0, 0, False)
+
+
+def undo_shape(shape: tuple) -> bytes:
+    """Take a terminal back to the first screen, with the keyboard flags and colours it had before."""
+    second, depth, second_depth, coloured = shape
+    parts = [b"\x1b[<%du" % second_depth if second and second_depth else b"", b"\x1b[?1049l" if second else b"",
+             b"\x1b[<%du" % depth if depth else b"", RESET_COLOURS if coloured else b""]
+    return b"".join(parts)
+
+
 class Event(NamedTuple):
     """``out`` goes to every window, ``control`` to the one in control, ``report`` to those that know reports."""
 
     kind: str
     data: bytes
     question: Optional[Question] = None
+    shape: tuple = CLEAN
 
 
 class Modes:
@@ -64,6 +83,14 @@ class Modes:
     def flags(self) -> int:
         stack = self.keyboard[self.second]
         return stack[-1] if stack else 0
+
+    def undo(self) -> bytes:
+        """Take a terminal that followed this output back to where it was before, but for its title."""
+        # Setting the region moves the cursor home, so its place is kept across it.
+        return RESET + (b"\x1b7\x1b[r\x1b8" if self.region else b"") + undo_shape(self.shape())
+
+    def shape(self) -> tuple:
+        return self.second, len(self.keyboard[False]), len(self.keyboard[True]), bool(self.colours or self.palette)
 
     def restore(self) -> bytes:
         """Everything that differs from a terminal that was just reset."""
@@ -135,7 +162,7 @@ class Kept:
         self._blocks: deque[tuple[int, bytearray]] = deque()
 
     def add(self, cols: int, data: bytes) -> None:
-        if not data:
+        if not data or not self.limit:
             return
         if self._blocks and self._blocks[-1][0] == cols and len(self._blocks[-1][1]) < BLOCK:
             self._blocks[-1][1].extend(data)
@@ -230,9 +257,9 @@ class Scanner:
             if not data:
                 return
             if self._events and self._events[-1].kind == kind == "out":
-                self._events[-1] = Event(kind, self._events[-1].data + data)
+                self._events[-1] = Event(kind, self._events[-1].data + data, None, self.modes.shape())
                 return
-        self._events.append(Event(kind, data, question))
+        self._events.append(Event(kind, data, question, self.modes.shape()))
 
     def _keep(self, data: bytes) -> None:
         if not self.modes.second:
@@ -371,8 +398,8 @@ class Scanner:
             self._keep(whole)
             return
         number, _, rest = body.partition(b";")
-        self._emit({b"52": "control", b"7501": "report"}.get(number, "out"), whole)
         self.modes.osc(number, rest, whole)
+        self._emit({b"52": "control", b"7501": "report"}.get(number, "out"), whole)
         if number not in _ONCE_OSC:
             self._keep(whole)
 

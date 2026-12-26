@@ -1,0 +1,959 @@
+"""The helper: one process that owns one agent's terminal and serves every window on it."""
+
+from __future__ import annotations
+
+import errno
+import fcntl
+import json
+import os
+import resource
+import select
+import signal
+import socket
+import struct
+import termios
+import time
+from collections import deque
+from typing import Callable, Optional
+
+from . import (AGENT_INPUT, KILL_WAIT, LAST_OUTPUT_WAIT, LOG_LIMIT, PASTE_WAIT, PROTO, REDRAW_AFTER, START_WAIT,
+               WINDOW_GRACE, WINDOW_QUEUE, WINDOWS_EVERY, adapters, live, places as places_mod, procs, product_version,
+               questions, records, screen, typed, wire)
+from .places import CannotStart, NotPrivate, Places
+from .status import Status
+
+READ = 65536
+ENTER = (b"\r", b"\x1b[13u")
+FOCUS_IN, FOCUS_OUT = b"\x1b[I", b"\x1b[O"
+
+
+class Log:
+    """Where helpers note their errors: when, which session, what kind and where. Never what a message held."""
+
+    def __init__(self, places: Places, session_id: str) -> None:
+        self.path = places.log
+        self.session_id = session_id
+
+    def error(self, exc: BaseException) -> None:
+        place = "?"
+        step = exc.__traceback__
+        while step is not None:
+            place = f"{os.path.basename(step.tb_frame.f_code.co_filename)}:{step.tb_lineno}"
+            step = step.tb_next
+        line = f"{records.timestamp()} {self.session_id} {type(exc).__name__} {place}\n".encode()
+        try:
+            handle = os.open(self.path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        except OSError:
+            return
+        with os.fdopen(handle, "r+b") as log:
+            fcntl.flock(log, fcntl.LOCK_EX)
+            size = log.seek(0, os.SEEK_END)
+            if size + len(line) > LOG_LIMIT:
+                log.seek(size - LOG_LIMIT // 2)
+                kept = log.read().partition(b"\n")[2]
+                log.seek(0)
+                log.truncate()
+                log.write(kept)
+            log.write(line)
+
+
+class Window:
+    """One connection: what it is, what waits to be sent to it and what it typed that the agent has not read."""
+
+    def __init__(self, connection: socket.socket, now: float) -> None:
+        self.connection = connection
+        self.end = wire.HelperEnd(now)
+        self.size = (80, 24)
+        self.pixels = (0, 0)
+        self.any_size = False
+        self.facts: dict = {}
+        self.facts_complete = False
+        self.focused = False
+        self.parked = False
+        self.paused = False
+        self.slow = False
+        self.left = False
+        self.shape = screen.CLEAN
+        self.input: deque[bytes] = deque()
+        self.input_size = 0
+        self.pasting = False
+        self.closing = False
+        self._frames: deque[tuple[bytes, bool, Optional[tuple]]] = deque()
+        self._sending = b""
+        self.counted = 0
+        self.full_since: Optional[float] = None
+
+    @property
+    def role(self) -> Optional[str]:
+        return self.end.role
+
+    @property
+    def shows(self) -> bool:
+        return self.role in ("drive", "watch") and not (self.parked or self.paused)
+
+    @property
+    def waiting(self) -> bool:
+        return bool(self._sending or self._frames)
+
+    def fits(self, size: tuple[int, int]) -> bool:
+        return self.any_size or (self.size[0] >= size[0] and self.size[1] >= size[1])
+
+    def send(self, frame: bytes, shape: Optional[tuple] = None) -> None:
+        self._frames.append((frame, False, shape))
+
+    def show(self, data: bytes, shape: tuple, counted: bool = True) -> None:
+        """Queue output in whole frames. A picture is not counted, or a slow window could never get one."""
+        for start in range(0, len(data), wire.LARGEST):
+            frame = wire.frame("O", data[start:start + wire.LARGEST])
+            self._frames.append((frame, counted, shape))
+            self.counted += len(frame) if counted else 0
+        if self.counted > WINDOW_QUEUE:
+            self.slow = True
+            self.drop()
+
+    def drop(self) -> None:
+        """Forget the output that was not begun; what its terminal has switched on is then known from what was."""
+        self._frames = deque(each for each in self._frames if each[0][:1] != b"O")
+        self.counted = 0
+
+    def queued_shape(self) -> tuple:
+        """What its terminal will have switched on once everything queued has arrived."""
+        return next((shape for _frame, _counted, shape in reversed(self._frames) if shape is not None), self.shape)
+
+    def flush(self, now: float) -> None:
+        """Send what the connection takes without waiting."""
+        while self.waiting:
+            if not self._sending:
+                self._sending, counted, shape = self._frames.popleft()
+                self.shape = self.shape if shape is None else shape
+                self.counted -= len(self._sending) if counted else 0
+            try:
+                sent = self.connection.send(self._sending)
+            except (BlockingIOError, InterruptedError):
+                break
+            self._sending = self._sending[sent:]
+        if self.counted < WINDOW_QUEUE // 2:
+            self.full_since = None
+        elif self.full_since is None:
+            self.full_since = now
+
+
+class Helper:
+    def __init__(self, session_id: str, channel: socket.socket) -> None:
+        self.id = session_id
+        self.channel: Optional[socket.socket] = channel
+        self.env = procs.environ() or dict(os.environ)
+        self.places = places_mod.resolve(self.env)
+        self.log = Log(self.places, session_id)
+        self.windows: list[Window] = []
+        self.control: Optional[Window] = None
+        self.last_typed: Optional[Window] = None
+        self.last_enter: Optional[Window] = None
+        self.last_input_at: Optional[str] = None
+        self.questions = questions.Queue()
+        self.status = Status(time.time())
+        self.claim: Optional[live.Claim] = None
+        self.server: Optional[socket.socket] = None
+        self.started = False
+        self.exit: Optional[tuple[Optional[int], Optional[int]]] = None
+        self.stop_cause: Optional[str] = None
+        self.stop_started = False
+        self.registered = False
+        self.kill_at: Optional[float] = None
+        self.finish_at: Optional[float] = None
+        self.nudge_at: Optional[float] = None
+        self.tell_windows_at: Optional[float] = None
+        self.told_windows_at = float("-inf")
+        self.told_windows: Optional[dict] = None
+        self.answers = b""
+        self.writing = b""
+        self.paster: Optional[Window] = None
+        self.paste_until = 0.0
+        self.agent_focus = True
+        self.start_until = time.monotonic() + 2 * START_WAIT
+        self._masks: dict[int, int] = {}
+        self._poll = select.poll()
+
+    # The start
+
+    def prepare(self, job: dict) -> None:
+        """Everything that can fail before the agent runs. Nothing here starts it."""
+        places_mod.prepare(self.places)
+        path = places_mod.check_socket_path(self.places.socket(self.id))
+        self.job = job
+        self.adapter = adapters.by_name(job["agent"])
+        if self.adapter is None:
+            raise CannotStart("this agent is not known here")
+        live.sweep(self.places)
+        self.conversation: Optional[str] = job.get("conversation")
+        self.size = (job["cols"], job["rows"])
+        self.pixels = tuple(job["px"])
+        self.scanner = screen.Scanner(*self.size, self.pixels)
+        self.folder = os.getcwd()
+        if self.conversation:
+            self.claim = live.Claim(self.places, self.adapter.name, self.conversation, self.id)
+        self._open_terminal(job["settings"])
+        self._fork_agent()
+        # The agent keeps the limit it was given: it was forked before this one is lowered.
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        os.chdir("/")
+        me = procs.identity(os.getpid())
+        assert me is not None
+        self.agent = {"name": self.adapter.name, **(procs.identity(self.agent_pid) or {})}
+        self.facts = {"pid": me["pid"], "start": me["start"], "version": product_version(), "proto": PROTO,
+                      "socket": path}
+        self.started_at = records.timestamp()
+        self._write_live()
+        self.server = wire.listen(path)
+
+    def _open_terminal(self, settings: list) -> None:
+        if os.getsid(0) != os.getpid():
+            os.setsid()
+        self.master, self.slave = os.openpty()
+        fcntl.ioctl(self.slave, termios.TIOCSCTTY, 0)
+        control = [bytes(each) if isinstance(each, list) else each for each in settings[6]]
+        termios.tcsetattr(self.slave, termios.TCSANOW, [*settings[:6], control])
+        self._set_size(*self.size)
+        os.set_blocking(self.master, False)
+
+    def _set_size(self, cols: int, rows: int) -> None:
+        fcntl.ioctl(self.master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, *self.pixels))
+
+    def _fork_agent(self) -> None:
+        """Fork the process the agent will be. It waits for the first window and ends if none comes."""
+        go_read, self.go = os.pipe()
+        self.outcome, outcome_write = os.pipe()
+        # Handing the terminal to the agent would stop this process otherwise, as it is not in the front group then.
+        signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+        self.agent_pid = os.fork()
+        if self.agent_pid == 0:
+            try:
+                os.close(self.go)
+                self._become_agent(go_read, outcome_write)
+            finally:
+                os._exit(127)
+        os.close(go_read)
+        os.close(outcome_write)
+        try:
+            os.setpgid(self.agent_pid, self.agent_pid)
+        except OSError:
+            pass
+
+    def _become_agent(self, go: int, outcome: int) -> None:
+        os.setpgid(0, 0)
+        if os.read(go, 1) != b"g":
+            return
+        os.tcsetpgrp(self.slave, os.getpid())
+        for target in (0, 1, 2):
+            os.dup2(self.slave, target)
+        os.closerange(3, outcome)
+        os.closerange(outcome + 1, 65536)
+        for number in (signal.SIGPIPE, signal.SIGXFSZ, signal.SIGTTOU):
+            signal.signal(number, signal.SIG_DFL)
+        env = {**self.env, **self.job.get("env", {}), "CFAB_SESSION_ID": self.id}
+        try:
+            procs.run_program(self.job["program"], self.job["argv"], env)
+        except OSError as exc:
+            os.write(outcome, str(exc.errno).encode())
+
+    def _write_live(self) -> None:
+        live.write_live(self.places, live.make_live(
+            self.id, self.agent, self.facts, self.folder, state_dir=self.places.state,
+            store=places_mod.store_path(self.env), start_options=self.job.get("start_options"),
+            started_at=self.started_at, conversation=self.conversation))
+
+    def say(self, word: str, **more: object) -> None:
+        """Tell the launcher how far the start is."""
+        if self.channel is None:
+            return
+        try:
+            self.channel.sendall((json.dumps({"say": word, **more}) + "\n").encode())
+        except OSError:
+            pass
+
+    # The loop
+
+    def run(self) -> None:
+        for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGCHLD):
+            signal.signal(number, lambda *_: None)
+        for number in (signal.SIGINT, signal.SIGQUIT, signal.SIGTSTP, signal.SIGTTIN):
+            signal.signal(number, signal.SIG_IGN)
+        self.wake, wake_write = os.pipe()
+        os.set_blocking(self.wake, False)
+        os.set_blocking(wake_write, False)
+        signal.set_wakeup_fd(wake_write, warn_on_full_buffer=False)
+        self.say("ready", helper=procs.identity(os.getpid()), agent=self.agent)
+        while not self._finished():
+            self._turn()
+
+    def _finished(self) -> bool:
+        if self.exit is None:
+            return self.agent_pid == 0
+        now = time.monotonic()
+        return now >= (self.finish_at or now) or not any(window.waiting for window in self.windows)
+
+    def _turn(self) -> None:
+        self._watch()
+        for number, happened in self._poll.poll(self._timeout()):
+            self._handle(number, happened)
+        now = time.monotonic()
+        self._timers(now)
+        self._feed_agent()
+        for window in list(self.windows):
+            self._guard(window, lambda each: each.flush(now))
+            if window.slow and not window.waiting and self.exit is None:
+                window.slow = False
+                self._guard(window, self._refresh)
+                self._guard(window, lambda each: each.flush(now))
+            if window.closing and not window.waiting:
+                self._close(window)
+
+    def _guard(self, window: Window, action: Callable[[Window], object]) -> None:
+        """An error that concerns one window ends that window and nothing else."""
+        try:
+            action(window)
+        except (ConnectionError, BrokenPipeError):
+            self._close(window)
+        except Exception as exc:  # noqa: BLE001
+            self.log.error(exc)
+            self._close(window)
+
+    def _watch(self) -> None:
+        """Say which files to wait for. One that is not wanted now is still told when it breaks."""
+        wanted = {self.wake: select.POLLIN}
+        if self.server is not None:
+            wanted[self.server.fileno()] = select.POLLIN
+        if self.channel is not None:
+            wanted[self.channel.fileno()] = select.POLLIN
+        if self.outcome >= 0:
+            wanted[self.outcome] = select.POLLIN
+        if self.exit is None:
+            now = time.monotonic()
+            held = any(window.full_since is not None and now < window.full_since + WINDOW_GRACE
+                       for window in self.windows)
+            to_write = self.writing or self._next_input_ready()
+            wanted[self.master] = (0 if held else select.POLLIN) | (select.POLLOUT if to_write else 0)
+        for window in self.windows:
+            reads = 0 if window.closing or window.input_size >= AGENT_INPUT else select.POLLIN
+            wanted[window.connection.fileno()] = reads | (select.POLLOUT if window.waiting else 0)
+        for number in set(self._masks) - set(wanted):
+            self._poll.unregister(number)
+        for number, mask in wanted.items():
+            if self._masks.get(number) != mask:
+                self._poll.register(number, mask)
+        self._masks = wanted
+
+    def _deadlines(self) -> list[float]:
+        ends = [self.kill_at, self.finish_at, self.nudge_at, self.tell_windows_at, self.questions.deadline()]
+        ends += [window.end.deadline for window in self.windows if window.role is None]
+        ends += [window.full_since + WINDOW_GRACE for window in self.windows
+                 if window.full_since is not None and time.monotonic() < window.full_since + WINDOW_GRACE]
+        if self.paster is not None:
+            ends.append(self.paste_until)
+        if not self.started:
+            ends.append(self.start_until)
+        settles = self.status.deadline()
+        if settles is not None:
+            ends.append(time.monotonic() + settles - time.time())
+        return [end for end in ends if end is not None]
+
+    def _timeout(self) -> Optional[float]:
+        ends = self._deadlines()
+        return max(0.0, (min(ends) - time.monotonic()) * 1000 + 0.5) if ends else None
+
+    def _timers(self, now: float) -> None:
+        self.questions.tick(now)
+        self._settle_questions()
+        if self.status.tick(time.time()):
+            self._status_changed()
+        if self.kill_at is not None and now >= self.kill_at:
+            self.kill_at = None
+            self._signal_agent(signal.SIGKILL)
+        if self.nudge_at is not None and now >= self.nudge_at:
+            self.nudge_at = None
+            self._set_size(*self.size)
+        if self.tell_windows_at is not None and now >= self.tell_windows_at:
+            self._tell_windows(now)
+        if self.paster is not None and now >= self.paste_until:
+            self.paster = None
+        for window in list(self.windows):
+            if window.role is None and window.end.late(now):
+                self._close(window)
+        if not self.started and now >= self.start_until:
+            self._give_up()
+
+    def _give_up(self) -> None:
+        """End without an agent: nobody came for it, or it could not be started."""
+        os.close(self.go) if self.go >= 0 else None
+        self.go = -1
+        self.agent_pid = 0
+
+    def _handle(self, number: int, happened: int) -> None:
+        if number == self.wake:
+            self._signals()
+        elif self.server is not None and number == self.server.fileno():
+            self._accept()
+        elif self.channel is not None and number == self.channel.fileno():
+            self._channel_ready()
+        elif number == self.outcome:
+            self._agent_started()
+        elif number == self.master:
+            if happened & (select.POLLIN | select.POLLHUP | select.POLLERR):
+                self._read_agent()
+        else:
+            window = next((each for each in self.windows if each.connection.fileno() == number), None)
+            if window is not None and happened & ~select.POLLOUT:
+                self._guard(window, self._read_window)
+
+    def _channel_ready(self) -> None:
+        """The launcher says nothing more; what can be read is its end."""
+        try:
+            ended = self.channel.recv(100) == b""  # type: ignore[union-attr]
+        except (BlockingIOError, InterruptedError):
+            return
+        except OSError:
+            ended = True
+        if ended:
+            self._drop_channel()
+            if not self.started and self.go >= 0:
+                self._give_up()
+
+    def _drop_channel(self) -> None:
+        if self.channel is not None:
+            self.channel.close()
+            self.channel = None
+
+    def _agent_started(self) -> None:
+        """The other end of this pipe closes when the agent's program has replaced the waiting process."""
+        failure = os.read(self.outcome, 100)
+        os.close(self.outcome)
+        self.outcome = -1
+        if self.agent_pid == 0:
+            return
+        if failure or self.exit is not None and not self.started:
+            number = int(failure or b"0")
+            self.say("failed", reason=f"{self.job['argv'][0]} cannot be started ({os.strerror(number)})", program=True)
+            self.agent_pid = 0
+            return
+        self.started = True
+        live.write_index(self.places, self.agent, self.id)
+        self.say("started")
+        self._drop_channel()
+
+    def _signals(self) -> None:
+        try:
+            numbers = os.read(self.wake, 100)
+        except (BlockingIOError, InterruptedError):
+            return
+        if signal.SIGCHLD in numbers:
+            self._agent_changed()
+        if signal.SIGTERM in numbers or signal.SIGHUP in numbers:
+            self._told_to_stop()
+
+    def _told_to_stop(self) -> None:
+        """The computer shuts down or the user logs out."""
+        if not self.started:
+            self._give_up()
+            return
+        if self.stop_cause is None:
+            self.stop_cause = "computer_stopped"
+        self._ask_to_stop(signal.SIGTERM)
+
+    def _ask_to_stop(self, number: int) -> None:
+        if self.exit is None and not self.stop_started:
+            self.stop_started = True
+            self.kill_at = time.monotonic() + KILL_WAIT
+            self._signal_agent(number)
+            self._signal_agent(signal.SIGCONT)
+
+    def _signal_agent(self, number: int) -> None:
+        if self.agent_pid > 0 and self.exit is None:
+            try:
+                os.killpg(self.agent_pid, number)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+    def _agent_changed(self) -> None:
+        while self.agent_pid > 0 and self.exit is None:
+            change = os.waitid(os.P_PID, self.agent_pid, os.WEXITED | os.WSTOPPED | os.WNOHANG | os.WNOWAIT)
+            if change is None:
+                return
+            if change.si_code != os.CLD_STOPPED and self.kill_at is not None:
+                # The rest of its group goes with it, while its number can belong to nobody else yet.
+                self._signal_agent(signal.SIGKILL)
+            _pid, status = os.waitpid(self.agent_pid, os.WUNTRACED)
+            if os.WIFSTOPPED(status):
+                if os.WSTOPSIG(status) == signal.SIGTSTP:
+                    self._agent_suspended()
+                continue
+            code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else None
+            self._agent_ended(code, os.WTERMSIG(status) if os.WIFSIGNALED(status) else None)
+
+    def _agent_suspended(self) -> None:
+        """Only the window that typed last goes to the background. The session goes on for the others."""
+        self._signal_agent(signal.SIGCONT)
+        window = self.last_typed or self.control
+        if window is not None:
+            window.paused = True
+            window.send(wire.message("suspend", "helper"), screen.CLEAN)
+
+    def _agent_ended(self, code: Optional[int], number: Optional[int]) -> None:
+        self._drain()
+        self.exit = (code, number)
+        self.kill_at = self.nudge_at = None
+        self.finish_at = time.monotonic() + LAST_OUTPUT_WAIT
+        if not self.started:
+            return
+        name = signal.Signals(number).name if number else None
+        for window in self.windows:
+            if window.role in ("drive", "watch"):
+                window.send(wire.message("exit", "helper", code=code, signal=name, how=self.how()[0]))
+
+    def how(self) -> tuple[str, str]:
+        """How the session ended, and why, in the record's words."""
+        code, number = self.exit or (None, None)
+        if self.stop_cause == "end":
+            return "ended", "end"
+        if self.stop_cause:
+            return "unexpected", self.stop_cause
+        if number:
+            return "unexpected", "signal"
+        return ("ended", "exit") if code == 0 else ("unexpected", "crash")
+
+    def _drain(self) -> None:
+        """The agent's last output; a child it left behind may go on writing, so not without end."""
+        for _ in range(1024):
+            if not self._read_agent():
+                break
+        self._deliver(self.scanner.finish())
+
+    # From the agent to the windows
+
+    def _read_agent(self) -> bool:
+        try:
+            data = os.read(self.master, READ)
+        except (BlockingIOError, InterruptedError):
+            return False
+        except OSError as exc:
+            if exc.errno != errno.EIO:
+                raise
+            return False
+        self._deliver(self.scanner.feed(data))
+        return bool(data)
+
+    def _deliver(self, events: list[screen.Event]) -> None:
+        shown = False
+        for event in events:
+            if event.kind == "ask":
+                self.questions.ask(event.question, time.monotonic())  # type: ignore[arg-type]
+            elif event.kind == "control":
+                if self.control is not None and self.control.shows and not self.control.slow:
+                    self.control.show(event.data, event.shape)
+            elif event.kind == "report":
+                if self.status.report(screen.report_body(event.data), time.time()):
+                    self._status_changed()
+                self._show(event, reports=True)
+            else:
+                shown = True
+                self._show(event)
+        if shown and self.status.output(time.time()):
+            self._status_changed()
+        self._settle_questions()
+
+    def _show(self, event: screen.Event, reports: bool = False) -> None:
+        for window in self.windows:
+            if window.shows and not window.slow and (not reports or window.facts.get("status")):
+                window.show(event.data, event.shape)
+
+    def _settle_questions(self) -> None:
+        self.answers += self.questions.take_answers()
+        for question in self.questions.take_questions():
+            if self.control is not None:
+                self.control.send(wire.message("ask", "helper", kind=question.kind,
+                                               text=question.text.decode("latin-1")))
+
+    def _status_changed(self) -> None:
+        for window in self.windows:
+            if window.role in ("drive", "watch"):
+                window.send(wire.message("status", "helper", status=self.status.as_record()))
+
+    def _windows_open(self) -> int:
+        return sum(window.role in ("drive", "watch") for window in self.windows)
+
+    def _windows_fact(self) -> dict:
+        return {"open": self._windows_open(), "last_input_at": self.last_input_at}
+
+    def _windows_changed(self) -> None:
+        if self.tell_windows_at is None and self._windows_fact() != self.told_windows:
+            self.tell_windows_at = max(time.monotonic(), self.told_windows_at + WINDOWS_EVERY)
+
+    def _tell_windows(self, now: float) -> None:
+        self.tell_windows_at, self.told_windows_at, self.told_windows = None, now, self._windows_fact()
+        for window in self.windows:
+            if window.role in ("drive", "watch"):
+                window.send(wire.message("windows", "helper", **self.told_windows))
+
+    # From the windows to the agent
+
+    def _next_input_ready(self) -> bool:
+        return bool(self.answers and self.paster is None or self._typist())
+
+    def _typist(self) -> Optional[Window]:
+        """Whose input is next. A paste is finished before anybody else's input goes in."""
+        if self.paster is not None:
+            return self.paster if self.paster.input else None
+        return next((window for window in self.windows if window.input), None)
+
+    def _feed_agent(self) -> None:
+        if self.exit is not None:
+            return
+        while True:
+            if not self.writing:
+                self.writing = self._next_input()
+                if not self.writing:
+                    return
+            try:
+                self.writing = self.writing[os.write(self.master, self.writing):]
+            except (BlockingIOError, InterruptedError):
+                return
+            except OSError as exc:
+                if exc.errno != errno.EIO:
+                    raise
+                self.writing = b""
+                return
+
+    def _next_input(self) -> bytes:
+        if self.answers and self.paster is None:
+            answers, self.answers = self.answers, b""
+            return answers
+        window = self._typist()
+        if window is None:
+            return b""
+        data = window.input.popleft()
+        window.input_size -= len(data)
+        begun, ended = data.rfind(typed.PASTE_START), data.rfind(typed.PASTE_END)
+        if begun > ended:
+            self.paster = window
+        elif ended >= 0:
+            self.paster = None
+        if self.paster is not None:
+            self.paste_until = time.monotonic() + PASTE_WAIT
+        return data
+
+    # The windows
+
+    def _accept(self) -> None:
+        connection = wire.accept(self.server)  # type: ignore[arg-type]
+        if connection is not None:
+            self.windows.append(Window(connection, time.monotonic()))
+
+    def _read_window(self, window: Window) -> None:
+        room = READ if window.role is None else max(1, min(READ, AGENT_INPUT - window.input_size))
+        try:
+            data = window.connection.recv(room)
+        except (BlockingIOError, InterruptedError):
+            return
+        if not data:
+            self._close(window)
+            return
+        for kind, item in window.end.feed(data, time.monotonic()):
+            if window not in self.windows:
+                return
+            if kind == "hello":
+                self._attach(window, item)  # type: ignore[arg-type]
+            elif kind == "J":
+                self._message(window, item)  # type: ignore[arg-type]
+            else:
+                self._bytes(window, kind, item)  # type: ignore[arg-type]
+        if window.end.closed:
+            if window.end.refusal:
+                window.send(window.end.refusal)
+                window.closing = True
+            else:
+                self._close(window)
+
+    def _bytes(self, window: Window, kind: str, data: bytes) -> None:
+        if window.role != "drive" or window.parked or not data:
+            return
+        if kind == "K":
+            self._take_control(window)
+            self.last_typed = window
+            if any(each in data for each in ENTER):
+                self.last_enter = window
+            self.last_input_at = records.timestamp()
+            self._windows_changed()
+            window.input.append(data)
+            window.input_size += len(data)
+        elif window is self.control:
+            if kind == "A":
+                self.questions.reply(data, time.monotonic())
+                self._settle_questions()
+            elif questions.REPLIES["scheme"].fullmatch(data) is None or questions.wanted_by(self.scanner.modes, data):
+                window.input.append(data)
+                window.input_size += len(data)
+
+    def _attach(self, window: Window, hello: dict) -> None:
+        if window.role == "control":
+            window.send(self._welcome(window))
+            return
+        window.size, window.pixels = wire.size_of(hello), tuple(hello["px"])  # type: ignore[assignment]
+        window.any_size = hello["any_size"]
+        window.facts = questions.clean_facts(hello["facts"])
+        first = self.go >= 0
+        window.send(self._welcome(window))
+        self._windows_changed()
+        if first:
+            self.size = (0, 0) if window.role == "drive" else self.size
+            if window.role == "drive":
+                window.focused = True
+                self._take_control(window)
+            os.write(self.go, b"g")
+            os.close(self.go)
+            self.go = -1
+            return
+        if hello["history"]:
+            window.show(self.scanner.history(window.size[0]), screen.CLEAN, counted=False)
+        if window.role == "drive":
+            window.focused = True
+            self._focus_changed()
+            self._take_control(window, attaching=True)
+        elif window.fits(self.size):
+            self._refresh(window)
+        else:
+            self._park(window)
+
+    def _welcome(self, window: Window) -> bytes:
+        return window.end.welcome(session=self.id, agent=self.adapter.name, version=self.facts["version"],
+                                  cols=self.size[0], rows=self.size[1], registered=self.registered,
+                                  status=self.status.as_record())
+
+    def _take_control(self, window: Window, attaching: bool = False) -> None:
+        """Give a window control: its size becomes the session's, and its terminal answers from now on."""
+        now = time.monotonic()
+        changed = window.size != self.size
+        if window is not self.control:
+            self.control = window
+            self.questions.set_window(True, now)
+            self.questions.set_facts(window.facts, window.facts_complete, now)
+            self._settle_questions()
+        if changed or (window.pixels != self.pixels and window.pixels != (0, 0)):
+            self._resize(window.size, window.pixels, attaching and window)
+        if attaching or window.parked:
+            window.parked = False
+            self._refresh(window, drawn=changed)
+
+    def _resize(self, size: tuple[int, int], pixels: tuple[int, int], attaching: object = None) -> None:
+        self.size, self.pixels, self.nudge_at = size, pixels, None
+        self.scanner.resize(*size, pixels)
+        self.status.redraw_asked(time.time())
+        self._set_size(*size)
+        for window in self.windows:
+            if window.role not in ("drive", "watch"):
+                continue
+            window.send(wire.message("size", "helper", cols=size[0], rows=size[1]))
+            if window is attaching or window is self.control:
+                continue
+            self._check_fit(window, drawn=True)
+
+    def _check_fit(self, window: Window, drawn: bool = False) -> None:
+        fits = window.fits(self.size)
+        if window.parked and fits:
+            window.parked = False
+            window.send(wire.message("unparked", "helper"))
+            self._refresh(window, drawn)
+        elif not fits:
+            self._park(window)
+
+    def _park(self, window: Window) -> None:
+        window.parked = True
+        window.send(wire.message("parked", "helper", cols=self.size[0], rows=self.size[1]), screen.CLEAN)
+
+    def _refresh(self, window: Window, drawn: bool = False) -> None:
+        """A complete picture: the modes, then a redraw by the agent. *drawn*: a new size already asks for it."""
+        if window.parked or window.paused:
+            return
+        modes = self.scanner.modes
+        picture = screen.undo_shape(window.queued_shape()) + screen.RESET + b"\x1b[r" + modes.restore()
+        window.show(picture, modes.shape(), counted=False)
+        if not drawn and self.exit is None and self.nudge_at is None:
+            # The agents redraw only when the size changes, so it changes for a moment.
+            cols, rows = self.size
+            self.status.redraw_asked(time.time())
+            self._set_size(cols, rows - 1 if rows > 1 else rows + 1)
+            self.nudge_at = time.monotonic() + REDRAW_AFTER
+
+    def _focus_changed(self) -> None:
+        focused = any(window.focused for window in self.windows)
+        if focused != self.agent_focus:
+            self.agent_focus = focused
+            if self.scanner.modes.is_on(1004):
+                self.answers += FOCUS_IN if focused else FOCUS_OUT
+
+    def _message(self, window: Window, message: dict) -> None:
+        name = message["t"]
+        if window.role == "control":
+            handler = getattr(self, "_control_" + name, None)
+        elif name in ("size", "facts", "focus", "pause", "resume", "take_control", "leave"):
+            handler = getattr(self, "_window_" + name)
+        else:
+            handler = None
+        if handler is not None:
+            handler(window, message)
+
+    def _window_size(self, window: Window, message: dict) -> None:
+        size = wire.size_of(message)
+        if size is None:
+            return
+        window.size, window.pixels = size, wire.pixels_of(message)
+        if window is self.control:
+            if (window.size, window.pixels) != (self.size, self.pixels):
+                self._resize(window.size, window.pixels)
+        elif window.paused:
+            window.parked = not window.fits(self.size)
+        else:
+            self._check_fit(window)
+
+    def _window_facts(self, window: Window, message: dict) -> None:
+        window.facts.update(questions.clean_facts(message.get("facts")))
+        window.facts_complete = window.facts_complete or message.get("complete") is True
+        if window is self.control:
+            self.questions.set_facts(window.facts, window.facts_complete, time.monotonic())
+            self._settle_questions()
+
+    def _window_focus(self, window: Window, message: dict) -> None:
+        window.focused = message.get("focus") is True
+        self._focus_changed()
+
+    def _window_pause(self, window: Window, _message: dict) -> None:
+        """The window has put its terminal back, and the output on its way to it goes nowhere."""
+        window.paused = True
+        window.drop()
+        window.shape = screen.CLEAN
+
+    def _window_resume(self, window: Window, _message: dict) -> None:
+        """The size tells the window where the output it must not show ends."""
+        window.paused = False
+        window.send(wire.message("size", "helper", cols=self.size[0], rows=self.size[1]))
+        if window is not self.control and not window.fits(self.size):
+            self._park(window)
+        else:
+            window.parked = False
+            self._refresh(window)
+
+    def _window_take_control(self, window: Window, _message: dict) -> None:
+        if window.role != "drive":
+            return
+        was_parked = window.parked
+        if was_parked:
+            window.send(wire.message("unparked", "helper"))
+        self._take_control(window)
+
+    def _window_leave(self, window: Window, _message: dict) -> None:
+        window.left = True
+        self._close(window)
+
+    def _control_info(self, window: Window, _message: dict) -> None:
+        window.send(wire.message("info", "helper", status=self.status.as_record(), windows=self._windows_fact(),
+                                 cols=self.size[0], rows=self.size[1], conversation=self.conversation,
+                                 registered=self.registered))
+
+    def _control_list_requested(self, window: Window, _message: dict) -> None:
+        """Open the list where the command was typed, or where the control is."""
+        target = self.last_enter or self.control
+        if target is not None:
+            target.send(wire.message("open_list", "helper"))
+        window.send(wire.message("list_opened", "helper", opened=target is not None))
+
+    def _control_end(self, window: Window, _message: dict) -> None:
+        window.send(wire.message("ending", "helper"))
+        self.stop_cause = "end"
+        self._ask_to_stop(signal.SIGTERM)
+
+    def _close(self, window: Window) -> None:
+        if window not in self.windows:
+            return
+        self.windows.remove(window)
+        window.connection.close()
+        shown = window.role in ("drive", "watch")
+        for name in ("last_typed", "last_enter", "paster"):
+            if getattr(self, name) is window:
+                setattr(self, name, None)
+        if window is self.control:
+            others = [each for each in self.windows if each.role == "drive"]
+            self.control = others[-1] if others else None
+            now = time.monotonic()
+            self.questions.set_window(self.control is not None, now)
+            if self.control is not None:
+                self.questions.set_facts(self.control.facts, self.control.facts_complete, now)
+            self._settle_questions()
+        if shown:
+            self._focus_changed()
+            self._windows_changed()
+            if self._windows_open() == 0:
+                self._last_window_closed()
+
+    def _last_window_closed(self) -> None:
+        """A session nobody registered ends with its last window, as with a closing terminal."""
+        if not self.registered and self.started:
+            self._ask_to_stop(signal.SIGHUP)
+
+    # The end
+
+    def clean_up(self) -> None:
+        for window in list(self.windows):
+            window.connection.close()
+        if self.server is not None:
+            self.server.close()
+            _remove(self.places.socket(self.id))
+        agent = getattr(self, "agent", None)
+        if agent is not None and agent.get("start") is not None:
+            live.remove_index(self.places, agent)
+            _remove(live.live_path(self.places, self.id))
+        if self.claim is not None:
+            self.claim.release()
+
+
+def _remove(path: str) -> None:
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+def _read_job(channel: socket.socket) -> dict:
+    """What to start. It is only given to a helper that asks, so one that wakes up too late gets nothing."""
+    channel.sendall(b'{"say": "awake"}\n')
+    data = b""
+    channel.settimeout(START_WAIT)
+    while not data.endswith(b"\n"):
+        more = channel.recv(READ)
+        if not more:
+            raise CannotStart("the start was given up")
+        data += more
+    channel.settimeout(None)
+    return json.loads(data)
+
+
+def main(arguments: list[str]) -> int:
+    """``helper --id <id> --channel <file number>``; what to start comes over the channel, out of every log."""
+    given = dict(zip(arguments[::2], arguments[1::2]))
+    channel = socket.socket(fileno=int(given["--channel"]))
+    channel.set_inheritable(False)
+    helper = Helper(given["--id"], channel)
+    try:
+        try:
+            helper.prepare(_read_job(channel))
+        except live.Taken as exc:
+            helper.say("failed", reason=str(exc), taken=exc.holder)
+            return 1
+        except (CannotStart, NotPrivate, OSError, ValueError) as exc:
+            helper.say("failed", reason=str(exc) or type(exc).__name__)
+            return 1
+        helper.run()
+    except Exception as exc:  # noqa: BLE001
+        helper.log.error(exc)
+        helper.say("failed", reason=type(exc).__name__)
+        return 1
+    finally:
+        helper.clean_up()
+    return 0

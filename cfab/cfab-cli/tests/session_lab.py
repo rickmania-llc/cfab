@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import termios
 import time
 from pathlib import Path
 from typing import Callable, Optional, TypeVar
 
+from cfab_cli.sessionlib import procs, wire
 from tests.terminal_model import Terminal
 
 FAKE_AGENTS = Path(__file__).resolve().parent / "fake_agents"
@@ -19,6 +23,7 @@ SESSIONS_DIR = Path(__file__).resolve().parents[2] / "deploy" / "sessions"
 CLI_ROOT = Path(__file__).resolve().parents[1]
 CFAB = [sys.executable, "-c", "from cfab_cli.cli import cli; cli()"]
 SYSTEM_PATH = "/usr/bin:/bin"
+PYTHON = "/usr/bin/python3"
 
 T = TypeVar("T")
 
@@ -33,6 +38,156 @@ def wait_for(probe: Callable[[], T], limit: float = 10.0, what: str = "") -> T:
         if time.monotonic() > end:
             raise AssertionError(f"waited {limit}s for {what or getattr(probe, '__name__', 'a condition')}")
         time.sleep(0.005)
+
+
+class Client:
+    """A window without a terminal: it speaks the contract to a helper and keeps all it is told."""
+
+    def __init__(self, path: str) -> None:
+        self.socket = socket.socket(socket.AF_UNIX)
+        self.socket.settimeout(10)
+        self.socket.connect(path)
+        self.decoder = wire.Decoder()
+        self.frames: list[tuple[str, bytes]] = []
+        self.output = b""
+        self.messages: list[dict] = []
+        self.ended = False
+
+    def hello(self, role: str = "drive", size: tuple = (100, 30), **fields) -> "Client":
+        self.say("hello", proto=1, min_proto=1, client="test", version="1", role=role, cols=size[0], rows=size[1],
+                 **{"px": [1000, 600], "history": True, "any_size": False, "facts": {}, **fields})
+        return self
+
+    def say(self, name: str, **fields) -> None:
+        self.send("J", json.dumps({"t": name, **fields}).encode())
+
+    def send(self, kind: str, data: bytes) -> None:
+        self.socket.sendall(wire.frame(kind, data))
+
+    def type(self, text) -> None:
+        self.send("K", text.encode() if isinstance(text, str) else text)
+
+    def facts(self, complete: bool = True, **facts) -> None:
+        self.say("facts", facts=facts, complete=complete)
+
+    def pump(self, wait: float = 0.01) -> bool:
+        """Read once; False when nothing came or the connection has ended."""
+        if self.ended:
+            return False
+        self.socket.settimeout(wait)
+        try:
+            data = self.socket.recv(65536)
+        except (TimeoutError, BlockingIOError):
+            return False
+        except ConnectionResetError:
+            data = b""
+        finally:
+            self.socket.settimeout(10)
+        if not data:
+            self.ended = True
+            return False
+        for kind, payload in self.decoder.feed(data):
+            self.frames.append((kind, payload))
+            if kind == "O":
+                self.output += payload
+            elif kind == "J":
+                self.messages.append(json.loads(payload))
+        return True
+
+    def wait(self, probe: Callable[["Client"], T], limit: float = 10.0, what: str = "") -> T:
+        end = time.monotonic() + limit
+        while True:
+            found = probe(self)
+            if found:
+                return found
+            if time.monotonic() > end:
+                raise AssertionError(f"waited {limit}s for {what or 'a client'}; ended: {self.ended}, "
+                                     f"{self.messages[-3:]}, {self.output[-200:]!r}")
+            self.pump()
+
+    def message(self, name: str, count: int = 1, limit: float = 10.0) -> dict:
+        found = self.wait(lambda c: (each := c.named(name)) and len(each) >= count and each, limit, name)
+        return found[count - 1]
+
+    def named(self, name: str) -> list[dict]:
+        return [each for each in self.messages if each["t"] == name]
+
+    def wait_output(self, data, limit: float = 10.0) -> None:
+        wanted = data.encode() if isinstance(data, str) else data
+        self.wait(lambda c: wanted in c.output, limit, repr(data))
+
+    def wait_end(self, limit: float = 10.0) -> None:
+        self.wait(lambda c: c.ended, limit, "the end of the connection")
+
+    def quiet(self, seconds: float = 0.2) -> None:
+        """Read until nothing came for this long."""
+        while self.pump(seconds):
+            pass
+
+    def close(self) -> None:
+        self.socket.close()
+        self.ended = True
+
+
+class HeldSession:
+    """A helper this test started, with the windows on it."""
+
+    def __init__(self, lab: "SessionLab", start) -> None:
+        self.lab = lab
+        self.start = start
+        self.id = start.session_id
+        self.helper = start.helper
+        self.agent = start.agent
+        self.first: Optional[Client] = None
+
+    @property
+    def pid(self) -> int:
+        return self.agent["pid"]
+
+    @property
+    def socket(self) -> str:
+        return self.lab.places.socket(self.id)
+
+    def window(self, role: str = "drive", size: tuple = (100, 30), **fields) -> Client:
+        client = Client(self.socket)
+        client.hello(role, size, **fields)
+        self.lab.clients.append(client)
+        return client
+
+    def control(self) -> Client:
+        client = self.window("control")
+        client.message("welcome")
+        return client
+
+    def info(self) -> dict:
+        client = self.control()
+        client.say("info")
+        found = client.message("info")
+        client.close()
+        return found
+
+    def word(self, limit: float = 10.0) -> Optional[dict]:
+        return self.start.next_word(time.monotonic() + limit)
+
+    def started(self) -> None:
+        assert self.word() == {"say": "started"}
+        self.first.facts()
+        self.lab.wait_agent("ready", pid=self.pid)
+
+    def alive(self, who: str) -> bool:
+        return procs.alive(getattr(self, who))
+
+    def wait_gone(self, *who: str, limit: float = 10.0) -> None:
+        wait_for(lambda: not any(self.alive(each) for each in who or ("agent", "helper")), limit, "the end of it all")
+
+    def signal(self, who: str, number: int) -> None:
+        """Signal one of this session's own two processes, checked by pid and start time."""
+        assert procs.signal_exact(getattr(self, who), number)
+
+    def leave(self) -> None:
+        """End the session the way its user would."""
+        self.lab.agent_log(self.pid) and self.signal("agent", signal.SIGTERM)
+        self.wait_gone()
 
 
 class SessionLab:
@@ -51,6 +206,7 @@ class SessionLab:
         self.grace = 8.0
         self.handles: list[subprocess.Popen] = []
         self.terminals: list = []
+        self.clients: list = []
         self.stub("systemd-run", "exit 1")
         self.places = places.resolve(self.env())
 
@@ -97,8 +253,6 @@ class SessionLab:
 
     def make_branches(self, *names: str) -> None:
         """Turn the lab's plain store into the branch layout, with *names* and the first one active."""
-        import json
-
         root = self.home / ".cfab-branches"
         root.mkdir()
         entries = [{"name": name, "created_at": "2026-01-01T00:00:00+00:00", "description": None} for name in names]
@@ -122,8 +276,6 @@ class SessionLab:
             (self.bin / name).symlink_to(FAKE_AGENTS / name)
 
     def configure_agents(self, **options) -> None:
-        import json
-
         (self.home / ".fake-agent.json").write_text(json.dumps(options), encoding="utf-8")
 
     def terminal(self, *argv, **options) -> Terminal:
@@ -142,8 +294,6 @@ class SessionLab:
 
     def agent_log(self, pid: int, *events: str) -> list[dict]:
         """What one fake agent wrote down, or only those *events*."""
-        import json
-
         path = self.home / "fake-log" / f"{pid}.jsonl"
         if not path.exists():
             return []
@@ -162,10 +312,49 @@ class SessionLab:
     def agent_bytes(self, pid: int, which: str) -> bytes:
         return (self.home / "fake-log" / f"{pid}.{which}").read_bytes()
 
+    def runtime_copy(self, name: str = "runtime", **patches: str) -> Path:
+        """A copy of the runtime files, with code added at the end of the modules named in *patches*."""
+        target = self.root / name
+        shutil.copytree(SESSIONS_DIR, target, ignore=shutil.ignore_patterns("__pycache__"))
+        for module, code in patches.items():
+            with open(target / "cfab_sessions" / f"{module}.py", "a", encoding="utf-8") as handle:
+                handle.write("\n" + code + "\n")
+        return target
+
+    def begin(self, name: str = "claude", *args: str, session_id: Optional[str] = None, runtime=SESSIONS_DIR,
+              env: Optional[dict] = None, size: tuple = (100, 30), python: str = PYTHON,
+              **job) -> "HeldSession":
+        """Start a helper as the launcher does, up to the point where it waits for a window."""
+        from cfab_cli.sessionlib import launch, records
+
+        env = env or self.env()
+        master, slave = os.openpty()
+        settings = launch.plain_settings(termios.tcgetattr(slave))
+        os.close(master)
+        os.close(slave)
+        given = {"agent": name, "program": str(self.bin / name), "argv": [name, *args], "cols": size[0],
+                 "rows": size[1], "px": [1000, 600], "settings": settings, **job}
+        start = launch.Start(session_id or records.new_id(), given, env, python, str(runtime / "run.py"))
+        before = os.getcwd()
+        os.chdir(self.work)
+        try:
+            start.begin()
+        finally:
+            os.chdir(before)
+            if start.process is not None:
+                self.handles.append(start.process)
+                self.clients.append(start.channel)
+        return HeldSession(self, start)
+
+    def hold(self, name: str = "claude", *args: str, **options) -> "HeldSession":
+        """A held session with its first window and an agent that is ready."""
+        held = self.begin(name, *args, **options)
+        held.first = held.window(size=options.get("size", (100, 30)))
+        held.started()
+        return held
+
     def _held(self) -> list[tuple[str, dict]]:
         """The helpers and agents named by the live files of this lab, each with its start time."""
-        import json
-
         found = []
         for path in sorted(Path(self.places.live).glob("*.json")):
             try:
@@ -178,16 +367,12 @@ class SessionLab:
         return found
 
     def running(self) -> list[tuple[str, dict]]:
-        from cfab_cli.sessionlib import procs
-
         return [(role, who) for role, who in self._held() if who["pid"] != os.getpid() and procs.alive(who)]
 
     def close(self) -> list[str]:
         """End everything this lab started; the helpers that had not ended by themselves are named."""
-        from cfab_cli.sessionlib import procs
-
-        for terminal in self.terminals:
-            terminal.close()
+        for each in [*self.terminals, *self.clients]:
+            each.close()
         end = time.monotonic() + self.grace
         while self.running() and time.monotonic() < end:
             time.sleep(0.01)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import socket
 import struct
@@ -110,6 +111,35 @@ def environ(pid: Optional[int] = None) -> Optional[dict[str, str]]:
         return None
     pairs = (part.split(b"=", 1) for part in raw.split(b"\0") if b"=" in part)
     return {os.fsdecode(name): os.fsdecode(value) for name, value in pairs}
+
+
+def scope_command(program: str, session_id: str) -> list[str]:
+    """What goes before a helper's command line so that a logout of one terminal does not end it."""
+    return [program, "--user", "--scope", "--quiet", "--collect", f"--unit=cfab-session-{session_id}", "--"]
+
+
+SCOPE_PROGRAM = "systemd-run"
+
+
+def run_program(path: str, argv: list[str], env: Mapping[str, str]) -> None:
+    """Become a program the way a shell does, which runs a script without a first line itself."""
+    try:
+        os.execve(path, argv, env)
+    except OSError as exc:
+        if exc.errno != errno.ENOEXEC:
+            raise
+        os.execve("/bin/sh", ["sh", path, *argv[1:]], env)
+
+
+def signal_exact(who: Optional[Mapping], number: int, group: bool = False) -> bool:
+    """Signal a process, or its group, after checking directly before that it is still the same one."""
+    if not alive(who):
+        return False
+    try:
+        (os.killpg if group else os.kill)(who["pid"], number)  # type: ignore[index]
+        return True
+    except (ProcessLookupError, PermissionError):
+        return False
 
 
 def peer_uid(connection: socket.socket) -> int:

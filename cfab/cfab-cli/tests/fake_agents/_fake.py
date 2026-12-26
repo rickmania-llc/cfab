@@ -117,6 +117,8 @@ class Fake:
             signal.signal(getattr(signal, name), signal.SIG_IGN)
         if "SIGTERM" not in self.config.get("ignore", []):
             signal.signal(signal.SIGTERM, self.on_stop)
+        if self.config.get("note_hangup"):
+            signal.signal(signal.SIGHUP, self.on_hangup)
         signal.signal(signal.SIGWINCH, lambda *_: None)
         self.wake_read, self.wake_write = os.pipe()
         os.set_blocking(self.wake_write, False)
@@ -556,6 +558,10 @@ class Fake:
     def on_stop(self, *_):
         self.log("told to stop")
         self.leave(self.stop_code)
+
+    def on_hangup(self, *_):
+        self.log("hung up")
+        os._exit(129)
 
     def leave(self, code, hooks=True):
         if hooks:
