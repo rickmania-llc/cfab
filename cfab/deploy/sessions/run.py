@@ -61,13 +61,13 @@ def main() -> int:
         from cfab_sessions import helper
 
         return helper.main(arguments)
-    if command == "list":
-        from cfab_sessions import listing
+    if command in ("list", "open"):
+        from cfab_sessions import launch
 
-        return listing.show(arguments)
+        return (launch.show_list if command == "list" else launch.open_session)(arguments)
     if command == "note-run":
         return note_run(arguments)
-    print("usage: run.py start|helper|list|note-run ...", file=sys.stderr)
+    print("usage: run.py start|helper|list|open|note-run ...", file=sys.stderr)
     return 2
 
 

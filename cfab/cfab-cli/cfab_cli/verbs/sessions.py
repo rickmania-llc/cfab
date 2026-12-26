@@ -118,7 +118,7 @@ def _on_terminal() -> bool:
 
 def _runtime(*arguments: str) -> int:
     """Become the runtime's own program, so that no packaged CLI stays for hours; without its files, do the same here."""
-    from ..sessionlib import listing, places
+    from ..sessionlib import launch, places
 
     data = places.resolve().data
     entry = os.path.join(data, "run.py")
@@ -130,7 +130,7 @@ def _runtime(*arguments: str) -> int:
             os.execve(interpreter, [interpreter, "-I", "-S", entry, *arguments], _plain_environment())
     except OSError:
         pass
-    return listing.show(arguments[1:])
+    return {"list": launch.show_list, "open": launch.open_session}[arguments[0]](list(arguments[1:]))
 
 
 def _plain_environment() -> dict[str, str]:
@@ -171,6 +171,45 @@ def sessions_group(as_json: bool) -> None:
         env.data("sessions", found.entries)
     lines = listing.plain(found, now)
     click.echo("\n".join(lines) if lines else "No sessions.")
+
+
+@sessions_group.command("open")
+@click.argument("name")
+def open_cmd(name: str) -> None:
+    """Show a running session in this terminal."""
+    from ..sessionlib import listing
+
+    try:
+        _check_folders()
+        if not _on_terminal():
+            raise Refused("a session can only be opened in a terminal")
+        session = _the_one(name)
+        if session.get("connection") != "held":
+            click.echo(listing.clean(listing.not_connected(session)), err=True)
+            sys.exit(env.EXIT_VALIDATION)
+    except Refused as exc:
+        _refuse(False, exc)
+    sys.exit(_runtime("open", session["id"]))
+
+
+@sessions_group.command("config")
+@click.option("--leave-key", default=None, metavar="KEY",
+              help="The shortcut that leaves a session running: ctrl+\\, ctrl+], ctrl+^, f1 to f12, or none.")
+@_speaks_both
+def config_cmd(leave_key: Optional[str], as_json: bool) -> None:
+    """Show or change the settings of held sessions."""
+    from ..sessionlib import places, settings, typed
+
+    here = places.resolve()
+    if leave_key is not None:
+        key = leave_key.lower()
+        if key not in typed.LEAVE_KEYS:
+            raise Refused(f"'{leave_key}' cannot be the shortcut, because the agents use such keys themselves; "
+                          "take ctrl+\\, ctrl+], ctrl+^, f1 to f12, or none", code=env.EC_VALIDATION)
+        settings.change(here, leave_key=key)
+    key = settings.leave_key(here)
+    text = "no key leaves a session" if key == "none" else f"{settings.key_label(key)} leaves a session running"
+    _answer(as_json, text, files_touched=[here.settings] if leave_key is not None else [], extra={"leave_key": key})
 
 
 def _pair(option: str, value: str) -> list[str]:

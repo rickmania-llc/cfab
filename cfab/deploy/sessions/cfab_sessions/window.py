@@ -9,7 +9,8 @@ import socket
 import time
 from typing import Callable, NamedTuple, Optional
 
-from . import PICTURE_WAIT, QUESTION_WAIT, START_WAIT, TERMINAL_WAIT, product_version, questions, screen, typed, wire
+from . import END_WAIT, PICTURE_WAIT, QUESTION_WAIT, START_WAIT, TERMINAL_WAIT, product_version, questions, screen
+from . import typed, wire
 from .places import CannotStart
 from .terminal import Terminal
 
@@ -26,6 +27,14 @@ class End(NamedTuple):
     how: str
     code: int = 0
     session: Optional[str] = None
+
+
+class Stopped(Exception):
+    """A signal, or the end of the terminal, ended what was shown."""
+
+    def __init__(self, number: int) -> None:
+        super().__init__(number)
+        self.number = number
 
 
 class Window:
@@ -282,9 +291,22 @@ class Window:
             self._send("take_control")
 
     def _leave(self) -> None:
+        self._say_goodbye()
+        self.result = End("left")
+
+    def _say_goodbye(self) -> None:
+        """Leave, and stay until the helper has taken note, so that the list shows what was left."""
         self._send("leave")
         self._finish_sending()
-        self.result = End("left")
+        end = time.monotonic() + END_WAIT
+        while (left := end - time.monotonic()) > 0 and select.select([self.connection], [], [], left)[0]:
+            try:
+                if not self.connection.recv(PIECE):
+                    return
+            except (BlockingIOError, InterruptedError):
+                continue
+            except OSError:
+                return
 
     # From the helper
 
@@ -375,14 +397,15 @@ class Window:
         self._send("pause")
         self._finish_sending()
         self.terminal.drain()
-        chosen = self.choose()
-        if self.terminal.gone:
-            self.result = End("stopped", 128 + signal.SIGHUP)
-        elif chosen is None:
+        try:
+            chosen = self.choose()
+        except Stopped as exc:
+            self.result = End("stopped", 128 + exc.number)
+            return
+        if chosen is None:
             self._come_back(scrolled=False)
         else:
-            self._send("leave")
-            self._finish_sending()
+            self._say_goodbye()
             self.result = End("switch", session=chosen)
 
 

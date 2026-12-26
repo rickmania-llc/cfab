@@ -10,9 +10,10 @@ import time
 import unicodedata
 from typing import Mapping, NamedTuple, Optional, Sequence
 
-from . import ESCAPE_WAIT, LIST_EVERY, live as live_mod, places as places_mod, procs, records as records_mod
+from . import ESCAPE_WAIT, LIST_EVERY, live as live_mod, places as places_mod, procs, records as records_mod, settings
 from .places import Places
 from .terminal import Terminal
+from .window import Stopped
 
 SECOND_SCREEN, FIRST_SCREEN = b"\x1b[?1049h\x1b[?25l", b"\x1b[?25h\x1b[?1049l"
 PLAIN_TERMINALS = ("", "dumb", "vt100", "vt102", "vt220")
@@ -20,19 +21,13 @@ COLUMNS = ("name", "type", "agent", "work", "status", "memory", "window")
 # Columns by the width from which there is room for them, with their own width; the rest share what is left.
 FIXED = {"type": (90, 9), "agent": (80, 6), "status": (0, 23), "memory": (100, 8), "window": (70, 6)}
 WORK_FROM = 58
-
-
-class Stopped(Exception):
-    """A signal ended the list."""
-
-    def __init__(self, number: int) -> None:
-        super().__init__(number)
-        self.number = number
+HELPER_OFF = "The helper is off, so new sessions can be opened from one place only. Turn it on with: cfab sessions on"
 
 
 class Found(NamedTuple):
     entries: list[dict]
     unreadable: int
+    off: bool = False
 
 
 # What is in the list
@@ -55,7 +50,7 @@ def running(places: Places, now: Optional[float] = None) -> Found:
             entry["reason"] = not_connected(entry)
         entry["same_conversation"] = [other["id"] for other in entries if other is not entry
                                       and _conversation(other) and _conversation(other) == _conversation(entry)]
-    return Found(sorted(entries, key=_place_in_order), len(unreadable))
+    return Found(sorted(entries, key=_place_in_order), len(unreadable), os.path.exists(places.off))
 
 
 def not_connected(record: dict) -> str:
@@ -167,6 +162,8 @@ def plain(found: Found, now: float) -> list[str]:
         lines.append("  ".join([entry["id"], *(shown[column] or "-" for column in COLUMNS), *more]))
     if found.unreadable:
         lines.append(_unreadable(found.unreadable))
+    if found.off:
+        lines.append(HELPER_OFF)
     return lines
 
 
@@ -188,9 +185,12 @@ def _wrapped(text: str, cols: int) -> list[str]:
 class List:
     """The state of an open list: what is chosen, marked and filtered. It knows no terminal."""
 
-    def __init__(self, found: Found, now: float) -> None:
+    def __init__(self, found: Found, now: float, leave_key: str = "none", notice: str = "") -> None:
         self.found = found
         self.now = now
+        self.leave_key = leave_key
+        self.notice = notice
+        self.opened: Optional[str] = None
         self.filter = ""
         self.marked: set[str] = set()
         self.chosen: Optional[str] = None
@@ -241,6 +241,10 @@ class List:
             self._filter(self.filter[:-1])
         elif key == "tab" and self.chosen:
             self.marked ^= {self.chosen}
+        elif key == "enter":
+            if self.entry is not None and not self.entry.get("reason"):
+                self.opened = self.chosen
+                return False
         elif key == "escape" and self.filter:
             self._filter("")
         elif key in ("escape", "interrupt"):
@@ -252,11 +256,15 @@ class List:
         self._keep_choice()
 
     def keys(self) -> list[str]:
-        return ["Up/Down move", "Tab mark", "type to filter", "Esc clear the filter" if self.filter else "Esc leave"]
+        keys = ["Enter open", "Up/Down move", "Tab mark", "type to filter",
+                "Esc clear the filter" if self.filter else "Esc leave"]
+        if self.leave_key != "none":
+            keys.append(f"{settings.key_label(self.leave_key)} in a session comes back here")
+        return keys
 
     def notes(self) -> list[str]:
         entry = self.entry
-        notes = []
+        notes = [clean(self.notice)] if self.notice else []
         if entry is not None:
             if entry.get("reason"):
                 notes.append(clean(entry["reason"]))
@@ -266,6 +274,8 @@ class List:
                 notes.append(f"The same conversation is open in {', '.join(names)}.")
         if self.found.unreadable:
             notes.append(_unreadable(self.found.unreadable))
+        if self.found.off:
+            notes.append(HELPER_OFF)
         return notes
 
     def lines(self, cols: int, rows: int, colours: bool = False) -> list[str]:
@@ -349,12 +359,12 @@ def _colours(environ: Mapping[str, str]) -> bool:
 class Shown:
     """The list on a terminal's second screen."""
 
-    def __init__(self, terminal: Terminal, places: Places, environ: Mapping[str, str]) -> None:
+    def __init__(self, terminal: Terminal, places: Places, environ: Mapping[str, str], notice: str = "") -> None:
         self.terminal = terminal
         self.places = places
         self.colours = _colours(environ)
         self.keys = Keys()
-        self.list = List(running(places), time.time())
+        self.list = List(running(places), time.time(), settings.leave_key(places), notice)
 
     def run(self) -> Optional[str]:
         """Show the list until a session is chosen or it is left; the terminal is as before afterwards."""
@@ -396,7 +406,7 @@ class Shown:
                 raise Stopped(signal.SIGHUP)
             for key, text in self.keys.feed(data, final=not data and bool(self.keys.rest)):
                 if not self.list.press(key, text):
-                    return None
+                    return self.list.opened
             if time.monotonic() >= again:
                 self.list.update(running(self.places), time.time())
                 again = time.monotonic() + LIST_EVERY
@@ -418,17 +428,3 @@ def refusal(places: Places) -> Optional[str]:
         if fault:
             return f"{path} {fault}"
     return None
-
-
-def show(arguments: Sequence[str] = ()) -> int:
-    """``run.py list``: the list as a program of its own."""
-    environ = procs.environ() or dict(os.environ)
-    places = places_mod.resolve(environ)
-    terminal = Terminal()
-    try:
-        Shown(terminal, places, environ).run()
-        return 0
-    except Stopped as exc:
-        return 128 + exc.number
-    finally:
-        terminal.restore()

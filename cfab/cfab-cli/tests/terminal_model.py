@@ -407,20 +407,26 @@ class Terminal:
                         self._to_send = self._to_send[os.write(self.master, self._to_send[:4096]):]
                     except BlockingIOError:
                         pass
-            if self.master in ready:
-                try:
-                    data = os.read(self.master, 65536)
-                except BlockingIOError:
-                    continue
-                except OSError as exc:
-                    if exc.errno == errno.EIO:
-                        return
-                    raise
-                try:
-                    self._take(data)
-                except BaseException as exc:  # noqa: BLE001 - shown by the next check
-                    self.failure = exc
-                    return
+            if self.master in ready and not self._read_once():
+                return
+
+    def _read_once(self) -> bool:
+        """Read and show one piece in one step, so nobody finds the terminal read and the screen not yet changed."""
+        with self.lock:
+            try:
+                data = os.read(self.master, 65536)
+            except BlockingIOError:
+                return True
+            except OSError as exc:
+                if exc.errno == errno.EIO:
+                    return False
+                raise
+            try:
+                self._take(data)
+            except BaseException as exc:  # noqa: BLE001 - shown by the next check
+                self.failure = exc
+                return False
+            return True
 
     def _take(self, data: bytes) -> None:
         with self.lock:

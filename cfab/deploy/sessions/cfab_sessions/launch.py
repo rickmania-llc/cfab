@@ -12,10 +12,10 @@ import sys
 import time
 from typing import Mapping, Optional
 
-from . import SCOPE_WAIT, START_WAIT, adapters, ancestry, live, places, procs, records, settings, wire
+from . import SCOPE_WAIT, START_WAIT, adapters, ancestry, listing, live, places, procs, records, settings, wire
 from .places import CannotStart
 from .terminal import Terminal
-from .window import End, Window
+from .window import End, Stopped, Window
 
 # Set once an agent runs under a helper: from then on nothing may start it a second time.
 running = False
@@ -193,15 +193,17 @@ def start(arguments: list[str]) -> int:
            "conversation": adapter.resumes(given), "start_options": adapter.kept_options(given, env)}
     terminal = Terminal()
     try:
-        return hold(terminal, here, records.new_id(), job, env)
+        end = hold(terminal, here, records.new_id(), job, env)
     except NoProgram:
         pass
     except (CannotStart, live.Taken) as exc:
         print(f"cfab: this session is not held ({exc}); starting {program} directly", file=sys.stderr, flush=True)
+    else:
+        return stay(terminal, here, env, end)
     return run_directly(program, given, env)
 
 
-def hold(terminal: Terminal, here: places.Places, session_id: str, job: dict, env: Mapping[str, str]) -> int:
+def hold(terminal: Terminal, here: places.Places, session_id: str, job: dict, env: Mapping[str, str]) -> End:
     """Start a session under a helper and stay as its first window. It raises only when no agent runs."""
     cols, rows, across, down = terminal.size()
     job = {**job, "cols": cols, "rows": rows, "px": [across, down], "settings": plain_settings(terminal.settings)}
@@ -210,8 +212,9 @@ def hold(terminal: Terminal, here: places.Places, session_id: str, job: dict, en
     try:
         terminal.raw()
         begun.begin()
-        window = Window(terminal, _connect(here.socket(session_id)), settings.leave_key(here), lambda: None, begun)
-        end = window.run()
+        window = Window(terminal, _connect(here.socket(session_id)), settings.leave_key(here),
+                        lambda: choose(terminal, here, env), begun)
+        return window.run()
     except Exception as exc:
         if running:
             raise
@@ -223,13 +226,71 @@ def hold(terminal: Terminal, here: places.Places, session_id: str, job: dict, en
         raise CannotStart(type(exc).__name__) from None
     finally:
         terminal.restore()
-    return after(end)
 
 
-def after(end: End) -> int:
-    if end.how == "lost":
-        print("cfab: the session's helper stopped, and the session with it", file=sys.stderr)
-    return end.code
+def choose(terminal: Terminal, here: places.Places, env: Mapping[str, str], notice: str = "") -> Optional[str]:
+    """Show the list; the session that was chosen in it, or None when it was left."""
+    return listing.Shown(terminal, here, env, notice).run()
+
+
+def attach(terminal: Terminal, here: places.Places, env: Mapping[str, str], session_id: str) -> End:
+    """Show a running session in this terminal."""
+    record = records.Records(here).read(session_id)
+    reason = record.get("connection") != "held" and listing.not_connected(record)
+    if reason or not records.is_live(record):
+        raise CannotStart(reason or f"{record.get('name')} has ended")
+    key = settings.leave_key(here)
+    way_out = "" if key == "none" else f" {settings.key_label(key)} leaves it running and goes back to the list."
+    title = f"{listing.clean(record.get('name'))}.{way_out}"
+    try:
+        connection = _connect(here.socket(session_id))
+        return Window(terminal, connection, key, lambda: choose(terminal, here, env), title=title).run()
+    except CannotStart as exc:
+        raise CannotStart(f"{listing.clean(record.get('name'))} cannot be opened: {exc}") from None
+    finally:
+        terminal.restore()
+
+
+def stay(terminal: Terminal, here: places.Places, env: Mapping[str, str], end: End) -> int:
+    """Go from the list to sessions and back until one of them ends or the list is left."""
+    notice = ""
+    try:
+        while True:
+            wanted = end.session
+            if end.how == "left":
+                wanted = choose(terminal, here, env, notice)
+                if wanted is None:
+                    return 0
+            elif end.how != "switch":
+                if end.how == "lost":
+                    print("cfab: the session's helper stopped, and the session with it", file=sys.stderr)
+                return end.code
+            try:
+                notice, end = "", attach(terminal, here, env, wanted)
+            except (CannotStart, records.RecordError) as exc:
+                notice, end = str(exc), End("left")
+    except Stopped as exc:
+        return 128 + exc.number
+    finally:
+        terminal.restore()
+
+
+def show_list(_arguments: list[str]) -> int:
+    """``list``: the list as a program of its own."""
+    env = procs.environ() or dict(os.environ)
+    return stay(Terminal(), places.resolve(env), env, End("left"))
+
+
+def open_session(arguments: list[str]) -> int:
+    """``open <id>``: one session, and from it wherever its user goes."""
+    env = procs.environ() or dict(os.environ)
+    here, terminal = places.resolve(env), Terminal()
+    try:
+        end = attach(terminal, here, env, arguments[0])
+    except (CannotStart, records.RecordError) as exc:
+        print(f"cfab: {exc}", file=sys.stderr)
+        return 1
+    return stay(terminal, here, env, end)
 
 
 def _connect(path: str) -> socket.socket:

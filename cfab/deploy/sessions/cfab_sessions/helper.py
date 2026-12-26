@@ -72,7 +72,6 @@ class Window:
         self.parked = False
         self.paused = False
         self.slow = False
-        self.left = False
         self.shape = screen.CLEAN
         self.input: deque[bytes] = deque()
         self.input_size = 0
@@ -160,6 +159,7 @@ class Helper:
         self.stop_started = False
         self.store = records.Records(self.places)
         self.registered = False
+        self.kept = False
         self.record_at: Optional[float] = None
         self.ended: Optional[dict] = None
         self.earlier: list[str] = []
@@ -263,10 +263,13 @@ class Helper:
             os.write(outcome, str(exc.errno).encode())
 
     def _write_live(self) -> None:
-        live.write_live(self.places, live.make_live(
+        live.write_live(self.places, self._live_facts())
+
+    def _live_facts(self) -> dict:
+        return live.make_live(
             self.id, self.agent, self.facts, self.folder, state_dir=self.places.state,
             store=places_mod.store_path(self.env), start_options=self.job.get("start_options"),
-            started_at=self.started_at, conversation=self.conversation))
+            started_at=self.started_at, conversation=self.conversation)
 
     def say(self, word: str, **more: object) -> None:
         """Tell the launcher how far the start is."""
@@ -925,8 +928,20 @@ class Helper:
         self._take_control(window)
 
     def _window_leave(self, window: Window, _message: dict) -> None:
-        window.left = True
+        """Who leaves a session running wants to find it again, so it needs a record from here on."""
+        self._register()
+        self.kept = True
         self._close(window)
+
+    def _register(self) -> None:
+        if self.started and not self.store.exists(self.id):
+            try:
+                self.store.create(records.from_live(self._live_facts()))
+            except records.Exists:
+                pass
+            except OSError as exc:
+                self.log.error(exc)
+        self._record_due()
 
     def _control_event(self, _window: Window, message: dict) -> None:
         conversation = message.get("conversation")
@@ -981,7 +996,7 @@ class Helper:
     def _last_window_closed(self) -> None:
         """A session nobody registered ends with its last window, as with a closing terminal."""
         self.registered = self.registered or self.store.exists(self.id)
-        if not self.registered and self.started:
+        if not self.registered and not self.kept and self.started:
             self._ask_to_stop(signal.SIGHUP)
 
     # The end

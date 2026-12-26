@@ -456,7 +456,7 @@ class Fake:
         self.log("line", text=text)
         word, _, rest = text.partition(" ")
         known = getattr(self, "do_" + word.lstrip("/"), None) if word in (
-            "/clear", "/exit", "ask", "run", "flood", "suspend", "split", "crash", "raw", "again", "mute") else None
+            "/clear", "/exit", "ask", "run", "flood", "suspend", "split", "crash", "raw", "again", "mute", "lines") else None
         if known:
             known(rest)
             return
@@ -526,6 +526,12 @@ class Fake:
         self.show("the flood is over")
         self.report("idle")
         self.log("flooded", lines=lines)
+
+    def do_lines(self, rest):
+        """Numbered lines of the conversation, which a redraw brings back like every other."""
+        first, last = map(int, rest.split())
+        self.show(*(f"line {number:04d}" for number in range(first, last + 1)))
+        self.log("wrote", data=rest)
 
     def do_suspend(self, _rest):
         self.suspend()

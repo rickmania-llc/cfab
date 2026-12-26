@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 
-from .places import Places
+from .places import Places, write_private
 from .typed import DEFAULT_LEAVE_KEY, LEAVE_KEYS
 
 
@@ -15,6 +16,13 @@ def read(places: Places) -> dict:
     except (OSError, ValueError, RecursionError):
         return {}
     return found if isinstance(found, dict) else {}
+
+
+def change(places: Places, **values: object) -> None:
+    """Set some settings and keep every other one, also those this version does not know."""
+    content = json.dumps({**read(places), **values}, indent=2, ensure_ascii=False) + "\n"
+    os.makedirs(places.config, mode=0o700, exist_ok=True)
+    write_private(places.settings, content.encode("utf-8", "surrogateescape"))
 
 
 def leave_key(places: Places) -> str:
