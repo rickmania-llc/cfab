@@ -312,6 +312,41 @@ class SessionLab:
     def agent_bytes(self, pid: int, which: str) -> bytes:
         return (self.home / "fake-log" / f"{pid}.{which}").read_bytes()
 
+    @property
+    def deployed(self) -> Path:
+        return Path(self.places.data)
+
+    def deploy(self, interpreter: str = PYTHON, **patches: str) -> Path:
+        """Put the runtime files where setup puts them in the lab's account."""
+        if self.deployed.exists():
+            shutil.rmtree(self.deployed)
+        self.deployed.parent.mkdir(parents=True, exist_ok=True)
+        self.runtime_copy("runtime", **patches).rename(self.deployed)
+        self.deployed.chmod(0o700)
+        (self.deployed / "interpreter").write_text(interpreter + "\n", encoding="utf-8")
+        return self.deployed
+
+    def shell(self, before: str = "", after: str = "", reads: bool = True, **options) -> Terminal:
+        """An interactive bash whose start-up file reads the runtime's shell.sh."""
+        line = f'. "{self.deployed}/shell.sh"\n' if reads else ""
+        (self.root / "bashrc").write_text(f"PS1='$ '\nPS2=\n{before}\n{line}{after}\n", encoding="utf-8")
+        made = self.terminal("/bin/bash", "--noprofile", "--rcfile", self.root / "bashrc", "-i", **options)
+        made.wait_text("$")
+        return made
+
+    def start(self, program: str = "claude", *args, runtime=None, **options) -> Terminal:
+        """Run the launcher itself on a test terminal."""
+        return self.terminal(PYTHON, "-I", "-S", (runtime or SESSIONS_DIR) / "run.py", "start", program, *args, **options)
+
+    def sessions(self) -> list[dict]:
+        """The live files of this lab, each with its two processes named whole."""
+        found = []
+        for path in sorted(Path(self.places.live).glob("*.json"), key=lambda each: each.stat().st_mtime_ns):
+            live = json.loads(path.read_text(encoding="utf-8"))
+            live["helper"]["boot"] = live["agent"]["boot"]
+            found.append(live)
+        return found
+
     def runtime_copy(self, name: str = "runtime", **patches: str) -> Path:
         """A copy of the runtime files, with code added at the end of the modules named in *patches*."""
         target = self.root / name

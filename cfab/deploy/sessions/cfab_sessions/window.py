@@ -1,0 +1,388 @@
+"""A window: it joins the user's terminal to one session and puts the terminal back whatever happens."""
+
+from __future__ import annotations
+
+import os
+import select
+import signal
+import socket
+import time
+from typing import Callable, NamedTuple, Optional
+
+from . import PICTURE_WAIT, QUESTION_WAIT, START_WAIT, TERMINAL_WAIT, product_version, questions, screen, typed, wire
+from .places import CannotStart
+from .terminal import Terminal
+
+SAVE_TITLE, PUT_TITLE_BACK = b"\x1b[22;2t", b"\x1b[23;2t"
+PIECE = 65536
+QUEUED = 256 * 1024
+FACTS = frozenset(questions.REPLIES) - questions.PASSED_ON
+SIGNALS = (signal.SIGWINCH, signal.SIGTERM, signal.SIGHUP, signal.SIGTSTP)
+
+
+class End(NamedTuple):
+    """How a window ended: ``exit``, ``left``, ``switch``, ``lost`` or ``stopped``."""
+
+    how: str
+    code: int = 0
+    session: Optional[str] = None
+
+
+class Window:
+    """One connection shown in the terminal. *start* is the helper's start, while that is not finished."""
+
+    def __init__(self, terminal: Terminal, connection: socket.socket, leave_key: str,
+                 choose: Callable[[], Optional[str]], start: Optional[object] = None, title: str = "") -> None:
+        self.terminal = terminal
+        self.connection = connection
+        self.choose = choose
+        self.start = start
+        self.title = title
+        self.end = wire.WindowEnd()
+        self.reader = typed.Reader(leave_key)
+        self.reader.expected = set(FACTS)
+        self.facts: Optional[questions.Facts] = None
+        self.started = start is None
+        self.typed_early = b""
+        self.parked: Optional[tuple[int, int]] = None
+        # Keys go nowhere until a window that was too small shows the session again.
+        self.waking = False
+        self.wake_pictures = 0
+        self.wake_until: Optional[float] = None
+        self.skipping = False
+        self.asked: dict[str, float] = {}
+        self.sending = b""
+        self.result: Optional[End] = None
+        self.shown = False
+        self.start_until = time.monotonic() + START_WAIT
+        cols, rows, _, _ = terminal.size()
+        self.scanner = screen.Scanner(cols, rows, limit=0)
+
+    # The start and the loop
+
+    def run(self) -> End:
+        self._wake, wake_write = os.pipe()
+        for handle in (self._wake, wake_write):
+            os.set_blocking(handle, False)
+        old_wake = signal.set_wakeup_fd(wake_write, warn_on_full_buffer=False)
+        old = {number: signal.signal(number, lambda *_: None) for number in SIGNALS}
+        try:
+            self.connection.setblocking(False)
+            self._say_hello()
+            while self.result is None:
+                self._turn()
+            return self.result
+        finally:
+            self.connection.close()
+            self._put_back()
+            self.terminal.drain()
+            for number, handler in old.items():
+                signal.signal(number, handler)
+            signal.set_wakeup_fd(old_wake)
+            os.close(self._wake)
+            os.close(wake_write)
+
+    def _say_hello(self) -> None:
+        cols, rows, across, down = self.terminal.size()
+        self.sending += wire.hello("drive", "terminal", product_version(), cols=cols, rows=rows, px=[across, down],
+                                   history=self.start is None, any_size=False, facts={})
+        self._flush()
+
+    def _show(self) -> None:
+        """Take the terminal over: its title is put aside and it is asked what it can do."""
+        self.shown = True
+        self.terminal.raw()
+        opening = b""
+        if self.start is None:
+            opening = self._scrolled_up() + b"\x1b[H" + self.title.encode("utf-8", "replace") + b"\r\n"
+        self.facts = questions.Facts(time.monotonic())
+        self.terminal.write(SAVE_TITLE + opening + questions.FACT_QUESTIONS)
+
+    def _scrolled_up(self) -> bytes:
+        """Move what is on the screen into the scrollback, where a redraw does not erase it."""
+        _, rows, _, _ = self.terminal.size()
+        return screen.RESET + b"\x1b[r\x1b[%d;1H" % rows + b"\n" * rows
+
+    def _put_back(self, own_line: bool = True) -> None:
+        """Leave the terminal as it was found. Every way out of a window comes through here."""
+        if not self.shown:
+            return
+        self.shown = False
+        _, rows, _, _ = self.terminal.size()
+        end = b"\x1b\\" if self.scanner.in_string else b""
+        if own_line and self.result is not None and self.result.how == "exit":
+            own_line = self.result.code > 128
+        below = b"\x1b[%d;1H\r\n" % rows if own_line and not self.scanner.modes.second and not self.parked else b""
+        self.terminal.write(end + self.scanner.modes.undo() + PUT_TITLE_BACK + below)
+        self.scanner.modes = screen.Modes()
+
+    def _turn(self) -> None:
+        reads = [self._wake, self.connection]
+        if self.shown and len(self.sending) < QUEUED:
+            reads.append(self.terminal.input)
+        if len(self.terminal.pending) >= QUEUED:
+            reads.remove(self.connection)
+        if not self.started:
+            reads.append(self.start.channel)  # type: ignore[union-attr]
+        writes: list = [self.connection] if self.sending else []
+        if self.terminal.pending:
+            writes.append(self.terminal.output)
+        readable, writable, _ = select.select(reads, writes, [], self._timeout())
+        if self._wake in readable:
+            self._signals()
+        if self.terminal.output in writable:
+            self.terminal.flush()
+        if self.result is None and not self.started and self.start.channel in readable:  # type: ignore[union-attr]
+            self._hear_start()
+        if self.result is None and self.connection in readable:
+            self._receive()
+        if self.result is None and self.terminal.input in readable:
+            data = self.terminal.read()
+            if self.terminal.gone:
+                self.result = End("stopped", 128 + signal.SIGHUP)
+                return
+            self._typed(self.reader.feed(data, time.monotonic()))
+        if self.result is None:
+            self._timers(time.monotonic())
+            self._flush()
+
+    def _timeout(self) -> Optional[float]:
+        ends = [self.reader.deadline(), self.wake_until, *self.asked.values()]
+        if self.facts is not None and not self.facts.complete:
+            ends.append(self.facts.deadline)
+        if not self.started or self.end.welcome is None:
+            ends.append(self.start_until)
+        known = [end for end in ends if end is not None]
+        return max(0.0, min(known) - time.monotonic()) if known else None
+
+    def _timers(self, now: float) -> None:
+        self._typed(self.reader.tick(now))
+        if self.facts is not None and self.facts.late(now):
+            self._send("facts", facts=self.facts.known, complete=True)
+        for kind in [kind for kind, until in self.asked.items() if now >= until]:
+            del self.asked[kind]
+            self.reader.expected.discard(kind)
+        if self.wake_until is not None and now >= self.wake_until:
+            self.waking, self.wake_until = False, None
+        if now >= self.start_until and (not self.started or self.end.welcome is None):
+            raise CannotStart("its helper does not answer")
+
+    def _hear_start(self) -> None:
+        """Until the helper has said that the agent runs, the start can still be done without it."""
+        word = self.start.next_word(time.monotonic() + QUESTION_WAIT)  # type: ignore[union-attr]
+        if word is None:
+            raise CannotStart("its helper stopped")
+        if word.get("say") == "started":
+            self.started = True
+            self.start.agent_runs()  # type: ignore[union-attr]
+            return
+        self.start.refused(word)  # type: ignore[union-attr]
+
+    # Signals
+
+    def _signals(self) -> None:
+        try:
+            numbers = os.read(self._wake, 100)
+        except (BlockingIOError, InterruptedError):
+            return
+        if signal.SIGWINCH in numbers:
+            self._resized()
+        if signal.SIGTSTP in numbers:
+            self._suspend()
+        for number in (signal.SIGTERM, signal.SIGHUP):
+            if number in numbers:
+                self.result = End("stopped", 128 + number)
+
+    def _resized(self) -> None:
+        cols, rows, across, down = self.terminal.size()
+        self._send("size", cols=cols, rows=rows, px=[across, down])
+
+    def _suspend(self) -> None:
+        """Give the terminal to the shell and stop; the shell's fg lets this go on."""
+        self._put_back()
+        self._send("pause")
+        self._finish_sending()
+        self.terminal.drain()
+        self.terminal.restore()
+        signal.signal(signal.SIGTSTP, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGTSTP)
+        signal.signal(signal.SIGTSTP, lambda *_: None)
+        self._come_back(scrolled=True)
+
+    def _come_back(self, scrolled: bool) -> None:
+        """Show the session again after the terminal was used for something else."""
+        self.shown = True
+        self.terminal.raw()
+        self.terminal.write(SAVE_TITLE + (self._scrolled_up() if scrolled else b""))
+        self.skipping = True
+        self._resized()
+        self._send("resume")
+
+    # To the helper
+
+    def _send(self, name: str, **fields: object) -> None:
+        self.sending += wire.message(name, "window", **fields)
+
+    def _flush(self) -> None:
+        while self.sending:
+            try:
+                self.sending = self.sending[self.connection.send(self.sending):]
+            except (BlockingIOError, InterruptedError):
+                return
+            except OSError:
+                # What the helper said last can still be read; the end of the connection follows it.
+                self.sending = b""
+
+    def _finish_sending(self) -> None:
+        end = time.monotonic() + TERMINAL_WAIT
+        self._flush()
+        while self.sending and time.monotonic() < end:
+            select.select([], [self.connection], [], max(0.0, end - time.monotonic()))
+            self._flush()
+
+    def _typed(self, found: list[typed.Typed]) -> None:
+        heard = False
+        for each in found:
+            if each.kind == "leave":
+                self._leave()
+                return
+            if each.kind == "reply":
+                heard = self._reply(each) or heard
+            elif each.kind == "focus":
+                self._send("focus", focus=each.data == b"\x1b[I")
+            elif each.kind == "passive":
+                self.sending += b"" if self.parked or self.waking else wire.frame("P", each.data)
+            elif self.parked or self.waking:
+                self._wake_up()
+            else:
+                self.typed_early += b"" if self.started else each.data
+                for start in range(0, len(each.data), PIECE):
+                    self.sending += wire.frame("K", each.data[start:start + PIECE])
+        if heard:
+            assert self.facts is not None
+            self._send("facts", facts=self.facts.known, complete=self.facts.complete)
+
+    def _reply(self, each: typed.Typed) -> bool:
+        """Send on the answer to a question that was passed on; whether it was a fact instead."""
+        if each.answers in self.asked:
+            del self.asked[each.answers]
+            self.reader.expected.discard(each.answers)
+            self.sending += wire.frame("A", each.data)
+            return False
+        if self.facts is not None:
+            self.facts.take(each.answers, each.data)
+        return True
+
+    def _wake_up(self) -> None:
+        """A key in a window that is too small only asks for the picture: nobody saw what it would answer."""
+        if not self.waking:
+            self.waking, self.wake_pictures = True, 0
+            self._send("take_control")
+
+    def _leave(self) -> None:
+        self._send("leave")
+        self._finish_sending()
+        self.result = End("left")
+
+    # From the helper
+
+    def _receive(self) -> None:
+        try:
+            data = self.connection.recv(PIECE)
+        except (BlockingIOError, InterruptedError):
+            return
+        except OSError:
+            data = b""
+        found = self.end.feed(data)
+        if self.end.welcome is not None and self.facts is None:
+            self._show()
+        for kind, item in found:
+            if kind == "O":
+                self._output(item)  # type: ignore[arg-type]
+            else:
+                handler = getattr(self, "_told_" + item["t"], None)  # type: ignore[index]
+                if handler is not None:
+                    handler(item)
+            if self.result is not None:
+                return
+        if self.end.refused is not None:
+            raise CannotStart(str(self.end.refused.get("message") or "the helper refused")[:200])
+        if not data or self.end.closed:
+            if self.end.welcome is None or not self.started:
+                raise CannotStart("its helper closed the connection")
+            self.result = End("lost", 1)
+
+    def _output(self, data: bytes) -> None:
+        if self.skipping or self.parked:
+            return
+        self.scanner.feed(data)
+        self.terminal.write(data)
+        if self.waking:
+            # The first is only the settings; what the agent draws comes after it.
+            self.wake_pictures += 1
+            if self.wake_pictures > 1:
+                self.waking, self.wake_until = False, None
+
+    def _told_size(self, message: dict) -> None:
+        self.skipping = False
+        size = wire.size_of(message)
+        if size is not None:
+            self.scanner.resize(*size)
+
+    def _told_exit(self, message: dict) -> None:
+        name, code = message.get("signal"), message.get("code")
+        if isinstance(name, str) and name in signal.Signals.__members__:
+            code = 128 + signal.Signals[name]
+        self.result = End("exit", code if type(code) is int else 1)
+
+    def _told_ask(self, message: dict) -> None:
+        kind, text = message.get("kind"), message.get("text")
+        if kind in questions.PASSED_ON and isinstance(text, str) and self.shown and not self.parked:
+            self.reader.expected.add(kind)
+            self.asked[kind] = time.monotonic() + QUESTION_WAIT
+            self.terminal.write(text.encode("latin-1", "replace"))
+
+    def _told_suspend(self, _message: dict) -> None:
+        self._suspend()
+
+    def _told_notice(self, message: dict) -> None:
+        text = "".join(char for char in str(message.get("text")) if char.isprintable())
+        self.terminal.write(b"\r\n" + text.encode("utf-8", "replace") + b"\r\n")
+
+    def _told_parked(self, message: dict) -> None:
+        """Show why nothing is shown, in place of a picture that would not fit."""
+        size = wire.size_of(message)
+        if size is None:
+            return
+        if self.parked is None:
+            self._put_back()
+            self.shown = True
+            self.terminal.write(SAVE_TITLE)
+        self.parked, self.waking, self.wake_until = size, False, None
+        self.terminal.write(b"\r\x1b[2K" + parked_line(size).encode())
+
+    def _told_unparked(self, _message: dict) -> None:
+        self.parked = None
+        self.waking, self.wake_pictures = True, 0
+        self.wake_until = time.monotonic() + PICTURE_WAIT
+        self.terminal.write(b"\r\n")
+
+    def _told_open_list(self, _message: dict) -> None:
+        """Lay the list over the session; the session goes on without this window meanwhile."""
+        self._put_back(own_line=False)
+        self._send("pause")
+        self._finish_sending()
+        self.terminal.drain()
+        chosen = self.choose()
+        if self.terminal.gone:
+            self.result = End("stopped", 128 + signal.SIGHUP)
+        elif chosen is None:
+            self._come_back(scrolled=False)
+        else:
+            self._send("leave")
+            self._finish_sending()
+            self.result = End("switch", session=chosen)
+
+
+def parked_line(size: tuple[int, int]) -> str:
+    return f"This session is {size[0]}x{size[1]} in another window. Press any key to use it at this size."
