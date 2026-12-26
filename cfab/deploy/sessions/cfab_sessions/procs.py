@@ -7,7 +7,7 @@ import os
 import socket
 import struct
 import time
-from typing import Iterator, Mapping, NamedTuple, Optional
+from typing import Iterator, Mapping, NamedTuple, Optional, Sequence
 
 PROC = "/proc"
 MAX_ANCESTORS = 64
@@ -87,6 +87,35 @@ def ancestors(pid: int) -> Iterator[int]:
             return
         yield above
         pid = above
+
+
+def tree_memory(pids: Sequence[Optional[int]]) -> list[int]:
+    """The memory of each process and everything below it, in bytes; what ends meanwhile counts nothing."""
+    children: dict[int, list[int]] = {}
+    for name in os.listdir(PROC) if pids else []:
+        above = parent(int(name)) if name.isdigit() else None
+        if above:
+            children.setdefault(above, []).append(int(name))
+    sizes = []
+    for pid in pids:
+        size, below, seen = 0, [pid] if pid else [], set()
+        while below:
+            each = below.pop()
+            if each not in seen:
+                seen.add(each)
+                size += _memory(each)
+                below += children.get(each, [])
+        sizes.append(size)
+    return sizes
+
+
+def _memory(pid: int) -> int:
+    """One process's share of the memory it uses, or all it uses where the share cannot be read."""
+    for name, field in (("smaps_rollup", b"Pss:"), ("status", b"VmRSS:")):
+        for line in (_read(f"{PROC}/{pid}/{name}") or b"").splitlines():
+            if line.startswith(field):
+                return int(line.split()[1]) * 1024
+    return 0
 
 
 def argv(pid: int) -> list[str]:

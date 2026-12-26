@@ -53,6 +53,9 @@ def _speaks_both(command: Callable[..., None]) -> Callable[..., None]:
     def wrapped(*args: Any, as_json: bool, **kwargs: Any) -> None:
         from ..sessionlib import records
 
+        # "cfab sessions --json link …" means the same as the option at the end.
+        above = click.get_current_context().parent
+        as_json = as_json or bool(above is not None and above.params.get("as_json"))
         try:
             command(*args, as_json=as_json, **kwargs)
         except Refused as exc:
@@ -109,9 +112,65 @@ def _tell_helper(session_id: str) -> None:
         connection.close()
 
 
-@click.group("sessions", cls=env.GatewayGroup)
-def sessions_group() -> None:
-    """Agent sessions on this computer."""
+def _on_terminal() -> bool:
+    return os.isatty(0) and os.isatty(1)
+
+
+def _runtime(*arguments: str) -> int:
+    """Become the runtime's own program, so that no packaged CLI stays for hours; without its files, do the same here."""
+    from ..sessionlib import listing, places
+
+    data = places.resolve().data
+    entry = os.path.join(data, "run.py")
+    sys.stdout.flush()
+    try:
+        with open(os.path.join(data, "interpreter"), encoding="utf-8") as handle:
+            interpreter = handle.read().strip()
+        if os.path.isfile(entry):
+            os.execve(interpreter, [interpreter, "-I", "-S", entry, *arguments], _plain_environment())
+    except OSError:
+        pass
+    return listing.show(arguments[1:])
+
+
+def _plain_environment() -> dict[str, str]:
+    """The user's environment, without what a packaged program puts in its own."""
+    found = dict(os.environ)
+    if getattr(sys, "frozen", False):
+        before = found.pop("LD_LIBRARY_PATH_ORIG", None)
+        found.pop("LD_LIBRARY_PATH", None)
+        if before is not None:
+            found["LD_LIBRARY_PATH"] = before
+    return found
+
+
+def _check_folders() -> None:
+    from ..sessionlib import listing, places
+
+    reason = listing.refusal(places.resolve())
+    if reason:
+        raise Refused(reason)
+
+
+@click.group("sessions", cls=env.GatewayGroup, invoke_without_command=True)
+@_speaks_both
+def sessions_group(as_json: bool) -> None:
+    """Agent sessions on this computer; without a command, the list of them."""
+    if click.get_current_context().invoked_subcommand is not None:
+        return
+    import time
+
+    from ..sessionlib import listing, places
+
+    _check_folders()
+    if not as_json and _on_terminal():
+        sys.exit(_runtime("list"))
+    now = time.time()
+    found = listing.running(places.resolve(), now)
+    if as_json:
+        env.data("sessions", found.entries)
+    lines = listing.plain(found, now)
+    click.echo("\n".join(lines) if lines else "No sessions.")
 
 
 def _pair(option: str, value: str) -> list[str]:
