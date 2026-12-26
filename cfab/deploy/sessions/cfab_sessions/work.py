@@ -36,6 +36,7 @@ def command_type(command: Command, current: Optional[str]) -> Optional[str]:
 
 # Verb: the kind of work it is about, and the type it gives a session that has none.
 VERBS: dict[str, tuple[str, str]] = {}
+TYPES = ("planner", "knowledge", "index", "factory", "review")
 
 
 def _fill(kind: str, session_type: str, names: str, group: str = "") -> None:

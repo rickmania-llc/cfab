@@ -15,6 +15,7 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _PLAN = re.compile(r"(?:^|/)epics/([^/]+)/features/([^/]+)/plans/([^/]+?)(?:\.md)?\Z")
 _EDGES = "\"'`()[]<>,;:!?."
 RUN_PREFIX = 8
+WORK_OPTIONS = ("epic", "feature", "roadmap", "project", "run")
 TITLE_LIMIT = 200
 # The names that tell one link of a kind from another.
 _KEYS = {"epic": ("epic",), "feature": ("epic", "feature"), "roadmap": ("epic", "roadmap"), "project": ("project",),
@@ -129,6 +130,13 @@ class Work:
             named = set()
         fitting = {each for each in named | {known for known, _pair in self._recorded_runs()} if each.startswith(text)}
         return self.run(fitting.pop()) if len(fitting) == 1 else None
+
+    def named(self, option: str, value: str) -> Optional[dict]:
+        """The work a link option names. Two of them take an epic and a name; a ValueError says when that is missing."""
+        names = value.split("/") if option in ("feature", "roadmap") else [value]
+        if len(names) != (2 if option in ("feature", "roadmap") else 1) or not all(names):
+            raise ValueError(f"--{option} takes an epic and a name, as in store-ops/stock-alerts")
+        return self.run_like(value) if option == "run" else getattr(self, option)(*names)
 
     def planned(self, text: str) -> Optional[dict]:
         """The feature of a plan: a path to it, or its names with or without the epic."""

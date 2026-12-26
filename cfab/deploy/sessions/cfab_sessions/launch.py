@@ -12,7 +12,8 @@ import sys
 import time
 from typing import Mapping, Optional
 
-from . import SCOPE_WAIT, START_WAIT, adapters, ancestry, listing, live, places, procs, records, settings, wire
+from . import SCOPE_WAIT, START_WAIT, adapters, ancestry, links, listing, live, places, procs, records, settings
+from . import wire, work
 from .places import CannotStart
 from .terminal import Terminal
 from .window import End, Stopped, Window
@@ -38,6 +39,7 @@ class Start:
         self.helper: Optional[dict] = None
         self.agent: Optional[dict] = None
         self._rest = b""
+        self.runs = False
 
     def begin(self) -> None:
         """Bring a helper to the point where it waits for a window, in a scope of its own where there can be one."""
@@ -63,7 +65,7 @@ class Start:
         self._rest = b""
         try:
             self.process = subprocess.Popen(
-                [*prefix, *self.command, str(theirs.fileno())], env=self.env, stdin=subprocess.DEVNULL,
+                [*prefix, *self.command, str(theirs.fileno())], env=self.env, cwd=self.job.get("folder"), stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
                 pass_fds=[theirs.fileno()])
         finally:
@@ -96,7 +98,7 @@ class Start:
     def agent_runs(self) -> None:
         """From here on nothing may start the agent a second time."""
         global running
-        running = True
+        running = self.runs = True
         if self.channel is not None:
             self.channel.close()
             self.channel = None
@@ -149,7 +151,10 @@ def plain_settings(attributes: list) -> list:
 
 def entry_file() -> str:
     """The entry of the runtime files this code belongs to."""
-    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "run.py")
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "run.py")
+    if not os.path.isfile(path):
+        raise CannotStart("the helper is not set up here; run cfab setup")
+    return path
 
 
 def interpreter() -> str:
@@ -176,8 +181,34 @@ def run_directly(program: str, arguments: list[str], env: Mapping[str, str]) -> 
     return 127
 
 
+def _known_work(arguments: list[str], env: Mapping[str, str]) -> tuple[Optional[dict], list[str]]:
+    """The type and the link a start gives its record at once, from the options before the program."""
+    options = {}
+    while arguments[:1] and arguments[0].startswith("--") and len(arguments) > 1:
+        options[arguments[0][2:]] = arguments[1]
+        arguments = arguments[2:]
+    kind = options.pop("register", None)
+    if not options and kind is None:
+        return None, arguments
+    if kind not in work.TYPES or len(options) > 1 or not options.keys() <= set(links.WORK_OPTIONS):
+        raise ValueError("--register takes a type, and one link option")
+    link = None
+    for option, value in options.items():
+        link = links.Work(places.store_path(env)).named(option, value)
+        if link is None:
+            raise ValueError(f"there is no {option} '{value}'")
+    return {"type": kind, "link": link}, arguments
+
+
 def start(arguments: list[str]) -> int:
     """``start <program> <arguments…>``: held where a session is wanted, else as if this were not here."""
+    register = None
+    if arguments[0].startswith("--"):
+        try:
+            register, arguments = _known_work(arguments, procs.environ() or os.environ)
+        except ValueError as exc:
+            print(f"cfab: {exc}", file=sys.stderr)
+            return 2
     program, given = arguments[0], arguments[1:]
     env = procs.environ() or dict(os.environ)
     adapter = adapters.by_program(os.path.basename(program))
@@ -190,8 +221,17 @@ def start(arguments: list[str]) -> int:
     if env.get("CFAB_SESSION_ID") and ancestry.held_above(here):
         return run_directly(program, given, env)
     job = {"agent": adapter.name, "program": path, "argv": [program, *adapter.held_argv(given, env)],
-           "conversation": adapter.resumes(given), "start_options": adapter.kept_options(given, env)}
+           "conversation": adapter.resumes(given), "start_options": adapter.kept_options(given, env),
+           "register": register}
     terminal = Terminal()
+    held = job["conversation"] and _held_with(here, adapter.name, job["conversation"])
+    if held:
+        print(f"cfab: this conversation is open in {listing.clean(held['name'])}, which is shown now", flush=True)
+        try:
+            return stay(terminal, here, env, attach(terminal, here, env, held["id"], held))
+        except (CannotStart, records.RecordError) as exc:
+            print(f"cfab: {exc}; starting {program} directly", file=sys.stderr, flush=True)
+            return run_directly(program, given, env)
     try:
         end = hold(terminal, here, records.new_id(), job, env)
     except NoProgram:
@@ -201,6 +241,15 @@ def start(arguments: list[str]) -> int:
     else:
         return stay(terminal, here, env, end)
     return run_directly(program, given, env)
+
+
+def _held_with(here: places.Places, agent: str, conversation: str) -> Optional[dict]:
+    """The held session that has a conversation, as a record; one that never used CFAB has none of its own."""
+    store = records.Records(here)
+    for each in live.all_live(here):
+        if each["agent"]["name"] == agent and each.get("conversation") == conversation:
+            return store.read(each["id"]) if store.exists(each["id"]) else records.from_live(each)
+    return None
 
 
 def hold(terminal: Terminal, here: places.Places, session_id: str, job: dict, env: Mapping[str, str]) -> End:
@@ -216,10 +265,10 @@ def hold(terminal: Terminal, here: places.Places, session_id: str, job: dict, en
                         lambda: choose(terminal, here, env), begun)
         return window.run()
     except Exception as exc:
-        if running:
+        if begun.runs:
             raise
         begun.stop()
-        if window is not None:
+        if window is not None and not job.get("reopens"):
             terminal.push_back(window.typed_early)
         if isinstance(exc, (CannotStart, live.Taken)):
             raise
@@ -228,17 +277,23 @@ def hold(terminal: Terminal, here: places.Places, session_id: str, job: dict, en
         terminal.restore()
 
 
-def choose(terminal: Terminal, here: places.Places, env: Mapping[str, str], notice: str = "") -> Optional[str]:
+def choose(terminal: Terminal, here: places.Places, env: Mapping[str, str], notice: str = "",
+           ended: bool = False) -> Optional[str]:
     """Show the list; the session that was chosen in it, or None when it was left."""
-    return listing.Shown(terminal, here, env, notice).run()
+    return listing.Shown(terminal, here, env, notice, ended).run()
 
 
-def attach(terminal: Terminal, here: places.Places, env: Mapping[str, str], session_id: str) -> End:
-    """Show a running session in this terminal."""
-    record = records.Records(here).read(session_id)
-    reason = record.get("connection") != "held" and listing.not_connected(record)
-    if reason or not records.is_live(record):
-        raise CannotStart(reason or f"{record.get('name')} has ended")
+def attach(terminal: Terminal, here: places.Places, env: Mapping[str, str], session_id: str,
+           record: Optional[dict] = None) -> End:
+    """Show a session in this terminal; one that has ended is started again."""
+    if record is None:
+        store = records.Records(here)
+        store.settle()
+        record = store.read(session_id)
+    if record.get("ended"):
+        return reopen(terminal, here, env, record)
+    if record.get("connection") != "held":
+        raise CannotStart(listing.not_connected(record))
     key = settings.leave_key(here)
     way_out = "" if key == "none" else f" {settings.key_label(key)} leaves it running and goes back to the list."
     title = f"{listing.clean(record.get('name'))}.{way_out}"
@@ -251,14 +306,74 @@ def attach(terminal: Terminal, here: places.Places, env: Mapping[str, str], sess
         terminal.restore()
 
 
-def stay(terminal: Terminal, here: places.Places, env: Mapping[str, str], end: End) -> int:
+def reopen(terminal: Terminal, here: places.Places, env: Mapping[str, str], record: dict) -> End:
+    """Start an ended session again as the same one. Whatever is in the way is found before anything is written."""
+    name = listing.clean(record.get("name"))
+    adapter = adapters.by_name((record.get("agent") or {}).get("name"))
+    conversation = (record.get("conversation") or {}).get("id")
+    folder = str(record.get("folder"))
+    if adapter is None:
+        raise CannotStart(f"{name} cannot be opened again: its agent is not known here")
+    if not conversation:
+        raise CannotStart(f"{name} cannot be opened again: CFAB does not know its conversation")
+    if not os.path.isdir(folder):
+        raise CannotStart(f"{name} cannot be opened again: its folder {folder} is gone")
+    path = find_program(adapter.program, env)
+    if path is None:
+        raise CannotStart(f"{name} cannot be opened again: {adapter.program} was not found")
+    _refuse_a_second(here, env, adapter, conversation, name)
+    # What a record holds may have been edited, so it is looked through like a start line.
+    kept = record.get("start_options") or {}
+    options = adapter.kept_options([str(each) for each in kept.get("args") or []],
+                                   {str(key): str(value) for key, value in (kept.get("env") or {}).items()})
+    said = [f"{key}={value}" for key, value in options["env"].items()] + options["args"]
+    if said:
+        print(f"Started again with: {' '.join(said)}", flush=True)
+    env = {**env, "PWD": folder}
+    argv = [adapter.program, *adapter.held_argv(adapter.resume_argv(conversation, options), env)]
+    job = {"agent": adapter.name, "program": path, "argv": argv, "env": options["env"], "folder": folder,
+           "conversation": conversation, "start_options": options, "reopens": True}
+    try:
+        return hold(terminal, here, record["id"], job, env)
+    except live.Taken as exc:
+        raise CannotStart(f"{name} cannot be opened again: its conversation is open in "
+                          f"{_name_of(here, exc.holder)}") from None
+    except CannotStart as exc:
+        raise CannotStart(f"{name} cannot be opened again: {exc}") from None
+
+
+def _refuse_a_second(here: places.Places, env: Mapping[str, str], adapter: adapters.Adapter, conversation: str,
+                     name: str) -> None:
+    """Two agents that write one conversation spoil it."""
+    holder = _held_with(here, adapter.name, conversation) or next(
+        (each for each in records.Records(here).scan()[0] if records.is_live(each)
+         and each["agent"]["name"] == adapter.name and (each.get("conversation") or {}).get("id") == conversation), None)
+    if holder is not None:
+        raise CannotStart(f"{name} cannot be opened again: its conversation is open in {_label(holder)}")
+    elsewhere = adapter.open_elsewhere(conversation, env)
+    if elsewhere:
+        raise CannotStart(f"{name} cannot be opened again: its conversation is open in process {elsewhere['pid']}")
+
+
+def _label(record: dict) -> str:
+    return f"{listing.clean(record.get('name'))} ({record['id']})"
+
+
+def _name_of(here: places.Places, session_id: object) -> str:
+    try:
+        return _label(records.Records(here).read(str(session_id)))
+    except records.RecordError:
+        return "another session"
+
+
+def stay(terminal: Terminal, here: places.Places, env: Mapping[str, str], end: End, ended: bool = False) -> int:
     """Go from the list to sessions and back until one of them ends or the list is left."""
     notice = ""
     try:
         while True:
             wanted = end.session
             if end.how == "left":
-                wanted = choose(terminal, here, env, notice)
+                wanted = choose(terminal, here, env, notice, ended)
                 if wanted is None:
                     return 0
             elif end.how != "switch":
@@ -275,10 +390,10 @@ def stay(terminal: Terminal, here: places.Places, env: Mapping[str, str], end: E
         terminal.restore()
 
 
-def show_list(_arguments: list[str]) -> int:
+def show_list(arguments: list[str]) -> int:
     """``list``: the list as a program of its own."""
     env = procs.environ() or dict(os.environ)
-    return stay(Terminal(), places.resolve(env), env, End("left"))
+    return stay(Terminal(), places.resolve(env), env, End("left"), "--ended" in arguments)
 
 
 def open_session(arguments: list[str]) -> int:

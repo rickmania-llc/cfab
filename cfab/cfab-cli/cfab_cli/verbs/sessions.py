@@ -95,16 +95,16 @@ def _matching(name: str, found: list) -> list:
     return []
 
 
-def _the_one(name: str, running: bool = False) -> dict:
-    """The session a NAME means; with *running*, one that has ended only counts when no other fits."""
+def _the_one(name: str, running: Optional[bool] = None) -> dict:
+    """The session a NAME means; with *running*, one in the other state only counts when no other fits."""
     from ..sessionlib import records
 
     store = _records()
-    if running:
+    if running is not None:
         store.settle()
     found = store.scan()[0]
-    fits = (_matching(name, [each for each in found if records.is_live(each)]) if running else []) \
-        or _matching(name, found)
+    first = [each for each in found if running is None or records.is_live(each) is running]
+    fits = _matching(name, first) or _matching(name, found)
     if not fits:
         raise Refused(f"no session fits '{name}'")
     if len(fits) > 1:
@@ -161,8 +161,9 @@ def _check_folders() -> None:
 
 
 @click.group("sessions", cls=env.GatewayGroup, invoke_without_command=True)
+@click.option("--ended", is_flag=True, default=False, help="List the sessions that have ended, the latest first.")
 @_speaks_both
-def sessions_group(as_json: bool) -> None:
+def sessions_group(ended: bool, as_json: bool) -> None:
     """Agent sessions on this computer; without a command, the list of them."""
     if click.get_current_context().invoked_subcommand is not None:
         return
@@ -172,19 +173,19 @@ def sessions_group(as_json: bool) -> None:
 
     _check_folders()
     if not as_json and _on_terminal():
-        sys.exit(_runtime("list"))
+        sys.exit(_runtime("list", *["--ended"] * ended))
     now = time.time()
-    found = listing.running(places.resolve(), now)
+    found = listing.ended(places.resolve()) if ended else listing.running(places.resolve(), now)
     if as_json:
         env.data("sessions", found.entries)
     lines = listing.plain(found, now)
-    click.echo("\n".join(lines) if lines else "No sessions.")
+    click.echo("\n".join(lines) if lines else "No ended sessions." if ended else "No sessions.")
 
 
 @sessions_group.command("open")
 @click.argument("name")
 def open_cmd(name: str) -> None:
-    """Show a running session in this terminal."""
+    """Show a running session in this terminal, or start an ended one again."""
     from ..sessionlib import listing
 
     try:
@@ -192,7 +193,7 @@ def open_cmd(name: str) -> None:
         if not _on_terminal():
             raise Refused("a session can only be opened in a terminal")
         session = _the_one(name, running=True)
-        if session.get("connection") != "held":
+        if session.get("connection") != "held" and not session.get("ended"):
             click.echo(listing.clean(listing.not_connected(session)), err=True)
             sys.exit(env.EXIT_VALIDATION)
     except Refused as exc:
@@ -234,6 +235,26 @@ def end_cmd(names: tuple[str, ...], yes: bool, as_json: bool) -> None:
                     extra={"sessions": listed})
 
 
+@sessions_group.command("remove")
+@click.argument("names", metavar="NAME...", nargs=-1, required=True)
+@_speaks_both
+def remove_cmd(names: tuple[str, ...], as_json: bool) -> None:
+    """Take ended sessions off the list. The agent's own conversation stays where it is."""
+    from ..sessionlib import CLI_LOCK_WAIT, records
+
+    sessions = list({session["id"]: session for session in (_the_one(name, running=False) for name in names)}.values())
+    running = [session for session in sessions if records.is_live(session)]
+    if running:
+        raise Refused(f"{running[0]['name']} is running; end it first with: cfab sessions end {running[0]['id']}")
+    store = _records()
+    for session in sessions:
+        if not store.remove(session["id"], CLI_LOCK_WAIT, lambda record: not records.is_live(record)):
+            raise Refused(f"{session['name']} is running again")
+    text = "\n".join(f"removed  {session['id']}  {session['name']}" for session in sessions)
+    _answer(as_json, text, statuses={session["id"]: "removed" for session in sessions},
+            files_touched=[store.path(session["id"]) for session in sessions])
+
+
 @sessions_group.command("config")
 @click.option("--leave-key", default=None, metavar="KEY",
               help="The shortcut that leaves a session running: ctrl+\\, ctrl+], ctrl+^, f1 to f12, or none.")
@@ -254,14 +275,6 @@ def config_cmd(leave_key: Optional[str], as_json: bool) -> None:
     _answer(as_json, text, files_touched=[here.settings] if leave_key is not None else [], extra={"leave_key": key})
 
 
-def _pair(option: str, value: str) -> list[str]:
-    parts = value.split("/")
-    if len(parts) != 2 or not all(parts):
-        raise Refused(f"--{option} takes an epic and a name, as in store-ops/stock-alerts", code=env.EC_USAGE,
-                      exit_code=env.EXIT_USAGE)
-    return parts
-
-
 def _work(given: dict[str, str]) -> Optional[dict]:
     """The work one of the link options names, which has to exist in this store."""
     from ..sessionlib import links, places
@@ -270,9 +283,10 @@ def _work(given: dict[str, str]) -> Optional[dict]:
     if option == "none":
         return None
     store = links.Work(places.store_path())
-    names = _pair(option, value) if option in ("feature", "roadmap") else [value]
-    find = store.run_like if option == "run" else getattr(store, option)
-    found = find(*names)
+    try:
+        found = store.named(option, value)
+    except ValueError as exc:
+        raise Refused(str(exc), code=env.EC_USAGE, exit_code=env.EXIT_USAGE) from None
     if found is None:
         raise Refused(f"there is no {option} '{value}' in {store.store}")
     return found

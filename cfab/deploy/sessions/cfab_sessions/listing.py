@@ -11,7 +11,8 @@ import time
 import unicodedata
 from typing import Mapping, NamedTuple, Optional, Sequence
 
-from . import ESCAPE_WAIT, LIST_EVERY, live as live_mod, places as places_mod, procs, records as records_mod, settings
+from . import ESCAPE_WAIT, HOOK_LOCK_WAIT, LIST_EVERY, live as live_mod, places as places_mod, procs
+from . import records as records_mod, settings
 from .places import Places
 from .terminal import Terminal
 from .window import Stopped
@@ -20,8 +21,10 @@ SECOND_SCREEN, FIRST_SCREEN = b"\x1b[?1049h\x1b[?25l", b"\x1b[?25h\x1b[?1049l"
 ENDING_EVERY = 0.1
 PLAIN_TERMINALS = ("", "dumb", "vt100", "vt102", "vt220")
 COLUMNS = ("name", "type", "agent", "work", "status", "memory", "window")
+ENDED_COLUMNS = ("name", "agent", "work", "ended", "how")
 # Columns by the width from which there is room for them, with their own width; the rest share what is left.
-FIXED = {"type": (90, 9), "agent": (80, 6), "status": (0, 23), "memory": (100, 8), "window": (70, 6)}
+FIXED = {"type": (90, 9), "agent": (80, 6), "status": (0, 23), "memory": (100, 8), "window": (70, 6),
+         "ended": (70, 16), "how": (0, 31)}
 WORK_FROM = 58
 HELPER_OFF = "The helper is off, so new sessions can be opened from one place only. Turn it on with: cfab sessions on"
 
@@ -53,6 +56,33 @@ def running(places: Places, now: Optional[float] = None) -> Found:
         entry["same_conversation"] = [other["id"] for other in entries if other is not entry
                                       and _conversation(other) and _conversation(other) == _conversation(entry)]
     return Found(sorted(entries, key=_place_in_order), len(unreadable), os.path.exists(places.off))
+
+
+def ended(places: Places) -> Found:
+    """The sessions that have ended, the latest first."""
+    store = records_mod.Records(places)
+    store.settle()
+    found, unreadable = store.scan()
+    entries = [record for record in found if record.get("ended")]
+    for entry in entries:
+        entry["same_conversation"] = []
+    entries.sort(key=lambda entry: (str(entry["ended"].get("at")), entry["id"]), reverse=True)
+    return Found(entries, len(unreadable))
+
+
+def how_ended(end: dict) -> str:
+    """How a session ended, in words; an end nobody asked for is marked."""
+    if end.get("how") == "ended":
+        return "ended on request" if end.get("cause") == "end" else "ended"
+    words = {"computer_stopped": "the computer stopped", "helper_gone": "its helper stopped",
+             "gone": "it is gone; CFAB did not see how", "crash": f"it stopped with code {end.get('exit_code')}",
+             "signal": f"it was stopped by {end.get('signal')}"}
+    return f"unexpected: {words.get(str(end.get('cause')), 'it stopped')}"
+
+
+def _when(stamp: object) -> str:
+    seconds = records_mod.seconds_of(stamp)
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(seconds)) if seconds is not None else "-"
 
 
 def not_connected(record: dict) -> str:
@@ -136,23 +166,27 @@ def cells(entry: dict, now: float) -> dict[str, str]:
              "agent": (entry.get("agent") or {}).get("name"), "work": link.get("title") or records_mod.work_name(link),
              "status": shown, "memory": size_text(entry.get("memory_bytes")),
              "window": "open" if (entry.get("windows") or {}).get("open") else "none"}
+    if entry.get("ended"):
+        texts.update(ended=_when(entry["ended"].get("at")), how=how_ended(entry["ended"]))
+        return {column: clean(texts[column]) for column in ENDED_COLUMNS}
     return {column: clean(texts[column]) for column in COLUMNS}
 
 
-def _widths(cols: int) -> dict[str, int]:
+def _widths(cols: int, columns: Sequence[str]) -> dict[str, int]:
     """How wide each column is on a screen of this width; one without room is left out."""
-    fixed = {column: size for column, (least, size) in FIXED.items() if cols >= least}
+    fixed = {column: size for column, (least, size) in FIXED.items() if cols >= least and column in columns}
     rest = max(1, cols - sum(size + 2 for size in fixed.values()))
     work = max(1, (rest - 2) // 2) if cols >= WORK_FROM else 0
     widths = {**fixed, "name": rest - (work + 2 if work else 0)}
     if work:
         widths["work"] = work
-    return {column: widths[column] for column in COLUMNS if column in widths}
+    return {column: widths[column] for column in columns if column in widths}
 
 
 def row(entry: Mapping[str, str], cols: int) -> str:
     """One session's columns in one line that is never wider than *cols*."""
-    return fit("  ".join(fit(entry[column], size, pad=True) for column, size in _widths(cols).items()), cols)
+    return fit("  ".join(fit(entry[column], size, pad=True) for column, size in _widths(cols, tuple(entry)).items()),
+               cols)
 
 
 def plain(found: Found, now: float) -> list[str]:
@@ -161,7 +195,7 @@ def plain(found: Found, now: float) -> list[str]:
     for entry in found.entries:
         shown = cells(entry, now)
         more = [f"same conversation as {', '.join(entry['same_conversation'])}"] if entry["same_conversation"] else []
-        lines.append("  ".join([entry["id"], *(shown[column] or "-" for column in COLUMNS), *more]))
+        lines.append("  ".join([entry["id"], *(text or "-" for text in shown.values()), *more]))
     if found.unreadable:
         lines.append(_unreadable(found.unreadable))
     if found.off:
@@ -197,6 +231,8 @@ class List:
         self.to_end: list[str] = []
         self.question: list[str] = []
         self.agreed = False
+        self.ended = False
+        self.to_remove: Optional[str] = None
         self.filter = ""
         self.marked: set[str] = set()
         self.chosen: Optional[str] = None
@@ -253,7 +289,12 @@ class List:
             self._filter(self.filter[:-1])
         elif key == "tab" and self.chosen:
             self.marked ^= {self.chosen}
-        elif key == "end sessions":
+        elif key == "switch":
+            self.ended = not self.ended
+            self.marked, self.filter = set(), ""
+        elif key == "remove":
+            self.to_remove = self.chosen if self.ended and self.entry else None
+        elif key == "end sessions" and not self.ended:
             self.to_end = [entry["id"] for entry in self.found.entries if entry["id"] in self.marked] \
                 or ([self.chosen] if self.entry else [])
         elif key == "enter":
@@ -273,8 +314,9 @@ class List:
     def keys(self) -> list[str]:
         if self.question:
             return ["y end", "any other key goes back"]
-        keys = ["Enter open", "Up/Down move", "Tab mark", "Ctrl+X end", "type to filter",
-                "Esc clear the filter" if self.filter else "Esc leave"]
+        acts = (["Enter start again", "Ctrl+R remove", "Ctrl+T running"] if self.ended
+                else ["Enter open", "Tab mark", "Ctrl+X end", "Ctrl+T ended"])
+        keys = [*acts, "Esc clear the filter" if self.filter else "Esc leave", "Up/Down move", "type to filter"]
         if self.leave_key != "none":
             keys.append(f"{settings.key_label(self.leave_key)} in a session comes back here")
         return keys
@@ -302,8 +344,9 @@ class List:
             return [*body, *[""] * (rows - 1 - len(body)), fit("  ".join(self.keys()), cols)][:rows]
         shown = self.shown
         count = f"{len(shown)} of {len(self.found.entries)}" if self.filter else str(len(self.found.entries))
-        head = [f"Sessions ({count})" + (f"   filter: {self.filter}" if self.filter else ""),
-                "  " + row({column: column for column in COLUMNS}, max(1, cols - 2))]
+        columns = ENDED_COLUMNS if self.ended else COLUMNS
+        head = [f"{'Ended sessions' if self.ended else 'Sessions'} ({count})" + (f"   filter: {self.filter}" if self.filter else ""),
+                "  " + row({column: column for column in columns}, max(1, cols - 2))]
         foot = [line for note in self.notes() for line in _wrapped(note, cols)][:max(0, rows - len(head) - 2)]
         foot.append("  ".join(self.keys()))
         self.page = max(1, rows - len(head) - len(foot))
@@ -311,7 +354,8 @@ class List:
         self.top = max(self.top, self._place - self.page + 1)
         body = [self._row(entry, cols, colours) for entry in shown[self.top:self.top + self.page]]
         if not shown:
-            body = ["  Nothing fits the filter." if self.filter else "  No sessions."]
+            body = ["  Nothing fits the filter." if self.filter else
+                    "  No ended sessions." if self.ended else "  No sessions."]
         body += [""] * (self.page - len(body))
         lines = [fit(head[0], cols), fit(head[1], cols), *(line if "\x1b" in line else fit(line, cols) for line in body),
                  *(fit(line, cols) for line in foot)]
@@ -335,7 +379,7 @@ _KEYS = {"A": "up", "B": "down", "H": "home", "F": "end", "1~": "home", "4~": "e
          "6~": "page down", "7~": "home", "8~": "end"}
 _SEQUENCE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|O[ -~])")
 _SINGLE = {"\t": "tab", "\r": "enter", "\n": "enter", "\x7f": "backspace", "\x08": "backspace", "\x03": "interrupt",
-           "\x18": "end sessions"}
+           "\x18": "end sessions", "\x14": "switch", "\x12": "remove"}
 
 
 class Keys:
@@ -380,7 +424,8 @@ def _colours(environ: Mapping[str, str]) -> bool:
 class Shown:
     """The list on a terminal's second screen."""
 
-    def __init__(self, terminal: Terminal, places: Places, environ: Mapping[str, str], notice: str = "") -> None:
+    def __init__(self, terminal: Terminal, places: Places, environ: Mapping[str, str], notice: str = "",
+                 ended: bool = False) -> None:
         self.terminal = terminal
         self.places = places
         self.colours = _colours(environ)
@@ -388,7 +433,8 @@ class Shown:
         self.keys = Keys()
         self.ending: Optional[threading.Thread] = None
         self.results: list = []
-        self.list = List(running(places), time.time(), settings.leave_key(places), notice)
+        self.list = List(self._found(ended), time.time(), settings.leave_key(places), notice)
+        self.list.ended = ended
 
     def run(self) -> Optional[str]:
         """Show the list until a session is chosen or it is left; the terminal is as before afterwards."""
@@ -415,6 +461,7 @@ class Shown:
     def _loop(self, wake: int) -> Optional[str]:
         self._draw()
         again = time.monotonic() + LIST_EVERY
+        showed_ended = self.list.ended
         while True:
             wait = ESCAPE_WAIT if self.keys.rest else max(0.0, again - time.monotonic())
             if self.ending is not None:
@@ -435,13 +482,33 @@ class Shown:
                     return self.list.opened
                 if self.list.to_end:
                     self._end()
+                if self.list.to_remove:
+                    self._remove(self.list.to_remove)
+                if self.list.ended != showed_ended:
+                    showed_ended = self.list.ended
+                    self._look_again()
             if self.ending is not None and not self.ending.is_alive():
                 self._ended()
                 again = 0.0
             if time.monotonic() >= again:
-                self.list.update(running(self.places), time.time())
+                self._look_again()
                 again = time.monotonic() + LIST_EVERY
             self._draw()
+
+    def _found(self, wants_ended: bool) -> Found:
+        return ended(self.places) if wants_ended else running(self.places)
+
+    def _look_again(self) -> None:
+        self.list.update(self._found(self.list.ended), time.time())
+
+    def _remove(self, session_id: str) -> None:
+        self.list.to_remove = None
+        try:
+            records_mod.Records(self.places).remove(session_id, HOOK_LOCK_WAIT,
+                                                    lambda record: not records_mod.is_live(record))
+        except (records_mod.RecordError, OSError) as exc:
+            self.list.notice = str(exc)
+        self._look_again()
 
     def _end(self) -> None:
         """Ask about the sessions to end, or end them once that is agreed. The list stays alive meanwhile."""

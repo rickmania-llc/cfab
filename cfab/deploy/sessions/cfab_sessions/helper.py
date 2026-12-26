@@ -17,7 +17,7 @@ from collections import deque
 from typing import Callable, Optional
 
 from . import (AGENT_INPUT, KILL_WAIT, LAST_OUTPUT_WAIT, LOCK_RETRY, LOG_LIMIT, PASTE_WAIT, PROTO, REDRAW_AFTER, START_WAIT,
-               WINDOW_GRACE, WINDOW_QUEUE, WINDOWS_EVERY, adapters, live, places as places_mod, procs, product_version,
+               WINDOW_GRACE, WINDOW_QUEUE, WINDOWS_EVERY, adapters, links, live, places as places_mod, procs, product_version,
                questions, records, screen, typed, wire)
 from .places import CannotStart, NotPrivate, Places
 from .status import Status
@@ -163,6 +163,7 @@ class Helper:
         self.store = records.Records(self.places)
         self.registered = False
         self.kept = False
+        self.reopens = False
         self.record_at: Optional[float] = None
         self.ended: Optional[dict] = None
         self.earlier: list[str] = []
@@ -195,6 +196,7 @@ class Helper:
         live.sweep(self.places)
         self.store.settle()
         self.conversation: Optional[str] = job.get("conversation")
+        self.reopens = bool(job.get("reopens"))
         self.size = (job["cols"], job["rows"])
         self.pixels = tuple(job["px"])
         self.scanner = screen.Scanner(*self.size, self.pixels)
@@ -452,6 +454,7 @@ class Helper:
             return
         self.started = True
         live.write_index(self.places, self.agent, self.id)
+        self._first_record()
         self.say("started")
         self._drop_channel()
 
@@ -547,8 +550,26 @@ class Helper:
                       "signal": signal.Signals(number).name if number else None}
         self._record_due()
 
+    def _first_record(self) -> None:
+        """What a start already knows of its record. It is written only now, so a start that fails changes nothing."""
+        known = self.job.get("register")
+        if known:
+            record = records.from_live(self._live_facts())
+            records.set_type(record, known["type"])
+            if known.get("link"):
+                links.place(record, known["link"], "command")
+            try:
+                self.store.create(record)
+            except (records.Exists, OSError) as exc:
+                self.log.error(exc)
+        if known or self.reopens:
+            self._record_due()
+            self._write_record(time.monotonic())
+
     def _record_due(self) -> None:
         """Have the helper's own facts written on this turn, when there is a record to write them in."""
+        if not self.started:
+            return
         if not self.registered:
             self.registered = self.store.exists(self.id)
         if self.registered:
@@ -569,6 +590,12 @@ class Helper:
         before = {key: record.get(key) for key in ("status", "connection", "helper", "windows", "agent", "ended")}
         changed = [records.set_conversation(record, each) for each in (*self.earlier, self.conversation)
                    if each and (each == self.conversation or not self._knows(record, each))]
+        if self.reopens:
+            record["earlier_runs"] = [*(record.get("earlier_runs") or []),
+                                      {"started_at": record.get("started_at"), "ended": record.get("ended")}]
+            record["started_at"] = self.started_at
+            self.reopens, before["ended"] = False, None
+            changed.append(True)
         record.update(agent=self.agent, helper=self.facts, connection="held", ended=None,
                       status=self.status.as_record(), windows={**(record.get("windows") or {}),
                                                                "open": self._windows_open()})
