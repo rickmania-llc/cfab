@@ -975,6 +975,9 @@ class Helper:
             return
         self.windows.remove(window)
         window.connection.close()
+        # What was typed just before the window went is on its way to the agent like everything else.
+        self.answers += b"".join(window.input)
+        window.input.clear()
         shown = window.role in ("drive", "watch")
         for name in ("last_typed", "last_enter", "paster"):
             if getattr(self, name) is window:
