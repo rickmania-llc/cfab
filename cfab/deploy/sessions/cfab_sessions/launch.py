@@ -12,7 +12,7 @@ import sys
 import time
 from typing import Mapping, Optional
 
-from . import SCOPE_WAIT, START_WAIT, adapters, join, live, places, procs, records, settings, wire
+from . import SCOPE_WAIT, START_WAIT, adapters, ancestry, live, places, procs, records, settings, wire
 from .places import CannotStart
 from .terminal import Terminal
 from .window import End, Window
@@ -187,7 +187,7 @@ def start(arguments: list[str]) -> int:
     if not all(os.isatty(handle) for handle in (0, 1)):
         return run_directly(program, given, env)
     here = places.resolve(env)
-    if env.get("CFAB_SESSION_ID") and join.held_above(here):
+    if env.get("CFAB_SESSION_ID") and ancestry.held_above(here):
         return run_directly(program, given, env)
     job = {"agent": adapter.name, "program": path, "argv": [program, *adapter.held_argv(given, env)],
            "conversation": adapter.resumes(given), "start_options": adapter.kept_options(given, env)}

@@ -97,6 +97,42 @@ def new_record(session_id: str, agent: dict, folder: str, *, connection: str, he
     return record
 
 
+def from_live(live: dict) -> dict:
+    """The first record of a held session, from what its helper wrote when it started."""
+    return new_record(live["id"], live["agent"], live["folder"], connection="held", helper=live["helper"],
+                      conversation=live.get("conversation"), start_options=live.get("start_options"),
+                      started_at=live.get("started_at"), windows=1)
+
+
+def set_conversation(record: dict, conversation: str) -> bool:
+    """Make *conversation* the present one, and keep each earlier one once."""
+    found = record.setdefault("conversation", {})
+    current = found.get("id")
+    if current == conversation:
+        return False
+    earlier = [each for each in found.get("earlier") or [] if each not in (conversation, current)]
+    found.update(id=conversation, earlier=earlier + ([current] if current else []))
+    return True
+
+
+def mark_ended(record: dict, how: str, cause: str, exit_code: Optional[int] = None,
+               signal: Optional[str] = None, now: Optional[str] = None) -> None:
+    moment = now or timestamp()
+    source = (record.get("status") or {}).get("source") or "none"
+    record["ended"] = {"at": moment, "how": how, "cause": cause, "exit_code": exit_code, "signal": signal}
+    record["status"] = {"state": "ended", "kind": None, "report": None, "source": source, "since": moment}
+    record["windows"] = {**(record.get("windows") or {}), "open": 0}
+
+
+def revive(record: dict) -> bool:
+    """Take back an end that a message from the same process has disproved."""
+    if not record.get("ended"):
+        return False
+    record["ended"] = None
+    record["status"] = {"state": "unknown", "kind": None, "report": None, "source": "none", "since": timestamp()}
+    return True
+
+
 def work_name(link: Optional[dict]) -> str:
     """The shortest name of the linked work, or an empty string."""
     if not link:
@@ -231,17 +267,42 @@ class Records:
             os.unlink(lock_path)
         return True
 
-    def _lock(self, path: str, wait: float) -> "_Lock":
+    def settle(self) -> list[str]:
+        """Write down the end of every session whose process is gone. Nobody else writes these causes."""
+        settled = []
+        for record in self.scan()[0]:
+            version = record.get("record_version")
+            if record.get("ended") or is_live(record) or not isinstance(version, int) or version > RECORD_VERSION:
+                continue
+            try:
+                if self.update(record["id"], _settle).get("ended"):
+                    settled.append(record["id"])
+            except (RecordError, OSError):
+                continue
+        return settled
+
+    def _lock(self, path: str, wait: float) -> "Lock":
         if not os.path.exists(path):
             raise Missing(f"there is no record {os.path.basename(path)[:-5]}")
-        return _Lock(path[:-5] + ".lock", wait)
+        return Lock(path[:-5] + ".lock", wait)
+
+
+def _settle(record: dict) -> bool:
+    if record.get("ended") or is_live(record):
+        return False
+    if (record.get("agent") or {}).get("boot") != procs.boot_id():
+        cause = "computer_stopped"
+    else:
+        cause = "helper_gone" if record.get("connection") == "held" else "gone"
+    mark_ended(record, "unexpected", cause)
+    return True
 
 
 def _encode(record: dict) -> bytes:
     return (json.dumps(record, indent=2, ensure_ascii=False) + "\n").encode("utf-8", "surrogateescape")
 
 
-class _Lock:
+class Lock:
     """An exclusive lock that gives up after *wait* seconds, at once with none."""
 
     def __init__(self, path: str, wait: float) -> None:

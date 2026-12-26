@@ -7,7 +7,7 @@ import os
 import socket
 from typing import Optional
 
-from . import HELLO_WAIT, MIN_PROTO, PROTO, procs
+from . import HELLO_WAIT, MIN_PROTO, PROTO, procs, product_version
 from .places import CannotStart, check_socket_path
 
 LARGEST = 1024 * 1024
@@ -253,6 +253,20 @@ class WindowEnd:
 def hello(role: str, client: str, version: str, **fields: object) -> bytes:
     return message("hello", "window", proto=PROTO, min_proto=MIN_PROTO, client=client, version=version, role=role,
                    **fields)
+
+
+def command(path: str, timeout: float, *messages: bytes) -> Optional[socket.socket]:
+    """Open a control connection and send *messages*. None when nobody is there to take them."""
+    try:
+        connection = connect(path, timeout)
+    except OSError:
+        return None
+    try:
+        connection.sendall(hello("control", "hook", product_version()) + b"".join(messages))
+    except OSError:
+        connection.close()
+        return None
+    return connection
 
 
 def listen(path: str) -> socket.socket:

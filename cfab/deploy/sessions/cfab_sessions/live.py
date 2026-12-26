@@ -69,22 +69,22 @@ def helper_alive(live: dict) -> bool:
     return procs.alive({"pid": helper.get("pid"), "start": helper.get("start"), "boot": boot})
 
 
-def _index_path(places: Places, agent: dict) -> str:
+def index_path(places: Places, agent: dict) -> str:
     return os.path.join(places.procs, f"{agent['pid']}-{agent['start']}")
 
 
 def write_index(places: Places, agent: dict, session_id: str) -> None:
-    places_mod.write_private(_index_path(places, agent), session_id.encode("ascii"))
+    places_mod.write_private(index_path(places, agent), session_id.encode("ascii"))
 
 
 def remove_index(places: Places, agent: dict) -> None:
-    _unlink(_index_path(places, agent))
+    _unlink(index_path(places, agent))
 
 
 def lookup(places: Places, pid: int, start: int) -> Optional[str]:
     """The session of one agent process, by its index entry."""
     try:
-        with open(_index_path(places, {"pid": pid, "start": start}), encoding="ascii", errors="replace") as handle:
+        with open(index_path(places, {"pid": pid, "start": start}), encoding="ascii", errors="replace") as handle:
             return handle.read(64).strip() or None
     except OSError:
         return None

@@ -16,7 +16,7 @@ import time
 from collections import deque
 from typing import Callable, Optional
 
-from . import (AGENT_INPUT, KILL_WAIT, LAST_OUTPUT_WAIT, LOG_LIMIT, PASTE_WAIT, PROTO, REDRAW_AFTER, START_WAIT,
+from . import (AGENT_INPUT, KILL_WAIT, LAST_OUTPUT_WAIT, LOCK_RETRY, LOG_LIMIT, PASTE_WAIT, PROTO, REDRAW_AFTER, START_WAIT,
                WINDOW_GRACE, WINDOW_QUEUE, WINDOWS_EVERY, adapters, live, places as places_mod, procs, product_version,
                questions, records, screen, typed, wire)
 from .places import CannotStart, NotPrivate, Places
@@ -158,13 +158,18 @@ class Helper:
         self.exit: Optional[tuple[Optional[int], Optional[int]]] = None
         self.stop_cause: Optional[str] = None
         self.stop_started = False
+        self.store = records.Records(self.places)
         self.registered = False
+        self.record_at: Optional[float] = None
+        self.ended: Optional[dict] = None
+        self.earlier: list[str] = []
         self.kill_at: Optional[float] = None
         self.finish_at: Optional[float] = None
         self.nudge_at: Optional[float] = None
         self.tell_windows_at: Optional[float] = None
         self.told_windows_at = float("-inf")
         self.told_windows: Optional[dict] = None
+        self.recorded_open = -1
         self.answers = b""
         self.writing = b""
         self.paster: Optional[Window] = None
@@ -185,6 +190,7 @@ class Helper:
         if self.adapter is None:
             raise CannotStart("this agent is not known here")
         live.sweep(self.places)
+        self.store.settle()
         self.conversation: Optional[str] = job.get("conversation")
         self.size = (job["cols"], job["rows"])
         self.pixels = tuple(job["px"])
@@ -289,8 +295,9 @@ class Helper:
     def _finished(self) -> bool:
         if self.exit is None:
             return self.agent_pid == 0
-        now = time.monotonic()
-        return now >= (self.finish_at or now) or not any(window.waiting for window in self.windows)
+        if time.monotonic() >= (self.finish_at or 0):
+            return True
+        return self.record_at is None and not any(window.waiting for window in self.windows)
 
     def _turn(self) -> None:
         self._watch()
@@ -344,7 +351,7 @@ class Helper:
         self._masks = wanted
 
     def _deadlines(self) -> list[float]:
-        ends = [self.kill_at, self.finish_at, self.nudge_at, self.tell_windows_at, self.questions.deadline()]
+        ends = [self.record_at, self.kill_at, self.finish_at, self.nudge_at, self.tell_windows_at, self.questions.deadline()]
         ends += [window.end.deadline for window in self.windows if window.role is None]
         ends += [window.full_since + WINDOW_GRACE for window in self.windows
                  if window.full_since is not None and time.monotonic() < window.full_since + WINDOW_GRACE]
@@ -376,6 +383,8 @@ class Helper:
             self._tell_windows(now)
         if self.paster is not None and now >= self.paste_until:
             self.paster = None
+        if self.record_at is not None and now >= self.record_at:
+            self._write_record(now)
         for window in list(self.windows):
             if window.role is None and window.end.late(now):
                 self._close(window)
@@ -457,6 +466,8 @@ class Helper:
             return
         if self.stop_cause is None:
             self.stop_cause = "computer_stopped"
+            # Written at once: a computer that shuts down may not wait for the agent.
+            self._note_end()
         self._ask_to_stop(signal.SIGTERM)
 
     def _ask_to_stop(self, number: int) -> None:
@@ -504,6 +515,7 @@ class Helper:
         self.finish_at = time.monotonic() + LAST_OUTPUT_WAIT
         if not self.started:
             return
+        self._note_end()
         name = signal.Signals(number).name if number else None
         for window in self.windows:
             if window.role in ("drive", "watch"):
@@ -519,6 +531,66 @@ class Helper:
         if number:
             return "unexpected", "signal"
         return ("ended", "exit") if code == 0 else ("unexpected", "crash")
+
+    # The record
+
+    def _note_end(self) -> None:
+        code, number = self.exit or (None, None)
+        how, cause = self.how()
+        self.ended = {"how": how, "cause": cause, "exit_code": code,
+                      "signal": signal.Signals(number).name if number else None}
+        self._record_due()
+
+    def _record_due(self) -> None:
+        """Have the helper's own facts written on this turn, when there is a record to write them in."""
+        if not self.registered:
+            self.registered = self.store.exists(self.id)
+        if self.registered:
+            self.record_at = time.monotonic()
+
+    def _write_record(self, now: float) -> None:
+        """Try to write what is newest now. A record in use is tried again soon; the loop never waits for it."""
+        self.record_at = None
+        try:
+            self.store.update(self.id, self._put_facts)
+        except records.Busy:
+            self.record_at = now + LOCK_RETRY
+        except (records.RecordError, OSError) as exc:
+            self.log.error(exc)
+
+    def _put_facts(self, record: dict) -> bool:
+        """Change the helper's own fields; False when all of them say that already."""
+        before = {key: record.get(key) for key in ("status", "connection", "helper", "windows", "agent", "ended")}
+        changed = [records.set_conversation(record, each) for each in (*self.earlier, self.conversation)
+                   if each and (each == self.conversation or not self._knows(record, each))]
+        record.update(agent=self.agent, helper=self.facts, connection="held", ended=None,
+                      status=self.status.as_record(), windows={**(record.get("windows") or {}),
+                                                               "open": self._windows_open()})
+        if self.ended is not None:
+            records.mark_ended(record, **self.ended)
+            if before["ended"]:
+                record["ended"]["at"] = record["status"]["since"] = before["ended"]["at"]
+        return any(changed) or any(record[key] != value for key, value in before.items())
+
+    @staticmethod
+    def _knows(record: dict, conversation: str) -> bool:
+        found = record.get("conversation") or {}
+        return conversation == found.get("id") or conversation in (found.get("earlier") or [])
+
+    def _change_conversation(self, conversation: str) -> None:
+        """Follow the agent to another conversation, and hold that one instead, unless another session does."""
+        if self.conversation:
+            self.earlier.append(self.conversation)
+        self.conversation = conversation
+        old, self.claim = self.claim, None
+        if old is not None:
+            old.release()
+        try:
+            self.claim = live.Claim(self.places, self.adapter.name, conversation, self.id)
+        except (live.Taken, OSError):
+            pass
+        self._write_live()
+        self._record_due()
 
     def _drain(self) -> None:
         """The agent's last output; a child it left behind may go on writing, so not without end."""
@@ -576,6 +648,7 @@ class Helper:
         for window in self.windows:
             if window.role in ("drive", "watch"):
                 window.send(wire.message("status", "helper", status=self.status.as_record()))
+        self._record_due()
 
     def _windows_open(self) -> int:
         return sum(window.role in ("drive", "watch") for window in self.windows)
@@ -584,6 +657,9 @@ class Helper:
         return {"open": self._windows_open(), "last_input_at": self.last_input_at}
 
     def _windows_changed(self) -> None:
+        if self.registered and self._windows_open() != self.recorded_open:
+            self.recorded_open = self._windows_open()
+            self._record_due()
         if self.tell_windows_at is None and self._windows_fact() != self.told_windows:
             self.tell_windows_at = max(time.monotonic(), self.told_windows_at + WINDOWS_EVERY)
 
@@ -852,6 +928,16 @@ class Helper:
         window.left = True
         self._close(window)
 
+    def _control_event(self, _window: Window, message: dict) -> None:
+        conversation = message.get("conversation")
+        if message.get("event") == "SessionEnd" or not isinstance(conversation, str) or not conversation:
+            return
+        if conversation != self.conversation:
+            self._change_conversation(conversation)
+
+    def _control_record_changed(self, _window: Window, _message: dict) -> None:
+        self._record_due()
+
     def _control_info(self, window: Window, _message: dict) -> None:
         window.send(wire.message("info", "helper", status=self.status.as_record(), windows=self._windows_fact(),
                                  cols=self.size[0], rows=self.size[1], conversation=self.conversation,
@@ -894,6 +980,7 @@ class Helper:
 
     def _last_window_closed(self) -> None:
         """A session nobody registered ends with its last window, as with a closing terminal."""
+        self.registered = self.registered or self.store.exists(self.id)
         if not self.registered and self.started:
             self._ask_to_stop(signal.SIGHUP)
 

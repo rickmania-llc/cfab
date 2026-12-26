@@ -1,58 +1,15 @@
-"""Which session a process belongs to: asked by the hook, the CLI and factory bookkeeping."""
+"""Which session a process belongs to, and how a session gets its record: for the hook, the CLI and bookkeeping."""
 
 from __future__ import annotations
 
 import os
-from typing import Mapping, NamedTuple, Optional
+from typing import Callable, Mapping, Optional
 
-from . import adapters, live as live_mod, places as places_mod, procs, records as records_mod
+from . import CLI_LOCK_WAIT, adapters, live as live_mod, places as places_mod, procs, records as records_mod, wire
+from .ancestry import Above, belongs, look_up
 from .places import Places
 
-
-class Above(NamedTuple):
-    """What stands above a process: the session's own process, or an agent that no session is known of."""
-
-    session: Optional[str] = None
-    agent: Optional[dict] = None
-    inside_another: bool = False
-
-
-def _who(pid: int, name: str) -> Optional[dict]:
-    found = procs.identity(pid)
-    return None if found is None else {"name": name, **found}
-
-
-def look_up(places: Places, pid: Optional[int] = None) -> Above:
-    """Walk up to the nearest known process. An agent between it and the caller has a session of its own, or none.
-
-    A script in the agent's place is no agent itself, so the first agent below it is still the session's.
-    """
-    between: list[tuple[int, str]] = []
-    for above in procs.ancestors(os.getpid() if pid is None else pid):
-        start = procs.start_time(above)
-        session = live_mod.lookup(places, above, start) if start is not None else None
-        adapter = adapters.of_process(above)
-        if session is not None:
-            return Above(session, inside_another=len(between) > (0 if adapter else 1))
-        if adapter is not None:
-            between.append((above, adapter.name))
-    return Above(agent=_who(*between[0])) if between else Above()
-
-
-def held_above(places: Places) -> bool:
-    """Whether this process runs in the terminal of a held session, however deep below it."""
-    for above in procs.ancestors(os.getpid()):
-        start = procs.start_time(above)
-        session = live_mod.lookup(places, above, start) if start is not None else None
-        live = live_mod.read_live(places, session) if session else None
-        if live is not None and live_mod.helper_alive(live):
-            return True
-    return False
-
-
-def _belongs(places: Places, environ: Mapping[str, str], state_dir: str, store: str) -> bool:
-    """A process with another store or another place for records was set apart on purpose, as tests are."""
-    return live_mod.same_store(state_dir, places.state) and live_mod.same_store(store, places_mod.store_path(environ))
+Change = Callable[[dict], object]
 
 
 def _record(places: Places, session_id: str) -> Optional[dict]:
@@ -66,13 +23,17 @@ def is_own(places: Places, environ: Mapping[str, str], session_id: str) -> bool:
     """Whether a known session keeps its records and its store where this process does."""
     live = live_mod.read_live(places, session_id)
     if live is not None:
-        return _belongs(places, environ, str(live.get("state_dir")), str(live.get("store")))
+        return belongs(places, environ, str(live.get("state_dir")), str(live.get("store")))
     record = _record(places, session_id)
     if record is None:
         return False
-    theirs = procs.environ((record.get("agent") or {}).get("pid") or 0)
-    return theirs is not None and _belongs(places, environ, places_mod.resolve(theirs).state,
-                                           places_mod.store_path(theirs))
+    return _agents_own(places, environ, (record.get("agent") or {}).get("pid") or 0)
+
+
+def _agents_own(places: Places, environ: Mapping[str, str], pid: int) -> bool:
+    theirs = procs.environ(pid) if pid else None
+    return theirs is not None and belongs(places, environ, places_mod.resolve(theirs).state,
+                                          places_mod.store_path(theirs))
 
 
 def _by_conversation(places: Places, environ: Mapping[str, str], agent: Optional[dict]) -> Optional[str]:
@@ -99,6 +60,101 @@ def find(places: Places, environ: Mapping[str, str], pid: Optional[int] = None) 
     if above.inside_another:
         return Above()
     session = above.session or _by_conversation(places, environ, above.agent)
-    if session is None:
-        return above
-    return Above(session) if is_own(places, environ, session) else Above()
+    if session is not None:
+        return Above(session) if is_own(places, environ, session) else Above()
+    if above.agent is not None and not _agents_own(places, environ, above.agent["pid"]):
+        return Above()
+    return above
+
+
+def register(places: Places, environ: Mapping[str, str], *, conversation: Optional[str] = None,
+             change: Optional[Change] = None, wait: float = 0.0, pid: Optional[int] = None) -> Optional[str]:
+    """Give the caller's session its record, and apply *change* to it. None when the caller has no session."""
+    above = find(places, environ, pid)
+    if above.session is None and above.agent is None:
+        return None
+    if places_mod.unusable(places):
+        return None
+    if above.session is not None:
+        return _record_held(places, above.session, conversation, change, wait)
+    return _record_unconnected(places, environ, above.agent, conversation, change, wait)  # type: ignore[arg-type]
+
+
+def _record_held(places: Places, session_id: str, conversation: Optional[str], change: Optional[Change],
+                 wait: float) -> Optional[str]:
+    store = records_mod.Records(places)
+    live = live_mod.read_live(places, session_id)
+    if live is not None and not store.exists(session_id):
+        record = records_mod.from_live(live)
+        _adjust(record, conversation, change)
+        try:
+            store.create(record)
+            return session_id
+        except records_mod.Exists:
+            pass
+    _update(store, session_id, conversation, change, wait)
+    return session_id
+
+
+def _adjust(record: dict, conversation: Optional[str], change: Optional[Change]) -> bool:
+    """Everything a caller knows about a session, in one write. Whoever calls from a session shows that it lives."""
+    changed = record.get("connection") != "held" and records_mod.revive(record)
+    if conversation:
+        changed = records_mod.set_conversation(record, conversation) or changed
+    if change is not None:
+        changed = change(record) is not False or changed
+    return changed
+
+
+def _update(store: records_mod.Records, session_id: str, conversation: Optional[str], change: Optional[Change],
+            wait: float) -> None:
+    """Change a record, but do not wait for its lock when there is nothing to write."""
+    if _adjust(store.read(session_id), conversation, change):
+        store.update(session_id, lambda record: _adjust(record, conversation, change), wait)
+
+
+def _record_unconnected(places: Places, environ: Mapping[str, str], agent: dict, conversation: Optional[str],
+                        change: Optional[Change], wait: float) -> Optional[str]:
+    """A record for an agent that runs without a helper. Its lock keeps two callers from making one each."""
+    adapter = adapters.by_name(agent["name"])
+    arguments = adapter.arguments_of(agent["pid"]) if adapter else None
+    if adapter is None or arguments is None or not adapter.is_session(arguments):
+        return None
+    store = records_mod.Records(places)
+    conversation = conversation or environ.get(adapter.conversation_env) or None
+    with records_mod.Lock(live_mod.index_path(places, agent) + ".lock", wait):
+        session_id = live_mod.lookup(places, agent["pid"], agent["start"])
+        if session_id is None or not store.exists(session_id):
+            session_id = records_mod.new_id()
+            record = records_mod.new_record(
+                session_id, agent, procs.folder(agent["pid"]) or "/", connection="not_connected",
+                conversation=conversation, start_options=adapter.kept_options(arguments, procs.environ(agent["pid"])),
+                started_at=records_mod.timestamp(procs.started_at(agent["start"])))
+            if change is not None:
+                change(record)
+            store.create(record)
+            live_mod.write_index(places, agent, session_id)
+            return session_id
+    _update(store, session_id, conversation, change, wait)
+    return session_id
+
+
+def tell(places: Places, environ: Mapping[str, str], session_id: str, *messages: bytes, timeout: float = 0.2):
+    """Send a helper commands without waiting for an answer. The open connection, or None without a helper."""
+    live = live_mod.read_live(places, session_id)
+    if live is None:
+        return None
+    return wire.command(str((live.get("helper") or {}).get("socket")), timeout, *messages)
+
+
+def register_call(environ: Mapping[str, str]) -> None:
+    """What every counting call of the CLI does before its own work."""
+    places = places_mod.resolve(environ)
+    session_id = register(places, environ, wait=CLI_LOCK_WAIT)
+    if session_id is not None:
+        _close(tell(places, environ, session_id, wire.message("record_changed", "control")))
+
+
+def _close(connection: Optional[object]) -> None:
+    if connection is not None:
+        connection.close()  # type: ignore[attr-defined]

@@ -6,6 +6,7 @@ import errno
 import os
 import socket
 import struct
+import time
 from typing import Iterator, Mapping, NamedTuple, Optional
 
 PROC = "/proc"
@@ -50,6 +51,12 @@ def boot_id() -> str:
 def start_time(pid: int) -> Optional[int]:
     found = read_stat(pid)
     return found.start if found else None
+
+
+def started_at(start: int) -> float:
+    """When a process began, in seconds since 1970, from its start time in ticks since the computer's start."""
+    raw = _read(f"{PROC}/uptime") or b"0"
+    return time.time() - float(raw.split()[0]) + start / os.sysconf("SC_CLK_TCK")
 
 
 def parent(pid: int) -> Optional[int]:
