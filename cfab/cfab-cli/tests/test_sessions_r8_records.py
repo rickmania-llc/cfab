@@ -256,7 +256,7 @@ WRITER = """
 """
 
 
-def test_R8_T23_T24_two_writers_and_a_reader(store):
+def test_R8_T23_R8_T24_two_writers_and_a_reader(store):
     store.create(a_record())
     revision = store.read(SID)["revision"]
     writers = [child(WRITER, SID, field) for field in ("status", "link")]

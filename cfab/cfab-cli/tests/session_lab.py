@@ -406,11 +406,15 @@ class SessionLab:
     def sessions(self) -> list[dict]:
         """The live files of this lab, each with its two processes named whole."""
         found = []
-        for path in sorted(Path(self.places.live).glob("*.json"), key=lambda each: each.stat().st_mtime_ns):
-            live = json.loads(path.read_text(encoding="utf-8"))
+        for path in Path(self.places.live).glob("*.json"):
+            try:
+                live, written = json.loads(path.read_text(encoding="utf-8")), path.stat().st_mtime_ns
+            except FileNotFoundError:
+                # A helper that ends takes its file away at any moment.
+                continue
             live["helper"]["boot"] = live["agent"]["boot"]
-            found.append(live)
-        return found
+            found.append((written, live))
+        return [live for _written, live in sorted(found, key=lambda each: each[0])]
 
     def runtime_copy(self, name: str = "runtime", **patches: str) -> Path:
         """A copy of the runtime files, with code added at the end of the modules named in *patches*."""

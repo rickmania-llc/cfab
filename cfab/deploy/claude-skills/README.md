@@ -1,6 +1,6 @@
 # CFAB Claude Skills
 
-This directory contains the CFAB **skills** for Claude Code: one gateway skill,
+This directory contains the 7 CFAB **skills** for Claude Code: one gateway skill,
 the four orchestrators that used to live in `claude-commands/` as flat command
 files, `cfab-index/`, which runs the initial index of a project, and `cfab-sessions/`,
 which shows the list of running sessions.

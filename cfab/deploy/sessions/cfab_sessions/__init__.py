@@ -34,6 +34,9 @@ WINDOW_GRACE = 0.1
 PASTE_WAIT = 1.0
 LOCK_RETRY = 0.05
 
+# Turns of one session after which a hook that never arrived is called silent.
+SILENT_TURNS = 3
+
 KEPT_OUTPUT = 1024 * 1024
 WINDOW_QUEUE = 256 * 1024
 AGENT_INPUT = 256 * 1024

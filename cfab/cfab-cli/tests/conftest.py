@@ -52,6 +52,10 @@ pytest_runtest_call = _FENCE_MODULE.pytest_runtest_call
 # ---------------------------------------------------------------------------
 
 
+# Some tests replace the module's function until after the teardown of the fixtures here.
+_RMTREE = shutil.rmtree
+
+
 @pytest.fixture(autouse=True)
 def _isolate_account(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Give every test its own home, with none of the store or agent-client overrides set."""
@@ -98,7 +102,7 @@ def _isolate_sessions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("CFAB_SESSIONS_RECORD", "off")
     monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
     yield
-    shutil.rmtree(runtime, ignore_errors=True)
+    _RMTREE(runtime, ignore_errors=True)
 
 
 @pytest.fixture

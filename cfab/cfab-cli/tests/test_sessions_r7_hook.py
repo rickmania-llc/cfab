@@ -101,7 +101,7 @@ def below(session_lab):
 
 
 @pytest.mark.parametrize("form", FORMS)
-def test_R7_T1_T2_an_ordinary_message(below, form):
+def test_R7_T1_R7_T2_an_ordinary_message(below, form):
     code, out, err, _took = below.run(form, given(form))
     assert (code, out, err) == (0, SILENT[form], "")
     data = below.received()
@@ -129,7 +129,7 @@ RECORD_CODE = {"cfab_sessions." + name for name in ("records", "join", "work", "
 
 @pytest.mark.parametrize("text, loads", [("hello", False), ("tell me about /cfab-planner", False),
                                          ("/cfab-planner status", True)])
-def test_R7_T3_T4_record_code_only_for_a_command(below, session_lab, text, loads):
+def test_R7_T3_R7_T4_record_code_only_for_a_command(below, session_lab, text, loads):
     out = session_lab.root / "modules"
     below.run("claude", given("claude", text), code=LISTED.format(folder=str(SESSIONS_DIR), out=str(out)))
     loaded = set(out.read_text().split())

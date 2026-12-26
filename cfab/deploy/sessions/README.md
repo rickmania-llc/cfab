@@ -22,6 +22,8 @@ stands here.
 - The three `cfab/sessions/` directories (data, state, runtime) and everything below them are private: directories
   0700, files and sockets 0600. One that is a symbolic link, belongs to someone else or is open to others is refused:
   the helper does not start, and registering does nothing. Their parents are not checked.
+- `agents/<agent>.json` exists while the agent's hook is silent: `{"agent", "silent_since", "session"}`. A helper writes
+  it when a session began three turns without any contact from the hook, and removes it with the next contact.
 - A socket path longer than the system allows counts as "cannot start".
 - The record carries the socket's path, so a reader with other XDG variables still finds the helper.
 - A session's ID is 16 lowercase hexadecimal characters.

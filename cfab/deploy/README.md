@@ -69,7 +69,7 @@ drift on `--check` or, on `--uninstall`, edited artifacts kept in place.
 
 The default target remains `claude`, the deployment described below. `--target
 both` runs that full deployment with the Codex adapter in the same `cfab setup`
-call (`--components store,claude,codex`). It is unnecessary when only adding
+call (`--components store,claude,codex,sessions`). It is unnecessary when only adding
 Codex to an existing installation.
 
 Adapter regression tests (temporary homes; no live store changes):
@@ -117,7 +117,7 @@ Prerequisites:
 |-------|--------|
 | **0 — Pre-flight** | Verify tooling + source trees. Resolve `~/.cfab` explicitly with `readlink` and locate the `_shared/` invariant target. Detect a running `cfab-mcp` process (advisory — `cfab setup` refuses to migrate a plain store while one runs; the deploy never restarts it). |
 | **1 — Install binary** | `pipx install --force` the `cfab` CLI — no extra and no extra package index; the ONNX Runtime search runtime is a core dependency. An existing `cfab-cli` environment that still holds the old torch stack is removed once first (`pipx uninstall cfab-cli`). After the install, a leftover environment of the retired legacy indexer is removed when one exists (`pipx uninstall cfab-index`; a failure is a warning). Then `cfab model fetch` places the `all-MiniLM-L6-v2` embedding model (see [Embedding model](#embedding-model)); a failed fetch is a warning and semantic search degrades to keyword until it succeeds. Set `knowledge.db` to `journal_mode=WAL` so migrated CLI writes don't block on the retained MCP/UI. |
-| **2–4 — cfab setup** | First the three retired legacy command files are removed from `~/.claude/commands` (no command files are copied — the orchestrators ship as skills; `--target codex` skips this). Then one call: `cfab setup --payload <this directory> --components store,claude` (`store,claude,codex` for `--target both`, `codex` for `--target codex`), with the checkout's files as they stand. Setup creates or migrates the branch layout, mirrors `templates/`, `guides/`, `scripts/` and `CLAUDE.md` into `~/.cfab-branches/_shared/` with pruning (frozen `factory-v*` versions and Python caches kept), writes `templates/factory/DEPLOY.json` and fills missing model tiers, places every agent and skill file, runs the Codex adapter when selected, and writes the deployment record. Its readable summary is shown as the stage's output; a refusal or failure stops the deploy with exit 1. The journal mode is re-asserted afterwards. |
+| **2–4 — cfab setup** | First the three retired legacy command files are removed from `~/.claude/commands` (no command files are copied — the orchestrators ship as skills; `--target codex` skips this). Then one call: `cfab setup --payload <this directory> --components store,claude,sessions` (`store,claude,codex,sessions` for `--target both`, `codex` for `--target codex`), with the checkout's files as they stand. Setup creates or migrates the branch layout, mirrors `templates/`, `guides/`, `scripts/` and `CLAUDE.md` into `~/.cfab-branches/_shared/` with pruning (frozen `factory-v*` versions and Python caches kept), writes `templates/factory/DEPLOY.json` and fills missing model tiers, places every agent and skill file, runs the Codex adapter when selected, places the session helper and its hooks, and writes the deployment record. The helper's line in the shell's start-up file is never added here: setup asks for it only in a terminal of its own, so run `cfab sessions on` once after the first deploy. Its readable summary is shown as the stage's output; a refusal or failure stops the deploy with exit 1. The journal mode is re-asserted afterwards. |
 | **5 — MCP deregistration** | The single non-additive cutover, fired **last** and **gated**: proceeds only when no *deployed* agent/command references `mcp__cfab-mcp__`. Then removes all three registrations. **Keeps the `cfab-mcp` binary installed.** If the gate isn't clean, Stage 5 is skipped with a report — the deploy still succeeds. |
 
 Setup's **record** (`~/.cfab-branches/_setup/record.json`) replaces the old
@@ -168,7 +168,10 @@ Template, agent and skill changes need Stages 2–4 only.
     ├── cfab-factory/SKILL.md   #   /cfab-factory
     ├── cfab-review/SKILL.md    #   /cfab-review
     ├── cfab-index/SKILL.md     #   /cfab-index
-    └── cfab-sessions/SKILL.md  #   /cfab-sessions
+    ├── cfab-sessions/SKILL.md  #   /cfab-sessions
+    └── cfab-hooks/             #   no skill: the plugin whose hooks register sessions
+
+~/.local/share/cfab/sessions/   # cfab setup — the session helper (see sessions/README.md)
 
 ~/.cfab-branches/_shared/       # cfab setup (invariants, symlinked into each branch)
 ├── templates/                    #   incl. planning/schemas.md + deliverable templates
@@ -369,7 +372,7 @@ The `cfab-desktop` deb (built by `packaging/build-deb.sh`) carries a frozen
 cfab --version                 # installed binary
 claude mcp list                  # cfab-mcp gone from the agent path after Stage 5
 pipx list                        # cfab-mcp binary still present
-ls ~/.claude/skills/             # 5 cfab skill dirs + unrelated skills, untouched
+ls ~/.claude/skills/             # 7 cfab skill dirs, cfab-hooks + unrelated skills, untouched
 ls ~/.claude/skills/cfab-planner  # SKILL.md deployed
 ./deploy-cfab-agents.sh --check   # no drift
 cfab setup --check                # "current"

@@ -105,10 +105,36 @@ The desktop app shows the same epics, plans, code maps and runs, and has termina
 - Tell CFAB how to lint, type-check and test the project first: the desktop app has a test configuration
   for each project. Without one, a run has fewer ways to check its own work.
 
+## Sessions
+
+CFAB can hold your Claude Code and Antigravity sessions. A held session goes on when its terminal closes or the
+connection to the computer is lost, and you can open it again from any other terminal, or in several at once.
+
+- **Turning it on.** `cfab setup` asks whether it may add one marked block to your shell's start-up file
+  (`~/.bashrc` or `~/.zshrc`). `cfab sessions on` asks again later. Then open a new terminal and start `claude`
+  or `agy` as always.
+- **Going to a session.** `cfab sessions` lists what runs, those that wait for you first. Enter opens one. Inside a
+  session, `/cfab-sessions` opens the same list. `cfab sessions open NAME` goes there directly.
+- **Leaving.** Close the terminal, or press Ctrl+\. The session goes on once you have used CFAB in it, or left it with
+  the shortcut. `cfab sessions config --leave-key KEY` changes the shortcut.
+- **Ending.** Leave the agent as always, or `cfab sessions end NAME`.
+- **Opening an ended one again.** `cfab sessions --ended` lists them, and `cfab sessions open NAME` starts the agent
+  in the same folder with the same conversation. What the agent had running in the background, unsent text and
+  permissions given for that run do not come back. `cfab sessions remove NAME` takes one off the list; the agent keeps
+  the conversation.
+- **The work.** A session is named after what you do in it. `cfab sessions link NAME --feature EPIC/FEATURE` corrects
+  it.
+- **Turning it off.** `cfab sessions off`, or `CFAB_SESSIONS=off claude` for one start.
+
+A session ends when your last login on the computer does. If you only reach it over SSH and want a session to outlive
+a lost line, run `loginctl enable-linger` once. `cfab doctor` says what is wrong when something does not work.
+
 ## Your data
 
 - Your maps, plans and run records stay in `~/.cfab` on your machine. CFAB has no server, account or
   telemetry. The agents you use send what they read to their own providers, as they always do.
+- A session's record holds its name, folder, linked work, status and times, and never what you or the agent wrote. The
+  records are in `~/.local/state/cfab/sessions/records`.
 - CFAB downloads the search model once. A run's `diff.html` loads its styling from a public CDN when you
   open it in a browser.
 - `cfab export` writes your knowledge and plans to a file, and `cfab import` reads it back in.
@@ -116,12 +142,16 @@ The desktop app shows the same epics, plans, code maps and runs, and has termina
 ## Removing it
 
 ```bash
-cfab setup --remove          # takes out the skills and agents; your data stays
+cfab setup --remove          # first: takes out the skills, agents and start-up line; your data stays
 sudo apt remove cfab-desktop # if you installed the .deb
 pipx uninstall cfab-cli      # if you installed the command line only
 ```
 
-Delete `~/.cfab` and `~/.cfab-branches` as well if you no longer want your data.
+`cfab setup --remove` comes before the package is removed, because it needs the `cfab` command. Sessions that run go
+on; end them first with `cfab sessions end` if you do not want that.
+
+Delete `~/.cfab`, `~/.cfab-branches` and the session records in `~/.local/state/cfab/sessions` as well if you no longer
+want your data.
 
 ## What's in this repository
 

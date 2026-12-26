@@ -16,9 +16,9 @@ import time
 from collections import deque
 from typing import Callable, Optional
 
-from . import (AGENT_INPUT, KILL_WAIT, LAST_OUTPUT_WAIT, LOCK_RETRY, LOG_LIMIT, PASTE_WAIT, PROTO, REDRAW_AFTER, START_WAIT,
-               WINDOW_GRACE, WINDOW_QUEUE, WINDOWS_EVERY, adapters, links, live, places as places_mod, procs, product_version,
-               questions, records, screen, typed, wire)
+from . import (AGENT_INPUT, KILL_WAIT, LAST_OUTPUT_WAIT, LOCK_RETRY, LOG_LIMIT, PASTE_WAIT, PROTO, REDRAW_AFTER,
+               SILENT_TURNS, START_WAIT, WINDOW_GRACE, WINDOW_QUEUE, WINDOWS_EVERY, adapters, links, live,
+               places as places_mod, procs, product_version, questions, records, screen, typed, wire)
 from .places import CannotStart, NotPrivate, Places
 from .status import Status
 
@@ -197,6 +197,8 @@ class Helper:
         self.store.settle()
         self.conversation: Optional[str] = job.get("conversation")
         self.reopens = bool(job.get("reopens"))
+        # Turns that began before any hook arrived; None once one has, or when this start has none.
+        self.unheard_turns: Optional[int] = 0 if self.adapter.reports_hooks(job["argv"][1:]) else None
         self.size = (job["cols"], job["rows"])
         self.pixels = tuple(job["px"])
         self.scanner = screen.Scanner(*self.size, self.pixels)
@@ -327,7 +329,8 @@ class Helper:
         """An error that concerns one window ends that window and nothing else."""
         try:
             action(window)
-        except (ConnectionError, BrokenPipeError):
+        except ConnectionError:
+            self._read_rest(window)
             self._close(window)
         except Exception as exc:  # noqa: BLE001
             self.log.error(exc)
@@ -657,7 +660,9 @@ class Helper:
                 if self.control is not None and self.control.shows and not self.control.slow:
                     self.control.show(event.data, event.shape)
             elif event.kind == "report":
+                before = self.status.current
                 if self.status.report(screen.report_body(event.data), time.time()):
+                    self._count_turn(before)
                     self._status_changed()
                 self._show(event, reports=True)
             else:
@@ -684,6 +689,18 @@ class Helper:
             if window.role in ("drive", "watch"):
                 window.send(wire.message("status", "helper", status=self.status.as_record()))
         self._record_due()
+
+    def _count_turn(self, before: dict) -> None:
+        """An agent that works again after it was idle began a turn; an answered question goes on with the old one."""
+        went_on = before["source"] == "agent" and before["state"] != "idle"
+        if self.unheard_turns is None or went_on or self.status.current["state"] != "working":
+            return
+        self.unheard_turns += 1
+        if self.unheard_turns == SILENT_TURNS:
+            try:
+                live.note_silence(self.places, self.adapter.name, self.id, records.timestamp())
+            except OSError as exc:
+                self.log.error(exc)
 
     def _windows_open(self) -> int:
         return sum(window.role in ("drive", "watch") for window in self.windows)
@@ -768,6 +785,19 @@ class Helper:
         if not data:
             self._close(window)
             return
+        self._take(window, data)
+
+    def _read_rest(self, window: Window) -> None:
+        """A window that is gone may have typed something first; writing to it fails before that is read."""
+        try:
+            while window in self.windows and window.input_size < AGENT_INPUT and (data := window.connection.recv(READ)):
+                self._take(window, data)
+        except OSError:
+            pass
+        except Exception as exc:  # noqa: BLE001
+            self.log.error(exc)
+
+    def _take(self, window: Window, data: bytes) -> None:
         for kind, item in window.end.feed(data, time.monotonic()):
             if window not in self.windows:
                 return
@@ -981,6 +1011,8 @@ class Helper:
         self._record_due()
 
     def _control_event(self, _window: Window, message: dict) -> None:
+        self.unheard_turns = None
+        live.note_contact(self.places, self.adapter.name)
         conversation = message.get("conversation")
         if message.get("event") == "SessionEnd" or not isinstance(conversation, str) or not conversation:
             return

@@ -89,12 +89,14 @@ class TestValidateDoctor:
         issues_str = str(data["result"]["issues"])
         assert "phantom-quest" in issues_str
 
-    def test_doctor_is_alias_for_validate(self, cfab_dir: Path) -> None:
-        """doctor and validate report identical structure."""
+    def test_doctor_holds_what_validate_reports(self, cfab_dir: Path) -> None:
+        """doctor answers under its own name, with validate's issues first."""
         make_epic(cfab_dir, "ep1")
         validate_data = invoke(cfab_dir, ["validate"])
         doctor_data = invoke(cfab_dir, ["doctor"])
-        assert validate_data["result"]["clean"] == doctor_data["result"]["clean"]
+        assert doctor_data["verb"] == "doctor"
+        assert doctor_data["result"]["issues"] == validate_data["result"]["issues"]
+        assert doctor_data["result"]["sessions"] == []
 
     def test_validate_never_mutates(self, cfab_dir: Path) -> None:
         """validate must be read-only — the store is byte-for-byte unchanged."""

@@ -41,7 +41,7 @@ def unconnected(lab, session_id=ID):
     return terminal
 
 
-def test_R11_T1_T2_it_cannot_be_opened(lab):
+def test_R11_T1_R11_T2_it_cannot_be_opened(lab):
     agent = unconnected(lab)
     before = Path(lab.places.records, ID + ".json").read_bytes()
     lab.install_cfab()
@@ -67,7 +67,7 @@ def shown(terminal):
     return " ".join(" ".join(terminal.screen.lines()).split())
 
 
-def test_R11_T4_T5_the_chosen_row_explains(lab):
+def test_R11_T4_R11_T5_the_chosen_row_explains(lab):
     unconnected(lab)
     put(lab, "planner: held")
     terminal = listed(lab)
@@ -139,7 +139,7 @@ def test_R11_T11_an_agent_that_is_gone(lab):
 
 
 def test_the_runtimes_own_entry_refuses_too(session_lab):
-    record = stored(session_lab, name="planner: x")
+    record = stored(session_lab, name="planner: x", alive=True)
     terminal = session_lab.terminal(PYTHON, "-I", "-S", SESSIONS_DIR / "run.py", "open", record["id"], cols=300)
     assert terminal.wait_exit() == 1 and "without the helper" in terminal.screen.text()
     wait_for(terminal.settings_restored)

@@ -169,6 +169,30 @@ def _owner_alive(places: Places, stem: str) -> bool:
     return live is not None and helper_alive(live)
 
 
+def contact_path(places: Places, agent_name: str) -> str:
+    return os.path.join(places.agents, agent_name + ".json")
+
+
+def note_silence(places: Places, agent_name: str, session_id: str, now: str) -> None:
+    """Write down that an agent's hook does not arrive, for the check to report."""
+    facts = {"agent": agent_name, "silent_since": now, "session": session_id}
+    places_mod.write_private(contact_path(places, agent_name), (json.dumps(facts, indent=2) + "\n").encode())
+
+
+def note_contact(places: Places, agent_name: str) -> None:
+    _unlink(contact_path(places, agent_name))
+
+
+def silent_since(places: Places, agent_name: str) -> Optional[str]:
+    try:
+        with open(contact_path(places, agent_name), encoding="utf-8") as handle:
+            found = json.load(handle)
+    except (OSError, ValueError, RecursionError):
+        return None
+    since = found.get("silent_since") if isinstance(found, dict) else None
+    return since if isinstance(since, str) else None
+
+
 def leftovers(places: Places) -> list[str]:
     """The files of helpers and agents that are gone. A live file is written before its socket is made."""
     named = [(places.live, name) for name in _names(places.live) if "." in name and not name.startswith(".")]

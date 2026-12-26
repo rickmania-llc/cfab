@@ -316,10 +316,11 @@ class List:
             return ["y end", "any other key goes back"]
         acts = (["Enter start again", "Ctrl+R remove", "Ctrl+T running"] if self.ended
                 else ["Enter open", "Tab mark", "Ctrl+X end", "Ctrl+T ended"])
-        keys = [*acts, "Esc clear the filter" if self.filter else "Esc leave", "Up/Down move", "type to filter"]
+        keys = [*acts, "Esc clear the filter" if self.filter else "Esc leave"]
         if self.leave_key != "none":
             keys.append(f"{settings.key_label(self.leave_key)} in a session comes back here")
-        return keys
+        # A narrow terminal cuts the end off, so what people try anyway stands last.
+        return [*keys, "type to filter", "Up/Down move"]
 
     def notes(self) -> list[str]:
         entry = self.entry

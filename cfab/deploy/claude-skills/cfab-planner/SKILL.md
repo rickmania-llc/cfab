@@ -655,7 +655,7 @@ how its proposals reach the planning store. When `cfab show run {run_id}` maps t
 User: "validate" / "check for drift" / "is the planning graph consistent"
 
 You:
-1. Run: cfab validate  (alias: cfab doctor)
+1. Run: cfab validate
 2. Report "clean" if `result.clean` is true; otherwise list every issue in `result.issues[]` verbatim
 3. This is READ-ONLY — it never edits anything. There is no reconcile action on this orchestrator:
    every write verb's cascade is atomic and all-or-nothing, so the kind of cross-file drift this

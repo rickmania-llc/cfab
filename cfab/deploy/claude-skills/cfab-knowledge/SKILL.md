@@ -166,7 +166,7 @@ This is the same display as bootstrap, but with a fresh rollup. Use this when th
 User: "validate" / "check for drift" / "is anything inconsistent"
 
 You:
-1. Run: cfab validate  (alias: cfab doctor)
+1. Run: cfab validate
 2. Report "clean" if the result's `clean` field is true
 3. Otherwise list every issue from `result.issues[]` verbatim
 4. This is read-only — it never repairs anything. There is no reconcile action; the gateway's atomic
@@ -840,7 +840,7 @@ Because each verb's write is scoped by construction, there is no cross-writer cl
 **You handle directly (no sub-agent):**
 - `status` / `overview` — `cfab context overview`, computed metrics, unified display
 - `list` operations — `cfab list systems|integrations|candidates`
-- `validate` — `cfab validate`/`doctor`, a read-only drift report
+- `validate` — `cfab validate`, a read-only drift report
 
 If `cfab validate` reports an inconsistency, surface it to the user verbatim — it is a read-only report, not something this orchestrator repairs itself.
 

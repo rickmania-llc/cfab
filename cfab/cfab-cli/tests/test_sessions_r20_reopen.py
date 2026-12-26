@@ -185,7 +185,7 @@ def claim_is_free(lab, conversation="c-1"):
     return True
 
 
-def test_R20_T10_T11_something_is_missing(lab):
+def test_R20_T10_R20_T11_something_is_missing(lab):
     refused(lab, an_ended(lab, folder=lab.root / "gone"), str(lab.root / "gone"))
     nameless = an_ended(lab, name="planner: b")
     lab.store_of_records.update(nameless["id"], lambda record: record["conversation"].update(id=None))
@@ -273,7 +273,7 @@ def test_typed_by_hand_for_a_session_without_a_record(lab):
 
 
 @pytest.mark.parametrize("arguments, first", [(["--resume", "c-1", "--fork-session"], True), (["--resume", "c-9"], False)])
-def test_R20_T18_T19_a_session_of_its_own(lab, arguments, first):
+def test_R20_T18_R20_T19_a_session_of_its_own(lab, arguments, first):
     known(lab, "c-9")
     if first:
         begin(lab, "claude", *known(lab))

@@ -795,6 +795,8 @@ def _plan_remove(roots: Roots, selected: list, components: Optional[Iterable[str
         except OSError as exc:
             startup = _startup_failed(None, exc)
         warnings += startup.warnings
+        warnings += [f"the session {name} is running and goes on; cfab sessions still lists, opens and ends it"
+                     for name in sessions_mod.running_names()]
         kept += [str(startup.path)] if startup.status == "damaged" else []
     recorded_codex = (record_components.get("codex") or {}).get("status")
     recorded_agy = (record_components.get("agy") or {}).get("status")
@@ -897,7 +899,7 @@ def remove(payload_root: Path, explicit: bool = False, components: Optional[Iter
             plan = _plan_remove(roots, selected, components)
             # The start-up line goes first: a shell that opens in between then finds nothing half removed.
             startup = _carry_out_startup(plan["startup"], None)
-            plan["warnings"] += startup.warnings if startup.status == "failed" else ()
+            plan["warnings"] += startup.warnings if startup is not plan["startup"] else ()
             plan["startup"] = startup
             outcome = assets.execute(roots, plan["actions"])
             if "sessions" in selected:

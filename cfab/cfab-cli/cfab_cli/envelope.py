@@ -69,6 +69,8 @@ Success — FOUR payload shapes, keyed by verb kind:
          "result": { "clean": <bool>, "issues": ["<description>", ...] }
        }
 
+   ``doctor`` adds ``"sessions": [{"code", "message", "remedy"}, ...]``.
+
 Exit codes:
     0   — success
     1   — validation failure, precondition failure, or referential-integrity

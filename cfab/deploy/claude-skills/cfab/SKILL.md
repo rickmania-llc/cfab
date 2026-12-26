@@ -21,7 +21,8 @@ CLI resolves (see "Path resolution" below).
 
 Every invocation is a single `cfab <verb...> [args] [options]`. Every
 command — write or read — emits a machine-readable JSON envelope on stdout;
-read it, don't re-read the filesystem to confirm a write landed.
+read it, don't re-read the filesystem to confirm a write landed. The one
+exception is `cfab sessions`, which speaks to a person unless it gets `--json`.
 
 ---
 
@@ -103,7 +104,7 @@ Every roadmap write takes the epic's `epic.json` lock, and roadmap verbs never w
 **Excluded from the agent path** (calling these returns a structured
 `UNKNOWN_VERB` error, exit code 3 — do not attempt them): `index run`,
 `index remove`, `transaction`, `commit`, `lock`, `reconcile` (no such verb
-exists — drift is a read-only `validate`/`doctor` report, never an edit; `validate` also checks every epic's roadmaps).
+exists — drift is a read-only `validate` report, never an edit; `validate` also checks every epic's roadmaps).
 
 **The initial-index verbs.** `register-project`, `index configure`,
 `index orient`, `index write-node`, `index fail`, `index finalize` and the two
@@ -387,15 +388,16 @@ model files, downloading them or copying them from `--from`, and answers with
 
 ### Operator commands: `cfab setup`
 
-`cfab setup [--check | --remove] [--dry-run] [--payload DIR] [--components LIST]`
+`cfab setup [--check | --remove] [--dry-run] [--payload DIR] [--components LIST] [--startup-line ask|add|skip]`
 brings this account to a complete install from the assets the CLI carries: it
 creates the store's branch layout on a fresh account, migrates a plain store
 with one rename (refused, with nothing changed, while a legacy server runs, a
 factory run is in flight, an import is unsettled or the branches root beside it
 is already in use), places the shared
 templates, guides and scripts, the factory bookkeeping and `DEPLOY.json`, the
-Claude agents and skills and, when `codex` is on `PATH`, the Codex adapter, and
-writes one deployment record. `--dry-run` plans an apply or a remove and writes
+Claude agents and skills, the session helper with its hooks and, when `codex` is
+on `PATH`, the Codex adapter, and writes one deployment record. In a terminal it
+asks before it adds the helper's line to the shell's start-up file. `--dry-run` plans an apply or a remove and writes
 nothing; `--remove` undoes what the record lists and never touches branch data.
 
 - `setup --check` is read-only: it takes no lock, writes nothing and answers
@@ -403,6 +405,31 @@ nothing; `--remove` undoes what the record lists and never touches branch data.
   explain a missing skill or template is fine.
 - Otherwise `setup` is an **operator** command, like `rebuild`: a person or an
   installer runs it, and an agent never runs it as a step of its own workflow.
+
+### For the operator: `cfab sessions` and `cfab doctor`
+
+`cfab sessions` lists the agent sessions on this computer and goes to them. It
+speaks to a person: text on stdout, an error as one line on stderr. This is the
+exception to "every command emits JSON"; with `--json` it gives the envelopes of
+section 6. The group works without a store.
+
+- **An agent only reads.** Use `cfab sessions --json` (or `--ended --json`) to
+  answer a question about sessions. Each entry has `id`, `name`, `agent`, `type`,
+  `link`, `folder` and `status`.
+- **An agent never opens, ends or removes a session on its own**, and never turns
+  the helper on or off. `cfab sessions open|end|remove|on|off|config` belong to the
+  user: name the command and let them run it. When the user asks for one outright,
+  `end` and `remove` name exactly the sessions the user meant.
+- `cfab sessions link NAME --feature EPIC/FEATURE` corrects what a session is
+  about; run it when the user says so.
+- Sessions register by themselves with the first CFAB command or `cfab` call.
+  There is nothing for an agent to do about it.
+
+`cfab doctor` checks the store like `validate` and also the session helper: its
+start-up line, runtime, hooks and records. It is a command of its own and no other
+name for `validate`. Its answer has `result.issues` and `result.sessions`, a list of
+`{code, message, remedy}`. It changes nothing, and an agent may run it to explain
+why sessions do not work; the remedies are for the user.
 
 ---
 
@@ -511,7 +538,7 @@ the factory's state: nothing under `factory/runs/` or `trees/`, and neither
 ## 6. The output contract — parse, don't re-read
 
 Every command (write verb, read view, search) emits one JSON object on
-stdout. Human-readable Rich output, if any, goes to stderr and never
+stdout; `cfab sessions` does so with `--json`. Human-readable Rich output, if any, goes to stderr and never
 interferes with the JSON.
 
 **Success (write verbs):**

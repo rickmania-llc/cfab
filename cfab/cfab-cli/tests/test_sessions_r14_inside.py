@@ -93,7 +93,7 @@ def windows(lab, live):
     return lab.store_of_records.read(live["id"])["windows"]["open"]
 
 
-def test_R14_T4_T5_there_and_back(lab):
+def test_R14_T4_R14_T5_there_and_back(lab):
     terminal, first, second = two(lab)
     pid = terminal.process.pid
     ask(lab, terminal, first)
@@ -134,7 +134,7 @@ def test_R14_T6_back_to_the_same_session(lab, key):
     assert terminal.process.poll() is None and windows(lab, live) == 1
 
 
-def test_R14_T7_T9_the_window_that_typed_it(lab):
+def test_R14_T7_R14_T9_the_window_that_typed_it(lab):
     first, live = begin(lab)
     second = open_it(lab, live)
     second.wait_text("[100x30]")

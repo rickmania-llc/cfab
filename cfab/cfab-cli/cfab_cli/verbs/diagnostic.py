@@ -120,15 +120,7 @@ def _check_roadmap_log(log_path: Path, prefix: str, issues: list[str]) -> None:
                 issues.append(prefix + f"log entry {index} lacks {key}")
 
 
-@click.command("validate")
-@click.pass_context
-def validate_cmd(ctx: click.Context) -> None:
-    """Walk the store and report consistency drift.  READ-ONLY — never mutates.
-
-    Reports "clean" if no issues found, lists all drift otherwise.
-    Exit code 0 = clean; exit code 1 = drift found.
-    """
-    cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+def _store_issues(cfab_dir: Path) -> list[str]:
     planning_dir = cfab_dir / "planning"
     epics_file = planning_dir / "epics.json"
 
@@ -148,7 +140,18 @@ def validate_cmd(ctx: click.Context) -> None:
             _check_epic(epic_dir, epic_slug, issues)
             if rm.safe_epic(epic_slug):
                 _check_roadmaps(epic_dir, epic_slug, issues)
+    return issues
 
+
+@click.command("validate")
+@click.pass_context
+def validate_cmd(ctx: click.Context) -> None:
+    """Walk the store and report consistency drift.  READ-ONLY — never mutates.
+
+    Reports "clean" if no issues found, lists all drift otherwise.
+    Exit code 0 = clean; exit code 1 = drift found.
+    """
+    issues = _store_issues(ctx.obj.get("cfab_dir", CFAB_DIR))
     result: dict[str, Any] = {
         "clean": len(issues) == 0,
         "issues": issues,
@@ -167,6 +170,14 @@ def validate_cmd(ctx: click.Context) -> None:
 @click.command("doctor")
 @click.pass_context
 def doctor_cmd(ctx: click.Context) -> None:
-    """Alias for 'validate' — walk the store and report drift.  READ-ONLY."""
-    # Delegate to validate_cmd context
-    validate_cmd.invoke(ctx)
+    """Check the store as 'validate' does, and the session helper of this account.  READ-ONLY.
+
+    Works without a store. Exit code 0 = nothing is wrong; exit code 1 = something is.
+    """
+    from ..setup import session_checks
+
+    found = session_checks.findings()
+    issues = _store_issues(ctx.obj.get("cfab_dir", CFAB_DIR)) + [each.message for each in found]
+    result = {"clean": not issues, "issues": issues, "sessions": [each._asdict() for each in found]}
+    sys.stdout.write(json.dumps({"ok": not issues, "verb": "doctor", "result": result}, indent=2) + "\n")
+    sys.exit(1 if issues else 0)

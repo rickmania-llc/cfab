@@ -119,7 +119,7 @@ def equal(first, second):
     first.wait(lambda each: model(each) == model(second), 3, "equal screens")
 
 
-def test_R16_T4_T5_two_of_one_size(lab, pair):
+def test_R16_T4_R16_T5_two_of_one_size(lab, pair):
     first, second, live = pair
     first.line("hello from the first")
     lab.wait_agent("turn", count=2)
@@ -134,7 +134,7 @@ def test_R16_T4_T5_two_of_one_size(lab, pair):
     equal(first, second)
 
 
-def test_R16_T6_T7_the_size_follows_the_typing(lab):
+def test_R16_T6_R16_T7_the_size_follows_the_typing(lab):
     a, live = begin(lab, **LARGE)
     b = open_it(lab, live, **SMALL)
     b.wait_text("[80x24]")
@@ -239,7 +239,7 @@ def test_R16_T13_size_and_facts_come_first(lab):
     assert b"rgb:1111/2222/3333" in typed_in(held).split(b"x", 1)[1]
 
 
-def test_R16_T14_T15_the_mouse(lab, pair):
+def test_R16_T14_R16_T15_the_mouse(lab, pair):
     first, second, live = pair
     first.send("a")
     wait_for(lambda: received(lab, live).endswith(b"a"))
@@ -293,7 +293,7 @@ def flooded(lab, held, size=4194304):
     return other
 
 
-def test_R16_T18_T19_T20_a_window_that_stops_reading(lab):
+def test_R16_T18_R16_T19_R16_T20_a_window_that_stops_reading(lab):
     held = hold(lab)
     held.first.quiet()
     begun = len(held.first.output)

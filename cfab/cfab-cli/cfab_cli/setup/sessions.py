@@ -157,6 +157,23 @@ def make_private(roots) -> None:
             path.chmod(0o700)
 
 
+def running_names() -> list[str]:
+    """The held sessions that run now, by name or, before one has a name, by agent and folder."""
+    from ..sessionlib import live, places, records
+
+    here = places.resolve()
+    store = records.Records(here)
+    names = []
+    for each in live.all_live(here):
+        if not live.helper_alive(each):
+            continue
+        try:
+            names.append(str(store.read(each["id"]).get("name") or each["id"]))
+        except records.RecordError:
+            names.append(f"{(each.get('agent') or {}).get('name')} in {each.get('folder')}")
+    return names
+
+
 def clear_caches(roots) -> None:
     """What Python compiled in the runtime directory goes with it, and then the folders that are left empty."""
     runtime = roots.sessions_dir

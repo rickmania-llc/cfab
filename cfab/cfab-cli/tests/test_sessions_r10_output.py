@@ -357,7 +357,7 @@ def test_R10_T33_the_attributes_end_the_facts():
     assert not late.late(0.99) and late.late(1.0) and late.complete and not late.late(1.1)
 
 
-def test_R10_T34_T35_a_change_of_light_and_dark():
+def test_R10_T34_R10_T35_a_change_of_light_and_dark():
     assert typed.Reader().feed(b"\x1b[?997;1n", 0) == [typed.Typed("passive", b"\x1b[?997;1n")]
 
 
