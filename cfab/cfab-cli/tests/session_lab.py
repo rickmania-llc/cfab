@@ -12,6 +12,9 @@ import time
 from pathlib import Path
 from typing import Callable, Optional, TypeVar
 
+from tests.terminal_model import Terminal
+
+FAKE_AGENTS = Path(__file__).resolve().parent / "fake_agents"
 SESSIONS_DIR = Path(__file__).resolve().parents[2] / "deploy" / "sessions"
 CLI_ROOT = Path(__file__).resolve().parents[1]
 CFAB = [sys.executable, "-c", "from cfab_cli.cli import cli; cli()"]
@@ -112,6 +115,52 @@ class SessionLab:
         process = subprocess.Popen([str(part) for part in argv], **options)
         self.handles.append(process)
         return process
+
+    def install_agents(self, *names: str) -> None:
+        """Put the fake agents first on the lab's PATH, under the names of the real ones."""
+        for name in names or ("claude", "agy"):
+            (self.bin / name).symlink_to(FAKE_AGENTS / name)
+
+    def configure_agents(self, **options) -> None:
+        import json
+
+        (self.home / ".fake-agent.json").write_text(json.dumps(options), encoding="utf-8")
+
+    def terminal(self, *argv, **options) -> Terminal:
+        """Run a program on a test terminal that is closed with the lab."""
+        options.setdefault("env", self.env())
+        options.setdefault("cwd", str(self.work))
+        made = Terminal(argv, **options)
+        self.terminals.append(made)
+        return made
+
+    def agent_pids(self) -> list[int]:
+        """Every fake agent that ran in this lab, in the order they started."""
+        found = [(path.stat().st_ctime_ns, int(path.stem)) for path in (self.home / "fake-log").glob("*.jsonl")]
+        starts = {pid: (self.agent_log(pid) or [{"at": 0}])[0].get("at", 0) for _time, pid in found}
+        return sorted(starts, key=starts.__getitem__)
+
+    def agent_log(self, pid: int, *events: str) -> list[dict]:
+        """What one fake agent wrote down, or only those *events*."""
+        import json
+
+        path = self.home / "fake-log" / f"{pid}.jsonl"
+        if not path.exists():
+            return []
+        lines = path.read_bytes().split(b"\n")[:-1]
+        found = [json.loads(line) for line in lines]
+        return [each for each in found if not events or each["event"] in events]
+
+    def wait_agent(self, *events: str, count: int = 1, pid: Optional[int] = None, limit: float = 10.0) -> dict:
+        """Wait until the newest agent, or *pid*, has written *count* of these events; the last one of them."""
+        def probe():
+            pids = [pid] if pid else self.agent_pids()[-1:]
+            found = self.agent_log(pids[0], *events) if pids else []
+            return found[-1] if len(found) >= count else None
+        return wait_for(probe, limit, f"{count} of {events}")
+
+    def agent_bytes(self, pid: int, which: str) -> bytes:
+        return (self.home / "fake-log" / f"{pid}.{which}").read_bytes()
 
     def _held(self) -> list[tuple[str, dict]]:
         """The helpers and agents named by the live files of this lab, each with its start time."""

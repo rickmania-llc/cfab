@@ -1,0 +1,584 @@
+"""An agent to test with: at the terminal it behaves like the real ones, and it writes down what it saw.
+
+Everything it can be told lies in $HOME/.fake-agent.json, everything it saw in $HOME/fake-log/<pid>.jsonl, with the
+raw bytes it read and wrote beside it in <pid>.in and <pid>.out. Standard library only.
+"""
+
+import errno
+import fcntl
+import json
+import os
+import re
+import resource
+import select
+import signal
+import struct
+import subprocess
+import sys
+import termios
+import time
+import tty
+import uuid
+
+QUESTIONS = [
+    ("background", b"\x1b]11;?\x1b\\"),
+    ("foreground", b"\x1b]10;?\x1b\\"),
+    ("keyboard", b"\x1b[?u"),
+    ("version", b"\x1b[>q"),
+    ("status", b"\x1b]7501;?\x1b\\"),
+    ("synchronised", b"\x1b[?2026$p"),
+    ("attributes", b"\x1b[c"),
+]
+REPLIES = [
+    ("background", re.compile(rb"\x1b\]11;[^\x07\x1b]*(\x07|\x1b\\)")),
+    ("foreground", re.compile(rb"\x1b\]10;[^\x07\x1b]*(\x07|\x1b\\)")),
+    ("status", re.compile(rb"\x1b\]7501;[^\x07\x1b]*(\x07|\x1b\\)")),
+    ("version", re.compile(rb"\x1bP>\|[^\x1b]*\x1b\\")),
+    ("keyboard", re.compile(rb"\x1b\[\?\d+u")),
+    ("synchronised", re.compile(rb"\x1b\[\?2026;\d\$y")),
+    ("attributes", re.compile(rb"\x1b\[\?[\d;]*c")),
+]
+MODES_ON = b"\x1b[?2004h\x1b[?1004h\x1b[?1000h\x1b[?1006h\x1b[>1u\x1b[?25l"
+MODES_OFF = b"\x1b[?25h\x1b[<u\x1b[?1006l\x1b[?1000l\x1b[?1004l\x1b[?2004l"
+KEY = re.compile(
+    rb"\x1b\[200~.*?\x1b\[201~|\x1b\[<[\d;]*[Mm]|\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1bO.|\x1b[^\[O]|[^\x1b]", re.S)
+
+
+class Fake:
+    def __init__(self, program, *, clears_history, reports_clear, stop_code, resume_options, conversation_env, native):
+        self.program = program
+        self.clears_history = clears_history
+        self.reports_clear = reports_clear
+        self.stop_code = stop_code
+        self.resume_options = resume_options
+        self.conversation_env = conversation_env
+        self.native = native
+        self.home = os.environ["HOME"]
+        self.argv = sys.argv[1:]
+        self.config = self.read_json(os.path.join(self.home, ".fake-agent.json")) or {}
+        logs = os.path.join(self.home, "fake-log")
+        os.makedirs(logs, exist_ok=True)
+        base = os.path.join(logs, str(os.getpid()))
+        self.log_file = open(base + ".jsonl", "ab", buffering=0)
+        self.in_file = open(base + ".in", "ab", buffering=0)
+        self.out_file = open(base + ".out", "ab", buffering=0)
+        self.conversation = str(uuid.uuid4())
+        self.lines = []
+        self.typed = ""
+        self.pending = b""
+        self.turns = 0
+        self.asked = False
+        self.reporting = False
+        self.interrupts = {b"\x03": 0, b"\x04": 0}
+        self.frame = 0
+        self.last_text = ""
+        self.alternate = bool(self.config.get("alternate")) or "--fullscreen" in self.argv
+        self.original = None
+
+    @staticmethod
+    def read_json(path):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            return None
+
+    def log(self, event, **facts):
+        self.log_file.write((json.dumps({"event": event, "at": time.time(), **facts}) + "\n").encode())
+
+    def write(self, data):
+        if isinstance(data, str):
+            data = data.encode("utf-8", "surrogateescape")
+        self.out_file.write(data)
+        while data:
+            try:
+                data = data[os.write(1, data):]
+            except OSError as exc:
+                if exc.errno != errno.EINTR:
+                    raise
+
+    def size(self):
+        rows, cols, xpixel, ypixel = struct.unpack("HHHH", fcntl.ioctl(0, termios.TIOCGWINSZ, b"\0" * 8))
+        return cols, rows, xpixel, ypixel
+
+    # The start
+
+    def main(self):
+        self.log("start", argv=self.argv, cwd=os.getcwd(), pid=os.getpid(), parent=os.getppid(),
+                 env=self.first_environment(), umask=self.umask(), size=self.size(),
+                 limits={name: resource.getrlimit(getattr(resource, name))
+                         for name in ("RLIMIT_NOFILE", "RLIMIT_CORE", "RLIMIT_CPU")},
+                 nice=os.getpriority(os.PRIO_PROCESS, 0), files=self.open_files(), session=os.getsid(0),
+                 group=os.getpgrp(), foreground=os.tcgetpgrp(0), ignored=self.ignored_signals(),
+                 settings=self.settings_text())
+        self.original = termios.tcgetattr(0)
+        self.read_conversation()
+        for name in self.config.get("ignore", []):
+            signal.signal(getattr(signal, name), signal.SIG_IGN)
+        if "SIGTERM" not in self.config.get("ignore", []):
+            signal.signal(signal.SIGTERM, self.on_stop)
+        signal.signal(signal.SIGWINCH, lambda *_: None)
+        self.wake_read, self.wake_write = os.pipe()
+        os.set_blocking(self.wake_write, False)
+        signal.set_wakeup_fd(self.wake_write, warn_on_full_buffer=False)
+        self.raw()
+        self.write(b"".join(question for _name, question in QUESTIONS))
+        self.take_replies()
+        self.modes_on()
+        self.keep_session_file()
+        self.run_hooks("SessionStart", source="startup")
+        self.redraw(first=True)
+        self.report("idle")
+        self.log("ready")
+        self.loop()
+
+    @staticmethod
+    def first_environment():
+        with open("/proc/self/environ", "rb") as handle:
+            pairs = [part.split(b"=", 1) for part in handle.read().split(b"\0") if b"=" in part]
+        return {os.fsdecode(name): os.fsdecode(value) for name, value in pairs}
+
+    @staticmethod
+    def umask():
+        old = os.umask(0)
+        os.umask(old)
+        return old
+
+    @staticmethod
+    def open_files():
+        found = {}
+        for name in os.listdir("/proc/self/fd"):
+            try:
+                found[name] = os.readlink("/proc/self/fd/" + name)
+            except OSError:
+                pass
+        return {name: target for name, target in found.items() if "/fake-log/" not in target and "/proc/" not in target}
+
+    @staticmethod
+    def ignored_signals():
+        with open("/proc/self/status", encoding="ascii", errors="replace") as handle:
+            line = next(each for each in handle if each.startswith("SigIgn:"))
+        mask = int(line.split()[1], 16)
+        return [number for number in range(1, 32) if mask >> (number - 1) & 1]
+
+    @staticmethod
+    def settings_text():
+        found = termios.tcgetattr(0)
+        return repr(found[:6] + [[bytes(c) if isinstance(c, bytes) else c for c in found[6]]])
+
+    def read_conversation(self):
+        for index, part in enumerate(self.argv):
+            name, equals, value = part.partition("=")
+            if name not in self.resume_options:
+                continue
+            wanted = value if equals else (self.argv[index + 1:] or [None])[0]
+            if not wanted or wanted.startswith("-"):
+                continue
+            kept = self.read_json(self.conversation_path(wanted))
+            if kept is None:
+                self.write(f"No conversation found with session ID: {wanted}\r\n")
+                self.log("exit", code=1)
+                sys.exit(1)
+            self.lines = kept
+            if "--fork-session" not in self.argv:
+                self.conversation = wanted
+        self.save_conversation()
+
+    def conversation_path(self, name):
+        folder = os.path.join(self.home, "fake-conversations", self.program)
+        os.makedirs(folder, exist_ok=True)
+        return os.path.join(folder, name + ".json")
+
+    def save_conversation(self):
+        with open(self.conversation_path(self.conversation), "w", encoding="utf-8") as handle:
+            json.dump(self.lines, handle)
+
+    def keep_session_file(self, remove=False):
+        if not self.reports_clear:
+            return
+        folder = os.path.join(self.home, ".claude", "sessions")
+        path = os.path.join(folder, f"{os.getpid()}.json")
+        if remove:
+            if os.path.exists(path):
+                os.unlink(path)
+            return
+        os.makedirs(folder, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({"pid": os.getpid(), "sessionId": self.conversation, "cwd": os.getcwd()}, handle)
+
+    def raw(self):
+        tty.setraw(0, termios.TCSANOW)
+
+    def modes_on(self):
+        self.write(b"\x1b[?1049h" * self.alternate + MODES_ON)
+
+    def modes_off(self):
+        self.write(MODES_OFF + b"\x1b[?1049l" * self.alternate)
+
+    def take_replies(self):
+        """Match replies until the one to the last question; what is no reply is typed text."""
+        end = time.monotonic() + self.config.get("patience", 5)
+        rest = b""
+        while time.monotonic() < end:
+            data = self.read(0.05)
+            if data is None:
+                continue
+            rest += data
+            while rest:
+                name, match = next(((name, found) for name, form in REPLIES if (found := form.match(rest))),
+                                   (None, None))
+                if name is None:
+                    index = rest.find(b"\x1b", 1)
+                    if rest[0] == 0x1b and index < 0:
+                        break
+                    index = len(rest) if index < 0 else index
+                    self.pending += rest[:index]
+                    rest = rest[index:]
+                    continue
+                self.log("reply", question=name, data=match.group().hex())
+                rest = rest[match.end():]
+                if name == "status":
+                    self.reporting = True
+                if name == "attributes":
+                    self.pending += rest
+                    return
+        self.pending += rest
+        self.log("no_end_marker")
+
+    def read(self, timeout=None):
+        """What was typed, None when nothing came in time; an empty wait also ends on a signal."""
+        ready, _, _ = select.select([0, self.wake_read], [], [], timeout)
+        if self.wake_read in ready:
+            for number in os.read(self.wake_read, 100):
+                if number == signal.SIGWINCH and self.frame:
+                    self.redraw()
+        if 0 not in ready:
+            return None
+        try:
+            data = os.read(0, 65536)
+        except OSError:
+            data = b""
+        if not data:
+            self.log("exit", code=1, why="end of input")
+            os._exit(1)
+        self.in_file.write(data)
+        return data
+
+    # Drawing
+
+    def frame_lines(self):
+        cols, rows, _, _ = self.size()
+        return [f"[{cols}x{rows}]"[:cols], ("> " + self.typed)[:max(1, cols - 1)]]
+
+    def visible(self):
+        cols, rows, _, _ = self.size()
+        folded = [line[start:start + cols] for line in self.lines for start in range(0, max(1, len(line)), cols)]
+        return folded[-max(0, rows - 2):] if rows > 2 else []
+
+    def redraw(self, first=False):
+        """A complete picture for the present size, as the agents make it after a resize."""
+        self.frame += 1
+        frame = self.frame_lines()
+        if first and not self.alternate:
+            self.write("".join(line + "\r\n" for line in self.lines) + "\r\n".join(frame))
+        elif self.clears_history and not self.alternate:
+            self.write("\x1b[2J\x1b[3J\x1b[H" + "".join(line + "\r\n" for line in self.lines) + "\r\n".join(frame))
+        else:
+            self.write("\x1b[H\x1b[2J" + "\r\n".join([*self.visible(), *frame]))
+        cols, rows, _, _ = self.size()
+        self.log("drawn", cols=cols, rows=rows)
+
+    def show(self, *added):
+        """Print lines above the prompt, or only the prompt again."""
+        self.lines += added
+        if self.alternate:
+            self.write("\x1b[H\x1b[2J" + "\r\n".join([*self.visible(), *self.frame_lines()]))
+        else:
+            self.write("\r\x1b[A\x1b[J" + "".join(line + "\r\n" for line in added) + "\r\n".join(self.frame_lines()))
+        if added:
+            self.save_conversation()
+
+    def report(self, state, extra=""):
+        if self.reporting and not self.config.get("mute"):
+            self.write(f"\x1b]7501;state={state}{extra}\x1b\\")
+
+    # Hooks
+
+    def manifests(self):
+        """The hook commands of every plugin, each with the folder it runs in and the format of its input."""
+        if self.reports_clear:
+            root = os.path.join(self.home, ".claude", "skills")
+            for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+                folder = os.path.join(root, name)
+                if os.path.exists(os.path.join(folder, ".claude-plugin", "plugin.json")):
+                    found = self.read_json(os.path.join(folder, "hooks", "hooks.json")) or {}
+                    for event, groups in found.get("hooks", {}).items():
+                        for group in groups:
+                            for hook in group["hooks"]:
+                                yield event, hook, folder, "claude"
+            return
+        config = os.environ.get("GEMINI_CONFIG_DIR") or os.path.join(self.home, ".gemini", "config")
+        root = os.path.join(config, "plugins")
+        for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+            folder = os.path.join(root, name)
+            plugin = self.read_json(os.path.join(folder, "plugin.json"))
+            found = self.read_json(os.path.join(folder, "hooks.json"))
+            if plugin is None or found is None:
+                continue
+            if "agent-plugins" in plugin.get("$schema", ""):
+                for event, hooks in found["hooks"].items():
+                    for hook in hooks:
+                        yield event, hook, folder, "1.1"
+            else:
+                for group in found.values():
+                    for event, hooks in group.items():
+                        if isinstance(hooks, list):
+                            for hook in hooks:
+                                yield event, hook, folder, "native"
+
+    def run_hooks(self, event, prompt=None, source=None, number=0):
+        """Run what the deployed manifests name for *event*; the text of a refusal, or None."""
+        refused = None
+        for name, hook, folder, form in self.manifests():
+            if name != event or form in self.config.get("no_hooks", []):
+                continue
+            if form == "native":
+                given = {"hookEventName": event, "conversationId": self.conversation, "cwd": os.getcwd(),
+                         "workspacePaths": [os.getcwd()], "invocationNum": number, "lastUserInput": prompt or ""}
+            else:
+                given = {"hook_event_name": event, "session_id": self.conversation, "cwd": os.getcwd()}
+                if prompt is not None:
+                    given["prompt"] = prompt
+                if source is not None:
+                    given["reason" if event == "SessionEnd" else "source"] = source
+            command = [hook["command"], *hook.get("args", [])]
+            if command[0].startswith("./"):
+                command[0] = os.path.join(folder, command[0])
+            whole = " ".join(command) if form == "claude" and "args" not in hook else command
+            started = time.monotonic()
+            try:
+                done = subprocess.run(whole, shell=isinstance(whole, str), input=json.dumps(given).encode(),
+                                      capture_output=True, timeout=hook.get("timeout", 5), cwd=folder,
+                                      env={**os.environ, self.conversation_env: self.conversation})
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                self.log("hook", name=event, form=form, error=str(exc))
+                continue
+            out = done.stdout.decode("utf-8", "replace")
+            self.log("hook", name=event, form=form, code=done.returncode, out=out,
+                     err=done.stderr.decode("utf-8", "replace"), took=time.monotonic() - started)
+            refused = self.refusal(out, form) or refused
+        return refused
+
+    @staticmethod
+    def refusal(out, form):
+        try:
+            answer = json.loads(out)
+        except ValueError:
+            return None
+        if form == "claude" and answer.get("decision") == "block":
+            return answer.get("reason") or ""
+        if form == "1.1" and answer.get("decision") == "deny":
+            return answer.get("reason") or ""
+        if form == "native" and answer.get("terminationBehavior") == "terminate":
+            return " ".join(step["errorMessage"]["userMessage"] for step in answer.get("injectSteps", [])
+                            if "errorMessage" in step)
+        return None
+
+    # Input
+
+    def loop(self):
+        while True:
+            data, self.pending = self.pending, b""
+            if not data:
+                data = self.read()
+                if data is None:
+                    continue
+            position = 0
+            while position < len(data):
+                if data.startswith(b"\x1b[200~", position) and b"\x1b[201~" not in data[position:]:
+                    break
+                match = KEY.match(data, position)
+                if match is None:
+                    break
+                self.key(match.group())
+                position = match.end()
+            rest = data[position:]
+            if rest:
+                more = self.read(0.05 if not rest.startswith(b"\x1b[200~") else 5)
+                if more is None:
+                    self.key(rest)
+                else:
+                    self.pending = rest + more
+
+    def key(self, data):
+        if self.asked:
+            if data.startswith((b"\x1b[I", b"\x1b[O", b"\x1b[<")):
+                return
+            self.asked = False
+            self.log("answer", key=data.hex())
+            self.report("working")
+            self.show(f"answered with {data.hex()}")
+            self.report("idle")
+            return
+        if data.startswith(b"\x1b[200~"):
+            text = data[6:-6].decode("utf-8", "replace")
+            self.log("paste", length=len(text))
+            self.typed += text if len(text) < 200 and "\n" not in text else f"[{len(text)} pasted]"
+            self.show()
+        elif data in self.interrupts:
+            self.interrupts[data] += 1
+            if self.interrupts[data] > 1:
+                self.leave(0)
+        elif data in (b"\r", b"\n"):
+            text, self.typed = self.typed, ""
+            self.interrupts = dict.fromkeys(self.interrupts, 0)
+            self.enter(text)
+        elif data == b"\x7f":
+            self.typed = self.typed[:-1]
+            self.show()
+        elif data == b"\x1a":
+            self.suspend()
+        elif data == b"\x15":
+            self.typed = ""
+            self.show()
+        elif len(data) == 1 and data[0] >= 0x80:
+            self.typed += data.decode("latin-1")
+            self.show()
+        elif len(data) == 1 and data >= b" ":
+            self.typed += data.decode()
+            self.show()
+        else:
+            self.log("sequence", key=data.hex())
+
+    def enter(self, text):
+        self.log("line", text=text)
+        word, _, rest = text.partition(" ")
+        known = getattr(self, "do_" + word.lstrip("/"), None) if word in (
+            "/clear", "/exit", "ask", "run", "flood", "suspend", "split", "crash", "raw", "again", "mute") else None
+        if known:
+            known(rest)
+            return
+        self.last_text = text
+        self.turn(text)
+
+    def turn(self, text):
+        """One turn, unless a hook stops the message before it."""
+        refused = self.run_hooks("UserPromptSubmit", prompt=text)
+        if refused is None and self.native:
+            refused = self.run_hooks("PreInvocation", prompt=text)
+        if refused is not None:
+            self.log("refused", text=refused)
+            self.show(refused)
+            return
+        self.turns += 1
+        self.log("turn", number=self.turns, text=text)
+        self.report("working")
+        self.show(f"you: {text}", f"answer {self.turns}: {text[::-1]}")
+        if self.native:
+            self.run_hooks("PreInvocation", prompt=text, number=1)
+        self.report("done")
+        self.report("idle")
+
+    def do_again(self, _rest):
+        """A turn the agent starts by itself, which repeats the last message to the native hooks."""
+        self.run_hooks("PreInvocation", prompt=self.last_text)
+        self.turns += 1
+        self.log("turn", number=self.turns, text="")
+        self.show("went on by itself")
+
+    def do_mute(self, _rest):
+        self.config["mute"] = True
+
+    def do_clear(self, _rest):
+        self.run_hooks("SessionEnd", source="clear")
+        self.conversation = str(uuid.uuid4())
+        self.lines = []
+        self.save_conversation()
+        self.keep_session_file()
+        self.run_hooks("SessionStart", source="clear")
+        self.write("\x1b[H\x1b[2J\x1b[3J" + "\r\n".join(self.frame_lines()))
+        self.log("cleared", conversation=self.conversation)
+
+    def do_exit(self, _rest):
+        self.leave(0)
+
+    def do_ask(self, _rest):
+        self.asked = True
+        self.report("blocked", ":kind=permission")
+        self.show("Do you want to allow this? (y/n)")
+        self.log("asked")
+
+    def do_run(self, command):
+        done = subprocess.run(command, shell=True, stdin=subprocess.DEVNULL, capture_output=True,
+                              env={**os.environ, self.conversation_env: self.conversation})
+        out = done.stdout.decode("utf-8", "replace")
+        self.log("ran", command=command, code=done.returncode, out=out, err=done.stderr.decode("utf-8", "replace"))
+        self.show(f"ran it: {done.returncode}")
+
+    def do_flood(self, count):
+        """Numbered lines of 64 bytes, so a test can tell what is missing."""
+        lines = int(count) // 64
+        self.report("working")
+        for start in range(0, lines, 256):
+            self.write("".join(f"{number:010d} {'x' * 51}\r\n" for number in range(start, min(lines, start + 256))))
+        self.show("the flood is over")
+        self.report("idle")
+        self.log("flooded", lines=lines)
+
+    def do_suspend(self, _rest):
+        self.suspend()
+
+    def suspend(self):
+        self.modes_off()
+        termios.tcsetattr(0, termios.TCSANOW, self.original)
+        self.log("suspending")
+        signal.signal(signal.SIGTSTP, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGTSTP)
+        self.log("continued")
+        self.raw()
+        self.modes_on()
+        self.redraw()
+
+    def do_split(self, _rest):
+        """Colour, a title and a wide character, one byte at a time."""
+        for byte in "\x1b[31mred\x1b[0m\x1b]0;a title\x07\u4e2d\r\n".encode():
+            self.write(bytes([byte]))
+            time.sleep(0.001)
+        self.show("split it")
+
+    def do_raw(self, rest):
+        self.write(bytes.fromhex(rest))
+        self.log("wrote", data=rest)
+
+    def do_crash(self, code):
+        self.leave(int(code or 1), hooks=False)
+
+    def on_stop(self, *_):
+        self.log("told to stop")
+        self.leave(self.stop_code)
+
+    def leave(self, code, hooks=True):
+        if hooks:
+            self.run_hooks("SessionEnd", source="prompt_input_exit")
+        self.keep_session_file(remove=True)
+        self.modes_off()
+        self.write("\r\nbye\r\n")
+        termios.tcsetattr(0, termios.TCSANOW, self.original)
+        self.log("exit", code=code)
+        os._exit(code)
+
+
+def run(**facts):
+    if any(part in ("-p", "--print") for part in sys.argv[1:]) or not os.isatty(0):
+        # Print mode: one answer, no terminal, and a command can still be run from it.
+        logs = os.path.join(os.environ["HOME"], "fake-log")
+        os.makedirs(logs, exist_ok=True)
+        asked = next((part for part in sys.argv[1:] if part.startswith("run ")), None)
+        with open(os.path.join(logs, f"{os.getpid()}.jsonl"), "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"event": "printed", "argv": sys.argv[1:], "env": Fake.first_environment()}) + "\n")
+        if asked:
+            sys.exit(subprocess.run(asked[4:], shell=True, env={**os.environ, facts["conversation_env"]: "printed"})
+                     .returncode)
+        print("printed", *sys.argv[1:])
+        return
+    Fake(**facts).main()

@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -IS
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+sys.dont_write_bytecode = True
+
+import _fake  # noqa: E402
+
+_fake.run(program="claude", clears_history=False, reports_clear=True, stop_code=143, resume_options=("--resume", "-r"),
+          conversation_env="CLAUDE_CODE_SESSION_ID", native=False)

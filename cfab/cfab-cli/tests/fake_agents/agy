@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -IS
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+sys.dont_write_bytecode = True
+
+import _fake  # noqa: E402
+
+_fake.run(program="agy", clears_history=True, reports_clear=False, stop_code=0,
+          resume_options=("--conversation", "--resume", "-r"), conversation_env="ANTIGRAVITY_CONVERSATION_ID", native=True)
