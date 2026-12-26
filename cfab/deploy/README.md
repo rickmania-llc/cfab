@@ -14,8 +14,8 @@ Start a new Codex terminal session after installing. Use `$cfab-knowledge`,
 `$cfab-planner`, `$cfab-factory`, or `$cfab-review`; the `cfab` gateway
 skill also applies to ordinary CFAB knowledge/planning requests. All eighteen
 specialized roles are available as custom agents. `/cfab-index` and its two
-agents, `index-mapper` and `index-finalizer`, are Claude Code only: the adapter
-leaves them out and prints a `SKIP` line for each. If the terminal's spawn tool
+agents, `index-mapper` and `index-finalizer`, and `/cfab-sessions` are not for
+Codex: the adapter leaves them out and prints a `SKIP` line for each. If the terminal's spawn tool
 does not expose a named-role selector, the runtime instructions tell Codex how
 to include the installed role instructions in a native delegated task.
 
@@ -167,7 +167,8 @@ Template, agent and skill changes need Stages 2–4 only.
     ├── cfab-knowledge/SKILL.md #   /cfab-knowledge
     ├── cfab-factory/SKILL.md   #   /cfab-factory
     ├── cfab-review/SKILL.md    #   /cfab-review
-    └── cfab-index/SKILL.md     #   /cfab-index
+    ├── cfab-index/SKILL.md     #   /cfab-index
+    └── cfab-sessions/SKILL.md  #   /cfab-sessions
 
 ~/.cfab-branches/_shared/       # cfab setup (invariants, symlinked into each branch)
 ├── templates/                    #   incl. planning/schemas.md + deliverable templates

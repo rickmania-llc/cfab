@@ -392,8 +392,11 @@ class Fake:
         while True:
             data, self.pending = self.pending, b""
             if not data:
-                data = self.read()
+                data = self.read(max(0, self.later[0] - time.monotonic()) if self.later else None)
                 if data is None:
+                    if self.later and time.monotonic() >= self.later[0]:
+                        line, self.later = self.later[1], None
+                        self.enter(line)
                     continue
             position = 0
             while position < len(data):
@@ -456,7 +459,7 @@ class Fake:
         self.log("line", text=text)
         word, _, rest = text.partition(" ")
         known = getattr(self, "do_" + word.lstrip("/"), None) if word in (
-            "/clear", "/exit", "ask", "run", "flood", "suspend", "split", "crash", "raw", "again", "mute", "lines") else None
+            "/clear", "/exit", "ask", "run", "flood", "suspend", "split", "crash", "raw", "again", "mute", "lines", "later") else None
         if known:
             known(rest)
             return
@@ -526,6 +529,14 @@ class Fake:
         self.show("the flood is over")
         self.report("idle")
         self.log("flooded", lines=lines)
+
+    later = None
+
+    def do_later(self, rest):
+        """Act on a line some seconds from now, when the window it was typed in may be gone."""
+        seconds, line = rest.split(" ", 1)
+        self.later = time.monotonic() + float(seconds), line
+        self.log("later")
 
     def do_lines(self, rest):
         """Numbered lines of the conversation, which a redraw brings back like every other."""

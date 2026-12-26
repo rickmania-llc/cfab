@@ -2,7 +2,8 @@
 
 This directory contains the CFAB **skills** for Claude Code: one gateway skill,
 the four orchestrators that used to live in `claude-commands/` as flat command
-files, and `cfab-index/`, which runs the initial index of a project.
+files, `cfab-index/`, which runs the initial index of a project, and `cfab-sessions/`,
+which shows the list of running sessions.
 
 Each skill is a *directory* containing a `SKILL.md`. **The directory name is the
 slash command** — `cfab-planner/` is what makes `/cfab-planner` exist. The
@@ -19,6 +20,7 @@ renames the command. Treat these directory names as load-bearing.
 | `cfab-factory/` | `/cfab-factory` | CLI factory orchestrator — Init → Execute → QC → Triage against an implementation plan, with artifacts byte-compatible to the UI-launched factory |
 | `cfab-review/` | `/cfab-review` | Review layer — the closing partner for a factory run; reads the three quality reports and walks the developer through manual testing and sign-off |
 | `cfab-index/` | `/cfab-index` | The initial index of a project — registers the repository, shows the plan, maps every directory with parallel workers and finalizes the code-map |
+| `cfab-sessions/` | `/cfab-sessions` | The list of running sessions — answered by the CFAB hook before the agent sees it; the skill's text is only read when that hook did not run |
 
 Each orchestrator's `SKILL.md` is the authoritative reference for its own actions,
 intent routing, and dispatch templates — that detail lives in the skill body, not
@@ -26,7 +28,7 @@ here.
 
 ## Frontmatter conventions
 
-The four orchestrators carry:
+The four orchestrators and `cfab-sessions` carry:
 
 ```yaml
 disable-model-invocation: true    # explicit launch only — never auto-triggered

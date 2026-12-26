@@ -21,6 +21,7 @@ SETUP_CODEX = Path(__file__).resolve().parents[2] / "cfab-cli/cfab_cli/setup/cod
 CLAUDE_ONLY_AGENTS = {"index-mapper", "index-finalizer"}
 SKIP_LINES = [
     "  SKIP skills/cfab-index (Claude Code only)",
+    "  SKIP skills/cfab-sessions (Claude Code only)",
     "  SKIP agents/index-mapper (Claude Code only)",
     "  SKIP agents/index-finalizer (Claude Code only)",
 ]
@@ -506,7 +507,7 @@ class CodexDeployTests(unittest.TestCase):
 
     def test_R15_T1_render_leaves_out_the_index_skill_and_its_agents(self):
         files, _ = deploy.render(self.home, self.codex, self.skills)
-        self.assertFalse([key for key in files if key.startswith("skills/cfab-index/")])
+        self.assertFalse([key for key in files if key.startswith(("skills/cfab-index/", "skills/cfab-sessions/"))])
         self.assertNotIn("agents/index-mapper.toml", files)
         self.assertNotIn("agents/index-finalizer.toml", files)
 
@@ -556,7 +557,7 @@ class CodexDeployTests(unittest.TestCase):
         self.assertEqual(self.run_deploy(check=True), 0)
         manifest = json.loads((self.codex / "cfab/deploy-manifest.json").read_text())
         for key in manifest["artifacts"]:
-            self.assertFalse(key.startswith("skills/cfab-index/"), key)
+            self.assertFalse(key.startswith(("skills/cfab-index/", "skills/cfab-sessions/")), key)
             self.assertNotIn(key, ("agents/index-mapper.toml", "agents/index-finalizer.toml"))
 
 

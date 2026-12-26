@@ -25,7 +25,7 @@ BEGIN = "<!-- BEGIN CFAB CODEX -->"
 END = "<!-- END CFAB CODEX -->"
 NAME = re.compile(r"[a-z][a-z0-9-]*\Z")
 # The initial index drives parallel Claude Code subagents; skills by directory name, agents by file stem.
-CLAUDE_CODE_ONLY = {"skills": ("cfab-index",), "agents": ("index-mapper", "index-finalizer")}
+CLAUDE_CODE_ONLY = {"skills": ("cfab-index", "cfab-sessions"), "agents": ("index-mapper", "index-finalizer")}
 INITIAL_INDEX_SECTION = (
     "### Initial Index\n\n"
     "The initial index of a project runs in Claude Code only. When the store has no "

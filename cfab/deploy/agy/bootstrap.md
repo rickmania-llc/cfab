@@ -25,6 +25,7 @@ Explicit workflows (activate only when requested):
 - `/cfab-planner` — epics, quests, shards, grails, features, RDs, plans, roadmaps
 - `/cfab-factory` — automated plan execution pipeline
 - `/cfab-review` — completed factory run review and sign-off
+- `/cfab-sessions` — the list of running sessions, to go to another one
 
 All 20 specialized CFAB agents are installed in `@@PLUGIN_DIR@@/agents/` and
 exposed natively to `invoke_subagent` by `TypeName`:

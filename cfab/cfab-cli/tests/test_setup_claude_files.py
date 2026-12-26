@@ -61,7 +61,7 @@ def test_R8_T1_first_apply_places_every_agent_and_skill(claude):
     for f in agents:
         assert _sha(base / "agents" / f.dest) == _sha(f.path)
     skill_dirs = {p.name for p in (base / "skills").iterdir()}
-    assert len(skill_dirs) == 6
+    assert len(skill_dirs) == 7
     for f in files:
         if f.kind == "skill":
             assert _sha(base / "skills" / f.dest) == _sha(f.path)

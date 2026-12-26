@@ -402,7 +402,7 @@ class Window:
         except Stopped as exc:
             self.result = End("stopped", 128 + exc.number)
             return
-        if chosen is None:
+        if chosen is None or chosen == (self.end.welcome or {}).get("session"):
             self._come_back(scrolled=False)
         else:
             self._say_goodbye()

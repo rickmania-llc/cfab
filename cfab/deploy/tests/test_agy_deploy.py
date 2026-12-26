@@ -103,6 +103,7 @@ class TestAgyDeployRender(unittest.TestCase):
                 "skills/cfab-knowledge/SKILL.md",
                 "skills/cfab-planner/SKILL.md",
                 "skills/cfab-review/SKILL.md",
+                "skills/cfab-sessions/SKILL.md",
                 "skills/cfab/SKILL.md",
             ],
         )
@@ -326,7 +327,7 @@ class TestAgyDeployLifecycle(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         report = json.loads(proc.stdout)
         self.assertEqual(report["components"]["agents"], 20)
-        self.assertEqual(report["components"]["skills"], 6)
+        self.assertEqual(report["components"]["skills"], 7)
         self.assertEqual(report["components"]["rules"], 1)
 
 
