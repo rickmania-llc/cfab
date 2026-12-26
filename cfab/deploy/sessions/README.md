@@ -202,3 +202,31 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 
 Listing needs no message: it reads records. No message holds a file descriptor, a pid the other side must act on, or a
 path that must exist on both sides, so the same messages can be carried over another connection.
+
+## 5. Questions the agent asks the terminal
+
+The helper answers every question the agent asks, strictly in the order asked, so there is one answer whether no window,
+one or ten are attached. Questions are taken out of the output, so no window's terminal answers by itself.
+
+The window in control collects **facts** by asking its own terminal once, when it attaches, the primary device
+attributes last: they mark the end. What has not arrived after 1 second counts as "not supported". It sends them as
+`facts`, an object with the terminal's own replies as text (`background`, `foreground`, `cursor_colour`, `attributes`,
+`secondary`, `version`), `keyboard` and `status` when it supports the keyboard protocol and status reports, and `modes`,
+the numbers of the modes it knows. The size in pixels is the `px` of `hello` and `size`.
+
+| Question | Answer |
+|---|---|
+| Primary attributes `CSI c`, secondary `CSI > c`, name `CSI > q` | the terminal's own reply, unchanged. With no fact: `CSI ? 62 ; 22 c` for the primary, none for the others |
+| Colours: `OSC 10`, `11`, `12` with `?` | the terminal's own reply; none when it gave none |
+| Keyboard protocol `CSI ? u` | when the terminal supports it, the flags the *agent* has set in this session; else none |
+| Modes `CSI ? n $ p` | from the state the helper tracks, when the terminal knows the mode; else "not recognised" |
+| Status reports `OSC 7501 ; ?` | always supported: `states=idle,working,done,blocked,error:kinds=permission,question,auth` |
+| Ready `CSI 5 n` | `CSI 0 n` |
+| Size: `CSI 14 t`, `16 t`, `18 t` | from the session's size; `14` and `16` get none without the size in pixels |
+| Cursor position `CSI 6 n`, terminal capabilities, palette colours, graphics support, reading the clipboard | passed on to the window in control with `ask` and answered in its turn; skipped after 1 second, or at once with no window. Cursor position with no window: `CSI 1 ; 1 R` |
+
+- A question whose fact is still on its way holds back the answers behind it, not the agent's output.
+- With no window attached, the facts of the last window in control are used.
+- A window that gets control sends its facts. When the agent asked to be told about light and dark (mode 2031), a change
+  is passed on to it.
+- Writing to the clipboard goes to the window in control only. Status reports go to windows whose terminal knows them.
