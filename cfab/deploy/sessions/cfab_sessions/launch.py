@@ -12,7 +12,7 @@ import sys
 import time
 from typing import Mapping, Optional
 
-from . import SCOPE_WAIT, START_WAIT, adapters, live, places, procs, records, settings, wire
+from . import SCOPE_WAIT, START_WAIT, adapters, join, live, places, procs, records, settings, wire
 from .places import CannotStart
 from .terminal import Terminal
 from .window import End, Window
@@ -187,15 +187,16 @@ def start(arguments: list[str]) -> int:
     if not all(os.isatty(handle) for handle in (0, 1)):
         return run_directly(program, given, env)
     here = places.resolve(env)
+    if env.get("CFAB_SESSION_ID") and join.held_above(here):
+        return run_directly(program, given, env)
     job = {"agent": adapter.name, "program": path, "argv": [program, *adapter.held_argv(given, env)],
            "conversation": adapter.resumes(given), "start_options": adapter.kept_options(given, env)}
     terminal = Terminal()
     try:
         return hold(terminal, here, records.new_id(), job, env)
     except NoProgram:
-        terminal.restore()
+        pass
     except (CannotStart, live.Taken) as exc:
-        terminal.restore()
         print(f"cfab: this session is not held ({exc}); starting {program} directly", file=sys.stderr, flush=True)
     return run_directly(program, given, env)
 
@@ -205,18 +206,23 @@ def hold(terminal: Terminal, here: places.Places, session_id: str, job: dict, en
     cols, rows, across, down = terminal.size()
     job = {**job, "cols": cols, "rows": rows, "px": [across, down], "settings": plain_settings(terminal.settings)}
     begun = Start(session_id, job, env, interpreter(), entry_file())
-    terminal.raw()
     window = None
     try:
+        terminal.raw()
         begun.begin()
         window = Window(terminal, _connect(here.socket(session_id)), settings.leave_key(here), lambda: None, begun)
         end = window.run()
-    except (CannotStart, live.Taken):
+    except Exception as exc:
+        if running:
+            raise
         begun.stop()
         if window is not None:
             terminal.push_back(window.typed_early)
-        raise
-    terminal.restore()
+        if isinstance(exc, (CannotStart, live.Taken)):
+            raise
+        raise CannotStart(type(exc).__name__) from None
+    finally:
+        terminal.restore()
     return after(end)
 
 

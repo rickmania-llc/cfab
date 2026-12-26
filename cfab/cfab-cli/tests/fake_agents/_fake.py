@@ -581,7 +581,8 @@ def run(**facts):
         os.makedirs(logs, exist_ok=True)
         asked = next((part for part in sys.argv[1:] if part.startswith("run ")), None)
         with open(os.path.join(logs, f"{os.getpid()}.jsonl"), "w", encoding="utf-8") as handle:
-            handle.write(json.dumps({"event": "printed", "argv": sys.argv[1:], "env": Fake.first_environment()}) + "\n")
+            handle.write(json.dumps({"event": "printed", "argv": sys.argv[1:], "env": Fake.first_environment(),
+                                     "pid": os.getpid(), "parent": os.getppid()}) + "\n")
         if asked:
             sys.exit(subprocess.run(asked[4:], shell=True, env={**os.environ, facts["conversation_env"]: "printed"})
                      .returncode)

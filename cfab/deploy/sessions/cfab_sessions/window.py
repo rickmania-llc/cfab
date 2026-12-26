@@ -110,7 +110,9 @@ class Window:
         self.shown = False
         _, rows, _, _ = self.terminal.size()
         end = b"\x1b\\" if self.scanner.in_string else b""
-        if own_line and self.result is not None and self.result.how == "exit":
+        if not self.started:
+            own_line = False
+        elif self.result is not None and self.result.how == "exit":
             own_line = self.result.code > 128
         below = b"\x1b[%d;1H\r\n" % rows if own_line and not self.scanner.modes.second and not self.parked else b""
         self.terminal.write(end + self.scanner.modes.undo() + PUT_TITLE_BACK + below)
