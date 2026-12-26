@@ -573,7 +573,9 @@ class Helper:
                       status=self.status.as_record(), windows={**(record.get("windows") or {}),
                                                                "open": self._windows_open()})
         if self.ended is not None:
-            records.mark_ended(record, **self.ended)
+            # Whoever ended the session in this helper's place has said so, and its own view is then the wrong one.
+            asked = {"how": "ended", "cause": "end"} if (before["ended"] or {}).get("cause") == "end" else {}
+            records.mark_ended(record, **{**self.ended, **asked})
             if before["ended"]:
                 record["ended"]["at"] = record["status"]["since"] = before["ended"]["at"]
         return any(changed) or any(record[key] != value for key, value in before.items())

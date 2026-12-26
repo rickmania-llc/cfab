@@ -6,6 +6,7 @@ import os
 import re
 import select
 import signal
+import threading
 import time
 import unicodedata
 from typing import Mapping, NamedTuple, Optional, Sequence
@@ -16,6 +17,7 @@ from .terminal import Terminal
 from .window import Stopped
 
 SECOND_SCREEN, FIRST_SCREEN = b"\x1b[?1049h\x1b[?25l", b"\x1b[?25h\x1b[?1049l"
+ENDING_EVERY = 0.1
 PLAIN_TERMINALS = ("", "dumb", "vt100", "vt102", "vt220")
 COLUMNS = ("name", "type", "agent", "work", "status", "memory", "window")
 # Columns by the width from which there is room for them, with their own width; the rest share what is left.
@@ -191,6 +193,10 @@ class List:
         self.leave_key = leave_key
         self.notice = notice
         self.opened: Optional[str] = None
+        # The sessions somebody wants to end, the question about them while it is open, and the answer.
+        self.to_end: list[str] = []
+        self.question: list[str] = []
+        self.agreed = False
         self.filter = ""
         self.marked: set[str] = set()
         self.chosen: Optional[str] = None
@@ -231,6 +237,12 @@ class List:
 
     def press(self, key: str, text: str = "") -> bool:
         """Act on one key; False when it leaves the list."""
+        self.notice = ""
+        if self.question:
+            self.agreed = key == "text" and text in "yY"
+            self.to_end = self.to_end if self.agreed else []
+            self.question = []
+            return True
         moves = {"up": self._place - 1, "down": self._place + 1, "home": 0, "end": len(self.found.entries),
                  "page up": self._place - self.page, "page down": self._place + self.page}
         if key in moves:
@@ -241,6 +253,9 @@ class List:
             self._filter(self.filter[:-1])
         elif key == "tab" and self.chosen:
             self.marked ^= {self.chosen}
+        elif key == "end sessions":
+            self.to_end = [entry["id"] for entry in self.found.entries if entry["id"] in self.marked] \
+                or ([self.chosen] if self.entry else [])
         elif key == "enter":
             if self.entry is not None and not self.entry.get("reason"):
                 self.opened = self.chosen
@@ -256,7 +271,9 @@ class List:
         self._keep_choice()
 
     def keys(self) -> list[str]:
-        keys = ["Enter open", "Up/Down move", "Tab mark", "type to filter",
+        if self.question:
+            return ["y end", "any other key goes back"]
+        keys = ["Enter open", "Up/Down move", "Tab mark", "Ctrl+X end", "type to filter",
                 "Esc clear the filter" if self.filter else "Esc leave"]
         if self.leave_key != "none":
             keys.append(f"{settings.key_label(self.leave_key)} in a session comes back here")
@@ -280,6 +297,9 @@ class List:
 
     def lines(self, cols: int, rows: int, colours: bool = False) -> list[str]:
         """The whole screen, one string per line, for this size."""
+        if self.question:
+            body = [line for each in self.question for line in _wrapped(each, cols)][:max(1, rows - 1)]
+            return [*body, *[""] * (rows - 1 - len(body)), fit("  ".join(self.keys()), cols)][:rows]
         shown = self.shown
         count = f"{len(shown)} of {len(self.found.entries)}" if self.filter else str(len(self.found.entries))
         head = [f"Sessions ({count})" + (f"   filter: {self.filter}" if self.filter else ""),
@@ -314,7 +334,8 @@ class List:
 _KEYS = {"A": "up", "B": "down", "H": "home", "F": "end", "1~": "home", "4~": "end", "5~": "page up",
          "6~": "page down", "7~": "home", "8~": "end"}
 _SEQUENCE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|O[ -~])")
-_SINGLE = {"\t": "tab", "\r": "enter", "\n": "enter", "\x7f": "backspace", "\x08": "backspace", "\x03": "interrupt"}
+_SINGLE = {"\t": "tab", "\r": "enter", "\n": "enter", "\x7f": "backspace", "\x08": "backspace", "\x03": "interrupt",
+           "\x18": "end sessions"}
 
 
 class Keys:
@@ -363,7 +384,10 @@ class Shown:
         self.terminal = terminal
         self.places = places
         self.colours = _colours(environ)
+        self.environ = environ
         self.keys = Keys()
+        self.ending: Optional[threading.Thread] = None
+        self.results: list = []
         self.list = List(running(places), time.time(), settings.leave_key(places), notice)
 
     def run(self) -> Optional[str]:
@@ -393,6 +417,8 @@ class Shown:
         again = time.monotonic() + LIST_EVERY
         while True:
             wait = ESCAPE_WAIT if self.keys.rest else max(0.0, again - time.monotonic())
+            if self.ending is not None:
+                wait = min(wait, ENDING_EVERY)
             writes = [self.terminal.output] if self.terminal.pending else []
             readable, writable, _ = select.select([self.terminal.input, wake], writes, [], wait)
             if writable:
@@ -407,10 +433,39 @@ class Shown:
             for key, text in self.keys.feed(data, final=not data and bool(self.keys.rest)):
                 if not self.list.press(key, text):
                     return self.list.opened
+                if self.list.to_end:
+                    self._end()
+            if self.ending is not None and not self.ending.is_alive():
+                self._ended()
+                again = 0.0
             if time.monotonic() >= again:
                 self.list.update(running(self.places), time.time())
                 again = time.monotonic() + LIST_EVERY
             self._draw()
+
+    def _end(self) -> None:
+        """Ask about the sessions to end, or end them once that is agreed. The list stays alive meanwhile."""
+        from . import ending
+
+        entries = [entry for entry in self.list.found.entries if entry["id"] in self.list.to_end]
+        held = [entry for entry in entries if not entry.get("reason")]
+        if self.list.agreed:
+            self.list.to_end, self.list.agreed = [], False
+            self.list.notice = f"Ending {', '.join(str(entry.get('name')) for entry in held)} ..."
+            self.ending = threading.Thread(target=lambda: self.results.extend(ending.end(self.places, held)),
+                                           daemon=True)
+            self.ending.start()
+        elif self.ending is not None or not held:
+            self.list.to_end = []
+            self.list.notice = "" if self.ending is not None else entries[0]["reason"] if entries else ""
+        else:
+            self.list.question = ending.question(held, places_mod.store_path(self.environ))
+
+    def _ended(self) -> None:
+        done = [result.name for result in self.results if result.how != "failed"]
+        self.list.notice = " ".join([f"Ended {', '.join(done)}."] * bool(done)
+                                    + [f"{result.reason}." for result in self.results if result.how == "failed"])
+        self.ending, self.results = None, []
 
     def _draw(self) -> None:
         # A terminal that does not keep up gets the next picture instead of a queue of old ones.

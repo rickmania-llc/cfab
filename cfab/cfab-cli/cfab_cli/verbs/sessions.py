@@ -95,8 +95,16 @@ def _matching(name: str, found: list) -> list:
     return []
 
 
-def _the_one(name: str) -> dict:
-    fits = _matching(name, _records().scan()[0])
+def _the_one(name: str, running: bool = False) -> dict:
+    """The session a NAME means; with *running*, one that has ended only counts when no other fits."""
+    from ..sessionlib import records
+
+    store = _records()
+    if running:
+        store.settle()
+    found = store.scan()[0]
+    fits = (_matching(name, [each for each in found if records.is_live(each)]) if running else []) \
+        or _matching(name, found)
     if not fits:
         raise Refused(f"no session fits '{name}'")
     if len(fits) > 1:
@@ -183,13 +191,47 @@ def open_cmd(name: str) -> None:
         _check_folders()
         if not _on_terminal():
             raise Refused("a session can only be opened in a terminal")
-        session = _the_one(name)
+        session = _the_one(name, running=True)
         if session.get("connection") != "held":
             click.echo(listing.clean(listing.not_connected(session)), err=True)
             sys.exit(env.EXIT_VALIDATION)
     except Refused as exc:
         _refuse(False, exc)
     sys.exit(_runtime("open", session["id"]))
+
+
+@sessions_group.command("end")
+@click.argument("names", metavar="NAME...", nargs=-1, required=True)
+@click.option("--yes", is_flag=True, default=False, help="End them without a question.")
+@_speaks_both
+def end_cmd(names: tuple[str, ...], yes: bool, as_json: bool) -> None:
+    """End running sessions, and the agents in them."""
+    from ..sessionlib import ending, listing, places
+
+    sessions = list({session["id"]: session for session in (_the_one(name, running=True) for name in names)}.values())
+    held = [session for session in sessions if session.get("connection") == "held" and not session.get("ended")]
+    if held and not yes:
+        if not os.isatty(0):
+            raise Refused("without a terminal to answer in, --yes is needed; nothing was ended")
+        click.echo("\n".join(ending.question(held, places.store_path())), err=as_json)
+        click.echo("Type y to end, anything else to go back: ", nl=False, err=as_json)
+        if sys.stdin.readline().strip().lower() not in ("y", "yes"):
+            raise Refused("nothing was ended")
+    results = ending.end(places.resolve(), sessions)
+    failed = [each for each in results if each.how == "failed"]
+    listed = [each._asdict() for each in results]
+    if as_json and failed:
+        env.error(env.verb_path(click.get_current_context()), env.EC_PRECONDITION,
+                  f"{len(failed)} of {len(results)} sessions not ended", details={"sessions": listed},
+                  exit_code=env.EXIT_VALIDATION)
+    for each in results if not as_json else []:
+        text = listing.clean(each.reason or f"{each.how}  {each.id}  {each.name}")
+        click.echo(text, err=each.how == "failed")
+    if failed:
+        sys.exit(env.EXIT_VALIDATION)
+    if as_json:
+        env.success(env.verb_path(click.get_current_context()), statuses={each.id: each.how for each in results},
+                    extra={"sessions": listed})
 
 
 @sessions_group.command("config")

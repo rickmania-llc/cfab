@@ -89,24 +89,33 @@ def ancestors(pid: int) -> Iterator[int]:
         pid = above
 
 
-def tree_memory(pids: Sequence[Optional[int]]) -> list[int]:
-    """The memory of each process and everything below it, in bytes; what ends meanwhile counts nothing."""
+def _trees(pids: Sequence[Optional[int]]) -> list[list[int]]:
+    """Each process with everything below it."""
     children: dict[int, list[int]] = {}
     for name in os.listdir(PROC) if pids else []:
         above = parent(int(name)) if name.isdigit() else None
         if above:
             children.setdefault(above, []).append(int(name))
-    sizes = []
+    trees = []
     for pid in pids:
-        size, below, seen = 0, [pid] if pid else [], set()
+        tree, below = [], [pid] if pid else []
         while below:
             each = below.pop()
-            if each not in seen:
-                seen.add(each)
-                size += _memory(each)
+            if each not in tree:
+                tree.append(each)
                 below += children.get(each, [])
-        sizes.append(size)
-    return sizes
+        trees.append(tree)
+    return trees
+
+
+def tree_memory(pids: Sequence[Optional[int]]) -> list[int]:
+    """The memory of each process and everything below it, in bytes; what ends meanwhile counts nothing."""
+    return [sum(map(_memory, tree)) for tree in _trees(pids)]
+
+
+def programs_below(pid: Optional[int]) -> list[str]:
+    """The names of the programs below a process, each once; their arguments may hold what nobody should see."""
+    return sorted({name for each in _trees([pid])[0] if each != pid and (name := program_name(each))})
 
 
 def _memory(pid: int) -> int:

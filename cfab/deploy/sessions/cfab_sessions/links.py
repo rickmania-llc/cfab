@@ -25,7 +25,7 @@ def _is_name(value: object) -> bool:
     return isinstance(value, str) and ".." not in value and _NAME.match(value) is not None
 
 
-def _read(path: str) -> dict:
+def read_json(path: str) -> dict:
     try:
         with open(path, encoding="utf-8") as handle:
             found = json.load(handle)
@@ -59,13 +59,13 @@ class Work:
         path = os.path.join(self.epics, epic, "epic.json") if _is_name(epic) else ""
         if not (path and os.path.isfile(path)) and not trusted:
             return None
-        return self._make("epic", _read(path).get("name"), epic=epic)
+        return self._make("epic", read_json(path).get("name"), epic=epic)
 
     def feature(self, epic: str, feature: str, trusted: bool = False) -> Optional[dict]:
         path = self._feature_file(epic, feature)
         if not (path and os.path.isfile(path)) and not trusted:
             return None
-        return self._make("feature", _read(path).get("name"), epic=epic, feature=feature)
+        return self._make("feature", read_json(path).get("name"), epic=epic, feature=feature)
 
     def _feature_file(self, epic: object, feature: object) -> str:
         if not (_is_name(epic) and _is_name(feature)):
@@ -77,12 +77,12 @@ class Work:
         path = os.path.join(self.epics, epic, "roadmaps", roadmap, "roadmap.json") if named else ""
         if not (path and os.path.isfile(path)) and not trusted:
             return None
-        return self._make("roadmap", _read(path).get("name"), epic=epic, roadmap=roadmap)
+        return self._make("roadmap", read_json(path).get("name"), epic=epic, roadmap=roadmap)
 
     def project(self, project: str, trusted: bool = False) -> Optional[dict]:
         if not _is_name(project):
             return None
-        listed = _read(os.path.join(self.store, "knowledge", "projects.json")).get("projects")
+        listed = read_json(os.path.join(self.store, "knowledge", "projects.json")).get("projects")
         for each in listed if isinstance(listed, list) else []:
             if isinstance(each, dict) and each.get("id") == project:
                 return self._make("project", each.get("display_name"), project=project)
@@ -95,7 +95,7 @@ class Work:
             return None
         state_file = os.path.join(self.runs, run_id, "run-state.json")
         if os.path.isfile(state_file):
-            state = _read(state_file)
+            state = read_json(state_file)
             planned = _PLAN.search(str(state.get("plan_path") or ""))
             epic = epic or state.get("epic_slug") or (planned and planned[1])
             feature = feature or state.get("feature_slug") or (planned and planned[2])
@@ -106,13 +106,13 @@ class Work:
             epic, feature = found or (None, None)
         path = self._feature_file(epic, feature)
         known = {"epic": epic, "feature": feature} if path else {}
-        return self._make("run", _read(path).get("name") if path else None, run_id=run_id, **known)
+        return self._make("run", read_json(path).get("name") if path else None, run_id=run_id, **known)
 
     def _recorded_runs(self) -> Iterable[tuple[str, tuple[str, str]]]:
         """Runs that features remember, whose own folder may have been cleaned up."""
         for path in glob.iglob(os.path.join(glob.escape(self.epics), "*", "features", "*", "feature.json")):
             parts = path.split(os.sep)
-            for each in _read(path).get("factory_runs") or []:
+            for each in read_json(path).get("factory_runs") or []:
                 if isinstance(each, dict) and isinstance(each.get("run_id"), str):
                     yield each["run_id"], (parts[-4], parts[-2])
 
