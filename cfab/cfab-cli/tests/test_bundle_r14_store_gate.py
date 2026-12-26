@@ -17,7 +17,7 @@ from tests.bundle_support import (  # noqa: F401
 from tests.conftest import make_epic, read_json, seed_projects
 
 EXEMPT = {"list", "show", "context", "project", "search", "validate", "doctor", "store", "config",
-          "branch", "run", "export", "import", "model", "setup"}
+          "branch", "run", "export", "import", "model", "setup", "sessions"}
 
 
 def _gate():

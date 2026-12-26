@@ -138,11 +138,12 @@ _EXCLUDED_VERBS: frozenset[str] = frozenset(
 
 GATE_EXEMPT_VERBS: frozenset[str] = frozenset(
     {"list", "show", "context", "project", "search", "validate", "doctor", "store", "config",
-     "branch", "run", "export", "import", "model", "setup"}
+     "branch", "run", "export", "import", "model", "setup", "sessions"}
 )
 
-# Setup needs no store and creates the only one the CLI ever creates, so it skips the store work below.
-SETUP_VERBS: frozenset[str] = frozenset({"setup"})
+# Setup needs no store and creates the only one the CLI ever creates, and sessions belong to no store:
+# both skip the store work below.
+SETUP_VERBS: frozenset[str] = frozenset({"setup", "sessions"})
 
 
 # Looking after CFAB itself is no work a session would be listed for.
@@ -209,6 +210,7 @@ def _enter_store_gate(ctx: click.Context, deadline: float) -> None:
             return
         if not tree_swap.pending_records(cfab_dir.resolve()):
             ctx.call_on_close(handle.release)
+            ctx.meta[env.STORE_GATE] = handle
             return
         handle.release()
         if time.monotonic() >= deadline:
@@ -339,6 +341,7 @@ from .verbs.config_cmd import config_group  # noqa: E402
 from .verbs.migrate_paths import migrate_paths_cmd  # noqa: E402
 from .verbs.bundle_export import export_cmd  # noqa: E402
 from .verbs.setup import setup_cmd  # noqa: E402
+from .verbs.sessions import sessions_group  # noqa: E402
 from .verbs.bundle_import import import_cmd  # noqa: E402
 from .views.store_views import store_group  # noqa: E402
 from .verbs.model import model_group  # noqa: E402
@@ -406,6 +409,7 @@ cli.add_command(config_group, name="config")
 cli.add_command(store_group, name="store")
 cli.add_command(model_group, name="model")
 cli.add_command(setup_cmd, name="setup")
+cli.add_command(sessions_group, name="sessions")
 
 
 # ---------------------------------------------------------------------------

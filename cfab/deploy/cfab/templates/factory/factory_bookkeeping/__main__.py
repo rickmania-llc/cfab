@@ -165,6 +165,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -312,7 +313,47 @@ def _bootstrap_fields(args: argparse.Namespace, resolution: dict | None) -> dict
     }
     if resolution is not None:
         fields["models"] = models.models_record(resolution)
+    session = _session_field()
+    if session:
+        fields["session"] = session
     return fields
+
+
+_SESSION_ID = re.compile(r"[0-9a-f]{16}")
+# The variable in which each agent names the conversation to the commands it runs.
+_CONVERSATION_VARIABLES = {"claude": "CLAUDE_CODE_SESSION_ID", "agy": "ANTIGRAVITY_CONVERSATION_ID"}
+_NOTE_LIMIT = 2
+
+
+def _session_field() -> dict:
+    """The agent session that started the run, as far as the environment names it."""
+    session = {}
+    if _SESSION_ID.fullmatch(os.environ.get("CFAB_SESSION_ID") or ""):
+        session["id"] = os.environ["CFAB_SESSION_ID"]
+    for agent, variable in _CONVERSATION_VARIABLES.items():
+        if os.environ.get(variable):
+            return {**session, "agent": agent, "conversation_id": os.environ[variable]}
+    return session
+
+
+def _note_run(run_id: str, epic: str | None, feature: str | None) -> None:
+    """Let the session's own record name the run. Best effort: no answer waits longer than the limit for it."""
+    # A frozen program is no interpreter's child, and its verb table links the run instead.
+    if getattr(sys, "frozen", False) or not _session_field():
+        return
+    data = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    runtime = Path(data) / "cfab" / "sessions"
+    try:
+        if not (runtime / "run.py").is_file():
+            return
+        interpreter = (runtime / "interpreter").read_text(encoding="utf-8").strip()
+        command = [interpreter, "-I", "-S", str(runtime / "run.py"), "note-run", "--run-id", run_id]
+        command += [part for name, value in (("--epic", epic), ("--feature", feature)) if value
+                    for part in (name, value)]
+        subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=_NOTE_LIMIT, check=False)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        logger.info("the session was not told about the run: %s", exc)
 
 
 def _ensure_worktree(
@@ -596,6 +637,7 @@ def _bootstrap_run(args: argparse.Namespace, resolution: dict | None, run_id: st
     except Exception as exc:  # noqa: BLE001
         logger.warning("bootstrap: write_run_state failed: %s", exc)
 
+    _note_run(run_id, args.epic_slug, args.feature_slug)
     _emit_json({
         "ok": True,
         "command": "bootstrap",
@@ -1643,6 +1685,7 @@ def cmd_resume_bootstrap(args: argparse.Namespace) -> int:
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("resume_bootstrap: %s", exc)
+    _note_run(run_id, None, None)
     _emit_json({
         "ok": True,
         "command": "resume_bootstrap",

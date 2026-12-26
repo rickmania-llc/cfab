@@ -136,7 +136,7 @@ def test_R8_T2_model_is_exempt_from_the_store_gate():
     assert cli_mod.is_gated("model") is False
     assert cli_mod.GATE_EXEMPT_VERBS == {"list", "show", "context", "project", "search", "validate", "doctor",
                                          "store", "config", "branch", "run", "export", "import", "model",
-                                         "setup"}
+                                         "setup", "sessions"}
 
 
 def test_R8_T3_status_works_with_no_store_and_creates_nothing(tmp_path, monkeypatch):

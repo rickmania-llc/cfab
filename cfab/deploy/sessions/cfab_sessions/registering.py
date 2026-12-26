@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Mapping, Optional
 
-from . import HOOK_LOCK_WAIT, join, records, wire, work
+from . import HOOK_LOCK_WAIT, join, links, places, records, wire, work
 from .adapters import Adapter
 from .commands import Command
 from .hooking import STAYS, event_message
@@ -17,9 +17,15 @@ def answer(here: Places, env: Mapping[str, str], adapter: Adapter, form: str, ev
         _unconnected(here, env, event)
         return None
 
+    # Looked up before the record is locked, and only for a command that may use it.
+    target = None if work.only_looks(command, False) else links.Work(places.store_path(env)).of_command(command)
+
     def change(record: dict) -> bool:
         kind = work.command_type(command, record.get("type"))
-        return kind is not None and records.set_type(record, kind)
+        if kind is None:
+            return False
+        changed = records.set_type(record, kind)
+        return bool(target and links.place(record, target, "command")) or changed
 
     session_id = join.register(here, env, conversation=event["conversation"], change=change, wait=HOOK_LOCK_WAIT)
     if session_id is not None:

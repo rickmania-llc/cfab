@@ -165,7 +165,7 @@ def test_R15_T9_register_project_is_gated_and_the_exempt_set_is_unchanged(cfab_d
     assert "register-project" in gated
     assert cli_mod.GATE_EXEMPT_VERBS == frozenset({
         "list", "show", "context", "project", "search", "validate", "doctor", "store", "config",
-        "branch", "run", "export", "import", "model", "setup",
+        "branch", "run", "export", "import", "model", "setup", "sessions",
     })
 
 

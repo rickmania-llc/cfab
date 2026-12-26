@@ -29,6 +29,22 @@ def start_directly(reason: str, arguments: list) -> int:
         return 126 if isinstance(exc, PermissionError) else 127
 
 
+def note_run(arguments: list) -> int:
+    """Say which factory run the session above works on now."""
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="run.py note-run")
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--epic")
+    parser.add_argument("--feature")
+    given = parser.parse_args(arguments)
+    if os.environ.get("CFAB_SESSIONS_RECORD") != "off":
+        from cfab_sessions import join
+
+        join.note_run(os.environ, given.run_id, given.epic, given.feature)
+    return 0
+
+
 def main() -> int:
     command, arguments = (sys.argv[1:2] or [""])[0], sys.argv[2:]
     sys.path.insert(0, FOLDER)
@@ -45,7 +61,9 @@ def main() -> int:
         from cfab_sessions import helper
 
         return helper.main(arguments)
-    print("usage: run.py start|helper ...", file=sys.stderr)
+    if command == "note-run":
+        return note_run(arguments)
+    print("usage: run.py start|helper|note-run ...", file=sys.stderr)
     return 2
 
 

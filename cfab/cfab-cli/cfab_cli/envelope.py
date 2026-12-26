@@ -6,6 +6,11 @@ written to stdout — this is the whole of the D:5 CliInvoker parser's
 contract surface (R8: documenting these four shapes here, for the D:5 FRD
 to cite, closes the read-side envelope-hygiene gap).
 
+One group is an exception: ``cfab sessions`` is meant for a person at a
+terminal. It prints text, and an error as one line on stderr, unless it is
+given ``--json``; then it answers with the shapes below. ``sessions open``
+has no ``--json``. The exit codes are the same either way.
+
 Error (shared by every verb — success shapes vary, this one does not):
     {
       "ok": false,
@@ -81,8 +86,9 @@ Exit codes:
 from __future__ import annotations
 
 import json
+import os
 import sys
-from typing import Any
+from typing import Any, Iterable
 
 
 # ---------------------------------------------------------------------------
@@ -134,7 +140,49 @@ def success(
     if extra:
         post_cascade.update(extra)
     _emit({"ok": True, "verb": verb, "post_cascade": post_cascade})
+    _link_session(post_cascade)
     sys.exit(EXIT_OK)
+
+
+# Where the root callback keeps the store gate it holds for the verb.
+STORE_GATE = "cfab.store_gate"
+# The groups that speak to a person unless they are given --json.
+TEXT_GROUPS = frozenset({"sessions"})
+
+
+def verb_path(ctx: Any) -> str:
+    """The verb as it is typed, such as "index next", without the program's name."""
+    names: list[str] = []
+    while ctx is not None and ctx.parent is not None:
+        names.insert(0, ctx.info_name or "")
+        ctx = ctx.parent
+    return " ".join(names)
+
+
+def _link_session(post_cascade: dict[str, Any]) -> None:
+    """Link the caller's agent session to what was written. The answer is out, and nothing here may change it."""
+    if os.environ.get("CFAB_SESSIONS_RECORD") == "off":
+        return
+    try:
+        import click
+
+        ctx = click.get_current_context(silent=True)
+        if ctx is None:
+            return
+        # The verb is done, and waiting for a record is no reason to hold the store.
+        gate = ctx.meta.get(STORE_GATE)
+        if gate is not None:
+            gate.release()
+        from .sessionlib import join
+
+        names = {**ctx.params, "project_id": ctx.params.get("project_id") or post_cascade.get("project_id")}
+        join.link_call(os.environ, verb_path(ctx), names, wrote=bool(post_cascade["files_touched"]))
+    except Exception:
+        pass
+
+
+def wants_text(verb: str, arguments: Iterable[str]) -> bool:
+    return verb.split(" ")[0] in TEXT_GROUPS and "--json" not in arguments
 
 
 def data(verb: str, data: Any) -> None:
@@ -226,6 +274,9 @@ def _make_gateway_group():
                     verb = f"{parent} {cmd_name}"
                 else:
                     verb = cmd_name
+                if wants_text(verb, ctx.meta.get("cfab.arguments", args)):
+                    sys.stderr.write(f"cfab: there is no command '{verb}'; see cfab {parent} --help\n")
+                    sys.exit(EXIT_UNKNOWN_VERB)
                 # Emits JSON on stdout and raises SystemExit(EXIT_UNKNOWN_VERB).
                 unknown_verb(verb)
             ctx.meta.setdefault("cfab.arguments", list(args))
@@ -242,6 +293,9 @@ def _make_gateway_group():
                 rv = super().main(*args, **kwargs)
             except click.UsageError as exc:
                 verb = _dotted_verb_from_usage_error(exc)
+                if exc.ctx is not None and wants_text(verb, exc.ctx.meta.get("cfab.arguments", ())):
+                    sys.stderr.write(f"cfab {verb}: {exc.format_message()}\n")
+                    sys.exit(EXIT_USAGE)
                 # Emits JSON on stdout and raises SystemExit(EXIT_USAGE).
                 usage_error(verb, exc.format_message())
                 return  # unreachable — usage_error always exits

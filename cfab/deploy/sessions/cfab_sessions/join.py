@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 from typing import Callable, Mapping, Optional
 
-from . import CLI_LOCK_WAIT, adapters, live as live_mod, places as places_mod, procs, records as records_mod, wire
+from . import CLI_LOCK_WAIT, NOTE_LOCK_WAIT, adapters, links, live as live_mod, places as places_mod, procs
+from . import records as records_mod, wire, work
 from .ancestry import Above, belongs, look_up
 from .places import Places
 
@@ -149,8 +150,41 @@ def tell(places: Places, environ: Mapping[str, str], session_id: str, *messages:
 
 def register_call(environ: Mapping[str, str]) -> None:
     """What every counting call of the CLI does before its own work."""
+    _change_own(environ, lambda _record: False, CLI_LOCK_WAIT)
+
+
+def link_call(environ: Mapping[str, str], verb: str, names: Mapping[str, object], *, wrote: bool) -> None:
+    """Link the caller's session to what a verb of the CLI has just written."""
+    if verb not in work.VERBS:
+        return
+    kind, session_type = work.VERBS[verb]
+    if not wrote and kind != "run":
+        return
+    store = links.Work(places_mod.store_path(environ))
+
+    def change(record: dict) -> bool:
+        target = store.of_call(kind, names, record.get("link"))
+        did = "run" if verb == "run resume" else verb
+        changed = links.place(record, target, "cli", did) if target else kind == "gone" and links.add_did(record, did)
+        return (not record.get("type") and records_mod.set_type(record, session_type)) or changed
+
+    _change_own(environ, change, CLI_LOCK_WAIT)
+
+
+def note_run(environ: Mapping[str, str], run_id: str, epic: Optional[str], feature: Optional[str]) -> None:
+    """Make the caller's session a factory session of this run."""
+    target = links.Work(places_mod.store_path(environ)).run(run_id, epic, feature, trusted=True)
+
+    def change(record: dict) -> bool:
+        changed = records_mod.set_type(record, "factory")
+        return bool(target and links.place(record, target, "run", "run")) or changed
+
+    _change_own(environ, change, NOTE_LOCK_WAIT)
+
+
+def _change_own(environ: Mapping[str, str], change: Change, wait: float) -> None:
     places = places_mod.resolve(environ)
-    session_id = register(places, environ, wait=CLI_LOCK_WAIT)
+    session_id = register(places, environ, change=change, wait=wait)
     if session_id is not None:
         _close(tell(places, environ, session_id, wire.message("record_changed", "control")))
 

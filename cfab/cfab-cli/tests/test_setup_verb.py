@@ -15,7 +15,7 @@ from click.testing import CliRunner
 
 CLI_ROOT = Path(__file__).resolve().parents[1]
 SIBLING_EXEMPT = {"list", "show", "context", "project", "search", "validate", "doctor", "store", "config",
-                  "branch", "run", "export", "import", "model"}
+                  "branch", "run", "export", "import", "model", "sessions"}
 
 
 def _invoke(args, obj=None):

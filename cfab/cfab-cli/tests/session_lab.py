@@ -344,10 +344,17 @@ class SessionLab:
             each.dest.chmod(0o755 if each.executable else 0o644)
         return files
 
-    def install_cfab(self) -> None:
-        """Put this checkout's CLI on the lab's PATH, for the commands an agent runs."""
-        path = self.bin / "cfab"
-        path.write_text(f'#!/bin/sh\nPYTHONPATH="{CLI_ROOT}" PYTHONUSERBASE="{os.environ["PYTHONUSERBASE"]}" exec '
+    def install_cfab(self, name: str = "cfab", **patches: str) -> None:
+        """Put this checkout's CLI on the lab's PATH, or a copy with code added at the end of its session modules."""
+        root = CLI_ROOT
+        if patches:
+            root = self.root / f"{name}-code"
+            shutil.copytree(CLI_ROOT / "cfab_cli", root / "cfab_cli", ignore=shutil.ignore_patterns("__pycache__"))
+            for module, code in patches.items():
+                with open(root / "cfab_cli" / "sessionlib" / f"{module}.py", "a", encoding="utf-8") as handle:
+                    handle.write("\n" + code + "\n")
+        path = self.bin / name
+        path.write_text(f'#!/bin/sh\nPYTHONPATH="{root}" PYTHONUSERBASE="{os.environ["PYTHONUSERBASE"]}" exec '
                         f'"{sys.executable}" -c "from cfab_cli.cli import cli; cli()" "$@"\n', encoding="utf-8")
         path.chmod(0o755)
 

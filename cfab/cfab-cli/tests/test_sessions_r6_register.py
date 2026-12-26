@@ -69,10 +69,8 @@ def raw(lab, session_id):
 
 
 def record_of(lab, held):
-    try:
-        return lab.store_of_records.read(held.id)
-    except records.Missing:
-        return None
+    store = lab.store_of_records
+    return store.read(held.id) if store.exists(held.id) else None
 
 
 def test_R6_T1_a_typed_command(lab):
@@ -229,20 +227,14 @@ def test_R6_T13_a_read_moves_nothing(cli_lab):
 
 def test_R6_T14_the_answer_is_always_the_same(cli_lab):
     lab = cli_lab
-    broken = lab.root / "broken"
-    shutil.copytree(CLI_ROOT / "cfab_cli", broken / "cfab_cli", ignore=shutil.ignore_patterns("__pycache__"))
-    with open(broken / "cfab_cli/sessionlib/join.py", "a", encoding="utf-8") as handle:
-        handle.write("\nraise RuntimeError('broken')\n")
-    script = (lab.bin / "cfab").read_text()
-    (lab.bin / "cfab-broken").write_text(script.replace(f'PYTHONPATH="{CLI_ROOT}"', f'PYTHONPATH="{broken}"'))
-    (lab.bin / "cfab-broken").chmod(0o755)
+    lab.install_cfab("cfab-broken", join="raise RuntimeError('broken')")
     clean = lab.root / "clean"
     shutil.copytree(lab.store, clean, symlinks=True)
     calls = ["list epics", 'create-epic price-rules "Price Rules"', 'create-epic store-ops "Store Ops"']
 
     def plain(text):
         text = re.sub(r"\d{4}-\d\d-\d\dT[\d:.]+(\+00:00|Z)?", "TIME", text)
-        return text.replace(str(broken), str(CLI_ROOT))
+        return text.replace(str(lab.root / "cfab-broken-code"), str(CLI_ROOT))
 
     def by_itself(call):
         done = lab.cfab(*shlex.split(call))
