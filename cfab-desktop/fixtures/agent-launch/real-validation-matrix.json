@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "baselines": [
+    { "client": "claude", "version": "2.1.269", "context": "first-party Max", "rows": { "V1": "NOT_RUN", "V2": "NOT_RUN", "V3": "NOT_RUN", "V4": "NOT_RUN", "V5": "NOT_RUN", "V6": "NOT_RUN", "V7": "NOT_RUN", "V8": "NOT_RUN" } },
+    { "client": "codex", "version": "0.154.0", "context": "ChatGPT", "rows": { "V1": "NOT_RUN", "V2": "NOT_RUN", "V3": "NOT_RUN", "V4": "NOT_RUN", "V5": "NOT_RUN", "V6": "NOT_RUN", "V7": "NOT_RUN", "V8": "NOT_RUN" } }
+  ],
+  "notes": [
+    "Run real mode only through the built Electron/native runtime with a copied fictional store and isolated userData.",
+    "Codex positional skill selection and client-owned trust/auth/onboarding continuation remain unresolved until supervised evidence is recorded.",
+    "A mandatory non-PASS row leaves that exact integration unresolved."
+  ]
+}

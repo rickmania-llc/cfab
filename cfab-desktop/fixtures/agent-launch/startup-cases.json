@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    { "name": "immediate-output", "events": ["output", "timeout"], "expected": "delivery-unknown", "automaticInputBytes": 0 },
+    { "name": "delayed-output", "events": ["timeout", "output"], "expected": "delivery-unknown", "automaticInputBytes": 0 },
+    { "name": "no-output", "events": ["timeout"], "expected": "delivery-unknown", "automaticInputBytes": 0 },
+    { "name": "immediate-exit", "events": ["exit:2"], "expected": "exited-unconfirmed", "automaticInputBytes": 0 },
+    { "name": "explicit-none", "events": [], "expected": "none", "automaticInputBytes": 0 }
+  ]
+}

@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "slug": "release-2",
+  "name": "Release 2",
+  "summary": "Order of work for the release 2 checkout",
+  "status": "active",
+  "created_at": "2026-08-02T09:00:00Z",
+  "updated_at": "2026-08-08T10:00:00Z",
+  "lanes": [
+    {
+      "id": "cart",
+      "name": "Cart",
+      "subtitle": "baskets and promotions"
+    },
+    {
+      "id": "payments",
+      "name": "Payments",
+      "subtitle": "gift cards and tax"
+    },
+    {
+      "id": "ops",
+      "name": "Ops",
+      "subtitle": "notes and tooling"
+    }
+  ],
+  "items": [
+    {
+      "id": "C1",
+      "title": "Cart sync",
+      "lane": "cart",
+      "horizon": "now",
+      "order": 0,
+      "size": "M",
+      "note": "shipped",
+      "depends_on": [],
+      "soft_depends_on": [],
+      "feature": "cart-sync"
+    },
+    {
+      "id": "P1",
+      "title": "Tax rules",
+      "lane": "payments",
+      "horizon": "now",
+      "order": 0,
+      "depends_on": [],
+      "soft_depends_on": [],
+      "feature": "cart-tax-rules"
+    },
+    {
+      "id": "O0",
+      "title": "Checkout hotfix",
+      "lane": "ops",
+      "horizon": "now",
+      "order": 0,
+      "size": "S",
+      "note": "Fixed by hand in 4f2a9c1",
+      "depends_on": [],
+      "soft_depends_on": [],
+      "stub_status": "done"
+    },
+    {
+      "id": "C2",
+      "title": "Promotions",
+      "lane": "cart",
+      "horizon": "now",
+      "order": 1,
+      "note": "plan ready",
+      "depends_on": [
+        "C1"
+      ],
+      "soft_depends_on": [],
+      "feature": "cart-promotions"
+    },
+    {
+      "id": "C3",
+      "title": "Bundle pricing",
+      "lane": "cart",
+      "horizon": "now",
+      "order": 2,
+      "size": "M",
+      "depends_on": [],
+      "soft_depends_on": [
+        "P2"
+      ],
+      "stub_status": "startable"
+    },
+    {
+      "id": "C4",
+      "title": "Promotion stacking",
+      "lane": "cart",
+      "horizon": "next",
+      "order": 0,
+      "size": "L",
+      "depends_on": [
+        "C2"
+      ],
+      "soft_depends_on": [],
+      "stub_status": "waiting"
+    },
+    {
+      "id": "P2",
+      "title": "Gift cards",
+      "lane": "payments",
+      "horizon": "next",
+      "order": 0,
+      "note": "plan ready",
+      "depends_on": [
+        "C1"
+      ],
+      "soft_depends_on": [],
+      "feature": "cart-gift-cards"
+    },
+    {
+      "id": "O1",
+      "title": "Order notes",
+      "lane": "ops",
+      "horizon": "next",
+      "order": 0,
+      "note": "dev FRD",
+      "depends_on": [
+        "O2"
+      ],
+      "soft_depends_on": [],
+      "feature": "cart-notes-dev"
+    },
+    {
+      "id": "P3",
+      "title": "Store credit",
+      "lane": "payments",
+      "horizon": "after",
+      "order": 0,
+      "size": "L",
+      "depends_on": [],
+      "soft_depends_on": [],
+      "stub_status": "parked"
+    },
+    {
+      "id": "O2",
+      "title": "Usage dashboard",
+      "lane": "ops",
+      "horizon": "later",
+      "order": 0,
+      "size": "S",
+      "depends_on": [],
+      "soft_depends_on": [],
+      "stub_status": "idea"
+    },
+    {
+      "id": "O3",
+      "title": "Export audit",
+      "lane": "ops",
+      "horizon": "later",
+      "order": 0,
+      "size": "S",
+      "depends_on": [
+        "O2"
+      ],
+      "soft_depends_on": [],
+      "stub_status": "idea"
+    }
+  ],
+  "asks": [
+    {
+      "id": "Q-1",
+      "title": "Can stacking wait for release 3?",
+      "detail": "Stacking doubles the promotions test surface.",
+      "recommendation": "Yes: ship single promotions first",
+      "items": [
+        "C4"
+      ],
+      "status": "open",
+      "answer": null,
+      "opened_at": "2026-08-08T10:00:00Z",
+      "closed_at": null
+    },
+    {
+      "id": "Q-2",
+      "title": "Which receipt format for gift cards?",
+      "detail": null,
+      "recommendation": "PDF attached to the email",
+      "items": [
+        "P2"
+      ],
+      "status": "open",
+      "answer": null,
+      "opened_at": "2026-08-06T13:00:00Z",
+      "closed_at": null
+    },
+    {
+      "id": "Q-3",
+      "title": "Keep the current tax engine?",
+      "detail": null,
+      "recommendation": null,
+      "items": [
+        "P1"
+      ],
+      "status": "answered",
+      "answer": "Yes, until the Q4 audit",
+      "opened_at": "2026-08-02T09:00:00Z",
+      "closed_at": "2026-08-06T13:00:00Z"
+    }
+  ]
+}

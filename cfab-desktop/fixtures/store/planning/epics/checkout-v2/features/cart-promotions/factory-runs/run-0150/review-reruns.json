@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "run_id": "run-0150",
+  "reruns": [
+    {
+      "rerun": 1,
+      "at": "2026-08-06T08:15:00Z",
+      "track": {
+        "id": "track-1",
+        "label": "Staging (shared)"
+      },
+      "head": "e5f6a7b",
+      "cases": [
+        {
+          "id": "M-1",
+          "result": "fail",
+          "failure_class": "product-bug",
+          "observed": "Still 18.00.",
+          "evidence": [
+            "evidence/M-1/r1-01-total-still-wrong.png"
+          ]
+        }
+      ]
+    },
+    {
+      "rerun": 2,
+      "at": "2026-08-06T12:40:00Z",
+      "track": {
+        "id": "track-1",
+        "label": "Staging (shared)"
+      },
+      "head": "f6a7b8c",
+      "cases": [
+        {
+          "id": "M-1",
+          "result": "pass",
+          "failure_class": null,
+          "observed": "Shows 16.00.",
+          "evidence": [
+            "evidence/M-1/r2-01-total-right.png"
+          ]
+        }
+      ]
+    }
+  ]
+}

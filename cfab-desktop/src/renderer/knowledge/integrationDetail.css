@@ -1,0 +1,87 @@
+.cfab-integration-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--cfab-border);
+  /* Header block of the detail panel -- must never be squeezed by (or
+     squeeze) the markdown body, which owns the scrolling. */
+  flex-shrink: 0;
+}
+
+.cfab-integration-card__chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cfab-integration-card__glyph {
+  color: var(--cfab-muted-foreground);
+  font-size: 0.875rem;
+}
+
+.cfab-integration-card__type-tag {
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cfab-muted-foreground);
+  background: var(--cfab-muted);
+  border-radius: 8px;
+  padding: 2px 8px;
+  margin-left: 4px;
+}
+
+.cfab-integration-card__description {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-integration-detail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-integration-detail__components {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--cfab-border);
+  /* SCROLL FIX: the pill list is uncapped (every component of every
+     involved project) -- without a shrink guard + height cap a wide
+     integration could starve the markdown body (the panel's only
+     scroller) down to zero height. */
+  flex-shrink: 0;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.cfab-integration-detail__components-label {
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cfab-muted-foreground);
+  margin-bottom: 4px;
+}
+
+.cfab-integration-detail__components-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cfab-component-pill {
+  font-size: 0.6875rem;
+  color: var(--cfab-foreground);
+  background: var(--cfab-muted);
+  border-radius: 8px;
+  padding: 2px 8px;
+}
+
+.cfab-integration-detail__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+}

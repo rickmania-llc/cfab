@@ -1,0 +1,422 @@
+/*
+ * The ambient-layer styles (RD d14-ambient-layer). Plain CSS classes (this
+ * scaffold has no Tailwind, per D:8's own pre-flight finding) -- co-located
+ * with `src/renderer/ambient/`, side-effect imported once from
+ * `ActivityFeed.tsx`/`CommandPalette.tsx`/`NotificationBell.tsx` (every
+ * component below renders as one of their descendants). Every color value
+ * is a `var(--cfab-*)` token reference, never an ad-hoc hex/rgb literal.
+ *
+ * Grows one section per requirement, each section header naming the RD
+ * requirement it backs.
+ */
+
+/* ------------------------------------------------------------------ */
+/* R1 -- ActivityFeed / FeedHeader / FeedEntry / BranchDivider          */
+/* ------------------------------------------------------------------ */
+.cfab-activity-feed {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-activity-feed__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.cfab-feed-header {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--cfab-border);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cfab-feed-header__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cfab-feed-header__title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+}
+
+.cfab-feed-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cfab-feed-header__toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  font-size: 0.6875rem;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-feed-header__toggle:hover {
+  color: var(--cfab-foreground);
+}
+
+.cfab-feed-header__toggle--active {
+  background: color-mix(in oklch, var(--cfab-primary) 20%, transparent);
+  color: var(--cfab-primary);
+  border-color: var(--cfab-primary);
+}
+
+.cfab-feed-header__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cfab-feed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 0.6875rem;
+  border-radius: 9999px;
+  border: 1px solid var(--cfab-border);
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-feed-chip--active {
+  background: color-mix(in oklch, var(--cfab-primary) 18%, transparent);
+  color: var(--cfab-primary);
+  border-color: var(--cfab-primary);
+}
+
+.cfab-feed-paused-banner {
+  font-size: 0.6875rem;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--cfab-status-warning-bg);
+  color: var(--cfab-status-warning);
+}
+
+.cfab-feed-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid color-mix(in oklch, var(--cfab-border) 60%, transparent);
+}
+
+.cfab-feed-entry[role='button'] {
+  cursor: pointer;
+}
+
+.cfab-feed-entry[role='button']:hover {
+  background: color-mix(in oklch, var(--cfab-muted) 40%, transparent);
+}
+
+.cfab-feed-entry[role='button']:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: -2px;
+}
+
+.cfab-feed-entry__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-feed-entry__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cfab-feed-entry__line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cfab-feed-entry__text {
+  font-size: 0.8125rem;
+  color: var(--cfab-foreground);
+}
+
+.cfab-feed-entry__burst {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  border: none;
+  background: var(--cfab-status-active-bg);
+  color: var(--cfab-status-active);
+  cursor: pointer;
+}
+
+.cfab-feed-entry__detail {
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+  margin: 0;
+}
+
+.cfab-feed-entry__time {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.cfab-feed-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+}
+
+.cfab-feed-divider__line {
+  flex: 1;
+  height: 1px;
+  background: var(--cfab-border);
+}
+
+.cfab-feed-divider__label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--cfab-muted-foreground);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ */
+/* R2/R4 -- CommandPalette overlay + grouped ResultList + row states    */
+/* ------------------------------------------------------------------ */
+.cfab-palette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background: var(--cfab-backdrop);
+}
+
+.cfab-palette {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 92vw);
+  max-height: 60vh;
+  background: var(--cfab-card);
+  border: 1px solid var(--cfab-border);
+  border-radius: 10px;
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--cfab-shadow) 50%, transparent);
+  overflow: hidden;
+}
+
+.cfab-palette__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--cfab-border);
+  color: var(--cfab-muted-foreground);
+  flex-shrink: 0;
+}
+
+.cfab-palette__input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--cfab-foreground);
+  font-size: 0.875rem;
+}
+
+.cfab-palette__picker-title {
+  padding: 6px 14px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--cfab-muted-foreground);
+  border-bottom: 1px solid color-mix(in oklch, var(--cfab-border) 60%, transparent);
+  flex-shrink: 0;
+}
+
+.cfab-palette__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.cfab-palette-group__header {
+  padding: 6px 14px 2px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-palette-group__hint {
+  padding: 6px 14px;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-palette-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+
+.cfab-palette-row--active {
+  background: color-mix(in oklch, var(--cfab-primary) 16%, transparent);
+}
+
+.cfab-palette-row--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cfab-palette-row--destructive .cfab-palette-row__label {
+  color: var(--cfab-destructive);
+}
+
+.cfab-palette-row__label {
+  font-size: 0.8125rem;
+  color: var(--cfab-foreground);
+  flex-shrink: 0;
+}
+
+.cfab-palette-row__breadcrumb {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-palette-row__hint {
+  margin-left: auto;
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+  flex-shrink: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* R3 -- NotificationBell (fills D:7's status-bar slot)                 */
+/* ------------------------------------------------------------------ */
+.cfab-bell {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cfab-bell__button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cfab-bell__badge {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 9999px;
+  background: var(--cfab-status-waiting);
+  color: var(--cfab-primary-foreground);
+  /* Stays px: the label is sized to the fixed 14px badge circle. */
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.cfab-bell__popover {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  margin-bottom: 8px;
+  width: 320px;
+  max-height: 360px;
+  overflow-y: auto;
+  background: var(--cfab-card);
+  border: 1px solid var(--cfab-border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--cfab-shadow) 50%, transparent);
+  z-index: 1000;
+}
+
+.cfab-bell__empty {
+  padding: 12px;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-bell__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid color-mix(in oklch, var(--cfab-border) 60%, transparent);
+}
+
+.cfab-bell__row:last-child {
+  border-bottom: none;
+}
+
+.cfab-bell__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--cfab-status-waiting);
+}
+
+.cfab-bell__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cfab-bell__text {
+  font-size: 0.75rem;
+  color: var(--cfab-foreground);
+}
+
+.cfab-bell__time {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}

@@ -1,0 +1,673 @@
+/*
+ * The planning-domain panel styles (RD d11-planning-panels). Plain CSS
+ * classes (this scaffold has no Tailwind, D:8 pre-flight finding) -- side-
+ * effect imported once per consuming component, same convention as
+ * `knowledge.css`/`agents.css`/`terminal.css`. The tree-row vocabulary
+ * mirrors `knowledge.css`'s `.cfab-project-row__*` classes (same visual
+ * language across every navigator), extended with a THIRD nesting level
+ * (epic -> quest/feature) `knowledge`'s two-level tree never needed.
+ */
+
+.cfab-planning-navigator {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-planning-navigator__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.cfab-planning-tree {
+  display: flex;
+  flex-direction: column;
+}
+
+.cfab-planning-row__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  color: var(--cfab-foreground);
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.75rem;
+}
+
+.cfab-planning-row__header:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-planning-row__chevron {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-planning-row__icon {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-planning-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-planning-row__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.cfab-planning-row__badge--mini {
+  font-size: 0.625rem;
+  padding: 0 5px;
+}
+
+.cfab-planning-row__tag {
+  font-size: 0.5625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--cfab-status-dev-frd);
+  background: var(--cfab-status-dev-frd-bg);
+  border-radius: 8px;
+  padding: 1px 6px;
+  flex-shrink: 0;
+}
+
+.cfab-planning-row__children {
+  display: flex;
+  flex-direction: column;
+  padding-left: 20px;
+}
+
+.cfab-planning-row__empty-children {
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+  padding: 3px 8px 3px 8px;
+  opacity: 0.7;
+}
+
+.cfab-planning-row__leaf-wrap {
+  position: relative;
+}
+
+.cfab-planning-row__leaf {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 8px;
+  border: none;
+  background: transparent;
+  color: var(--cfab-foreground);
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.75rem;
+  border-radius: 4px;
+}
+
+.cfab-planning-row__leaf:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-running-agent-indicator {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.625rem;
+  color: var(--cfab-status-active);
+  flex-shrink: 0;
+}
+
+.cfab-running-agent-indicator__ping {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cfab-status-active);
+  opacity: 0.6;
+  animation: cfab-running-agent-ping 1.6s ease-out infinite;
+}
+
+@keyframes cfab-running-agent-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  75%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Web-parity containment vocabulary -- shared by quest-detail's       */
+/* Shards tab and feature-detail's RDs/Plans/Reports tabs. Mirrors the */
+/* web app's master-detail idiom (fixed 320px list w/ right border,    */
+/* doc pane right; `w-80 border-r` + `flex-1 p-6` in the retired       */
+/* Tailwind) and its list-row language (whole-row toggle buttons,      */
+/* status icon, chips row -- `.cfab-select-list`).                   */
+/* ------------------------------------------------------------------ */
+
+.cfab-detail-split {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-detail-split__list {
+  width: 320px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--cfab-border);
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.cfab-detail-split__doc {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+/* Stacked variant -- a pinned bar (plan path / report type) above a
+   scrolling body; the pane itself stops scrolling, `__doc-scroll` does. */
+.cfab-detail-split__doc--stack {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.cfab-detail-split__doc-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+/* A document opened as its own tab gets the same inset as the doc panes. */
+.cfab-markdown-document {
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+.cfab-detail-split__doc-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cfab-detail-split__doc-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+  flex: 1;
+  min-width: 0;
+}
+
+.cfab-detail-split__path-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--cfab-border);
+  background: color-mix(in oklch, var(--cfab-muted) 30%, transparent);
+  flex-shrink: 0;
+}
+
+.cfab-detail-split__path {
+  font-family: var(--cfab-font-mono);
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-detail-split__path-bar button {
+  display: flex;
+  align-items: center;
+  padding: 3px 6px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  cursor: pointer;
+}
+
+.cfab-detail-split__path-bar button:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-detail-split__type-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cfab-border);
+  background: color-mix(in oklch, var(--cfab-muted) 30%, transparent);
+  flex-shrink: 0;
+}
+
+.cfab-detail-split__type-bar button {
+  padding: 4px 10px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.cfab-detail-split__type-bar button:hover {
+  background: var(--cfab-muted);
+}
+
+/* Active type = the web's filled `bg-primary text-primary-foreground`. */
+.cfab-detail-split__type-bar button.cfab-detail-split__type-bar-button--active {
+  border-color: var(--cfab-primary);
+  background: var(--cfab-primary);
+  color: var(--cfab-primary-foreground);
+}
+
+/* Selectable list rows (shards / RDs / plans) -- the web row idiom. */
+
+.cfab-select-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cfab-select-list__header {
+  margin: 0 0 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-select-list__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 10px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  background: var(--cfab-card);
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.cfab-select-list__row:hover {
+  border-color: color-mix(in oklch, var(--cfab-primary) 50%, transparent);
+  background: color-mix(in oklch, var(--cfab-muted) 50%, transparent);
+}
+
+.cfab-select-list__row--selected,
+.cfab-select-list__row--selected:hover {
+  border-color: var(--cfab-primary);
+  background: color-mix(in oklch, var(--cfab-primary) 10%, transparent);
+}
+
+.cfab-select-list__status-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.cfab-select-list__status-icon--spin {
+  animation: cfab-select-spin 0.9s linear infinite;
+}
+
+@keyframes cfab-select-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cfab-select-list__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cfab-select-list__title {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--cfab-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The shard question wraps to two lines (web `line-clamp-2`). */
+.cfab-select-list__title--clamp {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.cfab-select-list__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-select-list__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cfab-select-list__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.625rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.cfab-select-list__chip--scope {
+  color: var(--cfab-status-active);
+  background: var(--cfab-status-active-bg);
+}
+
+/* The web's purple layer chip -- no purple status token exists, so it
+   borrows the websocket edge hue, the theme's one purple. */
+.cfab-select-list__chip--layer {
+  color: var(--cfab-edge-websocket);
+  background: color-mix(in oklch, var(--cfab-edge-websocket) 20%, transparent);
+}
+
+.cfab-select-list__chip--stories {
+  color: var(--cfab-status-success);
+  background: var(--cfab-status-success-bg);
+}
+
+.cfab-select-list__chip--executed {
+  color: var(--cfab-status-executed);
+  background: var(--cfab-status-executed-bg);
+}
+
+.cfab-select-list__from {
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+/* ------------------------------------------------------------------ */
+/* Web-parity page-header vocabulary -- the web detail pages' header    */
+/* block (breadcrumb / back link, 2xl title row with saturated action   */
+/* buttons, summary paragraph, meta row of ProgressBadges + pills),     */
+/* shared by epic-detail, quest-detail, and feature-detail.             */
+/* ------------------------------------------------------------------ */
+
+.cfab-page-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--cfab-border);
+  background: color-mix(in oklch, var(--cfab-card) 50%, transparent);
+  flex-shrink: 0;
+}
+
+.cfab-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+  margin-bottom: 12px;
+}
+
+.cfab-breadcrumb button {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.cfab-breadcrumb button:hover {
+  color: var(--cfab-foreground);
+}
+
+.cfab-breadcrumb__current {
+  color: var(--cfab-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The epic page's "← Back to Planning" (web uses a back link there, not a
+   breadcrumb). */
+.cfab-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+  margin-bottom: 12px;
+  transition: color 0.15s ease;
+}
+
+.cfab-back-link:hover {
+  color: var(--cfab-foreground);
+}
+
+.cfab-page-header__title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.cfab-page-header__title-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--cfab-primary);
+}
+
+.cfab-page-header__title-icon--yellow {
+  color: var(--cfab-status-milestone);
+}
+
+.cfab-page-header__title {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  color: var(--cfab-foreground);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-page-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cfab-page-header__summary {
+  margin: 0 0 10px;
+  font-size: 0.8125rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-page-header__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 20px;
+  row-gap: 8px;
+  font-size: 0.75rem;
+}
+
+.cfab-page-header__meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-page-header__meta-label {
+  color: var(--cfab-muted-foreground);
+}
+
+/* Saturated action buttons -- the web's colored agent/action buttons
+   (purple Run Shards, amber Synthesize/Factory, emerald Create, red
+   Delete). Each darkens its theme hue toward the shadow color to about the
+   retired Tailwind 600-shade lightness, so the light label stays legible
+   in every theme. */
+.cfab-action-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--cfab-destructive-foreground);
+  background: var(--action-button-bg);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.cfab-action-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cfab-action-button:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--action-button-bg) 85%, var(--cfab-shadow));
+}
+
+.cfab-action-button--purple {
+  --action-button-bg: color-mix(in oklch, var(--cfab-edge-websocket) 78%, var(--cfab-shadow));
+}
+
+.cfab-action-button--amber {
+  --action-button-bg: color-mix(in oklch, var(--cfab-status-planning) 88%, var(--cfab-shadow));
+}
+
+.cfab-action-button--emerald {
+  --action-button-bg: color-mix(in oklch, var(--cfab-status-executed) 82%, var(--cfab-shadow));
+}
+
+.cfab-action-button--red {
+  --action-button-bg: color-mix(in oklch, var(--cfab-destructive) 91%, var(--cfab-shadow));
+}
+
+.cfab-action-button--outline {
+  --action-button-bg: transparent;
+  color: var(--cfab-status-planning);
+  border: 1px solid var(--cfab-status-planning);
+}
+
+.cfab-action-button--outline:hover:not(:disabled) {
+  background: var(--cfab-status-planning-bg);
+}
+
+/* Plain meta pills (web `bg-muted rounded-full` project pills etc.) --
+   non-clickable, unlike EntityChip. */
+.cfab-planning-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.6875rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--cfab-muted);
+  color: var(--cfab-muted-foreground);
+  white-space: nowrap;
+}
+
+.cfab-planning-pill--yellow {
+  color: var(--cfab-status-milestone);
+  background: var(--cfab-status-milestone-bg);
+}
+
+.cfab-planning-pill--green {
+  color: var(--cfab-status-success);
+  background: var(--cfab-status-success-bg);
+}
+
+.cfab-planning-pill--purple {
+  color: var(--cfab-edge-websocket);
+  background: color-mix(in oklch, var(--cfab-edge-websocket) 20%, transparent);
+}
+
+.cfab-planning-pill--more {
+  background: transparent;
+  padding-left: 0;
+}
+
+/* The chevron's own hit target inside an epic row -- toggles expansion
+   without opening (the row itself opens, web-consistent single-click). */
+.cfab-planning-row__chevron-hit {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  margin: -2px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cfab-planning-row__chevron-hit:hover {
+  background: color-mix(in oklch, var(--cfab-muted) 70%, transparent);
+}
+
+/* The decorative footer "View →" on whole-card-clickable cards (web: a
+   span, not a button -- the card itself is the hit target). */
+.cfab-card-view {
+  font-size: 0.75rem;
+  color: var(--cfab-primary);
+  white-space: nowrap;
+}
+
+/* The reports run-row's truncated mono run id (web: first 8 chars). */
+.cfab-run-id {
+  font-family: var(--cfab-font-mono);
+  font-size: 0.625rem;
+  color: color-mix(in oklch, var(--cfab-muted-foreground) 70%, transparent);
+}

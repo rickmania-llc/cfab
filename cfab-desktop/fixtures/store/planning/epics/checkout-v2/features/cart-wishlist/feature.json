@@ -1,0 +1,51 @@
+{
+  "slug": "cart-wishlist",
+  "name": "Cart Wishlist",
+  "status": "complete",
+  "type": "standard",
+  "created_at": "2026-08-01T09:00:00Z",
+  "updated_at": "2026-08-07T16:20:00Z",
+  "size": "S",
+  "size_details": {
+    "requirements": 2,
+    "codebases": [
+      "atlas-portal"
+    ],
+    "test_surface": "e2e-deployed",
+    "compared_with": [
+      "cart-sync (M)"
+    ]
+  },
+  "quest_refs": [],
+  "related_projects": [
+    "atlas-portal"
+  ],
+  "related_systems": [],
+  "related_integrations": [],
+  "rds": [
+    {
+      "slug": "1-cart-wishlist",
+      "name": "Cart Wishlist RD",
+      "scope": "atlas-portal",
+      "layer": "full-stack",
+      "status": "complete",
+      "path": "rds/1-cart-wishlist.md",
+      "created_at": "2026-08-01T09:00:00Z",
+      "updated_at": "2026-08-01T09:00:00Z"
+    }
+  ],
+  "plans": [
+    {
+      "slug": "1-cart-wishlist-plan",
+      "name": "Cart Wishlist Plan",
+      "rd_slug": "1-cart-wishlist",
+      "status": "complete",
+      "path": "plans/1-cart-wishlist-plan.md",
+      "requirements": 2,
+      "executed": false,
+      "created_at": "2026-08-01T09:00:00Z",
+      "updated_at": "2026-08-01T09:00:00Z"
+    }
+  ],
+  "factory_runs": []
+}

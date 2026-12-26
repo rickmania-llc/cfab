@@ -1,0 +1,31 @@
+{
+  "projects": [
+    {
+      "id": "atlas-portal",
+      "display_name": "Atlas Portal",
+      "path": "atlas-portal",
+      "branch": "main",
+      "indexed_at": "2026-07-01T10:00:00Z",
+      "status": "indexed",
+      "git_commit": "a1b2c3d"
+    },
+    {
+      "id": "meridian-sync",
+      "display_name": "Meridian Sync",
+      "path": "meridian-sync",
+      "branch": "main",
+      "indexed_at": "2026-07-01T10:00:00Z",
+      "status": "indexed",
+      "git_commit": "e4f5a6b"
+    },
+    {
+      "id": "helios-gateway",
+      "display_name": "Helios Gateway",
+      "path": "helios-gateway",
+      "branch": "main",
+      "indexed_at": "2026-07-01T10:00:00Z",
+      "status": "indexed",
+      "git_commit": "c7d8e9f"
+    }
+  ]
+}

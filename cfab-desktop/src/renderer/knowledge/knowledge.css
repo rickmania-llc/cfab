@@ -1,0 +1,192 @@
+/*
+ * The knowledge-domain panel styles (RD d10-knowledge-panels). Plain CSS
+ * classes (this scaffold has no Tailwind, D:8 pre-flight finding) -- side-
+ * effect imported once per consuming component, same convention as
+ * `agents.css`/`terminal.css`.
+ */
+
+.cfab-knowledge-navigator {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-knowledge-navigator__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.cfab-navigator-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--cfab-border);
+  flex-shrink: 0;
+}
+
+.cfab-navigator-header__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* The row must compress with the dock, never overflow it -- overflow
+     pushes the right-anchored toolbar past the panel's clipped edge. */
+  min-width: 0;
+}
+
+.cfab-navigator-header__title {
+  font-weight: 600;
+  font-size: 0.8125rem;
+  color: var(--cfab-foreground);
+  /* The title is what gives way on a narrow dock (truncating to keep the
+     toolbar visible) -- the toolbar below is shrink-proof. */
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-navigator-header__toolbar {
+  display: flex;
+  gap: 2px;
+  /* Always visible, anchored right -- never sacrificed to a narrow dock. */
+  flex-shrink: 0;
+}
+
+.cfab-navigator-header__toolbar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cfab-navigator-header__toolbar button:hover {
+  background: var(--cfab-muted);
+  color: var(--cfab-foreground);
+}
+
+.cfab-project-tree {
+  display: flex;
+  flex-direction: column;
+}
+
+.cfab-project-row__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  color: var(--cfab-foreground);
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.75rem;
+}
+
+.cfab-project-row__header:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-project-row__chevron {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-project-row__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.cfab-project-row__icon {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-project-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-project-row__reindexing {
+  color: var(--cfab-status-active);
+  font-size: 0.625rem;
+  flex-shrink: 0;
+}
+
+.cfab-project-row__sections {
+  display: flex;
+  flex-direction: column;
+  padding-left: 22px;
+  gap: 4px;
+  padding-bottom: 4px;
+}
+
+.cfab-project-row__section-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cfab-muted-foreground);
+  padding: 2px 8px;
+}
+
+.cfab-project-row__section-empty {
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+  padding: 2px 8px 2px 20px;
+  opacity: 0.7;
+}
+
+.cfab-project-row__entry {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-size: 0.75rem;
+  color: var(--cfab-foreground);
+  background: transparent;
+  border: none;
+  padding: 3px 8px 3px 20px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.cfab-project-row__entry:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-staleness-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.625rem;
+  border-radius: 8px;
+  padding: 1px 6px;
+  flex-shrink: 0;
+}
+
+.cfab-staleness-badge--loading {
+  width: 40px;
+  height: 14px;
+  background: var(--cfab-muted);
+  opacity: 0.5;
+  border-radius: 8px;
+}

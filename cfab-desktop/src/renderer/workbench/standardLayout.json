@@ -1,0 +1,99 @@
+{
+  "dock": {
+    "grid": {
+      "root": {
+        "type": "branch",
+        "data": [
+          {
+            "type": "leaf",
+            "data": {
+              "id": "center-group",
+              "views": [
+                "planning-board"
+              ],
+              "activeView": "planning-board"
+            },
+            "size": 800
+          }
+        ],
+        "size": 600
+      },
+      "width": 800,
+      "height": 600,
+      "orientation": "HORIZONTAL"
+    },
+    "panels": {
+      "planning-board": {
+        "id": "planning-board",
+        "contentComponent": "planning-board",
+        "title": "Planning Board",
+        "params": {}
+      },
+      "planning-navigator": {
+        "id": "planning-navigator",
+        "contentComponent": "planning-navigator",
+        "title": "Planning",
+        "params": {}
+      }
+    },
+    "activeGroup": "center-group",
+    "edgeGroups": {
+      "left": {
+        "size": 280,
+        "visible": true,
+        "collapsed": false,
+        "group": {
+          "id": "left-navigator-dock",
+          "views": [
+            "planning-navigator"
+          ],
+          "activeView": "planning-navigator"
+        }
+      }
+    }
+  },
+  "activeUniverse": "planning",
+  "universes": {
+    "planning": {
+      "tabs": [
+        {
+          "id": "planning-board",
+          "panelType": "planning-board",
+          "params": {},
+          "title": "Planning Board"
+        }
+      ],
+      "activeId": "planning-board"
+    },
+    "knowledge": {
+      "tabs": [
+        {
+          "id": "knowledge-board",
+          "panelType": "knowledge-board",
+          "params": {},
+          "title": "Knowledge"
+        }
+      ],
+      "activeId": "knowledge-board"
+    },
+    "factory": {
+      "tabs": [],
+      "activeId": null
+    },
+    "agents": {
+      "tabs": [],
+      "activeId": null
+    },
+    "code": {
+      "tabs": [],
+      "activeId": null
+    }
+  },
+  "rightRail": {
+    "activityExpanded": true,
+    "activityWidth": 300
+  },
+  "drawer": {
+    "height": 220
+  }
+}

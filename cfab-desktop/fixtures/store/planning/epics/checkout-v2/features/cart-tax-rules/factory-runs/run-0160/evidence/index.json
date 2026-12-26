@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "run_id": "run-0160",
+  "written_at": "2026-08-04T13:45:00Z",
+  "entries": [
+    {
+      "case": "M-1",
+      "path": "evidence/M-1/p1-01-total-wrong.png",
+      "kind": "screenshot",
+      "caption": "total wrong",
+      "pass": 1,
+      "source": "factory",
+      "bytes": 89,
+      "sha256": "d5ba733e18643f04e7967228f165a4c5f91ebd0a4a244f146dd6076db969f94b"
+    },
+    {
+      "case": "M-1",
+      "path": "evidence/M-1/p1-02-observation.txt",
+      "kind": "observation",
+      "caption": "observation",
+      "pass": 1,
+      "source": "factory",
+      "bytes": 49,
+      "sha256": "c2cda66a53ba3146d6e3846d160a3149a8b8874c6954124f501f3155ed753767"
+    },
+    {
+      "case": "M-1",
+      "path": "evidence/M-1/r1-01-total-still-wrong.png",
+      "kind": "screenshot",
+      "caption": "total still wrong",
+      "rerun": 1,
+      "source": "review",
+      "bytes": 89,
+      "sha256": "d5ba733e18643f04e7967228f165a4c5f91ebd0a4a244f146dd6076db969f94b"
+    },
+    {
+      "case": "M-1",
+      "path": "evidence/M-1/r2-01-total-right.png",
+      "kind": "screenshot",
+      "caption": "total right",
+      "rerun": 2,
+      "source": "review",
+      "bytes": 89,
+      "sha256": "00742d4e76e65408744634a0f8bfca08dcf9fb14ad270a95d8c6ccee9eee8551"
+    },
+    {
+      "case": "M-2",
+      "path": "evidence/M-2/p1-01-message-lost.png",
+      "kind": "screenshot",
+      "caption": "message lost",
+      "pass": 1,
+      "source": "factory",
+      "bytes": 89,
+      "sha256": "d5ba733e18643f04e7967228f165a4c5f91ebd0a4a244f146dd6076db969f94b"
+    },
+    {
+      "case": "M-2",
+      "path": "evidence/M-2/p2-01-message-kept.png",
+      "kind": "screenshot",
+      "caption": "message kept",
+      "pass": 2,
+      "source": "factory",
+      "bytes": 89,
+      "sha256": "00742d4e76e65408744634a0f8bfca08dcf9fb14ad270a95d8c6ccee9eee8551"
+    },
+    {
+      "case": "M-3",
+      "path": "evidence/M-3/p1-01-badge.png",
+      "kind": "screenshot",
+      "caption": "badge",
+      "pass": 1,
+      "source": "factory",
+      "bytes": 89,
+      "sha256": "00742d4e76e65408744634a0f8bfca08dcf9fb14ad270a95d8c6ccee9eee8551"
+    },
+    {
+      "case": "M-4",
+      "path": "evidence/M-4/p1-01-spinner.png",
+      "kind": "screenshot",
+      "caption": "spinner",
+      "pass": 1,
+      "source": "factory",
+      "bytes": 89,
+      "sha256": "bfd289b55f7e69b9e06c0b4ecaed6b8df146eae867273a6300cf8e9ca23e8afc"
+    },
+    {
+      "case": "M-4",
+      "path": "evidence/M-4/p1-02-console.txt",
+      "kind": "log",
+      "caption": "console",
+      "pass": 1,
+      "source": "factory",
+      "bytes": 37,
+      "sha256": "68285336b331627ad1ae6cd7d83bad1a3b78ea695abe76243dad0d21c16c38f5"
+    },
+    {
+      "case": "M-7",
+      "path": "evidence/M-7/p1-01-printed-receipt.png",
+      "kind": "screenshot",
+      "caption": "printed receipt",
+      "pass": 1,
+      "source": "factory",
+      "bytes": 89,
+      "sha256": "bfd289b55f7e69b9e06c0b4ecaed6b8df146eae867273a6300cf8e9ca23e8afc"
+    },
+    {
+      "case": "M-6",
+      "path": "evidence/M-6/p1-01-not-copied.png",
+      "kind": "screenshot",
+      "caption": "not copied",
+      "pass": 1,
+      "source": "factory",
+      "bytes": 2048,
+      "sha256": "ab58c4feee5e5b28db3d085d99e84591451c796516af03c248769d1bfca7eaf4"
+    }
+  ]
+}

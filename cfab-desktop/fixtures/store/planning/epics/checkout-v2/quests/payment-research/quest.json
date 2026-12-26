@@ -1,0 +1,29 @@
+{
+  "slug": "payment-research",
+  "name": "Payment Research",
+  "status": "complete",
+  "created_at": "2026-07-01T10:00:00Z",
+  "updated_at": "2026-07-03T15:30:00Z",
+  "goal_summary": "Understand how fictional payment gateways sync cart state.",
+  "shard_map": [
+    {
+      "slug": "gateway-shard",
+      "question": "How does the fictional payment gateway confirm a cart sync?",
+      "status": "complete",
+      "priority": 1,
+      "depends_on": [],
+      "completed_at": "2026-07-01T10:00:00Z"
+    }
+  ],
+  "recommended_questions": [],
+  "referenced_by_features": [
+    "cart-sync"
+  ],
+  "created_by_feature": null,
+  "related_projects": [
+    "atlas-portal"
+  ],
+  "related_systems": [
+    "payment-sync"
+  ]
+}

@@ -1,0 +1,23 @@
+[project]
+name = "factory-bookkeeping"
+version = "0.1.0"
+description = "Deterministic file I/O for the /cfab-factory CLI orchestrator"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["factory_bookkeeping*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

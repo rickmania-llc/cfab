@@ -1,0 +1,313 @@
+/*
+ * feature-detail styles (RD d11-planning-panels R6; web-parity containment
+ * rework) -- the feature-detail document (header + LinkedRunsStrip +
+ * internal Tabs, with master-detail RDs/Plans/Reports splits). The split
+ * layout and the RD/plan rows use the shared web-parity vocabulary in
+ * `planning.css` (`.cfab-detail-split*` / `.cfab-select-list*`);
+ * `.cfab-doc-list*` remains for ReportList's run rows, and
+ * `.cfab-quest-refs*` is the web card grid for the Quests tab. Plain CSS
+ * classes (no Tailwind in this scaffold), mirroring `epicDetail.css`'s
+ * header/toolbar vocabulary.
+ */
+
+.cfab-feature-detail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Header styles live in `planning.css`'s shared `.cfab-page-header*`
+   web-parity vocabulary. */
+
+.cfab-feature-detail__size-details {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cfab-feature-detail__tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cfab-feature-detail__panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+}
+
+/* Split panels host the master-detail layout -- the split's own panes
+   scroll, the tab panel does not. */
+.cfab-feature-detail__panel--split {
+  overflow: hidden;
+  padding: 0;
+}
+
+.cfab-feature-detail__frd-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.cfab-feature-detail__frd-toolbar button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font-size: 0.6875rem;
+  cursor: pointer;
+}
+
+.cfab-feature-detail__frd-toolbar button:hover {
+  background: var(--cfab-muted);
+}
+
+/* LinkedRunsStrip -- the feature-detail's own genuinely NEW surface. */
+
+.cfab-linked-runs-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--cfab-border);
+  flex-shrink: 0;
+}
+
+.cfab-linked-runs-strip__chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 999px;
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+  font-size: 0.6875rem;
+  cursor: pointer;
+}
+
+.cfab-linked-runs-strip__chip:hover {
+  background: var(--cfab-muted);
+}
+
+/* ReportList -- run-row vocabulary (RDList/PlanList moved onto the shared
+   `.cfab-select-list*` web-parity rows in `planning.css`). */
+
+.cfab-doc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cfab-doc-list__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: var(--cfab-card);
+  font: inherit;
+  text-align: left;
+}
+
+.cfab-doc-list__row--button {
+  width: 100%;
+  cursor: pointer;
+}
+
+.cfab-doc-list__row--selected {
+  border-color: var(--cfab-primary);
+}
+
+.cfab-doc-list__icon {
+  color: var(--cfab-muted-foreground);
+  flex-shrink: 0;
+}
+
+.cfab-doc-list__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* Match the card-title convention: same muted token as the row icon
+     (`__icon` above) and excerpt -- covers the Quests/RDs/Plans tab rows. */
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-doc-list__chip-pill {
+  font-size: 0.625rem;
+  color: var(--cfab-muted-foreground);
+  background: var(--cfab-muted);
+  border-radius: 8px;
+  padding: 2px 6px;
+  flex-shrink: 0;
+}
+
+/* QuestRefsList -- the web-parity card grid (Quests tab). */
+
+.cfab-quest-refs-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cfab-quest-refs {
+  display: grid;
+  /* CONTAINER-responsive (same rationale as the quest/feature grids in
+     `epicDetail.css`): the explicit px minimum keeps cards in a standard
+     width band keyed off the panel's own width -- a viewport-keyed
+     `repeat(2, 1fr)` produced two giant columns on wide windows. */
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.cfab-quest-refs__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  background: var(--cfab-card);
+  /* Grid-item guard against nowrap content inflating the track. */
+  min-width: 0;
+}
+
+/* Green tint for completed quests (web `border-green-500/30 bg-green-500/5`). */
+.cfab-quest-refs__card--complete {
+  border-color: color-mix(in oklch, var(--cfab-status-success) 30%, transparent);
+  background: color-mix(in oklch, var(--cfab-status-success) 5%, var(--cfab-card));
+}
+
+.cfab-quest-refs__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cfab-quest-refs__status-icon {
+  flex-shrink: 0;
+}
+
+.cfab-quest-refs__slug {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+  /* Two-line clamp, same idiom as the epic/quest/feature card titles. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cfab-quest-refs__open {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-quest-refs__open:hover {
+  color: var(--cfab-primary);
+  background: var(--cfab-muted);
+}
+
+.cfab-quest-refs__provides {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-quest-refs__provides strong {
+  color: var(--cfab-foreground);
+  font-weight: 600;
+}
+
+/* Web: a green text link with an Award icon, not a filled button. */
+.cfab-quest-refs__grail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--cfab-status-success);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.cfab-quest-refs__grail:hover {
+  color: color-mix(in oklch, var(--cfab-status-success) 80%, var(--cfab-foreground));
+}
+
+/* The selected run's review block in the Quality Reports tab. */
+
+.cfab-review-block {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cfab-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+
+.cfab-review-block__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cfab-review-block__title {
+  font-weight: 600;
+}
+
+.cfab-review-block__muted {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-review-block__note {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.cfab-review-block__waivers,
+.cfab-review-block__history {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The executed-hold explanation under the feature title. */
+
+.cfab-feature-detail__holds {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  color: var(--cfab-status-waiting);
+}

@@ -1,0 +1,381 @@
+/*
+ * knowledge-board styles -- the web-parity Knowledge cards overview
+ * (`KnowledgePage` port): header, container-responsive project-card grid,
+ * and the stacked integrations section. Mirrors `planningBoard.css`'s
+ * layout conventions (container-driven `auto-fill`/`minmax` grids with
+ * `min-width: 0` card guards -- see that file's comments).
+ */
+
+.cfab-knowledge-board {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-knowledge-board__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--cfab-border);
+  flex-shrink: 0;
+}
+
+.cfab-knowledge-board__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--cfab-foreground);
+  margin: 0;
+  flex: 1;
+}
+
+.cfab-knowledge-board__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.cfab-knowledge-board__action:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-knowledge-board__action--icon {
+  padding: 4px 6px;
+}
+
+.cfab-knowledge-board__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* Graph view fills the body edge-to-edge -- ReactFlow owns its own
+   panning; the board must not scroll around it. */
+.cfab-knowledge-board__body--graph {
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+}
+
+.cfab-knowledge-board__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+/* ------------------------------------------------------------------ */
+/* ProjectCard                                                          */
+/* ------------------------------------------------------------------ */
+
+.cfab-knowledge-project-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  background: var(--cfab-card);
+  cursor: pointer;
+  min-width: 0;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.cfab-knowledge-project-card:hover {
+  border-color: color-mix(in oklch, var(--cfab-primary) 50%, transparent);
+  box-shadow: 0 4px 14px color-mix(in oklch, var(--cfab-primary) 8%, transparent);
+}
+
+.cfab-knowledge-project-card:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: 2px;
+}
+
+.cfab-knowledge-project-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cfab-knowledge-project-card__name {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-knowledge-project-card__status {
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* Doubled class: the pill also carries .cfab-planning-pill, whose muted
+   colours load later and would win at equal specificity. */
+.cfab-knowledge-project-card__status.cfab-knowledge-project-card__status--error {
+  color: var(--cfab-status-error);
+  background: var(--cfab-status-error-bg);
+}
+
+.cfab-knowledge-project-card__status.cfab-knowledge-project-card__status--neutral {
+  color: var(--cfab-status-neutral);
+  background: var(--cfab-status-neutral-bg);
+}
+
+.cfab-knowledge-project-card__status.cfab-knowledge-project-card__status--active {
+  color: var(--cfab-status-active);
+  background: var(--cfab-status-active-bg);
+}
+
+.cfab-knowledge-project-card__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+  min-width: 0;
+}
+
+.cfab-knowledge-project-card__truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.cfab-knowledge-project-card__sha {
+  font-family: var(--cfab-font-mono);
+  font-size: 0.625rem;
+  background: var(--cfab-muted);
+  border-radius: 4px;
+  padding: 1px 5px;
+  flex-shrink: 0;
+}
+
+.cfab-knowledge-project-card__stale-systems {
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-knowledge-project-card__indexed {
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-knowledge-project-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+/* Web: `bg-status-executed-bg text-status-executed` Update pill button. */
+.cfab-knowledge-project-card__update {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 6px;
+  background: var(--cfab-status-executed-bg);
+  color: var(--cfab-status-executed);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cfab-knowledge-project-card__update:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--cfab-status-executed) 30%, transparent);
+}
+
+.cfab-knowledge-project-card__update:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ */
+/* Integrations section + IntegrationListCard                           */
+/* ------------------------------------------------------------------ */
+
+.cfab-knowledge-board__integrations {
+  border-top: 1px solid var(--cfab-border);
+  padding-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cfab-knowledge-board__integrations-title {
+  flex: none;
+}
+
+.cfab-knowledge-board__integration-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cfab-integration-list-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  background: var(--cfab-card);
+  cursor: pointer;
+  min-width: 0;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.cfab-integration-list-card:hover {
+  border-color: color-mix(in oklch, var(--cfab-primary) 50%, transparent);
+  box-shadow: 0 4px 14px color-mix(in oklch, var(--cfab-primary) 8%, transparent);
+}
+
+.cfab-integration-list-card:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: 2px;
+}
+
+.cfab-integration-list-card__icon-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--cfab-primary) 12%, transparent);
+  color: var(--cfab-primary);
+  flex-shrink: 0;
+}
+
+.cfab-integration-list-card__content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cfab-integration-list-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cfab-integration-list-card__name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+}
+
+/* Web type-pill palette: WebSocket purple / REST API blue / gRPC green /
+   Messaging orange; unknown types fall back to muted. */
+.cfab-integration-list-card__type {
+  font-size: 0.6875rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--cfab-muted);
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-integration-list-card__type--purple {
+  color: var(--cfab-edge-websocket);
+  background: color-mix(in oklch, var(--cfab-edge-websocket) 20%, transparent);
+}
+
+.cfab-integration-list-card__type--blue {
+  color: var(--cfab-status-active);
+  background: var(--cfab-status-active-bg);
+}
+
+.cfab-integration-list-card__type--green {
+  color: var(--cfab-status-success);
+  background: var(--cfab-status-success-bg);
+}
+
+.cfab-integration-list-card__type--orange {
+  color: var(--cfab-edge-message-queue);
+  background: color-mix(in oklch, var(--cfab-edge-message-queue) 20%, transparent);
+}
+
+.cfab-integration-list-card__description {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cfab-integration-list-card__projects {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cfab-integration-list-card__projects-label {
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-integration-list-card__project-chip {
+  font-size: 0.6875rem;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 4px;
+  background: var(--cfab-muted);
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-integration-list-card__project-chip:hover {
+  color: var(--cfab-primary);
+}
+
+.cfab-integration-list-card__document {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--cfab-status-active);
+  font-size: 0.6875rem;
+  cursor: pointer;
+}
+
+.cfab-integration-list-card__document:hover {
+  color: color-mix(in oklch, var(--cfab-status-active) 80%, var(--cfab-foreground));
+}
+
+.cfab-integration-list-card__arrow {
+  color: var(--cfab-muted-foreground);
+  align-self: center;
+  flex-shrink: 0;
+}

@@ -1,0 +1,208 @@
+{
+  "schema_version": 1,
+  "run_id": "r1",
+  "track": {
+    "id": "2",
+    "label": "Track 2",
+    "values": {
+      "host": "192.0.2.2"
+    }
+  },
+  "status": null,
+  "status_reason": null,
+  "lock": {
+    "sha256": "b60b5c26f46d5505a7d24a47e78ffef23482809ade87b8b0f531b9da14eb2250",
+    "intact": true,
+    "violations": []
+  },
+  "test_paths": [],
+  "passes": [
+    {
+      "pass": 1,
+      "stage": "initial",
+      "kind": "full",
+      "cases": [
+        "M-1",
+        "M-2",
+        "M-3",
+        "M-4",
+        "M-5",
+        "M-6"
+      ],
+      "head": "abc123",
+      "deployed": true
+    },
+    {
+      "pass": 2,
+      "stage": "round-1",
+      "kind": "targeted",
+      "cases": [
+        "M-2"
+      ],
+      "head": "abc123",
+      "deployed": true
+    }
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "fix_commits": [
+        "f1"
+      ],
+      "targeted": [
+        "M-2"
+      ],
+      "progress": true,
+      "case_findings": {},
+      "commit_violations": []
+    }
+  ],
+  "cases": [
+    {
+      "id": "M-1",
+      "title": "Case 1",
+      "requirements": [
+        "3"
+      ],
+      "priority": "P0",
+      "human_only": null,
+      "obsolete": false,
+      "result": "pass",
+      "failure_class": null,
+      "fixed_in_round": null,
+      "observed": "M-1 pass",
+      "evidence": [
+        "evidence/M-1/p1-01-expected.png"
+      ],
+      "deferred": null,
+      "test_repair": null,
+      "item": null,
+      "history": []
+    },
+    {
+      "id": "M-2",
+      "title": "Case 2",
+      "requirements": [
+        "3",
+        "5"
+      ],
+      "priority": "P1",
+      "human_only": null,
+      "obsolete": false,
+      "result": "pass",
+      "failure_class": null,
+      "fixed_in_round": 1,
+      "observed": "M-2 pass",
+      "evidence": [
+        "evidence/M-2/p2-01-expected.png"
+      ],
+      "deferred": null,
+      "test_repair": null,
+      "item": null,
+      "history": [
+        {
+          "pass": 1,
+          "result": "fail",
+          "failure_class": "product-bug",
+          "observed": "M-2 fail",
+          "evidence": [
+            "evidence/M-2/p1-01-expected.png"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M-3",
+      "title": "Case 3",
+      "requirements": [
+        "5"
+      ],
+      "priority": "P1",
+      "human_only": null,
+      "obsolete": false,
+      "result": "deferred",
+      "failure_class": null,
+      "fixed_in_round": null,
+      "observed": "M-3 deferred",
+      "evidence": [],
+      "deferred": {
+        "reason": "needs SMS",
+        "human_action": "enter code"
+      },
+      "test_repair": null,
+      "item": null,
+      "history": []
+    },
+    {
+      "id": "M-4",
+      "title": "Case 4",
+      "requirements": [
+        "7"
+      ],
+      "priority": "P2",
+      "human_only": "needs a hardware key",
+      "obsolete": false,
+      "result": "human-only",
+      "failure_class": null,
+      "fixed_in_round": null,
+      "observed": null,
+      "evidence": [],
+      "deferred": null,
+      "test_repair": null,
+      "item": null,
+      "history": []
+    },
+    {
+      "id": "M-5",
+      "title": "Case 5",
+      "requirements": [
+        "7"
+      ],
+      "priority": "P2",
+      "human_only": null,
+      "obsolete": true,
+      "result": "obsolete",
+      "failure_class": null,
+      "fixed_in_round": null,
+      "observed": null,
+      "evidence": [],
+      "deferred": null,
+      "test_repair": null,
+      "item": null,
+      "history": []
+    },
+    {
+      "id": "M-6",
+      "title": "Case 6",
+      "requirements": [
+        "8"
+      ],
+      "priority": "P2",
+      "human_only": null,
+      "obsolete": false,
+      "result": "flaky",
+      "failure_class": "flaky",
+      "fixed_in_round": null,
+      "observed": "M-6 flaky",
+      "evidence": [
+        "evidence/M-6/p1-01-expected.png"
+      ],
+      "deferred": null,
+      "test_repair": null,
+      "item": null,
+      "history": []
+    }
+  ],
+  "items": [],
+  "counts": {
+    "pass": 1,
+    "fixed": 1,
+    "fail": 0,
+    "flaky": 1,
+    "deferred": 1,
+    "human_only": 1,
+    "obsolete": 1
+  },
+  "commit_violations": [],
+  "outside_cases": []
+}

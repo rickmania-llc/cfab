@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "seq": 1,
+      "at": "2026-08-02T09:00:00Z",
+      "by": "cfab-planner",
+      "summary": "Started the release 2 roadmap from the backlog",
+      "changes": [],
+      "items": [],
+      "docs": [
+        "backlog",
+        "decisions",
+        "findings"
+      ],
+      "absorbed": [],
+      "status_snapshot": {
+        "C1": {
+          "status": "landed",
+          "feature_status": "executed"
+        },
+        "P1": {
+          "status": "landed",
+          "feature_status": "executed"
+        },
+        "O0": {
+          "status": "landed",
+          "feature_status": null
+        },
+        "C2": {
+          "status": "ready_to_run",
+          "feature_status": "complete"
+        },
+        "C3": {
+          "status": "startable",
+          "feature_status": null
+        },
+        "C4": {
+          "status": "waiting",
+          "feature_status": null
+        },
+        "P2": {
+          "status": "ready_to_run",
+          "feature_status": "complete"
+        },
+        "O1": {
+          "status": "in_planning",
+          "feature_status": "dev_frd"
+        },
+        "P3": {
+          "status": "parked",
+          "feature_status": null
+        },
+        "O2": {
+          "status": "idea",
+          "feature_status": null
+        },
+        "O3": {
+          "status": "idea",
+          "feature_status": null
+        }
+      }
+    },
+    {
+      "seq": 2,
+      "at": "2026-08-06T13:00:00Z",
+      "by": "cfab-planner",
+      "summary": "Absorbed the tax rules hand-off",
+      "changes": [],
+      "items": [
+        "P1"
+      ],
+      "docs": [
+        "decisions"
+      ],
+      "absorbed": [
+        {
+          "run_id": "run-0161",
+          "signed_at": "2026-08-06T12:40:00Z"
+        }
+      ],
+      "status_snapshot": {
+        "C1": {
+          "status": "landed",
+          "feature_status": "executed"
+        },
+        "P1": {
+          "status": "landed",
+          "feature_status": "executed"
+        },
+        "O0": {
+          "status": "landed",
+          "feature_status": null
+        },
+        "C2": {
+          "status": "ready_to_run",
+          "feature_status": "complete"
+        },
+        "C3": {
+          "status": "startable",
+          "feature_status": null
+        },
+        "C4": {
+          "status": "waiting",
+          "feature_status": null
+        },
+        "P2": {
+          "status": "ready_to_run",
+          "feature_status": "complete"
+        },
+        "O1": {
+          "status": "in_planning",
+          "feature_status": "dev_frd"
+        },
+        "P3": {
+          "status": "parked",
+          "feature_status": null
+        },
+        "O2": {
+          "status": "idea",
+          "feature_status": null
+        },
+        "O3": {
+          "status": "idea",
+          "feature_status": null
+        }
+      }
+    },
+    {
+      "seq": 3,
+      "at": "2026-08-08T10:00:00Z",
+      "by": "cfab-planner",
+      "summary": "Opened the stacking question and parked store credit",
+      "changes": [],
+      "items": [
+        "C4",
+        "P3"
+      ],
+      "docs": [],
+      "absorbed": [],
+      "status_snapshot": {
+        "C1": {
+          "status": "landed",
+          "feature_status": "executed"
+        },
+        "P1": {
+          "status": "landed",
+          "feature_status": "executed"
+        },
+        "O0": {
+          "status": "landed",
+          "feature_status": null
+        },
+        "C2": {
+          "status": "ready_to_run",
+          "feature_status": "complete"
+        },
+        "C3": {
+          "status": "startable",
+          "feature_status": null
+        },
+        "C4": {
+          "status": "waiting",
+          "feature_status": null
+        },
+        "P2": {
+          "status": "ready_to_run",
+          "feature_status": "complete"
+        },
+        "O1": {
+          "status": "in_planning",
+          "feature_status": "dev_frd"
+        },
+        "P3": {
+          "status": "parked",
+          "feature_status": null
+        },
+        "O2": {
+          "status": "idea",
+          "feature_status": null
+        },
+        "O3": {
+          "status": "idea",
+          "feature_status": null
+        }
+      }
+    }
+  ]
+}

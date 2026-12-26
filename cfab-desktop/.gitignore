@@ -1,0 +1,19 @@
+# cfab-desktop-local ignores. The repo root .gitignore has a bare
+# `build` pattern (Python build/ artifacts elsewhere in this monorepo)
+# that would otherwise also swallow this package's build/afterPack.js --
+# un-ignore this package's build/ directory explicitly.
+!build/
+!build/**
+# Written by packaging/build-deb.sh into its snapshot; never part of a checkout.
+build/cfab-cli/
+build/build-info.json
+build/after-install.sh
+build/cfab-link
+
+node_modules/
+out/
+dist/
+release/
+*.tsbuildinfo
+*.log
+!fixtures/store/**/*.log

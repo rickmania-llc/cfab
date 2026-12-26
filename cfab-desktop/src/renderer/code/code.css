@@ -1,0 +1,1140 @@
+/*
+ * The code-domain panel styles (RD d13-code-panels). Plain CSS classes (no
+ * Tailwind in this scaffold, D:8 pre-flight finding) -- side-effect imported
+ * once per consuming component, same convention as `knowledge.css`/
+ * `terminal.css`/`runMonitor.css`.
+ */
+
+.cfab-code-viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-code-viewer__editor {
+  flex: 1;
+  min-height: 0;
+}
+
+.cfab-viewer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--cfab-border);
+  flex-shrink: 0;
+  font-size: 0.75rem;
+}
+
+.cfab-viewer-header__breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--cfab-foreground);
+  min-width: 0;
+}
+
+.cfab-viewer-header__crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cfab-viewer-header__separator {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-viewer-header__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cfab-viewer-header__language {
+  color: var(--cfab-muted-foreground);
+  font-size: 0.6875rem;
+  padding: 2px 6px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 4px;
+}
+
+.cfab-viewer-header__lock {
+  display: flex;
+  align-items: center;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-file-changed-indicator {
+  color: var(--cfab-status-active);
+  font-size: 0.6875rem;
+  animation: cfab-file-changed-pulse 1.4s ease-out;
+}
+
+@keyframes cfab-file-changed-pulse {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* -- code-navigator (R1): RootPicker + FileTree -- */
+
+.cfab-code-navigator {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-code-navigator__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.cfab-code-navigator__prompt {
+  padding: 8px 10px 4px;
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-code-navigator__change-root {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: none;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* The live git row under the project name: checked-out branch, change count, toggles. */
+.cfab-code-navigator__git-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-code-navigator__git-row--muted {
+  font-style: italic;
+}
+
+.cfab-code-navigator__git-row .cfab-navigator-header__toolbar {
+  margin-left: auto;
+}
+
+.cfab-code-navigator__head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 4px;
+  margin-left: -4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.cfab-code-navigator__head:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-code-navigator__head-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cfab-font-mono, monospace);
+}
+
+.cfab-code-navigator__change-count {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  background: var(--cfab-status-warning-bg);
+  color: var(--cfab-status-warning);
+}
+
+.cfab-code-navigator__git-error {
+  flex-shrink: 0;
+  color: var(--cfab-status-error);
+}
+
+.cfab-navigator-header__toolbar button.cfab-code-navigator__toggle--on {
+  background: var(--cfab-status-active-bg);
+  color: var(--cfab-status-active);
+}
+
+.cfab-root-picker {
+  display: flex;
+  flex-direction: column;
+  padding: 0 4px;
+}
+
+.cfab-root-picker__row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  padding: 6px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cfab-root-picker__row:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-root-picker__row--selected {
+  background: var(--cfab-status-active-bg);
+}
+
+.cfab-root-picker__name {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+}
+
+.cfab-root-picker__path {
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.cfab-file-tree {
+  display: flex;
+  flex-direction: column;
+}
+
+.cfab-file-tree__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--cfab-foreground);
+  cursor: pointer;
+  text-align: left;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  padding-right: 8px;
+  font-size: 0.75rem;
+}
+
+.cfab-file-tree__row:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-file-tree__row--selected {
+  background: var(--cfab-status-active-bg);
+  color: var(--cfab-status-active);
+}
+
+.cfab-file-tree__chevron {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-file-tree__chevron-spacer {
+  display: inline-block;
+  width: 12px;
+  flex-shrink: 0;
+}
+
+.cfab-file-tree__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Git status colours follow the theme's status tokens, so light themes get their own shades. */
+.cfab-git--A,
+.cfab-git--U {
+  color: var(--cfab-status-success);
+}
+
+.cfab-git--M {
+  color: var(--cfab-status-warning);
+}
+
+.cfab-git--D,
+.cfab-git--C {
+  color: var(--cfab-status-error);
+}
+
+.cfab-git--R {
+  color: var(--cfab-status-active);
+}
+
+.cfab-file-tree__name--deleted {
+  text-decoration: line-through;
+  opacity: 0.8;
+}
+
+.cfab-file-tree__git-badge {
+  margin-left: auto;
+  flex-shrink: 0;
+  width: 12px;
+  text-align: center;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.cfab-file-tree__git-dot {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 0.5rem;
+}
+
+.cfab-file-tree__loading {
+  padding: 6px 10px;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-file-tree__loading--root {
+  padding: 12px;
+}
+
+/* -- diff-viewer (R3): DiffHeader + Monaco diff editor -- */
+
+.cfab-diff-viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-diff-viewer__main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Sections measure their offsetTop against this scroller, for jumping and for the tree's highlight. */
+.cfab-diff-viewer__body {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  position: relative;
+}
+
+.cfab-diff-viewer__files {
+  padding: 12px 16px 24px;
+}
+
+.cfab-diff-header {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--cfab-border);
+  flex-shrink: 0;
+  font-size: 0.75rem;
+}
+
+.cfab-diff-header__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+}
+
+.cfab-diff-header__label {
+  font-weight: 600;
+  color: var(--cfab-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.cfab-diff-header__range {
+  font-family: var(--cfab-font-mono);
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 320px;
+}
+
+.cfab-diff-header__degraded {
+  color: var(--cfab-status-warning);
+  font-size: 0.6875rem;
+  padding: 2px 6px;
+  border: 1px solid var(--cfab-status-warning);
+  border-radius: 4px;
+}
+
+.cfab-diff-header__spacer {
+  flex: 1;
+}
+
+.cfab-diff-header__stats {
+  font-family: var(--cfab-font-mono);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.cfab-diff-header__added {
+  color: var(--cfab-status-success);
+}
+
+.cfab-diff-header__removed {
+  color: var(--cfab-status-error);
+}
+
+.cfab-diff-header__viewed {
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+  white-space: nowrap;
+}
+
+.cfab-diff-header__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--cfab-border);
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cfab-diff-header__toggle:hover,
+.cfab-diff-header__toggle--on {
+  color: var(--cfab-foreground);
+  background: var(--cfab-muted);
+}
+
+.cfab-diff-tree {
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  flex-shrink: 0;
+  min-height: 0;
+  border-right: 1px solid var(--cfab-border);
+}
+
+.cfab-diff-tree__search {
+  padding: 8px;
+  border-bottom: 1px solid var(--cfab-border);
+}
+
+.cfab-diff-tree__list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.cfab-diff-tree__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 8px 3px 6px;
+  border: none;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cfab-diff-tree__row:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-diff-tree__row--active {
+  background: var(--cfab-status-active-bg);
+}
+
+.cfab-diff-tree__row--viewed .cfab-diff-tree__name {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-diff-tree__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-diff-tree__counts {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+  font-family: var(--cfab-font-mono);
+  font-size: 0.6875rem;
+}
+
+.cfab-diff-tree__viewed {
+  display: flex;
+  width: 12px;
+  flex-shrink: 0;
+  color: var(--cfab-status-success);
+}
+
+.cfab-diff-tree__icon--added {
+  color: var(--cfab-status-success);
+}
+
+.cfab-diff-tree__icon--deleted {
+  color: var(--cfab-status-error);
+}
+
+.cfab-diff-tree__empty {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--cfab-muted-foreground);
+  font-size: 0.75rem;
+}
+
+/* `clip`, not `hidden`, so the rounded corners trim the table without breaking the sticky header. */
+.cfab-diff__file {
+  margin-bottom: 12px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: var(--cfab-card);
+  overflow: clip;
+}
+
+.cfab-diff__file-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--cfab-border);
+  background: var(--cfab-card);
+  font-size: 0.75rem;
+}
+
+.cfab-diff__collapse {
+  display: flex;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-diff__path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cfab-font-mono);
+  font-weight: 600;
+  color: var(--cfab-foreground);
+}
+
+.cfab-diff__file--viewed .cfab-diff__path {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-diff__badge {
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cfab-diff__badge--added {
+  color: var(--cfab-status-success);
+}
+
+.cfab-diff__badge--deleted {
+  color: var(--cfab-status-error);
+}
+
+.cfab-diff__badge--renamed {
+  color: var(--cfab-status-active);
+}
+
+.cfab-diff__badge--binary {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-diff__spacer {
+  flex: 1;
+}
+
+.cfab-diff__viewed {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 4px;
+  color: var(--cfab-muted-foreground);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cfab-diff__note {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--cfab-muted-foreground);
+  font-size: 0.75rem;
+}
+
+.cfab-diff__table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-family: var(--cfab-font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.cfab-diff__num-col {
+  width: 48px;
+}
+
+.cfab-diff__num {
+  padding: 0 8px;
+  text-align: right;
+  vertical-align: top;
+  color: var(--cfab-muted-foreground);
+  user-select: none;
+}
+
+.cfab-diff__code {
+  padding: 0 8px 0 4px;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--cfab-foreground);
+}
+
+.cfab-diff__table--split .cfab-diff__code:nth-child(2) {
+  border-right: 1px solid var(--cfab-border);
+}
+
+.cfab-diff__marker {
+  display: inline-block;
+  width: 1.2em;
+  color: var(--cfab-muted-foreground);
+  user-select: none;
+}
+
+.cfab-diff__code--add {
+  background: color-mix(in srgb, var(--cfab-status-success) 12%, transparent);
+}
+
+.cfab-diff__num--add {
+  background: color-mix(in srgb, var(--cfab-status-success) 20%, transparent);
+}
+
+.cfab-diff__code--del {
+  background: color-mix(in srgb, var(--cfab-status-error) 12%, transparent);
+}
+
+.cfab-diff__num--del {
+  background: color-mix(in srgb, var(--cfab-status-error) 20%, transparent);
+}
+
+.cfab-diff__code--empty {
+  background: color-mix(in srgb, var(--cfab-muted) 60%, transparent);
+}
+
+.cfab-diff__word {
+  border-radius: 2px;
+  color: inherit;
+  background: color-mix(in srgb, var(--cfab-status-success) 35%, transparent);
+}
+
+.cfab-diff__code--del .cfab-diff__word {
+  background: color-mix(in srgb, var(--cfab-status-error) 35%, transparent);
+}
+
+.cfab-diff__hunk td {
+  padding: 2px 8px;
+  background: var(--cfab-muted);
+  color: var(--cfab-muted-foreground);
+  font-size: 0.6875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The Branches tab: one card-less row per local branch, the run chip and drift note beside it. */
+.cfab-git-branches {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--cfab-background);
+}
+
+.cfab-git-branches__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--cfab-border);
+}
+
+.cfab-git-branches__header .cfab-search {
+  flex: 1 1 220px;
+}
+
+.cfab-git-branches__summary {
+  font-size: 0.8125rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-git-branches__base {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-git-branches__base select {
+  padding: 2px 6px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 4px;
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+  font-family: var(--cfab-font-mono, monospace);
+  font-size: 0.75rem;
+}
+
+.cfab-git-branches__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.cfab-git-branches__row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--cfab-border);
+}
+
+.cfab-git-branches__row--head {
+  background: color-mix(in oklch, var(--cfab-status-active) 6%, transparent);
+}
+
+.cfab-git-branches__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cfab-git-branches__icon {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-git-branches__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cfab-font-mono, monospace);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+}
+
+.cfab-git-branches__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  background: var(--cfab-muted);
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-git-branches__row--head .cfab-git-branches__pill:first-of-type {
+  background: var(--cfab-status-active-bg);
+  color: var(--cfab-status-active);
+}
+
+.cfab-git-branches__pill--base {
+  background: var(--cfab-muted);
+}
+
+.cfab-git-branches__counts {
+  flex-shrink: 0;
+  font-family: var(--cfab-font-mono, monospace);
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-git-branches__run-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 999px;
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+  font-family: var(--cfab-font-mono, monospace);
+  font-size: 0.6875rem;
+  cursor: pointer;
+}
+
+.cfab-git-branches__run-chip:hover {
+  border-color: var(--cfab-status-active);
+}
+
+.cfab-git-branches__run-more {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-git-branches__meta {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 21px;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-git-branches__subject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cfab-foreground);
+}
+
+.cfab-git-branches__byline {
+  flex-shrink: 0;
+}
+
+.cfab-git-branches__drift {
+  padding-left: 21px;
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-git-branches__drift--moved {
+  color: var(--cfab-status-warning);
+}
+
+.cfab-git-branches__drift--warn {
+  color: var(--cfab-status-error);
+}
+
+.cfab-git-branches__actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.cfab-git-branches__actions--push {
+  margin-left: auto;
+}
+
+.cfab-git-branches__actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  font-size: 0.6875rem;
+  cursor: pointer;
+}
+
+.cfab-git-branches__actions button:hover:not(:disabled) {
+  color: var(--cfab-foreground);
+  border-color: var(--cfab-status-active);
+}
+
+.cfab-git-branches__actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cfab-viewer-header__ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--cfab-font-mono, monospace);
+  font-size: 0.6875rem;
+  background: var(--cfab-status-active-bg);
+  color: var(--cfab-status-active);
+}
+
+/* The navigator banner while it shows another branch. */
+.cfab-git-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in oklch, var(--cfab-status-active) 40%, transparent);
+  border-radius: 6px;
+  background: var(--cfab-status-active-bg);
+  font-size: 0.75rem;
+  color: var(--cfab-foreground);
+}
+
+.cfab-git-mode .cfab-git-branches__drift {
+  padding-left: 0;
+}
+
+.cfab-git-mode__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cfab-git-mode__line--warn {
+  color: var(--cfab-status-error);
+}
+
+.cfab-git-mode__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-git-mode__ref {
+  font-family: var(--cfab-font-mono, monospace);
+  font-weight: 600;
+}
+
+.cfab-git-mode__hint {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-git-mode__exit {
+  display: flex;
+  margin-left: auto;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-git-mode__exit:hover {
+  background: var(--cfab-muted);
+  color: var(--cfab-foreground);
+}
+
+.cfab-git-mode__base {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-git-mode__base select {
+  min-width: 0;
+  padding: 1px 4px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 4px;
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+  font-family: var(--cfab-font-mono, monospace);
+  font-size: 0.6875rem;
+}
+
+.cfab-git-mode__review {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 4px;
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+  font-size: 0.6875rem;
+  cursor: pointer;
+}
+
+.cfab-git-mode__review:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The single-file git diff tab. */
+.cfab-git-file-diff {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-git-file-diff__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--cfab-border);
+  flex-shrink: 0;
+  font-size: 0.75rem;
+}
+
+.cfab-git-file-diff__path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cfab-font-mono, monospace);
+  color: var(--cfab-foreground);
+}
+
+.cfab-git-file-diff__status {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+}
+
+.cfab-git-file-diff__status--added {
+  background: var(--cfab-status-success-bg);
+  color: var(--cfab-status-success);
+}
+
+.cfab-git-file-diff__status--deleted {
+  background: var(--cfab-status-error-bg);
+  color: var(--cfab-status-error);
+}
+
+.cfab-git-file-diff__status--modified {
+  background: var(--cfab-status-warning-bg);
+  color: var(--cfab-status-warning);
+}
+
+.cfab-git-file-diff__status--renamed {
+  background: var(--cfab-status-active-bg);
+  color: var(--cfab-status-active);
+}
+
+.cfab-git-file-diff__refs {
+  flex-shrink: 0;
+  font-family: var(--cfab-font-mono, monospace);
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-git-file-diff__spacer {
+  flex: 1;
+}
+
+.cfab-git-file-diff__editor {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Change markers in the editor's line-decoration gutter, VS Code-style. */
+.monaco-editor .cfab-gutter {
+  margin-left: 3px;
+}
+
+.monaco-editor .cfab-gutter--added {
+  border-left: 3px solid var(--cfab-status-success);
+}
+
+.monaco-editor .cfab-gutter--modified {
+  border-left: 3px solid var(--cfab-status-active);
+}
+
+.monaco-editor .cfab-gutter--deleted::after,
+.monaco-editor .cfab-gutter--deleted-top::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid var(--cfab-status-error);
+  z-index: 1;
+}
+
+.monaco-editor .cfab-gutter--deleted::after {
+  bottom: -4px;
+}
+
+.monaco-editor .cfab-gutter--deleted-top::after {
+  top: -4px;
+}
+
+.cfab-viewer-header__crumb-button {
+  padding: 0 2px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cfab-viewer-header__crumb-button:hover {
+  background: var(--cfab-muted);
+  color: var(--cfab-foreground);
+}
+
+.cfab-quick-open__hit {
+  background: transparent;
+  color: var(--cfab-status-active);
+  font-weight: 600;
+}

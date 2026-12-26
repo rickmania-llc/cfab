@@ -1,0 +1,100 @@
+{
+  "slug": "cart-gift-cards",
+  "name": "Cart Gift Cards",
+  "status": "complete",
+  "type": "standard",
+  "created_at": "2026-08-01T09:00:00Z",
+  "updated_at": "2026-08-07T16:20:00Z",
+  "size": "S",
+  "size_details": {
+    "requirements": 2,
+    "codebases": [
+      "atlas-portal"
+    ],
+    "test_surface": "e2e-deployed",
+    "compared_with": [
+      "cart-sync (M)"
+    ]
+  },
+  "quest_refs": [],
+  "related_projects": [
+    "atlas-portal"
+  ],
+  "related_systems": [],
+  "related_integrations": [],
+  "rds": [
+    {
+      "slug": "1-cart-gift-cards",
+      "name": "Cart Gift Cards RD",
+      "scope": "atlas-portal",
+      "layer": "full-stack",
+      "status": "complete",
+      "path": "rds/1-cart-gift-cards.md",
+      "created_at": "2026-08-01T09:00:00Z",
+      "updated_at": "2026-08-01T09:00:00Z"
+    }
+  ],
+  "plans": [
+    {
+      "slug": "1-cart-gift-cards-plan",
+      "name": "Cart Gift Cards Plan",
+      "rd_slug": "1-cart-gift-cards",
+      "status": "complete",
+      "path": "plans/1-cart-gift-cards-plan.md",
+      "requirements": 2,
+      "executed": false,
+      "created_at": "2026-08-01T09:00:00Z",
+      "updated_at": "2026-08-01T09:00:00Z"
+    }
+  ],
+  "factory_runs": [
+    {
+      "run_id": "run-0149",
+      "plan_slug": "1-cart-gift-cards-plan",
+      "started_at": "2026-08-01T09:00:00Z",
+      "completed_at": "2026-08-04T13:45:00Z",
+      "status": "completed",
+      "qc_status": "clean",
+      "triage_status": "clean",
+      "qc_report_path": "factory-runs/run-0149/qc-report.md",
+      "triage_report_path": "",
+      "manual_test_suite_path": "factory-runs/run-0149/e2e.md",
+      "manual_test_count": 2,
+      "source": "cli",
+      "pipeline_version": "v2",
+      "deploy_commit": "0a1b2c3",
+      "test_status": "not_run",
+      "test_status_reason": "skipped at an environment pause",
+      "test_track": {
+        "id": "track-1",
+        "label": "Staging (shared)"
+      },
+      "sign_off": {
+        "outcome": "blocked",
+        "signed_at": "2026-08-06T12:40:00Z",
+        "waivers": [],
+        "run_waiver": null,
+        "note": "The staging host has to come back before this can ship.",
+        "by": "reviewer"
+      },
+      "sign_off_history": [
+        {
+          "outcome": "changes-requested",
+          "signed_at": "2026-08-06T08:15:00Z",
+          "waivers": [],
+          "run_waiver": null,
+          "note": "Rerun once the deploy job is fixed.",
+          "by": "reviewer"
+        },
+        {
+          "outcome": "blocked",
+          "signed_at": "2026-08-06T12:40:00Z",
+          "waivers": [],
+          "run_waiver": null,
+          "note": "The staging host has to come back before this can ship.",
+          "by": "reviewer"
+        }
+      ]
+    }
+  ]
+}

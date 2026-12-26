@@ -1,0 +1,185 @@
+/*
+ * The planning-graph panel styles (RD d11-planning-panels R3). Plain CSS
+ * classes (no Tailwind in this scaffold) -- mirrors
+ * `knowledge/knowledgeGraph.css`'s chrome vocabulary (toolbar/legend/node)
+ * so the two graphs read as one system, extended with per-kind node
+ * variants (epic/quest/feature) this graph's three-level hierarchy needs.
+ */
+
+.cfab-planning-graph {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.cfab-graph-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--cfab-card);
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  padding: 4px;
+}
+
+.cfab-graph-toolbar__row {
+  display: flex;
+  gap: 2px;
+}
+
+.cfab-graph-toolbar__row button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  background: transparent;
+  color: var(--cfab-foreground);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cfab-graph-toolbar__row button:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-graph-legend {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--cfab-card);
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.6875rem;
+}
+
+.cfab-graph-legend__title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.cfab-graph-legend__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cfab-graph-legend__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.cfab-graph-legend__edge-sample {
+  width: 16px;
+  height: 2px;
+  background: var(--cfab-muted-foreground);
+  flex-shrink: 0;
+}
+
+.cfab-planning-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  /* Brighter border + a slightly lifted surface so nodes read distinctly
+     against the near-black canvas (they previously blended in). */
+  border: 1px solid color-mix(in oklch, var(--cfab-border) 45%, var(--cfab-muted-foreground));
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--cfab-card) 86%, var(--cfab-foreground) 14%);
+  font-size: 0.75rem;
+  min-width: 140px;
+}
+
+.cfab-planning-node--epic {
+  font-weight: 600;
+  min-width: 180px;
+}
+
+.cfab-planning-node--quest,
+.cfab-planning-node--feature {
+  font-size: 0.6875rem;
+}
+
+.cfab-planning-node--selected {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: 1px;
+}
+
+.cfab-planning-node--entering {
+  animation: cfab-planning-node-enter 1.2s ease-out;
+}
+
+@keyframes cfab-planning-node-enter {
+  0% {
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--cfab-primary) 60%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.cfab-planning-node__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.cfab-planning-node__icon {
+  color: var(--cfab-muted-foreground);
+  flex-shrink: 0;
+}
+
+.cfab-planning-node__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+
+.cfab-planning-node__handle {
+  opacity: 0;
+}
+
+/* Ownership edges (epic -> quest/feature) are secondary chrome: thin and
+   dim so the quest -> feature DEPENDENCY edges (R3's primary relationship)
+   still read as the emphasis. */
+.cfab-planning-graph .react-flow__edge.cfab-edge--ownership .react-flow__edge-path {
+  stroke: var(--cfab-border);
+  stroke-width: 1;
+}
+.cfab-planning-graph .react-flow__edge.cfab-edge--dependency .react-flow__edge-path {
+  stroke: var(--cfab-muted-foreground);
+  stroke-width: 1.5;
+}
+
+/* Dark-theme React Flow's own chrome. @xyflow ships a LIGHT default -- its
+   MiniMap renders as a glaring white box in dark mode -- so remap its
+   documented `*-props` theming variables onto this app's oklch tokens. */
+.cfab-planning-graph .react-flow {
+  --xy-minimap-background-color-props: var(--cfab-card);
+  --xy-minimap-mask-background-color-props: color-mix(in oklch, var(--cfab-background) 55%, transparent);
+  --xy-minimap-node-background-color-props: var(--cfab-muted-foreground);
+  --xy-controls-button-background-color-props: var(--cfab-card);
+  --xy-controls-button-background-color-hover-props: var(--cfab-border);
+  --xy-controls-button-color-props: var(--cfab-foreground);
+  --xy-controls-button-color-hover-props: var(--cfab-foreground);
+  --xy-controls-button-border-color-props: var(--cfab-border);
+}
+.cfab-planning-graph .react-flow__minimap {
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  overflow: hidden;
+}

@@ -1,0 +1,82 @@
+/*
+ * Pop-out terminal window styles. Side-effect imported once from
+ * `TerminalWindowApp.tsx`, same one-import-per-domain convention as
+ * `command-center.css`.
+ *
+ * Theme tokens come from `tokens.css` and this window's appearance runtime,
+ * like every other window; this file declares none of its own.
+ */
+
+.cfab-tw-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--cfab-background);
+  color: var(--cfab-foreground);
+}
+
+.cfab-tw-app--error {
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8125rem;
+  color: var(--cfab-muted-foreground);
+}
+
+/* Mirrors `.cfab-terminal-drawer__header`, so the pop-out reads as the drawer's terminal, moved. */
+.cfab-tw-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  background: var(--cfab-card);
+  border-bottom: 1px solid var(--cfab-border);
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-tw-header__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-tw-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.cfab-tw-header__kill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-tw-header__kill:hover:not(:disabled) {
+  color: var(--cfab-foreground);
+  background: var(--cfab-muted);
+}
+
+.cfab-tw-header__kill:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.cfab-tw-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}

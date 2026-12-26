@@ -1,0 +1,23 @@
+{
+  "version": "0.154.0",
+  "contextClass": "fictional-chatgpt",
+  "pages": [
+    {
+      "data": [
+        {
+          "id": "gpt-fixture",
+          "displayName": "GPT Fixture",
+          "supportedReasoningEfforts": ["low", "medium", "high"],
+          "isDefault": true
+        },
+        {
+          "id": "hidden-fixture",
+          "displayName": "Hidden Fixture",
+          "supportedReasoningEfforts": ["medium"],
+          "hidden": true
+        }
+      ],
+      "nextCursor": null
+    }
+  ]
+}

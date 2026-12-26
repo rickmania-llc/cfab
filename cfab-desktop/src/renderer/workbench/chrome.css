@@ -1,0 +1,289 @@
+/*
+ * General-purpose workbench-chrome utility styles (RD d7-workbench-shell
+ * R8) -- distinct from `dockviewTheme.css` (which is scoped strictly to
+ * Dockview's own `--dv-*` variables). Currently just the BranchIndicator's
+ * switch-in-progress spinner (component-catalog 2.4).
+ */
+.dv-spin {
+  animation: dv-chrome-spin 0.8s linear infinite;
+}
+
+@keyframes dv-chrome-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/*
+ * BranchIndicator's picker. The dropdown list is a native popup that takes its colours from the select and
+ * its options; a transparent select leaves it on the desktop's own light or dark surface, which need not
+ * match the app theme, so both get the theme's colours explicitly. The card colour is the status bar's own.
+ */
+.cfab-branch-select {
+  border: none;
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cfab-branch-select:disabled {
+  cursor: wait;
+}
+
+.cfab-branch-select option {
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+}
+
+/* BranchIndicator's create-branch button and the name field that replaces the picker while typing. */
+.cfab-branch-create {
+  display: flex;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-branch-create:hover:not(:disabled) {
+  color: var(--cfab-foreground);
+}
+
+.cfab-branch-create:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cfab-branch-name {
+  width: 180px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 4px;
+  background: var(--cfab-background);
+  color: var(--cfab-foreground);
+  font: inherit;
+}
+
+.cfab-branch-select:focus-visible,
+.cfab-branch-create:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: 1px;
+}
+
+/* No offset: the field nearly fills the 24px bar, so an offset ring gets clipped at the window edge. */
+.cfab-branch-name:focus-visible {
+  outline: 1px solid var(--cfab-primary);
+  outline-offset: 0;
+  border-color: var(--cfab-primary);
+}
+
+/* Empty-center watermark (EmptyWatermark.tsx) -- fills the grid when no
+   document panel is open, so the empty center reads as intentional. */
+.cfab-empty-watermark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: var(--cfab-background);
+  user-select: none;
+}
+
+.cfab-empty-watermark__body {
+  max-width: 360px;
+  padding: 24px;
+  text-align: center;
+}
+
+.cfab-empty-watermark__title {
+  margin: 0 0 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-empty-watermark__hint {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: color-mix(in oklch, var(--cfab-muted-foreground) 70%, transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/* D:17 R4 -- the permanent RightRail + the plain-chrome ActivityPanel  */
+/* the retired right edge dock re-homes into. Metrics mirror            */
+/* `ActivityRail.tsx`'s 48px-class rail so the two edges read as one     */
+/* system.                                                              */
+/* ------------------------------------------------------------------ */
+.cfab-right-rail {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 100%;
+  padding: 8px 4px;
+  background: var(--cfab-card);
+  border-left: 1px solid var(--cfab-border);
+}
+
+.cfab-right-rail__group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The terminal strip grows downward from the rail's bottom (R5), newest
+   session nearest the bottom edge, and scrolls rather than pushing the
+   Activity toggle off the top when many sessions are live. */
+.cfab-right-rail__terminals {
+  justify-content: flex-end;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.cfab-right-rail__button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  cursor: pointer;
+}
+
+.cfab-right-rail__button:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-right-rail__button--active {
+  background: var(--cfab-primary);
+  color: var(--cfab-primary-foreground);
+}
+
+.cfab-right-rail__button--active:hover {
+  background: var(--cfab-primary);
+}
+
+.cfab-activity-panel {
+  display: flex;
+  flex-shrink: 0;
+  height: 100%;
+  min-height: 0;
+  background: var(--cfab-card);
+  border-left: 1px solid var(--cfab-border);
+}
+
+.cfab-activity-panel__body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Shared sash presentation (`dragSash.ts`): the activity panel's vertical
+   sash and the terminal drawer's horizontal one are the same affordance in
+   two axes, so they share every rule except the axis-specific cursor. */
+.cfab-activity-panel__sash,
+.cfab-terminal-drawer__sash {
+  flex-shrink: 0;
+  background: transparent;
+  touch-action: none;
+  user-select: none;
+}
+
+.cfab-activity-panel__sash:hover,
+.cfab-terminal-drawer__sash:hover {
+  background: var(--cfab-primary);
+}
+
+.cfab-activity-panel__sash {
+  width: 4px;
+  cursor: col-resize;
+}
+
+.cfab-terminal-drawer__sash {
+  height: 4px;
+  cursor: row-resize;
+}
+
+/* ------------------------------------------------------------------ */
+/* D:17 R5 -- the RightRail's terminal strip. One icon per live session  */
+/* with a state dot; the dot's state -> treatment mapping is salvaged    */
+/* verbatim from the retired `TerminalTabStrip` (same states, same       */
+/* tokens, same pulse), so a rail dot and the Agents badge -- both       */
+/* driven by `session:state` -- always agree.                            */
+/* ------------------------------------------------------------------ */
+.cfab-right-rail__session--exited {
+  opacity: 0.55;
+}
+
+.cfab-right-rail__dot {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cfab-status-active);
+  box-shadow: 0 0 0 2px var(--cfab-card);
+}
+
+.cfab-right-rail__dot--idle {
+  background: var(--cfab-status-neutral);
+}
+
+.cfab-right-rail__dot--exited {
+  background: var(--cfab-muted-foreground);
+}
+
+.cfab-right-rail__dot--waiting {
+  background: var(--cfab-status-waiting);
+  animation: cfab-right-rail-dot-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes cfab-right-rail-dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--cfab-status-waiting) 60%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--cfab-status-waiting) 0%, transparent);
+  }
+}
+
+/* Center tab strip's right-hand actions (CenterTabActions.tsx), after dockview's overflow chevron. */
+.cfab-tab-strip-actions {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 6px 0 2px;
+}
+
+.cfab-tab-strip-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-tab-strip-actions button:hover {
+  background: var(--cfab-muted);
+  color: var(--cfab-foreground);
+}

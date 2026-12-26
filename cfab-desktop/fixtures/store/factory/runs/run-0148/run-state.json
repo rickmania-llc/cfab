@@ -1,0 +1,67 @@
+{
+  "run_id": "run-0148",
+  "status": "running",
+  "phase": "testing",
+  "model": "default",
+  "project_name": "atlas-portal",
+  "project_root": "/fictional/repos/atlas-portal",
+  "worktree_path": "/fictional/trees/atlas-portal-0148",
+  "plan_path": "/fictional/.cfab/planning/epics/checkout-v2/features/cart-promotions/plans/1-cart-promotions-plan.md",
+  "base_branch": "main",
+  "dev_branch": "dev-cart-promotions",
+  "started_at": "2026-08-06T08:15:00Z",
+  "completed_at": null,
+  "total_cost_usd": 0,
+  "pid": null,
+  "last_seq": 0,
+  "source": "cli",
+  "last_heartbeat_at": "2026-08-06T08:15:00Z",
+  "requirements": [
+    {
+      "id": 1,
+      "title": "Promotion engine",
+      "status": "complete"
+    },
+    {
+      "id": 2,
+      "title": "Promotion display",
+      "status": "in_progress"
+    }
+  ],
+  "pipeline_version": "v2",
+  "deploy_commit": "0a1b2c3",
+  "epic_slug": "checkout-v2",
+  "feature_slug": "cart-promotions",
+  "rd_slug": "1-cart-promotions",
+  "test_track": {
+    "id": "track-1",
+    "label": "Staging (shared)",
+    "values": {
+      "BASE_URL": "https://atlas.example.test",
+      "TENANT": "demo"
+    }
+  },
+  "testing": {
+    "status": "running",
+    "stage": "initial",
+    "step": "reach",
+    "rounds_used": 0,
+    "last_deploy_head": "a1b2c3d",
+    "placed_files": [
+      "config/test-env.json"
+    ],
+    "e2e_lock": null,
+    "pauses": [],
+    "started_at": "2026-08-06T08:15:00Z",
+    "ended_at": null
+  },
+  "testing_pause": {
+    "step": "reach",
+    "stage": "initial",
+    "reason": "The staging host does not answer.",
+    "error": "GET https://atlas.example.test timed out after 30s",
+    "tried": "Waited one minute and retried the request.",
+    "check": "Is the staging VPN connected?",
+    "paused_at": "2026-08-06T12:40:00Z"
+  }
+}

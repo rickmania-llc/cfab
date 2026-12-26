@@ -1,0 +1,774 @@
+{
+  "schema_version": 1,
+  "run_id": "run-0150",
+  "written_at": "2026-08-04T13:45:00Z",
+  "stages": {
+    "qc": "2026-08-04T10:00:00Z",
+    "contract": "2026-08-04T10:00:00Z",
+    "triage": "2026-08-04T13:45:00Z",
+    "testing": "2026-08-04T13:45:00Z"
+  },
+  "qc": {
+    "qc_status": "warnings",
+    "lens_waves": 1,
+    "sweep": {
+      "ran": false,
+      "reason": "no cross_check model configured"
+    },
+    "agents": [
+      {
+        "agent": "lens-A",
+        "kind": "lens",
+        "wave": 1,
+        "reported": 5,
+        "merged": 4,
+        "real": 3,
+        "rejected": 1
+      },
+      {
+        "agent": "lens-B",
+        "kind": "lens",
+        "wave": 1,
+        "reported": 3,
+        "merged": 2,
+        "real": 2,
+        "rejected": 0
+      }
+    ],
+    "checks": [
+      {
+        "check": "lint",
+        "status": "pass",
+        "command": "npm run lint",
+        "new_failures": [],
+        "pre_existing_failures": [],
+        "base_rerun": "not_needed"
+      },
+      {
+        "check": "type_check",
+        "status": "fail",
+        "command": "npm run typecheck",
+        "new_failures": [
+          "src/cart/promotions.ts:12"
+        ],
+        "pre_existing_failures": [],
+        "base_rerun": "differs"
+      }
+    ],
+    "traceability": [
+      {
+        "requirement": "1",
+        "status": "met",
+        "evidence": "src/cart/promotions.ts:10",
+        "gaps": []
+      }
+    ]
+  },
+  "triage": {
+    "triage_status": "partial",
+    "self_check": {
+      "ran": true,
+      "reason": null,
+      "agents": [
+        {
+          "agent": "lens-A",
+          "kind": "lens",
+          "wave": 1,
+          "reported": 1,
+          "merged": 1,
+          "real": 0,
+          "rejected": 1
+        }
+      ]
+    }
+  },
+  "testing": {
+    "self_checks": [
+      {
+        "round": 1,
+        "ran": true,
+        "reason": null,
+        "agents": [
+          {
+            "agent": "lens-C",
+            "kind": "lens",
+            "wave": 1,
+            "reported": 2,
+            "merged": 1,
+            "real": 1,
+            "rejected": 0
+          }
+        ]
+      }
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "cases": [
+          {
+            "case": "M-2",
+            "qc_finding": "F-1",
+            "commits": [
+              "a1b2c3d"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "items": [
+    {
+      "stage": "qc",
+      "kind": "finding",
+      "location": {
+        "path": "src/cart/promotions.ts",
+        "line": 42,
+        "end_line": 48
+      },
+      "description": "A fictional defect in the promotion engine.",
+      "found_by": [
+        "lens-A"
+      ],
+      "lens_impact_guess": "high",
+      "check": {
+        "verdict": "real",
+        "origin": "new",
+        "impact": "high",
+        "confidence": "high",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "Reproduced with a two-item cart."
+          }
+        ],
+        "checker": "checker M-1"
+      },
+      "decision_type": null,
+      "routed_from": null,
+      "marks": [],
+      "recommendation": null,
+      "if_unfixed": {
+        "action": "fix",
+        "confidence": "high",
+        "why": "The fictional fix keeps the cart total consistent with the receipt.",
+        "alternatives": [
+          {
+            "action": "accept",
+            "means": "Choosing accept leaves the fictional behaviour as it is."
+          },
+          {
+            "action": "defer",
+            "means": "Choosing defer leaves the fictional behaviour as it is."
+          }
+        ],
+        "would_change": "The promotion total shown at checkout.",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "The discount is applied twice."
+          }
+        ],
+        "by": "checker M-1",
+        "by_role": "checker",
+        "source": "factory"
+      },
+      "triage": {
+        "status": "fixed",
+        "commits": [
+          "a1b2c3d"
+        ],
+        "note": "Applied the discount once per bundle."
+      },
+      "outcome": {
+        "value": "fixed-by-triage",
+        "at": "2026-08-04T13:45:00Z",
+        "by": "finalize",
+        "note": null
+      },
+      "id": "F-1",
+      "key": "M-1",
+      "title": "Discount applied twice on bundles",
+      "rule": "R2",
+      "route": "triage"
+    },
+    {
+      "stage": "qc",
+      "kind": "finding",
+      "location": {
+        "path": "src/cart/promotions.ts",
+        "line": 42,
+        "end_line": 48
+      },
+      "description": "A fictional defect in the promotion engine.",
+      "found_by": [
+        "lens-A"
+      ],
+      "lens_impact_guess": "high",
+      "check": {
+        "verdict": "real",
+        "origin": "rd-required",
+        "impact": "high",
+        "confidence": "high",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "Reproduced with a two-item cart."
+          }
+        ],
+        "checker": "checker M-1"
+      },
+      "decision_type": null,
+      "routed_from": null,
+      "marks": [
+        "rd-amendment"
+      ],
+      "recommendation": null,
+      "if_unfixed": {
+        "action": "fix",
+        "confidence": "high",
+        "why": "The fictional fix keeps the cart total consistent with the receipt.",
+        "alternatives": [
+          {
+            "action": "accept",
+            "means": "Choosing accept leaves the fictional behaviour as it is."
+          },
+          {
+            "action": "defer",
+            "means": "Choosing defer leaves the fictional behaviour as it is."
+          }
+        ],
+        "would_change": "The promotion total shown at checkout.",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "The discount is applied twice."
+          }
+        ],
+        "by": "checker M-2",
+        "by_role": "checker",
+        "source": "factory"
+      },
+      "triage": {
+        "status": "fixed",
+        "commits": [
+          "b2c3d4e"
+        ],
+        "note": "Rounds half up at the line total."
+      },
+      "outcome": {
+        "value": "fixed-by-triage",
+        "at": "2026-08-04T13:45:00Z",
+        "by": "finalize",
+        "note": null
+      },
+      "id": "F-2",
+      "key": "M-2",
+      "title": "Rounding follows the written rule but loses a cent",
+      "rule": "R8",
+      "route": "triage"
+    },
+    {
+      "stage": "qc",
+      "kind": "finding",
+      "location": {
+        "path": "src/cart/promotions.ts",
+        "line": 42,
+        "end_line": 48
+      },
+      "description": "A fictional defect in the promotion engine.",
+      "found_by": [
+        "lens-A"
+      ],
+      "lens_impact_guess": "low",
+      "check": null,
+      "decision_type": null,
+      "routed_from": null,
+      "marks": [
+        "unchecked"
+      ],
+      "recommendation": null,
+      "if_unfixed": null,
+      "triage": null,
+      "outcome": null,
+      "id": "F-3",
+      "key": "M-3",
+      "title": "Unused import in the promotion list",
+      "rule": "unchecked-low",
+      "route": "minor"
+    },
+    {
+      "stage": "qc",
+      "kind": "finding",
+      "location": {
+        "path": "src/cart/promotions.ts",
+        "line": 42,
+        "end_line": 48
+      },
+      "description": "A fictional defect in the promotion engine.",
+      "found_by": [
+        "lens-A"
+      ],
+      "lens_impact_guess": "high",
+      "check": {
+        "verdict": "real",
+        "origin": "pre-existing",
+        "impact": "low",
+        "confidence": "high",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "Reproduced with a two-item cart."
+          }
+        ],
+        "checker": "checker M-1"
+      },
+      "decision_type": null,
+      "routed_from": null,
+      "marks": [
+        "pre-existing"
+      ],
+      "recommendation": null,
+      "if_unfixed": null,
+      "triage": null,
+      "outcome": null,
+      "id": "F-4",
+      "key": "M-4",
+      "title": "Slow promotion lookup",
+      "rule": "R5",
+      "route": "minor"
+    },
+    {
+      "stage": "qc",
+      "kind": "finding",
+      "location": {
+        "path": "src/cart/promotions.ts",
+        "line": 42,
+        "end_line": 48
+      },
+      "description": "A fictional defect in the promotion engine.",
+      "found_by": [
+        "lens-A"
+      ],
+      "lens_impact_guess": "high",
+      "check": {
+        "verdict": "real",
+        "origin": "pre-existing",
+        "impact": "high",
+        "confidence": "high",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "Reproduced with a two-item cart."
+          }
+        ],
+        "checker": "checker M-1"
+      },
+      "decision_type": "backlog",
+      "routed_from": null,
+      "marks": [],
+      "recommendation": {
+        "action": "file",
+        "confidence": "high",
+        "why": "The fictional file keeps the cart total consistent with the receipt.",
+        "alternatives": [
+          {
+            "action": "dismiss",
+            "means": "Choosing dismiss leaves the fictional behaviour as it is."
+          }
+        ],
+        "would_change": "The promotion total shown at checkout.",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "The discount is applied twice."
+          }
+        ],
+        "by": "checker M-5",
+        "by_role": "checker",
+        "source": "factory",
+        "priority": "P2"
+      },
+      "if_unfixed": null,
+      "triage": null,
+      "outcome": null,
+      "id": "B-1",
+      "key": "M-5",
+      "title": "Promotion cache never expires",
+      "rule": "R4",
+      "route": "backlog"
+    },
+    {
+      "stage": "qc",
+      "kind": "finding",
+      "location": {
+        "path": "src/cart/promotions.ts",
+        "line": 42,
+        "end_line": 48
+      },
+      "description": "A fictional defect in the promotion engine.",
+      "found_by": [
+        "lens-A"
+      ],
+      "lens_impact_guess": "high",
+      "check": {
+        "verdict": "real",
+        "origin": "rd-required",
+        "impact": "medium",
+        "confidence": "high",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "Reproduced with a two-item cart."
+          }
+        ],
+        "checker": "checker M-1"
+      },
+      "decision_type": "rd-conflict",
+      "routed_from": null,
+      "marks": [],
+      "recommendation": {
+        "action": "accept",
+        "confidence": "low",
+        "why": "The fictional accept keeps the cart total consistent with the receipt.",
+        "alternatives": [
+          {
+            "action": "fix",
+            "means": "Choosing fix leaves the fictional behaviour as it is."
+          },
+          {
+            "action": "defer",
+            "means": "Choosing defer leaves the fictional behaviour as it is."
+          }
+        ],
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "The discount is applied twice."
+          }
+        ],
+        "by": "checker M-6",
+        "by_role": "checker",
+        "source": "factory",
+        "missing_information": "Which page wins when they disagree."
+      },
+      "if_unfixed": null,
+      "triage": null,
+      "outcome": {
+        "value": "accepted",
+        "at": "2026-08-06T08:15:00Z",
+        "by": "review",
+        "note": "Keep the RD rule."
+      },
+      "id": "F-5",
+      "key": "M-6",
+      "title": "Stacking rule contradicts the pricing page",
+      "rule": "R6",
+      "route": "decision"
+    },
+    {
+      "id": "F-6",
+      "key": "S-1",
+      "stage": "qc",
+      "kind": "scope",
+      "title": "Reformatted the shipping module",
+      "location": {
+        "path": "src/shipping/index.ts",
+        "line": null,
+        "end_line": null
+      },
+      "description": "Whitespace-only changes outside the plan.",
+      "found_by": [],
+      "lens_impact_guess": null,
+      "check": null,
+      "rule": "scope-contested",
+      "route": "decision",
+      "decision_type": "scope",
+      "routed_from": null,
+      "marks": [],
+      "qc_advice": "remove",
+      "touched_by": [
+        "F-1"
+      ],
+      "recommendation": {
+        "action": "remove",
+        "confidence": "high",
+        "why": "The fictional remove keeps the cart total consistent with the receipt.",
+        "alternatives": [
+          {
+            "action": "keep",
+            "means": "Choosing keep leaves the fictional behaviour as it is."
+          }
+        ],
+        "would_change": "The promotion total shown at checkout.",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "The discount is applied twice."
+          }
+        ],
+        "by": "scope-checker S-1",
+        "by_role": "scope-checker",
+        "source": "factory"
+      },
+      "if_unfixed": null,
+      "triage": null,
+      "outcome": null
+    },
+    {
+      "id": "F-7",
+      "key": "S-2",
+      "stage": "qc",
+      "kind": "scope",
+      "title": "Added a promotion fixture",
+      "location": {
+        "path": "tests/fixtures/promo.json",
+        "line": null,
+        "end_line": null
+      },
+      "description": "A test fixture the plan did not name.",
+      "found_by": [],
+      "lens_impact_guess": null,
+      "check": null,
+      "rule": "scope-accepted",
+      "route": "audit",
+      "decision_type": null,
+      "routed_from": null,
+      "marks": [
+        "accepted-automatically"
+      ],
+      "qc_advice": "keep",
+      "touched_by": [],
+      "recommendation": null,
+      "if_unfixed": null,
+      "triage": null,
+      "outcome": null
+    },
+    {
+      "id": "F-8",
+      "key": "C-1",
+      "stage": "contract",
+      "kind": "contract",
+      "title": "Dispute on R1-T2",
+      "location": {
+        "path": "tests/promotions.test.ts",
+        "line": 20,
+        "end_line": null
+      },
+      "description": "The stub pins a total the RD rounds differently.",
+      "found_by": [],
+      "lens_impact_guess": null,
+      "check": null,
+      "rule": "contract",
+      "route": "decision",
+      "decision_type": "contract",
+      "routed_from": null,
+      "marks": [],
+      "contract_ref": {
+        "type": "dispute",
+        "stub_id": "R1-T2"
+      },
+      "recommendation": {
+        "action": "accept",
+        "confidence": "high",
+        "why": "The fictional accept keeps the cart total consistent with the receipt.",
+        "alternatives": [
+          {
+            "action": "fix",
+            "means": "Choosing fix leaves the fictional behaviour as it is."
+          },
+          {
+            "action": "defer",
+            "means": "Choosing defer leaves the fictional behaviour as it is."
+          }
+        ],
+        "would_change": "The promotion total shown at checkout.",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "The discount is applied twice."
+          }
+        ],
+        "by": "contract-checker C-1",
+        "by_role": "contract-checker",
+        "source": "factory"
+      },
+      "if_unfixed": null,
+      "triage": null,
+      "outcome": null
+    },
+    {
+      "id": "F-9",
+      "key": "K-1",
+      "stage": "qc",
+      "kind": "check_failure",
+      "title": "type_check: src/cart/promotions.ts:12",
+      "location": {
+        "path": "src/cart/promotions.ts",
+        "line": 12,
+        "end_line": null
+      },
+      "description": "A new type error.",
+      "found_by": [],
+      "lens_impact_guess": null,
+      "check": null,
+      "rule": "check-new",
+      "route": "decision",
+      "decision_type": "unresolved",
+      "routed_from": "triage",
+      "marks": [],
+      "recommendation": {
+        "action": "defer",
+        "confidence": "high",
+        "why": "The fictional defer keeps the cart total consistent with the receipt.",
+        "alternatives": [
+          {
+            "action": "fix",
+            "means": "Choosing fix leaves the fictional behaviour as it is."
+          },
+          {
+            "action": "accept",
+            "means": "Choosing accept leaves the fictional behaviour as it is."
+          }
+        ],
+        "would_change": "The promotion total shown at checkout.",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "The discount is applied twice."
+          }
+        ],
+        "by": "unresolved-checker K-1",
+        "by_role": "unresolved-checker",
+        "source": "factory"
+      },
+      "if_unfixed": null,
+      "triage": {
+        "status": "attempted_unsuccessful",
+        "commits": [],
+        "note": "The type comes from a generated client."
+      },
+      "outcome": {
+        "value": "superseded",
+        "at": "2026-08-06T08:15:00Z",
+        "by": "review",
+        "note": "A later run replaced the client."
+      }
+    },
+    {
+      "stage": "qc",
+      "kind": "finding",
+      "location": {
+        "path": "src/cart/promotions.ts",
+        "line": 42,
+        "end_line": 48
+      },
+      "description": "A fictional defect in the promotion engine.",
+      "found_by": [
+        "lens-A"
+      ],
+      "lens_impact_guess": "high",
+      "check": {
+        "verdict": "rejected",
+        "origin": "new",
+        "impact": "medium",
+        "confidence": "high",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "Reproduced with a two-item cart."
+          }
+        ],
+        "checker": "checker M-1"
+      },
+      "decision_type": null,
+      "routed_from": null,
+      "marks": [],
+      "recommendation": null,
+      "if_unfixed": null,
+      "triage": null,
+      "outcome": null,
+      "id": "F-10",
+      "key": "M-7",
+      "title": "Claimed race in the promotion cache",
+      "rule": "R1",
+      "route": "audit"
+    },
+    {
+      "stage": "testing",
+      "kind": "finding",
+      "location": {
+        "path": "src/cart/promotions.ts",
+        "line": 42,
+        "end_line": 48
+      },
+      "description": "A fictional defect in the promotion engine.",
+      "found_by": [
+        "lens-C"
+      ],
+      "lens_impact_guess": "high",
+      "check": {
+        "verdict": "real",
+        "origin": "new",
+        "impact": "high",
+        "confidence": "high",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "Reproduced with a two-item cart."
+          }
+        ],
+        "checker": "checker M-1"
+      },
+      "decision_type": null,
+      "routed_from": null,
+      "marks": [],
+      "recommendation": null,
+      "if_unfixed": {
+        "action": "fix",
+        "confidence": "high",
+        "why": "The fictional fix keeps the cart total consistent with the receipt.",
+        "alternatives": [
+          {
+            "action": "accept",
+            "means": "Choosing accept leaves the fictional behaviour as it is."
+          },
+          {
+            "action": "defer",
+            "means": "Choosing defer leaves the fictional behaviour as it is."
+          }
+        ],
+        "would_change": "The promotion total shown at checkout.",
+        "evidence": [
+          {
+            "ref": "src/cart/promotions.ts:42",
+            "note": "The discount is applied twice."
+          }
+        ],
+        "by": "checker M-1",
+        "by_role": "checker",
+        "source": "factory"
+      },
+      "triage": null,
+      "outcome": {
+        "value": "fixed-in-testing",
+        "at": "2026-08-04T13:45:00Z",
+        "by": "finalize",
+        "note": null
+      },
+      "id": "F-11",
+      "key": "M-1",
+      "round": 1,
+      "title": "Gift message lost on promotion change",
+      "rule": "R2",
+      "route": "triage",
+      "testing": {
+        "status": "fixed",
+        "commits": [
+          "c3d4e5f"
+        ],
+        "note": "Kept the message across recalculation.",
+        "round": 1
+      }
+    }
+  ]
+}

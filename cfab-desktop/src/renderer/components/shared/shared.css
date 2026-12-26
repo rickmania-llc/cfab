@@ -1,0 +1,1215 @@
+/*
+ * D:8 shared-primitives component styles (RD d8-shared-primitives). Plain
+ * CSS classes for the pseudo-class/animation states an inline `style` object
+ * can't express (`:hover`, `:focus-visible`, keyframes) -- co-located with
+ * the module the same way `dockviewTheme.css`/`chrome.css` are co-located
+ * with `workbench/` (pre-flight finding: this scaffold has no Tailwind).
+ * Every color value below is a `var(--cfab-*)` reference into
+ * `tokens.css` (+ D:7's base five) -- never an ad-hoc hex/rgb literal.
+ *
+ * Grows one section per requirement, each section header naming the RD
+ * requirement it backs.
+ */
+
+/* ------------------------------------------------------------------ */
+/* R1 -- StatusBadge / ProgressBadge                                    */
+/* ------------------------------------------------------------------ */
+.cfab-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.cfab-badge--clickable {
+  cursor: pointer;
+}
+
+.cfab-badge--clickable:hover {
+  filter: brightness(1.25);
+}
+
+.cfab-badge--clickable:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: 2px;
+}
+
+@keyframes cfab-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cfab-spin {
+  animation: cfab-spin 0.8s linear infinite;
+}
+
+.cfab-progress-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cfab-progress-badge__label {
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+  width: 56px;
+}
+
+.cfab-progress-badge__track {
+  width: 64px;
+  height: 6px;
+  background: var(--cfab-muted);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.cfab-progress-badge__fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.2s ease;
+}
+
+.cfab-progress-badge__count {
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+/* ------------------------------------------------------------------ */
+/* R1 -- StatusFilter / ViewToggle (the shared segmented-toggle base)   */
+/* ------------------------------------------------------------------ */
+.cfab-segmented {
+  display: inline-flex;
+  align-items: center;
+  background: var(--cfab-muted);
+  border-radius: 8px;
+  padding: 4px;
+  gap: 2px;
+}
+
+.cfab-segmented__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  /* Clip on a narrow dock rather than wrapping a label to two lines. */
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.cfab-segmented__btn:hover {
+  color: var(--cfab-foreground);
+}
+
+.cfab-segmented__btn--active {
+  background: var(--cfab-background);
+  color: var(--cfab-foreground);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--cfab-shadow) 30%, transparent);
+}
+
+.cfab-segmented__btn:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* R1 -- Tabs (in-document -- must read distinct from Dockview tabs)   */
+/* ------------------------------------------------------------------ */
+.cfab-tabs {
+  display: flex;
+  flex-direction: column;
+}
+
+.cfab-tabs__list {
+  display: flex;
+  /* The strip must never compress when the tab body is tall -- panels
+     handle their own scrolling (see each consumer's `__panel` override). */
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--cfab-border);
+  background: color-mix(in oklch, var(--cfab-muted) 30%, transparent);
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+  overflow: hidden;
+}
+
+.cfab-tabs__tab {
+  padding: 10px 16px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.cfab-tabs__tab:hover {
+  color: var(--cfab-foreground);
+  background: color-mix(in oklch, var(--cfab-muted) 50%, transparent);
+}
+
+.cfab-tabs__tab--active {
+  color: var(--cfab-primary);
+  border-bottom-color: var(--cfab-primary);
+  background: var(--cfab-background);
+}
+
+.cfab-tabs__tab:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: -2px;
+}
+
+.cfab-tabs__panel {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* R1 -- Skeletons (MarkdownSkeleton / CardSkeleton) + EmptyState       */
+/* ------------------------------------------------------------------ */
+@keyframes cfab-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.cfab-skeleton-bar {
+  display: block;
+  background: var(--cfab-muted);
+  border-radius: 6px;
+  animation: cfab-pulse 1.5s ease-in-out infinite;
+}
+
+.cfab-skeleton-bar--pill {
+  border-radius: 9999px;
+}
+
+.cfab-markdown-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cfab-card-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.cfab-card-skeleton {
+  background: var(--cfab-card);
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cfab-card-skeleton__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cfab-card-skeleton__row--end {
+  justify-content: flex-end;
+}
+
+.cfab-card-skeleton__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cfab-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 48px 16px;
+  gap: 8px;
+}
+
+.cfab-empty-state__icon {
+  color: var(--cfab-muted-foreground);
+  opacity: 0.5;
+  margin-bottom: 4px;
+}
+
+.cfab-empty-state__message {
+  color: var(--cfab-muted-foreground);
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.cfab-empty-state__hint {
+  color: var(--cfab-muted-foreground);
+  opacity: 0.8;
+  font-size: 0.75rem;
+  margin: 0;
+}
+
+/* R-I5 (d16-desktop-punch-list) -- the optional action slot (e.g. "+ New session"). */
+.cfab-empty-state__action {
+  margin-top: 8px;
+}
+
+/* ------------------------------------------------------------------ */
+/* R3 -- EntityChip                                                     */
+/* ------------------------------------------------------------------ */
+.cfab-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--cfab-border);
+  background: var(--cfab-muted);
+  color: var(--cfab-foreground);
+  font-size: 0.75rem;
+  font-family: inherit;
+  line-height: 1.4;
+  cursor: pointer;
+  max-width: 100%;
+}
+
+.cfab-chip:hover {
+  background: color-mix(in oklch, var(--cfab-primary) 15%, var(--cfab-muted));
+  border-color: var(--cfab-primary);
+}
+
+.cfab-chip:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: 2px;
+}
+
+.cfab-chip__icon {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-chip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-chip__tooltip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  flex-direction: column;
+  gap: 2px;
+  min-width: max-content;
+  max-width: 320px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--cfab-border);
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+  font-size: 0.75rem;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--cfab-shadow) 35%, transparent);
+  white-space: normal;
+}
+
+.cfab-chip:hover .cfab-chip__tooltip,
+.cfab-chip:focus-visible .cfab-chip__tooltip,
+.cfab-chip:focus-within .cfab-chip__tooltip {
+  display: flex;
+}
+
+.cfab-chip__breadcrumb {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-chip__status {
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------------ */
+/* R6 -- ContextMenu                                                    */
+/* ------------------------------------------------------------------ */
+.cfab-context-menu {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--cfab-border);
+  background: var(--cfab-card);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--cfab-shadow) 40%, transparent);
+}
+
+.cfab-context-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cfab-context-menu__item:hover:not(:disabled),
+.cfab-context-menu__item:focus-visible {
+  background: var(--cfab-muted);
+  outline: none;
+}
+
+.cfab-context-menu__item:disabled {
+  color: var(--cfab-muted-foreground);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.cfab-context-menu__item--destructive {
+  color: var(--cfab-destructive);
+}
+
+.cfab-context-menu__item--destructive:hover:not(:disabled),
+.cfab-context-menu__item--destructive:focus-visible {
+  background: color-mix(in oklch, var(--cfab-destructive) 15%, transparent);
+}
+
+.cfab-context-menu__divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--cfab-border);
+}
+
+/* ------------------------------------------------------------------ */
+/* R7 -- ConfirmDialog                                                  */
+/* ------------------------------------------------------------------ */
+.cfab-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cfab-backdrop);
+}
+
+.cfab-dialog {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 16px;
+  border-radius: 8px;
+  border: 1px solid var(--cfab-border);
+  background: var(--cfab-card);
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--cfab-shadow) 50%, transparent);
+}
+
+.cfab-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--cfab-border);
+}
+
+.cfab-dialog__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cfab-dialog__title-icon {
+  color: var(--cfab-destructive);
+}
+
+.cfab-dialog__title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+}
+
+.cfab-dialog__close {
+  display: flex;
+  border: none;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-dialog__close:hover:not(:disabled) {
+  color: var(--cfab-foreground);
+}
+
+.cfab-dialog__close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cfab-dialog__body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cfab-dialog__message {
+  font-size: 0.8125rem;
+  color: var(--cfab-foreground);
+}
+
+.cfab-dialog__error {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--cfab-destructive) 12%, transparent);
+  color: var(--cfab-destructive);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.cfab-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cfab-dialog__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: none;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.cfab-dialog__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cfab-dialog__btn--cancel {
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-dialog__btn--cancel:hover:not(:disabled) {
+  color: var(--cfab-foreground);
+}
+
+.cfab-dialog__btn--destructive {
+  background: var(--cfab-destructive);
+  color: var(--cfab-destructive-foreground);
+}
+
+.cfab-dialog__btn--destructive:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.cfab-dialog__btn--primary {
+  background: var(--cfab-primary);
+  color: var(--cfab-background);
+}
+
+.cfab-dialog__btn--primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.cfab-dialog__btn--secondary {
+  border: 1px solid var(--cfab-border);
+  background: transparent;
+  color: var(--cfab-foreground);
+}
+
+.cfab-dialog__btn--secondary:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--cfab-foreground) 8%, transparent);
+}
+
+.cfab-dialog__btn:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* R8 -- ToastLayer                                                     */
+/* ------------------------------------------------------------------ */
+.cfab-toast-stack {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  max-width: 360px;
+  pointer-events: none;
+}
+
+@keyframes cfab-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cfab-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--cfab-border);
+  border-left: 3px solid var(--cfab-status-neutral);
+  background: var(--cfab-card);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--cfab-shadow) 40%, transparent);
+  pointer-events: auto;
+  animation: cfab-toast-in 0.15s ease-out;
+}
+
+.cfab-toast--success {
+  border-left-color: var(--cfab-status-success);
+}
+
+.cfab-toast--error {
+  border-left-color: var(--cfab-status-error);
+}
+
+.cfab-toast--warning {
+  border-left-color: var(--cfab-status-warning);
+}
+
+.cfab-toast--info {
+  border-left-color: var(--cfab-status-active);
+}
+
+.cfab-toast__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.cfab-toast--success .cfab-toast__icon {
+  color: var(--cfab-status-success);
+}
+
+.cfab-toast--error .cfab-toast__icon {
+  color: var(--cfab-status-error);
+}
+
+.cfab-toast--warning .cfab-toast__icon {
+  color: var(--cfab-status-warning);
+}
+
+.cfab-toast--info .cfab-toast__icon {
+  color: var(--cfab-status-active);
+}
+
+.cfab-toast__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.cfab-toast__message {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--cfab-foreground);
+}
+
+.cfab-toast__details {
+  margin-top: 6px;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-toast__details summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.cfab-toast__details-pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--cfab-muted);
+  color: var(--cfab-foreground);
+  font-size: 0.6875rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.cfab-toast__dismiss {
+  flex-shrink: 0;
+  display: flex;
+  border: none;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-toast__dismiss:hover {
+  color: var(--cfab-foreground);
+}
+
+.cfab-toast__dismiss:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* R9 -- SearchField                                                    */
+/* ------------------------------------------------------------------ */
+.cfab-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--cfab-border);
+  background: var(--cfab-muted);
+  /* Shrink with a narrow container (navigator docks) instead of holding
+     the input's intrinsic ~20ch width and forcing overflow -- the input
+     itself already carries `flex: 1; min-width: 0`. */
+  min-width: 0;
+}
+
+.cfab-search:focus-within {
+  border-color: var(--cfab-primary);
+  outline: 2px solid color-mix(in oklch, var(--cfab-primary) 30%, transparent);
+  outline-offset: 0;
+}
+
+.cfab-search__icon {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-search__input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font-size: 0.8125rem;
+  font-family: inherit;
+  outline: none;
+}
+
+.cfab-search__input::placeholder {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-search__clear {
+  flex-shrink: 0;
+  display: flex;
+  border: none;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-search__clear:hover {
+  color: var(--cfab-foreground);
+}
+
+/* ------------------------------------------------------------------ */
+/* R5 -- DiffBlock                                                      */
+/* ------------------------------------------------------------------ */
+.cfab-diff {
+  margin-bottom: 16px;
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid var(--cfab-border);
+  background: color-mix(in oklch, var(--cfab-background) 60%, var(--cfab-card) 40%);
+  font-size: 0.8125rem;
+}
+
+.cfab-diff__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--cfab-font-mono);
+  line-height: 1.4;
+}
+
+.cfab-diff__file-header {
+  background: var(--cfab-muted);
+  padding: 6px 12px;
+  border-top: 1px solid var(--cfab-border);
+}
+
+.cfab-diff__file-header--viewed {
+  opacity: 0.6;
+}
+
+.cfab-diff__file-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  /* Sits inside the monospace diff table, so it cannot just inherit the UI font. */
+  font-family: var(--cfab-font-ui);
+}
+
+.cfab-diff__file-label {
+  font-weight: 600;
+  color: var(--cfab-foreground);
+  overflow-wrap: anywhere;
+}
+
+.cfab-diff__file-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.cfab-diff__additions {
+  color: var(--cfab-status-success);
+}
+
+.cfab-diff__deletions {
+  color: var(--cfab-status-error);
+}
+
+.cfab-diff__viewed-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-diff__hunk {
+  padding: 2px 12px;
+  background: color-mix(in oklch, var(--cfab-primary) 10%, transparent);
+  color: color-mix(in oklch, var(--cfab-primary) 80%, var(--cfab-foreground));
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.cfab-diff__meta {
+  padding: 2px 12px;
+  color: color-mix(in oklch, var(--cfab-muted-foreground) 60%, transparent);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.cfab-diff__row--add {
+  background: color-mix(in oklch, var(--cfab-status-success) 10%, transparent);
+}
+
+.cfab-diff__row--del {
+  background: color-mix(in oklch, var(--cfab-status-error) 10%, transparent);
+}
+
+.cfab-diff__gutter {
+  width: 1%;
+  user-select: none;
+  white-space: nowrap;
+  padding: 0 8px;
+  text-align: right;
+  vertical-align: top;
+  color: color-mix(in oklch, var(--cfab-muted-foreground) 50%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.cfab-diff__gutter--new {
+  border-right: 1px solid var(--cfab-border);
+}
+
+.cfab-diff__text {
+  white-space: pre;
+  padding: 0 16px 0 12px;
+  vertical-align: top;
+  color: color-mix(in oklch, var(--cfab-foreground) 90%, transparent);
+}
+
+.cfab-diff__text--add {
+  color: var(--cfab-status-success);
+}
+
+.cfab-diff__text--del {
+  color: var(--cfab-status-error);
+}
+
+/* ------------------------------------------------------------------ */
+/* R5 -- MarkdownViewer + LiveReloadBar                                 */
+/* ------------------------------------------------------------------ */
+.cfab-markdown {
+  color: color-mix(in oklch, var(--cfab-foreground) 90%, transparent);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.cfab-markdown__h1 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: var(--cfab-foreground);
+  border-bottom: 1px solid var(--cfab-border);
+  padding-bottom: 8px;
+  margin: 0 0 16px;
+}
+
+.cfab-markdown__h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+  border-bottom: 1px solid color-mix(in oklch, var(--cfab-border) 50%, transparent);
+  padding-bottom: 4px;
+  margin: 24px 0 12px;
+}
+
+.cfab-markdown__h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+  margin: 20px 0 8px;
+}
+
+.cfab-markdown__h4 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+  margin: 16px 0 8px;
+}
+
+.cfab-markdown__h5 {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+  margin: 12px 0 4px;
+}
+
+.cfab-markdown__h6 {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--cfab-muted-foreground);
+  margin: 12px 0 4px;
+}
+
+.cfab-markdown__p {
+  margin: 0 0 16px;
+}
+
+.cfab-markdown__link {
+  color: var(--cfab-primary);
+  text-decoration: none;
+}
+
+.cfab-markdown__link:hover {
+  text-decoration: underline;
+}
+
+.cfab-markdown__external-glyph {
+  font-size: 0.6875rem;
+  margin-left: 2px;
+}
+
+.cfab-markdown__link-chip {
+  vertical-align: middle;
+}
+
+.cfab-markdown__citation {
+  color: var(--cfab-primary);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cfab-markdown__citation:hover {
+  text-decoration: underline;
+}
+
+.cfab-markdown__citation--unresolved {
+  text-decoration: underline dotted;
+  text-decoration-color: var(--cfab-muted-foreground);
+  cursor: help;
+}
+
+.cfab-markdown__inert-link {
+  color: var(--cfab-muted-foreground);
+  text-decoration: underline dotted;
+}
+
+.cfab-markdown__ul,
+.cfab-markdown__ol {
+  margin: 0 0 16px;
+  padding-left: 24px;
+}
+
+.cfab-markdown__li {
+  margin-bottom: 4px;
+}
+
+.cfab-markdown__inline-code {
+  background: var(--cfab-muted);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  font-family: var(--cfab-font-mono);
+  color: var(--cfab-foreground);
+}
+
+.cfab-markdown__pre {
+  background: color-mix(in oklch, var(--cfab-background) 60%, var(--cfab-card) 40%);
+  border-radius: 8px;
+  padding: 12px;
+  overflow-x: auto;
+  margin: 0 0 16px;
+  font-size: 0.8125rem;
+}
+
+.cfab-markdown__blockquote {
+  border-left: 3px solid color-mix(in oklch, var(--cfab-primary) 50%, transparent);
+  padding-left: 12px;
+  margin: 0 0 16px;
+  font-style: italic;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-markdown__table-wrap {
+  overflow-x: auto;
+  margin: 0 0 16px;
+}
+
+.cfab-markdown__table {
+  min-width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+}
+
+.cfab-markdown__thead {
+  background: color-mix(in oklch, var(--cfab-muted) 50%, transparent);
+}
+
+.cfab-markdown__tbody tr {
+  border-top: 1px solid var(--cfab-border);
+}
+
+.cfab-markdown__tr:hover {
+  background: color-mix(in oklch, var(--cfab-muted) 30%, transparent);
+}
+
+.cfab-markdown__th {
+  text-align: left;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+  border-bottom: 1px solid var(--cfab-border);
+}
+
+.cfab-markdown__td {
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+}
+
+.cfab-markdown__hr {
+  border: none;
+  border-top: 1px solid var(--cfab-border);
+  margin: 24px 0;
+}
+
+.cfab-markdown__img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin: 16px 0;
+}
+
+.cfab-markdown__img-placeholder {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px dashed var(--cfab-border);
+  border-radius: 4px;
+  color: var(--cfab-muted-foreground);
+  font-size: 0.75rem;
+}
+
+.cfab-markdown__checkbox {
+  margin-right: 8px;
+}
+
+.cfab-markdown__strong {
+  font-weight: 600;
+  color: var(--cfab-foreground);
+}
+
+.cfab-markdown__em {
+  font-style: italic;
+}
+
+.cfab-markdown__del {
+  text-decoration: line-through;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-livereload-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklch, var(--cfab-primary) 40%, var(--cfab-border));
+  background: color-mix(in oklch, var(--cfab-primary) 12%, transparent);
+  color: var(--cfab-foreground);
+  font-size: 0.75rem;
+}
+
+@keyframes cfab-livereload-flash {
+  0% {
+    background: color-mix(in oklch, var(--cfab-primary) 35%, transparent);
+  }
+  100% {
+    background: color-mix(in oklch, var(--cfab-primary) 12%, transparent);
+  }
+}
+
+.cfab-livereload-bar--flash {
+  animation: cfab-livereload-flash 1.2s ease-out;
+}
+
+/* Minimal rehype-highlight token palette -- the retired app's own two named
+   tokens (keyword/string) ported verbatim; the remaining common categories
+   reuse existing status tokens rather than a full syntax theme. */
+.hljs {
+  color: color-mix(in oklch, var(--cfab-foreground) 90%, transparent);
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal {
+  color: var(--cfab-hljs-keyword);
+}
+
+.hljs-string,
+.hljs-attr {
+  color: var(--cfab-hljs-string);
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--cfab-muted-foreground);
+  font-style: italic;
+}
+
+.hljs-number {
+  color: var(--cfab-status-milestone);
+}
+
+.hljs-title,
+.hljs-title.function_,
+.hljs-title.class_ {
+  color: var(--cfab-status-active);
+}
+
+.hljs-built_in,
+.hljs-type {
+  color: var(--cfab-status-dev-frd);
+}
+
+/* Mini badges and VerdictBadge */
+
+.cfab-mini-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.625rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.cfab-mini-badge--success {
+  color: var(--cfab-status-success);
+  background: var(--cfab-status-success-bg);
+}
+
+.cfab-mini-badge--warning {
+  color: var(--cfab-status-warning);
+  background: var(--cfab-status-warning-bg);
+}
+
+.cfab-mini-badge--error {
+  color: var(--cfab-status-error);
+  background: var(--cfab-status-error-bg);
+}
+
+.cfab-mini-badge--cyan {
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--cfab-status-dev-frd);
+  background: var(--cfab-status-dev-frd-bg);
+}
+
+.cfab-mini-badge--neutral {
+  color: var(--cfab-status-neutral);
+  background: var(--cfab-status-neutral-bg);
+}
+
+.cfab-mini-badge--waiting {
+  color: var(--cfab-status-waiting);
+  background: var(--cfab-status-waiting-bg);
+}
+
+.cfab-mini-badge--muted {
+  color: var(--cfab-muted-foreground);
+  background: var(--cfab-muted);
+}
+
+.cfab-verdict-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cfab-verdict-badge__reason {
+  font-size: 0.625rem;
+  color: var(--cfab-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

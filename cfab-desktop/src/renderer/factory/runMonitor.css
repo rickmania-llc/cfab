@@ -1,0 +1,959 @@
+/*
+ * The run-monitor document styles (RD d12-factory-panels R2). Plain CSS
+ * classes (this scaffold has no Tailwind, D:8 pre-flight finding) --
+ * side-effect imported once per consuming component, same convention as
+ * `factory.css`/`featureDetail.css`.
+ */
+
+.cfab-run-detail-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-run-detail-pane__connecting {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cfab-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.cfab-run-detail-pane__connecting-id {
+  font-family: var(--cfab-font-mono);
+}
+
+.cfab-run-detail-pane__tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cfab-run-detail-pane__tabs-list {
+  padding: 0 14px;
+  flex-shrink: 0;
+}
+
+.cfab-run-detail-pane__tab-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cfab-run-detail-pane__panel--scroll {
+  overflow-y: auto;
+  /* This panel scrolls VERTICALLY only. Its children (phase timeline, grids,
+     timing table) fit/wrap to width; the PhaseTimeline's end-labels bleed a
+     few px past their circles (within this panel's 16px padding), which was
+     triggering a spurious horizontal scrollbar at narrow center widths. */
+  overflow-x: hidden;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.cfab-run-detail-pane__panel--log {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ------------------------------------------------------------------ */
+/* RunHeader                                                           */
+/* ------------------------------------------------------------------ */
+
+.cfab-run-header {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--cfab-border);
+  background: color-mix(in oklch, var(--cfab-card) 50%, transparent);
+  flex-shrink: 0;
+}
+
+.cfab-run-header__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.cfab-run-header__identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cfab-run-header__project {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--cfab-foreground);
+}
+
+.cfab-run-header__id {
+  font-family: var(--cfab-font-mono);
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-run-header__cli-badge {
+  font-size: 0.625rem;
+  font-family: var(--cfab-font-mono);
+  text-transform: uppercase;
+  color: var(--cfab-status-dev-frd);
+  background: var(--cfab-status-dev-frd-bg);
+  border: 1px solid var(--cfab-status-dev-frd);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.cfab-run-header__error-badge {
+  font-size: 0.625rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--cfab-status-error);
+  background: var(--cfab-status-error-bg);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.cfab-run-header__branch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.6875rem;
+  font-family: var(--cfab-font-mono);
+  color: var(--cfab-muted-foreground);
+  background: var(--cfab-muted);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
+.cfab-run-header__connection {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.6875rem;
+  flex-shrink: 0;
+}
+
+.cfab-run-header__connection--live {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cfab-status-success);
+}
+
+.cfab-run-header__connection--watching {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-run-header__connection--disconnected {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-run-header__meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+  margin-bottom: 8px;
+}
+
+.cfab-run-header__meta-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cfab-run-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cfab-run-header__action {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  font-size: 0.75rem;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  cursor: pointer;
+}
+
+.cfab-run-header__action:hover:not(:disabled) {
+  background: var(--cfab-muted);
+}
+
+.cfab-run-header__action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cfab-run-header__action--destructive {
+  color: var(--cfab-status-error);
+  border-color: var(--cfab-status-error);
+}
+
+/* ------------------------------------------------------------------ */
+/* ArtifactLinksRow                                                    */
+/* ------------------------------------------------------------------ */
+
+.cfab-artifact-links-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--cfab-border);
+  flex-shrink: 0;
+}
+
+.cfab-artifact-links-row__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.6875rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--cfab-border);
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-artifact-links-row__more:hover {
+  background: var(--cfab-muted);
+  color: var(--cfab-foreground);
+}
+
+/* ------------------------------------------------------------------ */
+/* PhaseTimeline                                                       */
+/* ------------------------------------------------------------------ */
+
+.cfab-phase-timeline {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 8px 4px;
+}
+
+.cfab-phase-timeline__step {
+  display: flex;
+  align-items: center;
+  flex: 1;
+}
+
+.cfab-phase-timeline__step:last-child {
+  flex: none;
+}
+
+.cfab-phase-timeline__indicator {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.cfab-phase-timeline__circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--cfab-border);
+  background: var(--cfab-muted);
+}
+
+.cfab-phase-timeline__circle--success {
+  border-color: var(--cfab-status-success);
+  background: var(--cfab-status-success-bg);
+}
+
+.cfab-phase-timeline__circle--warning {
+  border-color: var(--cfab-status-warning);
+  background: var(--cfab-status-warning-bg);
+}
+
+.cfab-phase-timeline__circle--active {
+  border-color: var(--cfab-status-active);
+  background: var(--cfab-status-active-bg);
+}
+
+.cfab-phase-timeline__circle--error {
+  border-color: var(--cfab-status-error);
+  background: var(--cfab-status-error-bg);
+}
+
+.cfab-phase-timeline__circle--future {
+  opacity: 0.6;
+}
+
+.cfab-phase-timeline__icon--success {
+  color: var(--cfab-status-success);
+}
+
+.cfab-phase-timeline__icon--warning {
+  color: var(--cfab-status-warning);
+}
+
+.cfab-phase-timeline__icon--active {
+  color: var(--cfab-status-active);
+}
+
+.cfab-phase-timeline__icon--error {
+  color: var(--cfab-status-error);
+}
+
+.cfab-phase-timeline__icon--future {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-phase-timeline__label {
+  font-size: 0.6875rem;
+  white-space: nowrap;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-phase-timeline__label--success {
+  color: var(--cfab-status-success);
+}
+
+.cfab-phase-timeline__label--warning {
+  color: var(--cfab-status-warning);
+}
+
+.cfab-phase-timeline__label--active {
+  color: var(--cfab-status-active);
+  font-weight: 600;
+}
+
+.cfab-phase-timeline__label--error {
+  color: var(--cfab-status-error);
+  font-weight: 600;
+}
+
+.cfab-phase-timeline__label--future {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-phase-timeline__circle--skipped {
+  border-style: dashed;
+  border-color: var(--cfab-status-neutral);
+  background: transparent;
+}
+
+.cfab-phase-timeline__circle--waiting {
+  border-color: var(--cfab-status-waiting);
+  background: var(--cfab-status-waiting-bg);
+}
+
+.cfab-phase-timeline__circle--neutral {
+  border-style: dashed;
+  border-color: var(--cfab-status-neutral);
+  background: var(--cfab-status-neutral-bg);
+}
+
+.cfab-phase-timeline__circle--indeterminate {
+  animation: cfab-pulse 2s ease-in-out infinite;
+}
+
+.cfab-phase-timeline__icon--skipped,
+.cfab-phase-timeline__icon--neutral,
+.cfab-phase-timeline__label--skipped,
+.cfab-phase-timeline__label--neutral {
+  color: var(--cfab-status-neutral);
+}
+
+.cfab-phase-timeline__icon--waiting,
+.cfab-phase-timeline__label--waiting {
+  color: var(--cfab-status-waiting);
+}
+
+.cfab-phase-timeline__label--waiting {
+  font-weight: 600;
+}
+
+.cfab-phase-timeline__note {
+  max-width: 120px;
+  font-size: 0.625rem;
+  color: var(--cfab-muted-foreground);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-phase-timeline__connector {
+  flex: 1;
+  height: 2px;
+  margin: 0 8px;
+  border-radius: 4px;
+  background: var(--cfab-border);
+}
+
+.cfab-phase-timeline__connector--success {
+  background: var(--cfab-status-success);
+}
+
+.cfab-phase-timeline__connector--warning {
+  background: var(--cfab-status-warning);
+}
+
+/* ------------------------------------------------------------------ */
+/* RequirementGrid / StoryGrid                                         */
+/* ------------------------------------------------------------------ */
+
+.cfab-requirement-grid__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 0;
+  color: var(--cfab-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.cfab-requirement-grid__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.cfab-requirement-grid__title {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--cfab-foreground);
+}
+
+.cfab-requirement-grid__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cfab-requirement-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cfab-requirement-tile:hover:not(:disabled) {
+  background: var(--cfab-muted);
+}
+
+.cfab-requirement-tile:disabled {
+  cursor: default;
+}
+
+.cfab-requirement-tile--current {
+  border-color: color-mix(in oklch, var(--cfab-primary) 50%, transparent);
+  background: color-mix(in oklch, var(--cfab-primary) 6%, transparent);
+  animation: cfab-pulse 2s ease-in-out infinite;
+}
+
+.cfab-requirement-tile__order {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  flex-shrink: 0;
+  background: var(--cfab-muted);
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-requirement-tile__order--complete {
+  background: var(--cfab-status-success-bg);
+  color: var(--cfab-status-success);
+}
+
+.cfab-requirement-tile__order--current {
+  background: color-mix(in oklch, var(--cfab-primary) 20%, transparent);
+  color: var(--cfab-primary);
+}
+
+.cfab-requirement-tile__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-requirement-tile__title--dim {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-requirement-tile__status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.cfab-requirement-tile__status--neutral {
+  color: var(--cfab-status-neutral);
+  background: var(--cfab-status-neutral-bg);
+}
+
+.cfab-requirement-tile__status--active {
+  color: var(--cfab-status-active);
+  background: var(--cfab-status-active-bg);
+}
+
+.cfab-requirement-tile__status--success {
+  color: var(--cfab-status-success);
+  background: var(--cfab-status-success-bg);
+}
+
+.cfab-requirement-tile__status--error {
+  color: var(--cfab-status-error);
+  background: var(--cfab-status-error-bg);
+}
+
+/* ------------------------------------------------------------------ */
+/* LiveLogPanel                                                        */
+/* ------------------------------------------------------------------ */
+
+.cfab-live-log {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cfab-live-log__empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cfab-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.cfab-live-log__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--cfab-border);
+  flex-shrink: 0;
+}
+
+.cfab-live-log__count {
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-live-log__jump {
+  font-size: 0.6875rem;
+  color: var(--cfab-primary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.cfab-live-log__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-family: var(--cfab-font-mono);
+  font-size: 0.6875rem;
+}
+
+.cfab-live-log__list {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cfab-log-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.cfab-log-entry:hover {
+  background: color-mix(in oklch, var(--cfab-muted) 60%, transparent);
+}
+
+.cfab-log-entry--thinking {
+  opacity: 0.75;
+}
+
+.cfab-log-entry__timestamp {
+  flex-shrink: 0;
+  width: 64px;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-log-entry__icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.cfab-log-entry__icon--text {
+  color: var(--cfab-status-active);
+}
+
+.cfab-log-entry__icon--thinking {
+  color: var(--cfab-status-dev-frd);
+}
+
+.cfab-log-entry__icon--tool-call {
+  color: var(--cfab-status-warning);
+}
+
+.cfab-log-entry__icon--result {
+  color: var(--cfab-status-success);
+}
+
+.cfab-log-entry__icon--event {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-log-entry__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.cfab-log-entry__tool-name {
+  font-weight: 600;
+  color: var(--cfab-foreground);
+}
+
+.cfab-log-entry__tool-input {
+  margin-left: 8px;
+  color: var(--cfab-muted-foreground);
+  word-break: break-all;
+}
+
+.cfab-log-entry__thinking {
+  font-style: italic;
+  color: var(--cfab-muted-foreground);
+  word-break: break-all;
+}
+
+.cfab-log-entry__text {
+  color: var(--cfab-foreground);
+  word-break: break-all;
+}
+
+/* ------------------------------------------------------------------ */
+/* SummaryGrid                                                         */
+/* ------------------------------------------------------------------ */
+
+.cfab-summary-grid {
+  display: grid;
+  /* `minmax(0, 1fr)` (not bare `1fr`) so a long unbroken value can never
+     inflate its track past half the pane -- same grid-item-minimum trap
+     the planning card grids hit. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cfab-summary-grid__card {
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--cfab-card);
+}
+
+.cfab-summary-grid__label {
+  margin: 0 0 4px;
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-summary-grid__value {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--cfab-foreground);
+}
+
+.cfab-summary-grid__value-icon {
+  color: var(--cfab-muted-foreground);
+}
+
+/* ------------------------------------------------------------------ */
+/* PhaseTimingTable                                                    */
+/* ------------------------------------------------------------------ */
+
+.cfab-phase-timing-table {
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--cfab-card);
+}
+
+.cfab-phase-timing-table__title {
+  margin: 0 0 8px;
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-phase-timing-table__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cfab-phase-timing-table__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.75rem;
+}
+
+.cfab-phase-timing-table__label {
+  width: 80px;
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-phase-timing-table__cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 90px;
+  color: var(--cfab-foreground);
+}
+
+.cfab-phase-timing-table__row--head {
+  font-size: 0.6875rem;
+}
+
+.cfab-phase-timing-table__row--head .cfab-phase-timing-table__cell,
+.cfab-phase-timing-table__total-note,
+.cfab-phase-timing-table__empty {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-phase-timing-table__row--total {
+  border-top: 1px solid var(--cfab-border);
+  padding-top: 6px;
+  font-weight: 600;
+}
+
+.cfab-phase-timing-table__total-note {
+  font-size: 0.6875rem;
+  font-weight: 400;
+}
+
+.cfab-phase-timing-table__empty {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+/* Paused runs */
+
+.cfab-run-header__paused {
+  font-size: 0.75rem;
+  color: var(--cfab-status-waiting);
+  margin-bottom: 6px;
+}
+
+.cfab-pause-panel {
+  border: 1px solid var(--cfab-status-waiting);
+  background: var(--cfab-status-waiting-bg);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--cfab-foreground);
+}
+
+.cfab-pause-panel__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--cfab-status-waiting);
+}
+
+.cfab-pause-panel__fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+}
+
+.cfab-pause-panel__field {
+  display: contents;
+}
+
+.cfab-pause-panel__field-label {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-pause-panel__field-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cfab-pause-panel__reply {
+  margin: 0;
+}
+
+.cfab-pause-panel__command-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cfab-pause-panel__command {
+  font-family: var(--cfab-font-mono);
+  background: var(--cfab-muted);
+  border-radius: 4px;
+  padding: 2px 6px;
+  user-select: all;
+}
+
+.cfab-pause-panel__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.6875rem;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--cfab-border);
+  background: var(--cfab-background);
+  color: var(--cfab-foreground);
+  cursor: pointer;
+}
+
+.cfab-pause-panel__btn:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-pause-panel__history-title {
+  font-weight: 600;
+  color: var(--cfab-muted-foreground);
+  margin-bottom: 4px;
+}
+
+.cfab-pause-panel__history-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cfab-pause-panel__history-step {
+  font-family: var(--cfab-font-mono);
+}
+
+.cfab-pause-panel__history-meta {
+  color: var(--cfab-muted-foreground);
+}
+
+/* Testing progress and track */
+
+.cfab-run-header__pipeline {
+  font-size: 0.625rem;
+  font-family: var(--cfab-font-mono);
+  color: var(--cfab-status-neutral);
+  background: var(--cfab-status-neutral-bg);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.cfab-run-header__track {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-testing-progress {
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+}
+
+.cfab-testing-progress__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.cfab-testing-progress__line {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-testing-progress__files {
+  font-family: var(--cfab-font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* Cleanup confirmation details */
+
+.cfab-cleanup-body p {
+  margin: 0 0 8px;
+}
+
+.cfab-cleanup-body__details {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-cleanup-body__skeleton {
+  animation: cfab-pulse 1.5s ease-in-out infinite;
+}

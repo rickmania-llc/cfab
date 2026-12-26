@@ -1,0 +1,19 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: CFAB
+Source: https://github.com/rickmania-llc/cfab
+Comment:
+ The package also contains third-party software under its own licences:
+ Electron and Chromium (LICENSE.electron.txt and LICENSES.chromium.html in
+ /opt/CFAB Desktop), the npm packages bundled into the app
+ (resources/THIRD-PARTY-LICENSES.txt there), the Python runtime, libraries
+ and packages bundled into the CLI (THIRD-PARTY-LICENSES.txt in
+ resources/cfab-cli), and the search model all-MiniLM-L6-v2 (LICENSE and
+ NOTICE beside the model).
+
+Files: *
+Copyright: 2026 Rickmania LLC
+License: Apache-2.0
+
+License: Apache-2.0
+ Licensed under the Apache License, Version 2.0. On Debian and Ubuntu the
+ full text is in /usr/share/common-licenses/Apache-2.0.

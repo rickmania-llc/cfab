@@ -1,0 +1,13 @@
+{
+  "id": "helios-gateway",
+  "name": "Helios Gateway",
+  "description": "Fictional payment-gateway simulator; deliberately zero components.",
+  "branch": "main",
+  "indexed_at": "2026-07-01T10:00:00Z",
+  "entry_point": "",
+  "overview": "Fictional overview of Helios Gateway.",
+  "tech_stack": "Go",
+  "components": [],
+  "systems": [],
+  "files": []
+}

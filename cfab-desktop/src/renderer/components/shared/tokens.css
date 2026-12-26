@@ -1,0 +1,77 @@
+/*
+ * The Obsidian fallback for every theme token. `src/shared/themes.ts` is authoritative: each window
+ * applies the saved theme at runtime as inline custom properties on <html>, which override this block.
+ * It exists so the very first paint, and any window whose runtime has not started yet, still resolves
+ * every `--cfab-*` token. Only `:root` may declare theme tokens; a declaration on any other selector
+ * would shadow the runtime theme inside that subtree.
+ */
+:root {
+  --cfab-background: #0a0a0a;
+  --cfab-foreground: #fafafa;
+  --cfab-card: #171717;
+  --cfab-card-foreground: #fafafa;
+  --cfab-primary: #1c69e3;
+  --cfab-primary-foreground: #0a0a0a;
+  --cfab-secondary: #1e1e2e;
+  --cfab-secondary-foreground: #fafafa;
+  --cfab-muted: #27272a;
+  --cfab-muted-foreground: #a1a1aa;
+  --cfab-accent: #1e1e2e;
+  --cfab-accent-foreground: #fafafa;
+  --cfab-destructive: #ef4444;
+  --cfab-border: rgba(255, 255, 255, 0.1);
+  --cfab-ring: #1c69e3;
+  --cfab-sidebar: #0f0f14;
+  --cfab-sidebar-foreground: #fafafa;
+  --cfab-sidebar-border: #1e1e2e;
+  --cfab-status-success: #4ade80;
+  --cfab-status-success-bg: rgba(74, 222, 128, 0.2);
+  --cfab-status-error: #f87171;
+  --cfab-status-error-bg: rgba(248, 113, 113, 0.2);
+  --cfab-status-active: #60a5fa;
+  --cfab-status-active-bg: rgba(96, 165, 250, 0.2);
+  --cfab-status-warning: #fbbf24;
+  --cfab-status-warning-bg: rgba(251, 191, 36, 0.2);
+  --cfab-status-neutral: #9ca3af;
+  --cfab-status-neutral-bg: rgba(156, 163, 175, 0.2);
+  --cfab-status-milestone: #facc15;
+  --cfab-status-milestone-bg: rgba(250, 204, 21, 0.2);
+  --cfab-status-planning: #fb923c;
+  --cfab-status-planning-bg: rgba(251, 146, 60, 0.2);
+  --cfab-status-executed: #34d399;
+  --cfab-status-executed-bg: rgba(52, 211, 153, 0.2);
+  --cfab-status-dev-frd: #22d3ee;
+  --cfab-status-dev-frd-bg: rgba(34, 211, 238, 0.2);
+  --cfab-surface-overlay: #020205;
+  --cfab-surface-elevated: #1e293b;
+  --cfab-surface-inset: #0f172a;
+  --cfab-chrome-border: #334155;
+  --cfab-terminal-bg: #030303;
+  --cfab-terminal-fg: #fafafa;
+  --cfab-terminal-cursor: #1c69e3;
+  --cfab-hljs-keyword: #ff7b72;
+  --cfab-hljs-string: #a5d6ff;
+  --cfab-destructive-foreground: #fafafa;
+  --cfab-status-waiting: #f97315;
+  --cfab-status-waiting-bg: rgba(249, 115, 21, 0.2);
+  --cfab-warning: #b7791f;
+  --cfab-edge-rest-api: #65a7fa;
+  --cfab-edge-websocket: #bc88f4;
+  --cfab-edge-grpc: #58cd78;
+  --cfab-edge-message-queue: #f99549;
+  --cfab-edge-event-stream: #f0bb3b;
+  --cfab-edge-graphql: #f072b3;
+  --cfab-edge-database: #41d2b3;
+  --cfab-edge-file-exchange: #c2c564;
+  --cfab-edge-shared-auth: #54c9e3;
+  --cfab-edge-custom: #9da5b1;
+  --cfab-shadow: #000000;
+  --cfab-backdrop: rgba(0, 0, 0, 0.6);
+  --cfab-scrollbar-thumb: rgba(250, 250, 250, 0.2);
+  --cfab-scrollbar-thumb-hover: rgba(250, 250, 250, 0.35);
+
+  --cfab-font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --cfab-font-mono: 'JetBrains Mono', 'Fira Code', Menlo, Monaco, 'Courier New', monospace;
+  --cfab-font-size-ui: 16px;
+  --cfab-font-size-terminal: 14px;
+}

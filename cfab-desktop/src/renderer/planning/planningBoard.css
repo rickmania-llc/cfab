@@ -1,0 +1,199 @@
+/*
+ * The planning-board panel styles (RD d11-planning-panels R2). Plain CSS
+ * classes (no Tailwind in this scaffold). EpicCard's content model is kept
+ * EXACTLY per the RD -- these classes are a straight visual port of the
+ * web `EpicCard`/`EpicList`, not a restyle.
+ */
+
+.cfab-planning-board {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cfab-planning-board__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--cfab-border);
+  flex-shrink: 0;
+}
+
+.cfab-planning-board__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--cfab-foreground);
+  margin: 0;
+  flex: 1;
+}
+
+/* R-F1 (d16-desktop-punch-list) -- mirrors `epicDetail.css`'s own
+   `.cfab-epic-detail__toolbar button` treatment (the New Quest/New
+   Feature staged-command buttons this affordance's own pattern copies). */
+.cfab-planning-board__new-epic {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.cfab-planning-board__new-epic:hover:not(:disabled) {
+  background: var(--cfab-muted);
+}
+
+.cfab-planning-board__new-epic:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.cfab-epic-card__export {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 3px 5px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  cursor: pointer;
+}
+
+.cfab-epic-card__export:hover:not(:disabled) {
+  background: var(--cfab-muted);
+}
+
+.cfab-epic-card__export:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.cfab-planning-board__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+/* Graph view fills the body edge-to-edge -- ReactFlow owns its own
+   scrolling/panning, so the board must not scroll around it. */
+.cfab-planning-board__body--graph {
+  overflow: hidden;
+  padding: 0;
+}
+
+.cfab-epic-list {
+  display: grid;
+  /* `auto-fill` + `minmax` is CONTAINER-responsive: it fits as many ~300px
+     columns as the board's own width allows. The old viewport `@media`
+     overrides forced 2/3 columns based on the WINDOW width, which overflowed
+     the narrower center panel (a 3rd card clipped + a horizontal scrollbar).
+     Fixed width columns keyed off the panel, not the window. */
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.cfab-epic-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  background: var(--cfab-card);
+  cursor: pointer;
+  /* Grid-item guard: without this, `min-width: auto` lets nowrap content
+     inflate the track past its `minmax` bound (see epicDetail.css). */
+  min-width: 0;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background 400ms ease;
+}
+
+/* Web-parity hover: half-strength primary border + a primary-tinted
+   shadow (`hover:border-primary/50 hover:shadow-lg hover:shadow-primary/5`). */
+.cfab-epic-card:hover {
+  border-color: color-mix(in oklch, var(--cfab-primary) 50%, transparent);
+  box-shadow: 0 4px 14px color-mix(in oklch, var(--cfab-primary) 8%, transparent);
+}
+
+.cfab-epic-card:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+  outline-offset: 2px;
+}
+
+.cfab-epic-card--flash {
+  background: color-mix(in oklch, var(--cfab-primary) 12%, var(--cfab-card));
+}
+
+.cfab-epic-card__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cfab-epic-card__icon {
+  color: var(--cfab-muted-foreground);
+  flex-shrink: 0;
+}
+
+.cfab-epic-card__name {
+  flex: 1;
+  min-width: 0;
+  /* Two-line clamp (the `line-clamp-2` idiom from planning.css's shard
+     titles): a long title wraps to a second line before ellipsizing
+     instead of truncating on one. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 600;
+  /* Web parity: card titles are foreground-colored semibold, larger than
+     the body rows (`text-lg font-semibold` on the retired card). */
+  font-size: 0.9375rem;
+  color: var(--cfab-foreground);
+}
+
+/* The web's icon-led progress rows: Compass beside the quest badge, a
+   Lightbulb beside the stacked feature badges. */
+.cfab-epic-card__progress-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.cfab-epic-card__row-icon {
+  color: var(--cfab-muted-foreground);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.cfab-epic-card__progress-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cfab-epic-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cfab-epic-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}

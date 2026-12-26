@@ -1,0 +1,101 @@
+{
+  "slug": "cart-promotions",
+  "name": "Cart Promotions",
+  "status": "complete",
+  "type": "standard",
+  "created_at": "2026-08-01T09:00:00Z",
+  "updated_at": "2026-08-07T16:20:00Z",
+  "size": "S",
+  "size_details": {
+    "requirements": 2,
+    "codebases": [
+      "atlas-portal"
+    ],
+    "test_surface": "e2e-deployed",
+    "compared_with": [
+      "cart-sync (M)"
+    ]
+  },
+  "quest_refs": [],
+  "related_projects": [
+    "atlas-portal"
+  ],
+  "related_systems": [],
+  "related_integrations": [],
+  "rds": [
+    {
+      "slug": "1-cart-promotions",
+      "name": "Cart Promotions RD",
+      "scope": "atlas-portal",
+      "layer": "full-stack",
+      "status": "complete",
+      "path": "rds/1-cart-promotions.md",
+      "created_at": "2026-08-01T09:00:00Z",
+      "updated_at": "2026-08-01T09:00:00Z"
+    }
+  ],
+  "plans": [
+    {
+      "slug": "1-cart-promotions-plan",
+      "name": "Cart Promotions Plan",
+      "rd_slug": "1-cart-promotions",
+      "status": "complete",
+      "path": "plans/1-cart-promotions-plan.md",
+      "requirements": 2,
+      "executed": false,
+      "created_at": "2026-08-01T09:00:00Z",
+      "updated_at": "2026-08-01T09:00:00Z"
+    }
+  ],
+  "factory_runs": [
+    {
+      "run_id": "run-0138",
+      "plan_slug": "1-cart-promotions-plan",
+      "started_at": "2026-08-01T09:00:00Z",
+      "completed_at": "2026-07-20T10:00:00Z",
+      "status": "completed",
+      "qc_status": "clean",
+      "triage_status": "clean",
+      "qc_report_path": "",
+      "triage_report_path": "",
+      "manual_test_suite_path": "",
+      "manual_test_count": 2,
+      "source": "cli",
+      "pipeline_version": "v2",
+      "deploy_commit": "0a1b2c3",
+      "test_status": "pass",
+      "test_status_reason": null,
+      "test_track": {
+        "id": "track-1",
+        "label": "Staging (shared)"
+      }
+    },
+    {
+      "run_id": "run-0150",
+      "plan_slug": "1-cart-promotions-plan",
+      "started_at": "2026-08-01T09:00:00Z",
+      "completed_at": "2026-08-04T13:45:00Z",
+      "status": "completed",
+      "qc_status": "warnings",
+      "triage_status": "partial",
+      "qc_report_path": "factory-runs/run-0150/qc-report.md",
+      "triage_report_path": "factory-runs/run-0150/triage-report.md",
+      "manual_test_suite_path": "factory-runs/run-0150/e2e.md",
+      "manual_test_count": 2,
+      "source": "cli",
+      "pipeline_version": "v2",
+      "deploy_commit": "0a1b2c3",
+      "test_status": "failing",
+      "test_status_reason": null,
+      "test_track": {
+        "id": "track-1",
+        "label": "Staging (shared)"
+      },
+      "diff_path": "factory-runs/run-0150/DIFF.md",
+      "findings_path": "factory-runs/run-0150/findings.json",
+      "e2e_results_path": "factory-runs/run-0150/e2e-results.json",
+      "test_report_path": "factory-runs/run-0150/test-report.md",
+      "evidence_index_path": "factory-runs/run-0150/evidence/index.json"
+    }
+  ]
+}

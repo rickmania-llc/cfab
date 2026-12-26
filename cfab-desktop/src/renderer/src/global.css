@@ -1,0 +1,69 @@
+/*
+ * Global shell reset, the base stylesheet of all three windows. Each window
+ * root sizes itself to 100vh; without zeroing the UA's default
+ * `body { margin: 8px }` the document is always 100vh + 16px tall, leaving
+ * a permanent page scrollbar at every window size. `overflow: hidden` makes
+ * the shell own all scrolling -- panels scroll themselves; the page never
+ * does (standard desktop-app posture).
+ */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  /* App-wide default text color. Without this, any rule that forgets an
+     explicit `color` inherits the UA default (black) -- near-invisible on
+     a dark theme (the epic/quest/feature/system card titles all shipped
+     that way). Every entry imports `tokens.css`, so the token always
+     resolves. */
+  color: var(--cfab-foreground);
+  /* App-wide canvas color. The UA default canvas is WHITE; every chrome
+     element paints its own `--cfab-card`/`--cfab-background` surface,
+     but the canvas still shows during startup (before React mounts) and in
+     any layout gap -- paint it the theme background so nothing ever
+     flashes/bleeds white. */
+  background: var(--cfab-background);
+}
+
+/* The UI font size scales every rem-sized label; the family is the UI font stack. */
+html {
+  font-size: var(--cfab-font-size-ui);
+}
+
+body {
+  font-family: var(--cfab-font-ui);
+}
+
+/*
+ * App-wide themed scrollbars. Electron renderer = Chromium only, so
+ * `::-webkit-scrollbar` is the whole story (no cross-engine fallback
+ * needed). The UA default paints an opaque LIGHT track rectangle that
+ * glares against a dark theme; instead the track is invisible (the
+ * panel's own surface shows through) and the thumb is a translucent
+ * foreground pill (`--cfab-scrollbar-thumb*`), the same token
+ * dockviewTheme.css's `--dv-tabs-container-scrollbar-color` uses.
+ */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  /* `background-color` (not the `background` shorthand): the hover rule
+     below must not reset `background-clip`. The transparent border +
+     padding-box clip insets the pill from the panel edge. */
+  background-color: var(--cfab-scrollbar-thumb);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--cfab-scrollbar-thumb-hover);
+}

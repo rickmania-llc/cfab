@@ -1,0 +1,259 @@
+.cfab-knowledge-graph {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--cfab-background);
+  /* The per-type edge colors are theme tokens (`tokens.css`); `mixed` is an
+     alias for the muted tone an edge bundling several types falls back to. */
+  --cfab-edge-mixed: var(--cfab-muted-foreground);
+}
+
+.cfab-graph-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--cfab-border);
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+  text-align: center;
+}
+
+.cfab-graph-node--selected {
+  border-color: var(--cfab-primary);
+  box-shadow: 0 0 0 2px var(--cfab-primary);
+}
+
+.cfab-graph-node--entering {
+  animation: cfab-graph-node-enter 1.2s ease-out;
+}
+
+@keyframes cfab-graph-node-enter {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+    box-shadow: 0 0 0 4px var(--cfab-status-active);
+  }
+  60% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.cfab-graph-node__handle {
+  opacity: 0;
+}
+
+.cfab-graph-node__title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.cfab-graph-node__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.cfab-graph-node__name {
+  font-size: 0.75rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-graph-node__slug {
+  max-width: 100%;
+  font-family: var(--cfab-font-mono);
+  font-size: 0.625rem;
+  color: var(--cfab-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-graph-node__branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  font-size: 0.625rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-graph-node__staleness {
+  margin-top: 2px;
+}
+
+.cfab-graph-node__branch > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Edges: one per project pair, clickable. Stroke color and dash come inline
+   from `presentIntegrationEdge`; width and label colors live here so the
+   hover rules can win over them. */
+.cfab-knowledge-graph .react-flow__edge {
+  cursor: pointer;
+}
+
+.cfab-knowledge-graph .react-flow__edge-path {
+  stroke-width: 2px;
+}
+
+.cfab-knowledge-graph .react-flow__edge:hover .react-flow__edge-path {
+  stroke-width: 3px;
+}
+
+.cfab-knowledge-graph .react-flow__edge-textbg {
+  fill: var(--cfab-card);
+  stroke: var(--cfab-border);
+}
+
+.cfab-knowledge-graph .react-flow__edge-text {
+  fill: var(--cfab-muted-foreground);
+  font-size: 0.625rem;
+}
+
+.cfab-knowledge-graph .react-flow__edge:hover .react-flow__edge-text {
+  fill: var(--cfab-foreground);
+}
+
+.cfab-graph-toolbar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--cfab-card);
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  padding: 6px;
+  /* SCROLL FIX: the per-integration-type filter list is unbounded -- cap
+     the overlay to the graph's height and scroll internally rather than
+     letting the tail get clipped by the dockview group. */
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+}
+
+.cfab-graph-toolbar__row {
+  display: flex;
+  gap: 2px;
+}
+
+.cfab-graph-toolbar__row button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cfab-graph-toolbar__row button:hover {
+  background: var(--cfab-muted);
+  color: var(--cfab-foreground);
+}
+
+.cfab-graph-toolbar__edge-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid var(--cfab-border);
+  padding-top: 4px;
+}
+
+.cfab-graph-toolbar__edge-filter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.6875rem;
+  color: var(--cfab-foreground);
+}
+
+.cfab-graph-legend {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--cfab-card);
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.6875rem;
+}
+
+.cfab-graph-legend__title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.cfab-graph-legend__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-graph-legend__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.cfab-graph-legend__edges {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--cfab-border);
+}
+
+.cfab-graph-legend__edge-sample {
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--cfab-muted-foreground);
+}
+
+/* Dark-theme React Flow's own chrome. @xyflow ships a LIGHT default -- its
+   MiniMap renders as a glaring white box in dark mode -- so remap its
+   documented `*-props` theming variables onto this app's oklch tokens.
+   (Mirrors `planning/planningGraph.css` so the two graphs read as one system.) */
+.cfab-knowledge-graph .react-flow {
+  --xy-minimap-background-color-props: var(--cfab-card);
+  --xy-minimap-mask-background-color-props: color-mix(in oklch, var(--cfab-background) 55%, transparent);
+  --xy-minimap-node-background-color-props: var(--cfab-muted-foreground);
+  --xy-controls-button-background-color-props: var(--cfab-card);
+  --xy-controls-button-background-color-hover-props: var(--cfab-border);
+  --xy-controls-button-color-props: var(--cfab-foreground);
+  --xy-controls-button-color-hover-props: var(--cfab-foreground);
+  --xy-controls-button-border-color-props: var(--cfab-border);
+}
+.cfab-knowledge-graph .react-flow__minimap {
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  overflow: hidden;
+}

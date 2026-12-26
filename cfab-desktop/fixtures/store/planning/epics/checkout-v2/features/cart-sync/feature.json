@@ -1,0 +1,72 @@
+{
+  "slug": "cart-sync",
+  "name": "Cart Sync",
+  "status": "executed",
+  "type": "standard",
+  "created_at": "2026-07-01T10:00:00Z",
+  "updated_at": "2026-07-03T15:30:00Z",
+  "executed_at": "2026-07-03T15:30:00Z",
+  "size": "M",
+  "size_details": {
+    "sprint_estimate": "1 sprint",
+    "duration": "~2 weeks"
+  },
+  "quest_refs": [
+    {
+      "slug": "payment-research",
+      "status": "complete",
+      "provides": "Fictional gateway confirmation + cart-sync data model",
+      "grail_path": "../quests/payment-research/grail.md"
+    }
+  ],
+  "related_projects": [
+    "atlas-portal",
+    "meridian-sync"
+  ],
+  "related_systems": [
+    "payment-sync"
+  ],
+  "related_integrations": [
+    "atlas-meridian-sync"
+  ],
+  "rds": [
+    {
+      "slug": "1-atlas-portal",
+      "name": "Atlas Portal -- Cart Sync",
+      "scope": "atlas-portal",
+      "layer": "backend",
+      "status": "complete",
+      "path": "rds/1-atlas-portal.md",
+      "created_at": "2026-07-01T10:00:00Z",
+      "updated_at": "2026-07-01T10:00:00Z"
+    }
+  ],
+  "plans": [
+    {
+      "slug": "1-atlas-portal-plan",
+      "name": "Atlas Portal Cart Sync Implementation Plan",
+      "rd_slug": "1-atlas-portal",
+      "status": "complete",
+      "path": "plans/1-atlas-portal-plan.md",
+      "requirements": 5,
+      "created_at": "2026-07-01T10:00:00Z",
+      "updated_at": "2026-07-01T10:00:00Z"
+    }
+  ],
+  "factory_runs": [
+    {
+      "run_id": "run-0142",
+      "plan_slug": "1-atlas-portal-plan",
+      "started_at": "2026-07-01T10:00:00Z",
+      "completed_at": "2026-07-03T15:30:00Z",
+      "status": "completed",
+      "qc_status": "clean",
+      "triage_status": "clean",
+      "qc_report_path": "factory-runs/run-0142/qc-report.md",
+      "triage_report_path": "factory-runs/run-0142/triage-report.md",
+      "manual_test_suite_path": "factory-runs/run-0142/e2e.md",
+      "manual_test_count": 2,
+      "diff_path": "factory-runs/run-0142/DIFF.md"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "lint": {
+    "enabled": true,
+    "instructions": "npm run lint"
+  },
+  "type_check": {
+    "enabled": true,
+    "instructions": "npm run typecheck"
+  },
+  "unit_tests": {
+    "enabled": true,
+    "instructions": "npm test -- --maxWorkers=4"
+  },
+  "deploy": {
+    "enabled": true,
+    "instructions": "Deploy the dev branch to {BASE_URL} for tenant {TENANT}.",
+    "timeout_minutes": 15
+  },
+  "smoke_test": {
+    "enabled": false,
+    "instructions": ""
+  },
+  "e2e": {
+    "enabled": true,
+    "instructions": "Open {BASE_URL}/cart as the {TENANT} demo user and follow each case."
+  },
+  "manual": {
+    "enabled": false,
+    "instructions": ""
+  },
+  "tracks": [
+    {
+      "id": "track-1",
+      "label": "Staging (shared)",
+      "values": {
+        "BASE_URL": "https://atlas.example.test",
+        "TENANT": "demo"
+      }
+    },
+    {
+      "id": "track-2",
+      "label": "Preview (per branch)",
+      "values": {
+        "BASE_URL": "https://preview.atlas.example.test",
+        "TENANT": "qa"
+      }
+    }
+  ],
+  "files": [
+    {
+      "source": "secrets/atlas-test.json",
+      "dest": "config/test-env.json"
+    }
+  ],
+  "review_notes": "Kept by hand; not read by the factory."
+}

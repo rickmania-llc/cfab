@@ -1,0 +1,52 @@
+{
+  "run_id": "run-0152",
+  "status": "completed",
+  "phase": "complete",
+  "model": "default",
+  "project_name": "atlas-portal",
+  "project_root": "/fictional/repos/atlas-portal",
+  "worktree_path": "/fictional/trees/atlas-portal-0152",
+  "plan_path": "/fictional/.cfab/planning/epics/checkout-v2/features/cart-promotions/plans/1-cart-promotions-plan.md",
+  "base_branch": "main",
+  "dev_branch": "dev-cart-promotions",
+  "started_at": "2026-08-01T09:00:00Z",
+  "completed_at": "2026-08-01T11:30:00Z",
+  "total_cost_usd": 0,
+  "pid": null,
+  "last_seq": 0,
+  "source": "cli",
+  "last_heartbeat_at": "2026-08-01T11:30:00Z",
+  "requirements": [
+    {
+      "id": 1,
+      "title": "Promotion engine",
+      "status": "complete"
+    },
+    {
+      "id": 2,
+      "title": "Promotion display",
+      "status": "complete"
+    }
+  ],
+  "pipeline_version": "v9",
+  "deploy_commit": "0a1b2c3",
+  "epic_slug": "checkout-v2",
+  "feature_slug": "cart-promotions",
+  "rd_slug": "1-cart-promotions",
+  "qc_status": "clean",
+  "triage_status": "clean",
+  "artifacts": {
+    "run-state.json": {
+      "path": "run-state.json",
+      "kind": "run_state"
+    },
+    "qc-report.md": {
+      "path": "qc-report.md",
+      "kind": "qc_report"
+    },
+    "DIFF.md": {
+      "path": "DIFF.md",
+      "kind": "diff_markdown"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "lint": {
+    "enabled": false,
+    "instructions": ""
+  },
+  "type_check": {
+    "enabled": false,
+    "instructions": ""
+  },
+  "unit_tests": {
+    "enabled": false,
+    "instructions": ""
+  },
+  "deploy": {
+    "enabled": false,
+    "instructions": ""
+  },
+  "smoke_test": {
+    "enabled": false,
+    "instructions": ""
+  },
+  "e2e": {
+    "enabled": false,
+    "instructions": ""
+  },
+  "manual": {
+    "enabled": false,
+    "instructions": ""
+  }
+}

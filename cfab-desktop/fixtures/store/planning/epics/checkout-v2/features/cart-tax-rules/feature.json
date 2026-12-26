@@ -1,0 +1,205 @@
+{
+  "slug": "cart-tax-rules",
+  "name": "Cart Tax Rules",
+  "status": "executed",
+  "type": "standard",
+  "created_at": "2026-08-01T09:00:00Z",
+  "updated_at": "2026-08-07T16:20:00Z",
+  "executed_at": "2026-08-07T16:20:00Z",
+  "size": "S",
+  "size_details": {
+    "requirements": 2,
+    "codebases": [
+      "atlas-portal"
+    ],
+    "test_surface": "e2e-deployed",
+    "compared_with": [
+      "cart-sync (M)"
+    ]
+  },
+  "quest_refs": [],
+  "related_projects": [
+    "atlas-portal"
+  ],
+  "related_systems": [],
+  "related_integrations": [],
+  "rds": [
+    {
+      "slug": "1-cart-tax-rules",
+      "name": "Cart Tax Rules RD",
+      "scope": "atlas-portal",
+      "layer": "full-stack",
+      "status": "complete",
+      "path": "rds/1-cart-tax-rules.md",
+      "created_at": "2026-08-01T09:00:00Z",
+      "updated_at": "2026-08-01T09:00:00Z"
+    }
+  ],
+  "plans": [
+    {
+      "slug": "1-cart-tax-rules-plan",
+      "name": "Cart Tax Rules Plan",
+      "rd_slug": "1-cart-tax-rules",
+      "status": "complete",
+      "path": "plans/1-cart-tax-rules-plan.md",
+      "requirements": 2,
+      "executed": true,
+      "created_at": "2026-08-01T09:00:00Z",
+      "updated_at": "2026-08-01T09:00:00Z"
+    }
+  ],
+  "factory_runs": [
+    {
+      "run_id": "run-0139",
+      "plan_slug": "1-cart-tax-rules-plan",
+      "started_at": "2026-08-01T09:00:00Z",
+      "completed_at": "2026-07-21T10:00:00Z",
+      "status": "completed",
+      "qc_status": "clean",
+      "triage_status": "clean",
+      "qc_report_path": "",
+      "triage_report_path": "",
+      "manual_test_suite_path": "",
+      "manual_test_count": 2,
+      "source": "cli",
+      "pipeline_version": "v2",
+      "deploy_commit": "0a1b2c3",
+      "test_status": "fixed",
+      "test_status_reason": null
+    },
+    {
+      "run_id": "run-0140",
+      "plan_slug": "1-cart-tax-rules-plan",
+      "started_at": "2026-08-01T09:00:00Z",
+      "completed_at": "2026-07-22T10:00:00Z",
+      "status": "completed",
+      "qc_status": "bogus",
+      "triage_status": "bogus",
+      "qc_report_path": "",
+      "triage_report_path": "",
+      "manual_test_suite_path": "",
+      "manual_test_count": 2,
+      "source": "cli",
+      "pipeline_version": "v2",
+      "deploy_commit": "0a1b2c3",
+      "test_status": "bogus",
+      "test_status_reason": "an unrecognised verdict"
+    },
+    {
+      "run_id": "run-0146",
+      "plan_slug": "1-cart-tax-rules-plan",
+      "started_at": "2026-08-01T09:00:00Z",
+      "completed_at": "2026-08-01T11:30:00Z",
+      "status": "completed",
+      "qc_status": "warnings",
+      "triage_status": "partial",
+      "qc_report_path": "",
+      "triage_report_path": "",
+      "manual_test_suite_path": "",
+      "manual_test_count": 2,
+      "source": "cli",
+      "pipeline_version": "v2",
+      "deploy_commit": "0a1b2c3",
+      "test_status": "n/a",
+      "test_status_reason": "disabled in test config"
+    },
+    {
+      "run_id": "run-0161",
+      "plan_slug": "1-cart-tax-rules-plan",
+      "started_at": "2026-08-01T09:00:00Z",
+      "completed_at": "2026-08-06T09:00:00Z",
+      "status": "completed",
+      "qc_status": "clean",
+      "triage_status": "clean",
+      "qc_report_path": "",
+      "triage_report_path": "",
+      "manual_test_suite_path": "",
+      "manual_test_count": 2,
+      "source": "cli",
+      "pipeline_version": "v2",
+      "deploy_commit": "0a1b2c3",
+      "test_status": "not_run",
+      "test_status_reason": "no runnable case",
+      "sign_off": {
+        "outcome": "approved",
+        "signed_at": "2026-08-06T12:40:00Z",
+        "waivers": [],
+        "run_waiver": "No case could run on the tax sandbox; checked by hand.",
+        "note": null,
+        "by": "reviewer"
+      },
+      "sign_off_history": [
+        {
+          "outcome": "approved",
+          "signed_at": "2026-08-06T12:40:00Z",
+          "waivers": [],
+          "run_waiver": "No case could run on the tax sandbox; checked by hand.",
+          "note": null,
+          "by": "reviewer"
+        }
+      ]
+    },
+    {
+      "run_id": "run-0160",
+      "plan_slug": "1-cart-tax-rules-plan",
+      "started_at": "2026-08-01T09:00:00Z",
+      "completed_at": "2026-08-07T16:20:00Z",
+      "status": "completed",
+      "qc_status": "warnings",
+      "triage_status": "partial",
+      "qc_report_path": "factory-runs/run-0160/qc-report.md",
+      "triage_report_path": "",
+      "manual_test_suite_path": "",
+      "manual_test_count": 2,
+      "source": "cli",
+      "pipeline_version": "v2",
+      "deploy_commit": "0a1b2c3",
+      "test_status": "failing",
+      "test_status_reason": null,
+      "test_track": {
+        "id": "track-1",
+        "label": "Staging (shared)"
+      },
+      "findings_path": "factory-runs/run-0160/findings.json",
+      "e2e_results_path": "factory-runs/run-0160/e2e-results.json",
+      "test_report_path": "factory-runs/run-0160/test-report.md",
+      "evidence_index_path": "factory-runs/run-0160/evidence/index.json",
+      "sign_off": {
+        "outcome": "approved",
+        "signed_at": "2026-08-08T09:00:00Z",
+        "waivers": [
+          {
+            "case": "M-1",
+            "note": "The expected total is being amended."
+          },
+          {
+            "case": "M-5",
+            "note": "Checked on the partner sandbox by hand."
+          }
+        ],
+        "run_waiver": null,
+        "note": "Both failures are known and tracked.",
+        "by": "reviewer"
+      },
+      "sign_off_history": [
+        {
+          "outcome": "approved",
+          "signed_at": "2026-08-08T09:00:00Z",
+          "waivers": [
+            {
+              "case": "M-1",
+              "note": "The expected total is being amended."
+            },
+            {
+              "case": "M-5",
+              "note": "Checked on the partner sandbox by hand."
+            }
+          ],
+          "run_waiver": null,
+          "note": "Both failures are known and tracked.",
+          "by": "reviewer"
+        }
+      ]
+    }
+  ]
+}

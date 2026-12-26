@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "migrated_at": "2026-07-01T10:00:00Z",
+  "legacy_roots": {
+    "atlas-portal": "/fictional/repos/atlas-portal",
+    "meridian-sync": "/fictional/repos/meridian-sync",
+    "helios-gateway": "/fictional/repos/helios-gateway"
+  },
+  "git_remotes_captured": [],
+  "overrides_written": [],
+  "missing_locally": [
+    "atlas-portal",
+    "meridian-sync",
+    "helios-gateway"
+  ]
+}

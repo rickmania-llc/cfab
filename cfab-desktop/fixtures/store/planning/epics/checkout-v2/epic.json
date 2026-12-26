@@ -1,0 +1,76 @@
+{
+  "slug": "checkout-v2",
+  "name": "Checkout Revamp",
+  "status": "active",
+  "created_at": "2026-07-01T10:00:00Z",
+  "updated_at": "2026-07-03T15:30:00Z",
+  "related_projects": [
+    "atlas-portal",
+    "meridian-sync"
+  ],
+  "quests": [
+    {
+      "slug": "payment-research",
+      "name": "Payment Research",
+      "status": "complete"
+    }
+  ],
+  "features": [
+    {
+      "slug": "cart-sync",
+      "name": "Cart Sync",
+      "status": "executed",
+      "type": "standard",
+      "quest_progress": "1/1",
+      "rd_progress": "1/1"
+    },
+    {
+      "slug": "cart-promotions",
+      "name": "Cart Promotions",
+      "status": "complete",
+      "type": "standard",
+      "quest_progress": "0/0",
+      "rd_progress": "1/1"
+    },
+    {
+      "slug": "cart-gift-cards",
+      "name": "Cart Gift Cards",
+      "status": "complete",
+      "type": "standard",
+      "quest_progress": "0/0",
+      "rd_progress": "1/1"
+    },
+    {
+      "slug": "cart-tax-rules",
+      "name": "Cart Tax Rules",
+      "status": "executed",
+      "type": "standard",
+      "quest_progress": "0/0",
+      "rd_progress": "1/1"
+    },
+    {
+      "slug": "cart-wishlist",
+      "name": "Cart Wishlist",
+      "status": "complete",
+      "type": "standard",
+      "quest_progress": "0/0",
+      "rd_progress": "1/1"
+    },
+    {
+      "slug": "cart-notes-dev",
+      "name": "Cart Notes (dev)",
+      "status": "dev_frd",
+      "type": "dev_frd",
+      "quest_progress": "0/0",
+      "rd_progress": "0/0"
+    },
+    {
+      "slug": "cart-export-dev",
+      "name": "Cart Export (dev)",
+      "status": "executed",
+      "type": "dev_frd",
+      "quest_progress": "0/0",
+      "rd_progress": "0/0"
+    }
+  ]
+}

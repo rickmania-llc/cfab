@@ -1,0 +1,36 @@
+{
+  "run_id": "run-0143",
+  "status": "bogus",
+  "phase": "qc",
+  "model": "default",
+  "project_name": "atlas-portal",
+  "project_root": "/fictional/repos/atlas-portal",
+  "worktree_path": "/fictional/trees/atlas-portal-0143",
+  "plan_path": "/fictional/.cfab/planning/epics/checkout-v2/features/cart-promotions/plans/1-cart-promotions-plan.md",
+  "base_branch": "main",
+  "dev_branch": "dev-cart-promotions",
+  "started_at": "2026-08-01T09:00:00Z",
+  "completed_at": null,
+  "total_cost_usd": 0,
+  "pid": null,
+  "last_seq": 0,
+  "source": "cli",
+  "last_heartbeat_at": "2026-08-01T09:00:00Z",
+  "requirements": [
+    {
+      "id": 1,
+      "title": "Promotion engine",
+      "status": "complete"
+    },
+    {
+      "id": 2,
+      "title": "Promotion display",
+      "status": "in_progress"
+    }
+  ],
+  "pipeline_version": "v2",
+  "deploy_commit": "0a1b2c3",
+  "epic_slug": "checkout-v2",
+  "feature_slug": "cart-promotions",
+  "rd_slug": "1-cart-promotions"
+}

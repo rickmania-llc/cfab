@@ -1,0 +1,22 @@
+{
+  "id": "meridian-sync",
+  "name": "Meridian Sync",
+  "description": "Fictional inventory-to-cart reconciliation service.",
+  "branch": "main",
+  "indexed_at": "2026-07-01T10:00:00Z",
+  "entry_point": "src/index.ts",
+  "overview": "Fictional overview of Meridian Sync.",
+  "tech_stack": "Python, fictional-framework",
+  "components": [
+    {
+      "name": "reconciler",
+      "type": "service",
+      "technology": "Python",
+      "description": "Reconciles inventory with cart totals."
+    }
+  ],
+  "systems": [],
+  "files": [
+    "src/index.ts"
+  ]
+}

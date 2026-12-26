@@ -1,0 +1,31 @@
+[project]
+name = "cfab-branch"
+version = "0.1.0"
+description = "CFAB knowledge base branch management"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+authors = [{ name = "Rickmania LLC" }]
+dependencies = [
+    "click>=8.0",
+    "rich>=13.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+]
+
+[project.scripts]
+cfab-branch = "cfab_branch.cli:main"
+
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["cfab_branch*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

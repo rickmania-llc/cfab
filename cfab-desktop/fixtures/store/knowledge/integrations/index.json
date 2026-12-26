@@ -1,0 +1,16 @@
+{
+  "integrations": [
+    {
+      "id": "atlas-meridian-sync",
+      "name": "Atlas <-> Meridian Cart Sync",
+      "description": "Fictional REST integration reconciling cart totals between the two services.",
+      "type": "rest_api",
+      "projects": [
+        "atlas-portal",
+        "meridian-sync"
+      ],
+      "documented_at": "2026-07-01T10:00:00Z",
+      "status": "active"
+    }
+  ]
+}

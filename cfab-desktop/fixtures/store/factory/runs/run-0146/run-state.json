@@ -1,0 +1,135 @@
+{
+  "run_id": "run-0146",
+  "status": "completed",
+  "phase": "triaging",
+  "model": "default",
+  "project_name": "atlas-portal",
+  "project_root": "/fictional/repos/atlas-portal",
+  "worktree_path": "/fictional/trees/atlas-portal-0146",
+  "plan_path": "/fictional/.cfab/planning/epics/checkout-v2/features/cart-tax-rules/plans/1-cart-tax-rules-plan.md",
+  "base_branch": "main",
+  "dev_branch": "dev-cart-tax-rules",
+  "started_at": "2026-08-01T09:00:00Z",
+  "completed_at": "2026-08-01T11:30:00Z",
+  "total_cost_usd": 4.22,
+  "pid": null,
+  "last_seq": 0,
+  "source": "cli",
+  "last_heartbeat_at": "2026-08-01T11:30:00Z",
+  "requirements": [
+    {
+      "id": 1,
+      "title": "Promotion engine",
+      "status": "complete"
+    },
+    {
+      "id": 2,
+      "title": "Promotion display",
+      "status": "complete"
+    }
+  ],
+  "pipeline_version": "v2",
+  "deploy_commit": "0a1b2c3",
+  "epic_slug": "checkout-v2",
+  "feature_slug": "cart-tax-rules",
+  "rd_slug": "1-cart-tax-rules",
+  "qc_status": "warnings",
+  "triage_status": "partial",
+  "phase_timings": {
+    "init": {
+      "started_at": "2026-08-01T09:00:00Z",
+      "elapsed_ms": 60000,
+      "cost_usd": 0.12
+    },
+    "executing": {
+      "started_at": "2026-08-01T09:00:00Z",
+      "elapsed_ms": 1500000,
+      "cost_usd": 2.4
+    },
+    "qc": {
+      "started_at": "2026-08-01T09:00:00Z",
+      "elapsed_ms": 540000,
+      "cost_usd": 1.1
+    },
+    "triaging": {
+      "started_at": "2026-08-01T09:00:00Z",
+      "elapsed_ms": 300000,
+      "cost_usd": 0.6
+    }
+  },
+  "test_status": "n/a",
+  "test_status_reason": "disabled in test config",
+  "test_contract": {
+    "status": "not_applicable",
+    "reason": "no_unit_tests_declared",
+    "sha256": null,
+    "stub_count": 0,
+    "marker_stub_count": null,
+    "stub_ids": [],
+    "category_counts": {},
+    "duplicate_ids": [],
+    "author_attempts": 0,
+    "locked_at": null
+  },
+  "models": {
+    "client": "claude",
+    "config": "default",
+    "config_found": true,
+    "tiers": {
+      "primary": "default",
+      "lens": "default",
+      "verify": "default",
+      "cross_check": null
+    },
+    "lens_waves": 1,
+    "cross_check_enabled": false,
+    "effort": {
+      "init": null,
+      "stub_author": null,
+      "execute": "high",
+      "qc": "high",
+      "triage": null,
+      "contract_checker": null,
+      "tester": null,
+      "fixer": null
+    }
+  },
+  "artifacts": {
+    "run-state.json": {
+      "path": "run-state.json",
+      "kind": "run_state"
+    },
+    "progress.md": {
+      "path": "progress.md",
+      "kind": "progress"
+    },
+    "qc-report.md": {
+      "path": "qc-report.md",
+      "kind": "qc_report"
+    },
+    "findings.json": {
+      "path": "findings.json",
+      "kind": "findings"
+    },
+    "triage-report.md": {
+      "path": "triage-report.md",
+      "kind": "triage_report"
+    },
+    "e2e.md": {
+      "path": "e2e.md",
+      "kind": "manual_tests"
+    },
+    "DIFF.md": {
+      "path": "DIFF.md",
+      "kind": "diff_markdown"
+    },
+    "lens-notes.txt": {
+      "path": "lens-notes.txt",
+      "kind": "other"
+    },
+    "orchestrator.log": {
+      "path": "orchestrator.log",
+      "kind": "other"
+    }
+  }
+}

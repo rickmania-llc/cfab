@@ -1,0 +1,84 @@
+{
+  "run_id": "run-0149",
+  "status": "completed",
+  "phase": "testing",
+  "model": "default",
+  "project_name": "atlas-portal",
+  "project_root": "/fictional/repos/atlas-portal",
+  "worktree_path": "/fictional/trees/atlas-portal-0149",
+  "plan_path": "/fictional/.cfab/planning/epics/checkout-v2/features/cart-gift-cards/plans/1-cart-gift-cards-plan.md",
+  "base_branch": "main",
+  "dev_branch": "dev-cart-gift-cards",
+  "started_at": "2026-08-04T10:00:00Z",
+  "completed_at": "2026-08-04T13:45:00Z",
+  "total_cost_usd": 3.5,
+  "pid": null,
+  "last_seq": 0,
+  "source": "cli",
+  "last_heartbeat_at": "2026-08-04T13:45:00Z",
+  "requirements": [
+    {
+      "id": 1,
+      "title": "Promotion engine",
+      "status": "complete"
+    },
+    {
+      "id": 2,
+      "title": "Promotion display",
+      "status": "complete"
+    }
+  ],
+  "pipeline_version": "v2",
+  "deploy_commit": "0a1b2c3",
+  "epic_slug": "checkout-v2",
+  "feature_slug": "cart-gift-cards",
+  "rd_slug": "1-cart-gift-cards",
+  "qc_status": "clean",
+  "triage_status": "clean",
+  "test_status": "not_run",
+  "test_status_reason": "skipped at an environment pause",
+  "test_track": {
+    "id": "track-1",
+    "label": "Staging (shared)",
+    "values": {
+      "BASE_URL": "https://atlas.example.test",
+      "TENANT": "demo"
+    }
+  },
+  "testing": {
+    "status": "done",
+    "stage": "end",
+    "step": "done",
+    "rounds_used": 0,
+    "last_deploy_head": "a1b2c3d",
+    "placed_files": [],
+    "e2e_lock": null,
+    "pauses": [
+      {
+        "step": "reach",
+        "stage": "initial",
+        "reason": "The staging host does not answer.",
+        "error": "GET https://atlas.example.test timed out after 30s",
+        "tried": "Waited one minute and retried the request.",
+        "check": "Is the staging VPN connected?",
+        "paused_at": "2026-08-04T10:00:00Z",
+        "cleared_at": "2026-08-04T10:20:00Z",
+        "action": "resume"
+      },
+      {
+        "step": "deploy",
+        "stage": "initial",
+        "reason": "The deploy job failed twice.",
+        "error": "GET https://atlas.example.test timed out after 30s",
+        "tried": "Waited one minute and retried the request.",
+        "check": "Is the staging VPN connected?",
+        "paused_at": "2026-08-04T11:00:00Z",
+        "cleared_at": "2026-08-04T11:30:00Z",
+        "action": "skip"
+      }
+    ],
+    "started_at": "2026-08-04T10:00:00Z",
+    "ended_at": "2026-08-04T13:45:00Z"
+  },
+  "testing_pause": null
+}

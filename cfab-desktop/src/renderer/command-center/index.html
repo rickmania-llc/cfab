@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      Backup CSP -- must stay byte-identical to CONTENT_SECURITY_POLICY in
+      src/main/protocol.ts, which sets the same policy as a response header
+      on every app:// response (D:2 R3). This <meta> is a fallback in case a
+      resource is ever served without that header attached. Identical to
+      src/renderer/index.html's own copy -- one shared CSP for both windows
+      (RD d15-command-center R1: "W2 introduces no new privilege").
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CFAB Command Center</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!--
+      Path is root-relative to the electron-vite renderer source root
+      (src/renderer/ -- confirmed against the executed D:2 scaffold: W1's
+      own src/renderer/index.html references "/src/main.tsx", i.e.
+      src/renderer/src/main.tsx relative to that same root), so this
+      resolves to src/renderer/command-center/main.tsx.
+    -->
+    <script type="module" src="/command-center/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,40 @@
+{
+  "id": "atlas-portal",
+  "name": "Atlas Portal",
+  "description": "Fictional customer-facing checkout portal.",
+  "branch": "main",
+  "indexed_at": "2026-07-01T10:00:00Z",
+  "entry_point": "src/main.ts",
+  "overview": "Fictional overview of Atlas Portal.",
+  "tech_stack": "TypeScript, React, fictional-framework",
+  "components": [
+    {
+      "name": "cart-service",
+      "type": "service",
+      "technology": "TypeScript",
+      "description": "Cart totals service."
+    },
+    {
+      "name": "checkout-ui",
+      "type": "frontend",
+      "technology": "React",
+      "description": "Checkout screens."
+    }
+  ],
+  "systems": [
+    {
+      "slug": "payment-sync",
+      "name": "Payment Sync",
+      "description": "Syncs cart totals with the fictional payment gateway.",
+      "entry_points": [
+        "src/main.ts",
+        "src/cart-service/index.ts"
+      ]
+    }
+  ],
+  "files": [
+    "src/main.ts",
+    "src/cart-service/index.ts",
+    "src/checkout-ui/index.tsx"
+  ]
+}

@@ -1,0 +1,60 @@
+.cfab-agent-launch__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  background: var(--cfab-backdrop);
+}
+
+.cfab-agent-launch {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--cfab-shadow) 50%, transparent);
+}
+
+.cfab-agent-launch__header,
+.cfab-agent-launch__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--cfab-border);
+}
+
+.cfab-agent-launch__actions { justify-content: flex-end; border-top: 1px solid var(--cfab-border); border-bottom: 0; }
+.cfab-agent-launch__body { display: grid; gap: 12px; padding: 16px; font-size: 0.75rem; }
+.cfab-agent-launch__body label { display: grid; gap: 5px; color: var(--cfab-muted-foreground); }
+.cfab-agent-launch__body select {
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: var(--cfab-background);
+  color: var(--cfab-foreground);
+  font-size: 0.75rem;
+}
+.cfab-agent-launch__body select:disabled { opacity: 0.7; }
+.cfab-agent-launch__body select:focus-visible { outline: 2px solid var(--cfab-primary); outline-offset: 1px; }
+.cfab-agent-launch__checkbox { display: flex !important; align-items: center; gap: 8px; color: var(--cfab-foreground) !important; }
+.cfab-agent-launch__review { display: grid; gap: 8px; margin: 0; }
+.cfab-agent-launch__review div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+.cfab-agent-launch__review dt { color: var(--cfab-muted-foreground); }
+.cfab-agent-launch__review dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.cfab-agent-launch__error {
+  margin: 0;
+  padding: 8px;
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--cfab-destructive) 12%, transparent);
+  color: var(--cfab-destructive);
+  overflow-wrap: anywhere;
+}
+.cfab-agent-launch__error .cfab-dialog__btn { margin-left: 8px; min-width: 0; padding: 3px 8px; }
+.cfab-agent-launch__body p[role='status'] { margin: 0; color: var(--cfab-muted-foreground); }
+.cfab-agent-launch__refresh { justify-self: start; }

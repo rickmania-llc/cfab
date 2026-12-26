@@ -1,0 +1,232 @@
+/*
+ * The terminal-domain styles (RD d9-terminal-dock; re-homed by
+ * d17-universe-tabs R5).
+ * Plain CSS classes (pre-flight finding, carried from D:8: this scaffold has
+ * no Tailwind) -- co-located with `src/renderer/terminal/`, side-effect
+ * imported from `TerminalDrawer.tsx` (the always-mounted host since D:17 R5
+ * re-homed the terminal out of dockview) and from `TerminalView.tsx`/
+ * `TerminalStatusRow.tsx` -- same convention as `shared/index.ts` importing
+ * `tokens.css`+`shared.css`.
+ *
+ * Grows one section per requirement, each section header naming the RD
+ * requirement it backs (shared.css's own convention).
+ */
+
+.cfab-terminal-view {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--cfab-terminal-bg);
+  border-radius: 4px;
+  padding: 4px;
+}
+
+/* ------------------------------------------------------------------ */
+/* D:9 R3 remnants KEPT after the D:17 R5 re-home: the "process exited"   */
+/* bar and the Command Center button moved hosts (TerminalTabStrip ->     */
+/* TerminalDrawer) unchanged, so their rules move with them. Everything   */
+/* else in the retired R8/R3 sections -- the panel shell, the tab strip,  */
+/* the per-session tabs and their dots, the view stack, the empty-dock    */
+/* spawn button -- went with the components that owned them (the rail's   */
+/* own dot rules live in `workbench/chrome.css`).                         */
+/* ------------------------------------------------------------------ */
+.cfab-terminal-cc-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-terminal-cc-button:hover {
+  color: var(--cfab-foreground);
+  background: var(--cfab-muted);
+}
+
+.cfab-terminal-cc-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.cfab-terminal-exited-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  background: color-mix(in oklch, var(--cfab-destructive) 12%, var(--cfab-card));
+  border-top: 1px solid var(--cfab-border);
+  color: var(--cfab-foreground);
+  font-size: 0.75rem;
+}
+
+.cfab-terminal-exited-bar__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.cfab-terminal-exited-bar__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.cfab-terminal-exited-bar__btn:hover {
+  background: var(--cfab-muted);
+}
+
+/* ------------------------------------------------------------------ */
+/* R5 -- TerminalStatusRow (cwd, EntityChip, uptime) + R4 staged hint    */
+/* ------------------------------------------------------------------ */
+.cfab-terminal-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 4px 10px;
+  background: var(--cfab-card);
+  border-top: 1px solid var(--cfab-border);
+  font-size: 0.6875rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-terminal-status-row__cwd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cfab-font-mono);
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.cfab-terminal-status-row__uptime {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.cfab-terminal-status-row__hint {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--cfab-primary) 15%, transparent);
+  color: var(--cfab-primary);
+}
+
+/* ------------------------------------------------------------------ */
+/* D:17 R5 -- TerminalDrawer (the plain-chrome bottom drawer that        */
+/* replaced the bottom edge dock and its tab bar). One terminal at a     */
+/* time: a header (label + Command Center + Pop out + Kill + minimize),  */
+/* the TerminalView, the exited bar, and the status row -- no tab strip  */
+/* anywhere.                                                             */
+/* The top-edge sash's own rules live beside the activity panel's in     */
+/* `workbench/chrome.css`, since the two are one affordance in two axes. */
+/* ------------------------------------------------------------------ */
+.cfab-terminal-drawer {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-height: 0;
+  background: var(--cfab-terminal-bg);
+  border-top: 1px solid var(--cfab-border);
+}
+
+.cfab-terminal-drawer__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  background: var(--cfab-card);
+  border-bottom: 1px solid var(--cfab-border);
+  font-size: 0.75rem;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-terminal-drawer__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-terminal-drawer__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.cfab-terminal-drawer__minimize,
+.cfab-terminal-drawer__popout,
+.cfab-terminal-drawer__kill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cfab-muted-foreground);
+  cursor: pointer;
+}
+
+.cfab-terminal-drawer__minimize:hover,
+.cfab-terminal-drawer__popout:hover:not(:disabled),
+.cfab-terminal-drawer__kill:hover:not(:disabled) {
+  color: var(--cfab-foreground);
+  background: var(--cfab-muted);
+}
+
+.cfab-terminal-drawer__popout:disabled,
+.cfab-terminal-drawer__kill:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.cfab-terminal-drawer__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.cfab-launch-details {
+  padding: 6px 10px;
+  border-top: 1px solid var(--cfab-border);
+  font-size: 0.6875rem;
+}
+
+.cfab-launch-details summary {
+  cursor: pointer;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-launch-details dl {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 2px;
+}
+
+.cfab-launch-details dl div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 8px;
+}
+
+.cfab-launch-details dt { color: var(--cfab-muted-foreground); }
+.cfab-launch-details dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }

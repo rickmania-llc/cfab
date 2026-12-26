@@ -1,0 +1,28 @@
+{
+  "_doc": "Copy to ~/.cfab/factory/config.json. model_tiers maps the factory's four model tiers to the model identifiers the running harness understands; 'default' (or a missing key/file) means inherit the session model — the zero-config behavior. primary = build-and-judgment agents (execute, QC, triage orchestrators and the stub author); lens = the bug-finding lens agents; verify = the per-finding checkers (and the scope, contract and unresolved checkers), traceability and init; cross_check = the model for one optional generalist sweep that runs beside the lenses — null or absent leaves the sweep off, 'default' turns it on with the session model. lens_waves (1 or 2, default 1) is how many sets of four lenses QC runs. effort sets the reasoning effort of each agent the factory dispatches: default applies to every phase, and a phase key (init, stub_author, execute, qc, triage, contract_checker, tester, fixer) overrides it; the levels are low, medium, high, xhigh and max, and 'inherit' (or a missing key or block) keeps the session's effort. The agents a phase agent dispatches run at that agent's effort. A harness with no effort parameter ignores it. testing.parallel_cases (1 to 4, default 3) is the most test cases the testing phase drives at the same time; 1 drives every case alone, and cases marked exclusive always run alone. Bookkeeping's resolve_models validates every value before a run starts. usage_prices is optional and prices each run's recorded token usage. Its unit is usd_per_million_tokens. Each key under models must equal the model identifier the harness reports, character for character (no prefix or case matching). Every entry needs all five numeric rates — input, cache_write (short-lived cache writes), cache_write_long (extended-lifetime cache writes), cache_read and output — or that model stays unpriced. Without the block, runs still record their token counts, every cost is 0 and the reason is recorded; run-metrics.json keeps per-model rows so such a run can be priced later.",
+  "model_tiers": {
+    "primary": "default",
+    "lens": "default",
+    "verify": "default",
+    "cross_check": null
+  },
+  "lens_waves": 1,
+  "effort": {
+    "default": "inherit"
+  },
+  "testing": {
+    "parallel_cases": 3
+  },
+  "usage_prices": {
+    "unit": "usd_per_million_tokens",
+    "models": {
+      "example-model-id": {
+        "input": 0.0,
+        "cache_write": 0.0,
+        "cache_write_long": 0.0,
+        "cache_read": 0.0,
+        "output": 0.0
+      }
+    }
+  }
+}
