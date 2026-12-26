@@ -12,6 +12,7 @@ coverage.
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 from pathlib import Path
 
@@ -23,7 +24,22 @@ if str(TEMPLATES_FACTORY_DIR) not in sys.path:
 
 
 @pytest.fixture(autouse=True)
-def isolated_client_transcripts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def isolated_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may see, or write to, the agent session that launched the suite."""
+    for name in list(os.environ):
+        if name in ("CFAB_SESSION_ID", "CFAB_SESSIONS", "GEMINI_CONFIG_DIR") or name.startswith(
+                ("CLAUDE", "ANTIGRAVITY")):
+            monkeypatch.delenv(name)
+    runtime = tmp_path / "xdg-runtime"
+    runtime.mkdir(mode=0o700)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg-data"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    monkeypatch.setenv("CFAB_SESSIONS_RECORD", "off")
+
+
+@pytest.fixture(autouse=True)
+def isolated_client_transcripts(isolated_session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Usage adapters resolve their transcript root from the environment; never let one reach the real home."""
     root = tmp_path / "client-config"
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(root))

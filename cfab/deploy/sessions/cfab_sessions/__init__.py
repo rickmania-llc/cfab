@@ -1,0 +1,45 @@
+"""Held agent sessions: the helper, its windows, the records and the list. Standard library only."""
+
+from __future__ import annotations
+
+RECORD_VERSION = 1
+LIVE_VERSION = 1
+PROTO = 1
+MIN_PROTO = 1
+
+# How long each side waits, in seconds. Technical limits, kept together so they can be compared.
+HOOK_LIMIT = 0.5
+HOOK_LOCK_WAIT = 0.2
+HOOK_LIST_WAIT = 0.3
+CLI_LOCK_WAIT = 2.0
+NOTE_LIMIT = 2.0
+HELLO_WAIT = 2.0
+FACTS_WAIT = 1.0
+QUESTION_WAIT = 1.0
+START_WAIT = 5.0
+KILL_WAIT = 5.0
+LAST_OUTPUT_WAIT = 3.0
+END_ANSWER_WAIT = 2.0
+SETTLE_AFTER = 3.0
+WINDOWS_EVERY = 1.0
+REDRAW_AFTER = 0.05
+ESCAPE_WAIT = 0.02
+LOCK_POLL = 0.005
+LOCK_RETRY = 0.05
+
+KEPT_OUTPUT = 1024 * 1024
+WINDOW_QUEUE = 256 * 1024
+AGENT_INPUT = 256 * 1024
+LOG_LIMIT = 256 * 1024
+
+
+def product_version() -> str:
+    """The version text beside the package, written at deployment; a checkout has none."""
+    import os
+
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "version")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read(80).strip() or "0.0.0.dev0"
+    except OSError:
+        return "0.0.0.dev0"

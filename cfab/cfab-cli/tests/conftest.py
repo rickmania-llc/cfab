@@ -12,7 +12,9 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -83,6 +85,32 @@ def _isolate_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg-data"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
     monkeypatch.delenv("CFAB_EMBED_THREADS", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_sessions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Private session folders and no recording; the runtime folder is short, as a socket's path is limited."""
+    for key in _FENCE_MODULE.session_variables(os.environ):
+        monkeypatch.delenv(key)
+    runtime = tempfile.mkdtemp(prefix="cfs-")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", runtime)
+    monkeypatch.setenv("CFAB_SESSIONS_RECORD", "off")
+    monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
+    yield
+    shutil.rmtree(runtime, ignore_errors=True)
+
+
+@pytest.fixture
+def session_lab(tmp_path: Path):
+    """A sandbox for helpers, windows and agents that ends what it started and reports what outlived the test."""
+    from tests.session_lab import SessionLab
+
+    lab = SessionLab(tmp_path)
+    yield lab
+    outlived = lab.close()
+    if outlived:
+        pytest.fail("a helper outlived the test: " + ", ".join(outlived), pytrace=False)
 
 
 @pytest.fixture

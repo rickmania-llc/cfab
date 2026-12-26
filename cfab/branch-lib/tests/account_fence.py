@@ -18,8 +18,11 @@ import threading
 from pathlib import Path
 from typing import Iterable, Iterator, Mapping, Optional
 
-HOME_NAMES = (".cfab", ".cfab-branches", ".claude", ".agents", ".codex")
+HOME_NAMES = (".cfab", ".cfab-branches", ".claude", ".agents", ".codex", ".gemini", ".bashrc", ".zshrc",
+              ".config/cfab", ".local/share/cfab/sessions", ".local/state/cfab")
 SCRUBBED_VARS = ("CFAB_DIR", "CODEX_HOME", "CLAUDE_CONFIG_DIR")
+SESSION_VARS = ("CFAB_SESSION_ID", "CFAB_SESSIONS", "GEMINI_CONFIG_DIR")
+AGENT_PREFIXES = ("CLAUDE", "ANTIGRAVITY")
 DROPPED_MODULE_PREFIXES = ("cfab_cli", "cfab_branch")
 
 # The repository the tests run from: <repo>/cfab/branch-lib/tests/account_fence.py.
@@ -56,6 +59,11 @@ _PATH_EVENTS: dict[str, int] = {
     "shutil.unpack_archive": 2,
     "sqlite3.connect": 1,
 }
+
+
+def session_variables(environ: Mapping[str, str]) -> list[str]:
+    """The names in *environ* that say which agent session a process runs in."""
+    return [name for name in environ if name in SESSION_VARS or name.startswith(AGENT_PREFIXES)]
 
 
 class FenceViolation(PermissionError):
@@ -95,6 +103,8 @@ class AccountFence:
         for home in sorted(homes):
             for name in HOME_NAMES:
                 self.protect(os.path.join(home, name))
+        if self.recorded.get("uid") is not None:
+            self.protect(f"/run/user/{self.recorded['uid']}/cfab")
         store = self.recorded.get("CFAB_DIR")
         if store:
             self.protect(store)
@@ -107,7 +117,7 @@ class AccountFence:
 
     @classmethod
     def from_environment(cls, environ: Mapping[str, str] = os.environ,
-                         pwd_home: Optional[str] = None) -> "AccountFence":
+                         pwd_home: Optional[str] = None, uid: Optional[int] = None) -> "AccountFence":
         """Record the launching locations from an environment, before anything redirects them."""
         if pwd_home is None:
             try:
@@ -121,6 +131,7 @@ class AccountFence:
             "CODEX_HOME": environ.get("CODEX_HOME") or None,
             "CLAUDE_CONFIG_DIR": environ.get("CLAUDE_CONFIG_DIR") or None,
             "user_base": site.getuserbase(),
+            "uid": str(os.getuid() if uid is None else uid),
         }
         return cls(recorded, exempt=[str(REPO_ROOT)])
 
@@ -251,8 +262,9 @@ def redirect_process(fence: AccountFence) -> str:
     """Point this process, and every child it starts, at a new throwaway home."""
     home = tempfile.mkdtemp(prefix="cfab-test-home-")
     os.environ["HOME"] = home
-    for key in SCRUBBED_VARS:
+    for key in (*SCRUBBED_VARS, *session_variables(os.environ)):
         os.environ.pop(key, None)
+    os.environ["CFAB_SESSIONS_RECORD"] = "off"
     if fence.recorded.get("user_base"):
         os.environ["PYTHONUSERBASE"] = fence.recorded["user_base"]
     _prune_import_path(fence)

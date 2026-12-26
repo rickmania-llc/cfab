@@ -23,6 +23,7 @@ LINKS = {
     "cfab_cli/payload/cfab": "../../../deploy/cfab",
     "cfab_cli/payload/codex": "../../../deploy/codex",
     "cfab_cli/branchlib": "../../branch-lib/cfab_branch",
+    "cfab_cli/sessionlib": "../../deploy/sessions/cfab_sessions",
 }
 SIBLING_DEPENDENCIES = [
     "click>=8.0",

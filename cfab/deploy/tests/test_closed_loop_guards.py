@@ -2145,7 +2145,13 @@ def clock_wording_problems(name: str, text: str) -> list:
 
 def cli_env(home: Path) -> dict:
     # A temporary HOME hides the user site-packages, so their base is passed on explicitly.
-    return {**os.environ, "CFAB_DIR": str(home / "store"), "HOME": str(home), "XDG_CONFIG_HOME": str(home / "xdg"),
+    runtime = home / "xdg-runtime"
+    runtime.mkdir(mode=0o700, exist_ok=True)
+    kept = {name: value for name, value in os.environ.items()
+            if name not in ("CFAB_SESSION_ID", "CFAB_SESSIONS") and not name.startswith(("CLAUDE", "ANTIGRAVITY"))}
+    return {**kept, "CFAB_DIR": str(home / "store"), "HOME": str(home), "XDG_CONFIG_HOME": str(home / "xdg"),
+            "XDG_DATA_HOME": str(home / "xdg-data"), "XDG_STATE_HOME": str(home / "xdg-state"),
+            "XDG_RUNTIME_DIR": str(runtime), "CFAB_SESSIONS_RECORD": "off",
             "PYTHONUSERBASE": site.getuserbase(), "PYTHONPATH": str(CLI_ROOT)}
 
 
