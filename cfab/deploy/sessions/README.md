@@ -122,3 +122,83 @@ socket says nothing.
   in it. The claim is the lock on it, never the file's existence.
 - A killed helper leaves its files behind. The next helper that starts and `cfab sessions` remove them, after a check
   that the process is gone.
+
+## 4. Messages between a window and a helper
+
+A program connects to the Unix socket the record or the live file names. The helper checks the peer's user before it
+reads anything, and closes a connection of another user without a byte.
+
+### Frames
+
+One type byte, the payload's length as a four-byte big-endian number, the payload. The largest payload is 1 MiB; a
+longer length ends that connection. Unknown types are skipped by their length.
+
+| Type | Direction | Payload |
+|---|---|---|
+| `J` | both | a JSON object with the message's name in `t` |
+| `O` | helper → window | terminal output |
+| `K` | window → helper | what the user typed, pasted or clicked. It gives that window control |
+| `P` | window → helper | what the terminal sends without the user acting on the session: mouse movement, the wheel, a change of light and dark. It never gives control |
+| `A` | window → helper | the terminal's reply to a question that was passed on |
+
+### The opening
+
+The first frame must be `hello`, within 2 seconds. The helper answers `welcome` or `refuse`.
+
+```json
+{"t": "hello", "proto": 1, "min_proto": 1, "client": "terminal", "version": "<cfab version>", "role": "drive",
+ "cols": 120, "rows": 40, "px": [1200, 800], "history": true, "any_size": false, "facts": {}}
+```
+
+```json
+{"t": "welcome", "proto": 1, "session": "3f9a1c0b7d2e4f68", "agent": "claude", "version": "<cfab version>",
+ "features": [], "cols": 120, "rows": 40, "registered": true, "status": {}}
+```
+
+```json
+{"t": "refuse", "reason": "proto", "message": "<text>", "proto": 1, "min_proto": 1}
+```
+
+- `role`: `drive` shows and types; `watch` shows only, never gets control and is never asked anything; `control` gets no
+  output and sends commands. `history`: the window wants the kept output before the picture. `any_size`: the window can
+  draw a screen larger than itself, so it is never parked. A `control` connection needs no size.
+- **Versions.** Both sides use the lower of the two `proto` numbers, when it is not below either `min_proto`. Otherwise
+  the helper sends `refuse`. A new message, field or entry in `features` does not raise `proto`; only a change an older
+  side would misread does. `min_proto` stays 1 as long as a session started by such a version can still be running.
+- A second `hello` is ignored. Unknown messages and unknown fields are ignored in both directions.
+
+### Messages
+
+| `t` | From | Meaning |
+|---|---|---|
+| `hello` | window | the opening; also sent by a `control` connection |
+| `size` | window | its size, `cols`, `rows` and `px`; also after a resize |
+| `facts` | window | `facts` about its terminal (below); `complete` when no more will come |
+| `focus` | window | its terminal gained or lost focus |
+| `pause` | window | stop sending output: something else is on its screen |
+| `resume` | window | draw again |
+| `take_control` | window | take control without any input |
+| `leave` | window | it goes, on purpose; a session that is not registered yet registers |
+| `event` | control | from an agent's hook: `event`, `conversation`, `source` |
+| `record_changed` | control | somebody wrote the record; the helper writes its own fields |
+| `list_requested` | control | open the list in the window that typed; answered with `list_opened` |
+| `info` | control | answered with `info` |
+| `end` | control | end the agent, `by` says who asks; answered with `ending` |
+| `welcome` | helper | the connection is open |
+| `refuse` | helper | there is no common protocol; the connection ends |
+| `size` | helper | the session's size changed |
+| `parked` | helper | this window is too small for the session, whose size is in `cols` and `rows` |
+| `unparked` | helper | it fits again |
+| `status` | helper | the status changed; `status` as in the record |
+| `windows` | helper | `open` and `last_input_at`; at most once a second |
+| `ask` | helper | a question to pass on to this window's terminal: `kind` and its `text` |
+| `open_list` | helper | show the list |
+| `suspend` | helper | the agent suspended itself: suspend this window |
+| `notice` | helper | show one line, `text` |
+| `exit` | helper | the agent is gone: `code`, `signal`, and `how`, `ended` or `unexpected` |
+| `list_opened` | helper | `opened`: whether a window shows the list |
+| `info` | helper | `status`, `windows`, `cols`, `rows`, `conversation`, `registered` |
+| `ending` | helper | the agent was told to stop |
+
+Listing needs no message: it reads records. No message holds a file descriptor, a pid the other side must act on, or a
+path that must exist on both sides, so the same messages can be carried over another connection.

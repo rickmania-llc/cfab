@@ -1,0 +1,46 @@
+{
+  "about": "Protocol 1, written by hand from the contract in cfab/deploy/sessions/README.md. Never edited: needing to means the protocol broke.",
+  "window": [
+    {"from": "window", "type": "J", "length": 192, "payload": "{\"t\": \"hello\", \"proto\": 1, \"min_proto\": 1, \"client\": \"terminal\", \"version\": \"1.0\", \"role\": \"drive\", \"cols\": 120, \"rows\": 40, \"px\": [1200, 800], \"history\": true, \"any_size\": false, \"facts\": {}}"},
+    {"from": "helper", "type": "J", "length": 268, "payload": "{\"t\": \"welcome\", \"proto\": 1, \"session\": \"3f9a1c0b7d2e4f68\", \"agent\": \"claude\", \"version\": \"1.0\", \"features\": [], \"cols\": 120, \"rows\": 40, \"registered\": false, \"status\": {\"state\": \"idle\", \"kind\": null, \"report\": null, \"source\": \"none\", \"since\": \"2026-12-26T10:00:00Z\"}}"},
+    {"from": "window", "type": "J", "length": 189, "payload": "{\"t\": \"facts\", \"facts\": {\"background\": \"\\u001b]11;rgb:1e1e/1e1e/2e2e\\u001b\\\\\", \"attributes\": \"\\u001b[?62;22;52c\", \"keyboard\": true, \"status\": true, \"modes\": [2004, 2026]}, \"complete\": true}"},
+    {"from": "helper", "type": "O", "length": 8, "payload": "[120x40]"},
+    {"from": "window", "type": "K", "length": 6, "payload": "hello\r"},
+    {"from": "helper", "type": "O", "length": 10, "payload": "you: hello"},
+    {"from": "helper", "type": "J", "length": 134, "payload": "{\"t\": \"status\", \"status\": {\"state\": \"working\", \"kind\": null, \"report\": \"working\", \"source\": \"agent\", \"since\": \"2026-12-26T10:00:01Z\"}}"},
+    {"from": "helper", "type": "J", "length": 68, "payload": "{\"t\": \"windows\", \"open\": 1, \"last_input_at\": \"2026-12-26T10:00:01Z\"}"},
+    {"from": "window", "type": "J", "length": 29, "payload": "{\"t\": \"focus\", \"focus\": true}"},
+    {"from": "window", "type": "P", "length": 11, "payload": "\u001b[<35;10;5M"},
+    {"from": "window", "type": "J", "length": 57, "payload": "{\"t\": \"size\", \"cols\": 100, \"rows\": 30, \"px\": [1000, 600]}"},
+    {"from": "helper", "type": "J", "length": 38, "payload": "{\"t\": \"size\", \"cols\": 100, \"rows\": 30}"},
+    {"from": "helper", "type": "O", "length": 8, "payload": "[100x30]"},
+    {"from": "window", "type": "J", "length": 14, "payload": "{\"t\": \"pause\"}"},
+    {"from": "window", "type": "J", "length": 15, "payload": "{\"t\": \"resume\"}"},
+    {"from": "window", "type": "J", "length": 21, "payload": "{\"t\": \"take_control\"}"},
+    {"from": "helper", "type": "J", "length": 51, "payload": "{\"t\": \"ask\", \"kind\": \"cursor\", \"text\": \"\\u001b[6n\"}"},
+    {"from": "window", "type": "A", "length": 6, "payload": "\u001b[3;1R"},
+    {"from": "helper", "type": "J", "length": 40, "payload": "{\"t\": \"parked\", \"cols\": 120, \"rows\": 40}"},
+    {"from": "helper", "type": "J", "length": 17, "payload": "{\"t\": \"unparked\"}"},
+    {"from": "helper", "type": "J", "length": 35, "payload": "{\"t\": \"notice\", \"text\": \"one line\"}"},
+    {"from": "helper", "type": "J", "length": 16, "payload": "{\"t\": \"suspend\"}"},
+    {"from": "helper", "type": "J", "length": 18, "payload": "{\"t\": \"open_list\"}"},
+    {"from": "window", "type": "J", "length": 14, "payload": "{\"t\": \"leave\"}"},
+    {"from": "helper", "type": "J", "length": 56, "payload": "{\"t\": \"exit\", \"code\": 0, \"signal\": null, \"how\": \"ended\"}"}
+  ],
+  "control": [
+    {"from": "control", "type": "J", "length": 97, "payload": "{\"t\": \"hello\", \"proto\": 1, \"min_proto\": 1, \"client\": \"hook\", \"version\": \"1.0\", \"role\": \"control\"}"},
+    {"from": "helper", "type": "J", "length": 268, "payload": "{\"t\": \"welcome\", \"proto\": 1, \"session\": \"3f9a1c0b7d2e4f68\", \"agent\": \"claude\", \"version\": \"1.0\", \"features\": [], \"cols\": 120, \"rows\": 40, \"registered\": false, \"status\": {\"state\": \"idle\", \"kind\": null, \"report\": null, \"source\": \"none\", \"since\": \"2026-12-26T10:00:00Z\"}}"},
+    {"from": "control", "type": "J", "length": 82, "payload": "{\"t\": \"event\", \"event\": \"UserPromptSubmit\", \"conversation\": \"c-1\", \"source\": null}"},
+    {"from": "control", "type": "J", "length": 23, "payload": "{\"t\": \"record_changed\"}"},
+    {"from": "control", "type": "J", "length": 23, "payload": "{\"t\": \"list_requested\"}"},
+    {"from": "helper", "type": "J", "length": 37, "payload": "{\"t\": \"list_opened\", \"opened\": false}"},
+    {"from": "control", "type": "J", "length": 13, "payload": "{\"t\": \"info\"}"},
+    {"from": "helper", "type": "J", "length": 239, "payload": "{\"t\": \"info\", \"status\": {\"state\": \"idle\", \"kind\": null, \"report\": null, \"source\": \"none\", \"since\": \"2026-12-26T10:00:00Z\"}, \"windows\": {\"open\": 0, \"last_input_at\": null}, \"cols\": 120, \"rows\": 40, \"conversation\": \"c-1\", \"registered\": false}"},
+    {"from": "control", "type": "J", "length": 25, "payload": "{\"t\": \"end\", \"by\": \"cli\"}"},
+    {"from": "helper", "type": "J", "length": 15, "payload": "{\"t\": \"ending\"}"}
+  ],
+  "refused": [
+    {"from": "window", "type": "J", "length": 124, "payload": "{\"t\": \"hello\", \"proto\": 3, \"min_proto\": 2, \"client\": \"terminal\", \"version\": \"9.0\", \"role\": \"drive\", \"cols\": 120, \"rows\": 40}"},
+    {"from": "helper", "type": "J", "length": 136, "payload": "{\"t\": \"refuse\", \"reason\": \"proto\", \"message\": \"this session speaks protocol 1, and the window needs 2 to 3\", \"proto\": 1, \"min_proto\": 1}"}
+  ]
+}
