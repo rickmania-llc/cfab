@@ -286,7 +286,8 @@ class Fake:
         elif self.clears_history and not self.alternate:
             self.write("\x1b[2J\x1b[3J\x1b[H" + "".join(line + "\r\n" for line in self.lines) + "\r\n".join(frame))
         else:
-            self.write("\x1b[H\x1b[2J" + "\r\n".join([*self.visible(), *frame]))
+            self.write("\x1b[H\x1b[2J" + "\x1b[m" * (self.config.get("picture", 0) // 3)
+                       + "\r\n".join([*self.visible(), *frame]))
         cols, rows, _, _ = self.size()
         self.log("drawn", cols=cols, rows=rows)
 
@@ -452,6 +453,10 @@ class Fake:
         elif len(data) == 1 and data >= b" ":
             self.typed += data.decode()
             self.show()
+            if data == b"x" and self.config.get("asks_on_x"):
+                cols, rows, _, _ = self.size()
+                self.log("asks", cols=cols, rows=rows)
+                self.write(b"\x1b]11;?\x1b\\")
         else:
             self.log("sequence", key=data.hex())
 
@@ -584,8 +589,9 @@ class Fake:
         if hooks:
             self.run_hooks("SessionEnd", source="prompt_input_exit")
         self.keep_session_file(remove=True)
-        self.modes_off()
-        self.write("\r\nbye\r\n")
+        if not self.config.get("leaves_modes"):
+            self.modes_off()
+        self.write(f"\r\n{self.config.get('last_words', 'bye')}\r\n")
         termios.tcsetattr(0, termios.TCSANOW, self.original)
         self.log("exit", code=code)
         os._exit(code)

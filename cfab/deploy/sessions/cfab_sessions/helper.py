@@ -75,7 +75,6 @@ class Window:
         self.shape = screen.CLEAN
         self.input: deque[bytes] = deque()
         self.input_size = 0
-        self.pasting = False
         self.closing = False
         self._frames: deque[tuple[bytes, bool, Optional[tuple]]] = deque()
         self._sending = b""
@@ -146,6 +145,10 @@ class Helper:
         self.log = Log(self.places, session_id)
         self.windows: list[Window] = []
         self.control: Optional[Window] = None
+        # Whoever had control comes back to it in reverse order when the others leave.
+        self.in_control: list[Window] = []
+        # One entry for every piece of input that waits, in the order it came.
+        self.waiting_input: deque[Window] = deque()
         self.last_typed: Optional[Window] = None
         self.last_enter: Optional[Window] = None
         self.last_input_at: Optional[str] = None
@@ -681,7 +684,7 @@ class Helper:
         """Whose input is next. A paste is finished before anybody else's input goes in."""
         if self.paster is not None:
             return self.paster if self.paster.input else None
-        return next((window for window in self.windows if window.input), None)
+        return self.waiting_input[0] if self.waiting_input else None
 
     def _feed_agent(self) -> None:
         if self.exit is not None:
@@ -709,6 +712,7 @@ class Helper:
         if window is None:
             return b""
         data = window.input.popleft()
+        self.waiting_input.remove(window)
         window.input_size -= len(data)
         begun, ended = data.rfind(typed.PASTE_START), data.rfind(typed.PASTE_END)
         if begun > ended:
@@ -761,15 +765,18 @@ class Helper:
                 self.last_enter = window
             self.last_input_at = records.timestamp()
             self._windows_changed()
-            window.input.append(data)
-            window.input_size += len(data)
+            self._queue_input(window, data)
         elif window is self.control:
             if kind == "A":
                 self.questions.reply(data, time.monotonic())
                 self._settle_questions()
             elif questions.REPLIES["scheme"].fullmatch(data) is None or questions.wanted_by(self.scanner.modes, data):
-                window.input.append(data)
-                window.input_size += len(data)
+                self._queue_input(window, data)
+
+    def _queue_input(self, window: Window, data: bytes) -> None:
+        window.input.append(data)
+        window.input_size += len(data)
+        self.waiting_input.append(window)
 
     def _attach(self, window: Window, hello: dict) -> None:
         if window.role == "control":
@@ -812,6 +819,7 @@ class Helper:
         changed = window.size != self.size
         if window is not self.control:
             self.control = window
+            self.in_control = [each for each in self.in_control if each is not window] + [window]
             self.questions.set_window(True, now)
             self.questions.set_facts(window.facts, window.facts_complete, now)
             self._settle_questions()
@@ -976,15 +984,21 @@ class Helper:
         self.windows.remove(window)
         window.connection.close()
         # What was typed just before the window went is on its way to the agent like everything else.
-        self.answers += b"".join(window.input)
+        rest = b"".join(window.input)
+        begun, ended = rest.rfind(typed.PASTE_START), rest.rfind(typed.PASTE_END)
+        if begun > ended or (self.paster is window and ended < 0):
+            # The rest of the paste will never come, and without its end every later key would count as pasted.
+            rest += typed.PASTE_END
+        self.answers += rest
         window.input.clear()
+        self.waiting_input = deque(each for each in self.waiting_input if each is not window)
+        self.in_control = [each for each in self.in_control if each is not window]
         shown = window.role in ("drive", "watch")
         for name in ("last_typed", "last_enter", "paster"):
             if getattr(self, name) is window:
                 setattr(self, name, None)
         if window is self.control:
-            others = [each for each in self.windows if each.role == "drive"]
-            self.control = others[-1] if others else None
+            self.control = self.in_control[-1] if self.in_control else None
             now = time.monotonic()
             self.questions.set_window(self.control is not None, now)
             if self.control is not None:

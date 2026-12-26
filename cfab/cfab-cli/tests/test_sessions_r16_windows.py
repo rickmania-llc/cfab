@@ -1,0 +1,518 @@
+"""Several windows on one session: who is shown what, who is in control, and how each of them is left."""
+
+from __future__ import annotations
+
+import os
+import re
+import signal
+import time
+
+import pytest
+
+from cfab_cli.sessionlib import procs
+from tests.fake_agents import _fake
+from tests.session_lab import PYTHON, SESSIONS_DIR, wait_for
+from tests.terminal_model import Screen
+from tests.test_sessions_r13_open import begin, drawn, model, open_it, settled
+from tests.test_sessions_r14_inside import ask, choose, two
+from tests.test_sessions_r15_leave import received
+
+SMALL, LARGE = {"cols": 80, "rows": 24}, {"cols": 120, "rows": 40}
+NOTICE = "This session is 120x40 in another window. Press any key to use it at this size."
+
+
+@pytest.fixture
+def lab(session_lab):
+    session_lab.install_agents()
+    session_lab.deploy_hooks()
+    return session_lab
+
+
+def hold(lab, size=(100, 30)):
+    """A registered session with one raw window."""
+    held = lab.hold(size=size) if size != (100, 30) else lab.hold()
+    held.say("/cfab-planner")
+    return held
+
+
+def typed_in(held):
+    return re.sub(rb"\x1b\[[IO]", b"", held.lab.agent_bytes(held.pid, "in"))
+
+
+def attach(held, **options):
+    client = held.window(**options)
+    client.message("welcome")
+    client.quiet(0.15)
+    return client
+
+
+def parked_pair(lab):
+    """Window A of 120x40 in control of a session with an open permission request, and B, too small for it."""
+    a, live = begin(lab, **LARGE)
+    a.line("ask")
+    lab.wait_agent("asked")
+    b = open_it(lab, live, **SMALL)
+    wait_for(lambda: drawn(lab, live)[-1] == (80, 24))
+    before = len(drawn(lab, live))
+    # Movement of the focus is no key, so it answers nothing; a click takes control back.
+    a.send(b"\x1b[<0;5;5M")
+    wait_for(lambda: len(drawn(lab, live)) > before and drawn(lab, live)[-1] == (120, 40))
+    b.wait_text("in another window")
+    return a, b, live
+
+
+@pytest.mark.parametrize("keys", [[b"\r"], [b"y"], [b"\x1b[200~y\r\x1b[201~"], [b"\r\r"], [b"\r", b"\r"]])
+def test_R16_T1_the_key_that_wakes(lab, keys):
+    _a, b, live = parked_pair(lab)
+    before, count = received(lab, live), len(drawn(lab, live))
+    if len(keys) > 1:
+        # The helper stands still, so no picture can come between the two.
+        assert procs.signal_exact(live["helper"], signal.SIGSTOP)
+        for key in keys:
+            b.send(key)
+            time.sleep(0.1)
+        assert procs.signal_exact(live["helper"], signal.SIGCONT)
+    else:
+        b.send(keys[0])
+    wait_for(lambda: len(drawn(lab, live)) > count and drawn(lab, live)[-1] == (80, 24))
+    b.wait_text("Do you want to allow this? (y/n)")
+    time.sleep(0.2)
+    assert received(lab, live) == before
+    assert lab.agent_log(live["agent"]["pid"], "answer") == []
+
+
+def test_R16_T2_the_next_key(lab):
+    _a, b, live = parked_pair(lab)
+    before, count = received(lab, live), len(drawn(lab, live))
+    b.send("\r")
+    wait_for(lambda: len(drawn(lab, live)) > count)
+    b.wait(lambda each: "in another window" not in each.screen.text() and "[80x24]" in each.screen.text())
+    b.send("y")
+    assert lab.wait_agent("answer")["key"] == b"y".hex()
+    assert received(lab, live)[len(before):] == b"y"
+
+
+def test_R16_T3_a_parked_window_that_breaks_the_rule(lab):
+    held = hold(lab)
+    small = held.window(size=(80, 24))
+    small.message("welcome")
+    held.first.type("a")
+    small.message("parked")
+    before = typed_in(held)
+    small.type("y")
+    small.quiet()
+    held.first.type("b")
+    wait_for(lambda: typed_in(held) != before)
+    assert typed_in(held)[len(before):] == b"b" and small.named("unparked") == []
+
+
+@pytest.fixture
+def pair(lab):
+    first, live = begin(lab)
+    count = len(drawn(lab, live))
+    second = open_it(lab, live)
+    settled(lab, live, second, count + 2)
+    return first, second, live
+
+
+def equal(first, second):
+    first.wait(lambda each: model(each) == model(second), 3, "equal screens")
+
+
+def test_R16_T4_T5_two_of_one_size(lab, pair):
+    first, second, live = pair
+    first.line("hello from the first")
+    lab.wait_agent("turn", count=2)
+    second.wait_text("hello from the first")
+    equal(first, second)
+    before = received(lab, live)
+    first.send("a")
+    wait_for(lambda: received(lab, live).endswith(b"a"))
+    second.send("b")
+    wait_for(lambda: received(lab, live)[len(before):] == b"ab")
+    first.wait_text("> ab")
+    equal(first, second)
+
+
+def test_R16_T6_T7_the_size_follows_the_typing(lab):
+    a, live = begin(lab, **LARGE)
+    b = open_it(lab, live, **SMALL)
+    b.wait_text("[80x24]")
+    a.wait_text("[80x24]")
+    a.send("x")
+    b.wait_text("in another window")
+    assert drawn(lab, live)[-1] == (120, 40)
+    assert [line for line in b.screen.lines() if "This session" in line] == [NOTICE]
+    b.send(" ")
+    b.wait_text("[80x24]")
+    b.wait_text("> x")
+    b.line("written at the small size")
+    lab.wait_agent("turn", count=2)
+    a.wait_text("written at the small size")
+    b.wait_text("written at the small size")
+    assert "in another window" not in a.screen.text() and drawn(lab, live)[-1] == (80, 24)
+
+
+def test_R16_T8_a_parked_window_gets_no_output(lab):
+    held = hold(lab)
+    small = held.window(size=(80, 24))
+    small.message("welcome")
+    held.first.type("a")
+    small.message("parked")
+    small.quiet()
+    seen = len(small.output)
+    held.first.type("\x15lines 1 50\r")
+    lab.wait_agent("wrote", pid=held.pid)
+    held.first.wait_output("line 0050")
+    small.quiet()
+    assert len(small.output) == seen
+    small.say("take_control")
+    small.message("unparked")
+    small.wait_output("line 0050")
+
+
+def test_R16_T9_one_side_is_enough(lab):
+    held = hold(lab)
+    sizes = ((100, 29), (99, 30), (100, 30))
+    # A window that watches never takes control, so attaching it asks only whether it fits.
+    found = [attach(held, role="watch", size=size) for size in sizes]
+    assert [bool(each.named("parked")) for each in found] == [True, True, False]
+
+
+def test_R16_T10_it_grows(lab):
+    held = hold(lab)
+    small = attach(held, role="watch", size=(80, 24))
+    assert small.named("parked")[-1]["cols"] == 100
+    seen, count = len(small.output), len(lab.agent_log(held.pid, "drawn"))
+    small.say("size", cols=100, rows=30, px=[0, 0])
+    small.message("unparked")
+    wait_for(lambda: len(lab.agent_log(held.pid, "drawn")) >= count + 2)
+    small.quiet()
+    screen = Screen(100, 30)
+    screen.feed(small.output[seen:].decode())
+    assert "you: /cfab-planner" in screen.text() and "[100x30]" in screen.text()
+    info = held.info()
+    assert (info["cols"], info["rows"]) == (100, 30)
+
+
+def test_R16_T11_a_window_that_can_scale(lab):
+    held = hold(lab)
+    held.first.say("size", cols=120, rows=40, px=[0, 0])
+    small = attach(held, role="watch", size=(80, 24), any_size=True)
+    held.first.type("lines 1 5\r")
+    small.wait_output("line 0005")
+    assert small.named("parked") == [] and small.named("size") == []
+
+
+def test_R16_T12_a_watching_window(lab):
+    held = hold(lab)
+    watching = attach(held, role="watch", size=(60, 20), any_size=True)
+    before = typed_in(held)
+    watching.type("x")
+    watching.send("P", b"\x1b[<35;5;5M")
+    watching.say("take_control")
+    watching.say("size", cols=90, rows=20, px=[0, 0])
+    held.first.type("raw " + b"\x1b]4;1;?\x1b\\".hex() + "\r")
+    held.first.message("ask")
+    held.first.send("A", b"\x1b]4;1;rgb:11/22/33\x1b\\")
+    wait_for(lambda: b"rgb:11/22/33" in typed_in(held))
+    watching.quiet()
+    assert b"x" not in typed_in(held)[len(before):] and b"\x1b[<35" not in typed_in(held)
+    assert watching.named("ask") == []
+    info = held.info()
+    assert (info["cols"], info["rows"]) == (100, 30)
+
+
+def test_R16_T13_size_and_facts_come_first(lab):
+    lab.configure_agents(asks_on_x=True)
+    held = hold(lab)
+    other = held.window(size=(120, 40))
+    other.message("welcome")
+    other.facts(background="\x1b]11;rgb:1111/2222/3333\x1b\\")
+    held.first.facts(background="\x1b]11;rgb:0000/0000/0000\x1b\\")
+    held.first.say("take_control")
+    wait_for(lambda: held.info()["cols"] == 100)
+    other.type("x")
+    asked = lab.wait_agent("asks", pid=held.pid)
+    assert (asked["cols"], asked["rows"]) == (120, 40)
+    wait_for(lambda: b"\x1b]11;" in typed_in(held).split(b"x", 1)[1])
+    assert b"rgb:1111/2222/3333" in typed_in(held).split(b"x", 1)[1]
+
+
+def test_R16_T14_T15_the_mouse(lab, pair):
+    first, second, live = pair
+    first.send("a")
+    wait_for(lambda: received(lab, live).endswith(b"a"))
+    before = received(lab, live)
+    second.send(b"\x1b[<35;5;5M\x1b[<64;5;5M")
+    second.wait(lambda each: not each._to_send)
+    time.sleep(0.2)
+    assert received(lab, live) == before
+    second.send(b"\x1b[<0;6;6M")
+    wait_for(lambda: received(lab, live)[len(before):] == b"\x1b[<0;6;6M")
+    second.send(b"\x1b[<35;7;7M")
+    wait_for(lambda: received(lab, live)[len(before):] == b"\x1b[<0;6;6M\x1b[<35;7;7M")
+
+
+def test_R16_T16_focus(lab):
+    held = hold(lab)
+    second = attach(held)
+    second.say("focus", focus=False)
+    held.first.say("focus", focus=True)
+    held.info()
+    before = lab.agent_bytes(held.pid, "in")
+    second.say("focus", focus=True)
+    held.info()
+    held.first.say("focus", focus=False)
+    held.info()
+    time.sleep(0.1)
+    assert lab.agent_bytes(held.pid, "in") == before
+    second.say("focus", focus=False)
+    wait_for(lambda: lab.agent_bytes(held.pid, "in")[len(before):] == b"\x1b[O")
+
+
+def test_R16_T17_two_pastes(lab):
+    held = hold(lab)
+    second = attach(held)
+    before = len(typed_in(held))
+    pastes = [b"\x1b[200~" + letter * 200 * 1024 + b"\x1b[201~" for letter in (b"a", b"b")]
+    for start in range(0, len(pastes[0]), 50000):
+        for client, paste in zip((held.first, second), pastes):
+            client.send("K", paste[start:start + 50000])
+            client.pump(0)
+    wait_for(lambda: len(typed_in(held)) >= before + 2 * len(pastes[0]))
+    assert typed_in(held)[before:] in (pastes[0] + pastes[1], pastes[1] + pastes[0])
+
+
+def flooded(lab, held, size=4194304):
+    """The session after a flood that only the second window has read."""
+    other = attach(held)
+    other.type(f"flood {size}\r")
+    other.wait_output("the flood is over", 60)
+    other.quiet()
+    return other
+
+
+def test_R16_T18_T19_T20_a_window_that_stops_reading(lab):
+    held = hold(lab)
+    held.first.quiet()
+    begun = len(held.first.output)
+    other = flooded(lab, held)
+    numbers = re.findall(rb"(\d{10}) x{51}", other.output)
+    assert numbers == [b"%010d" % number for number in range(4194304 // 64)]
+    held.first.quiet(0.4)
+    other.quiet()
+    late = held.first.output[begun:]
+    assert 0 < len(late) < 4194304 and not held.first.ended
+    seen = re.findall(rb"(\d{10}) x{51}", late)
+    assert len(seen) == len(set(seen)), "history came again"
+    pictures = [Screen(100, 30), Screen(100, 30)]
+    pictures[0].feed(held.first.output.decode("utf-8", "replace"))
+    pictures[1].feed(other.output.decode("utf-8", "replace"))
+    assert pictures[0].lines() == pictures[1].lines() and "the flood is over" in pictures[0].text()
+
+
+def test_R16_T21_a_large_picture(lab):
+    lab.configure_agents(picture=400 * 1024)
+    held = hold(lab)
+    held.first.quiet()
+    begun = len(held.first.output)
+    other = flooded(lab, held)
+    other.quiet()
+    count = len(lab.agent_log(held.pid, "drawn"))
+    held.first.quiet(0.4)
+    assert len(lab.agent_log(held.pid, "drawn")) > count
+    late = held.first.output[begun:]
+    fills = re.findall(rb"\x1b\[H\x1b\[2J((?:\x1b\[m)*)", late)
+    assert fills and len(fills[-1]) == 400 * 1024 // 3 * 3 and not held.first.ended
+
+
+def test_R16_T22_the_most_recent_other(lab):
+    held = hold(lab)
+    a, b, c = held.first, attach(held), attach(held)
+    for client, key in ((a, "a"), (b, "b"), (c, "c")):
+        client.type(key)
+        held.info()
+    c.type("\x15later 0.5 raw " + b"\x1b]4;1;?\x1b\\".hex() + "\r")
+    lab.wait_agent("later", pid=held.pid)
+    a.type("x")
+    held.info()
+    b.type("y")
+    held.info()
+    c.type("z")
+    held.info()
+    c.close()
+    b.message("ask")
+    a.quiet()
+    assert a.named("ask") == []
+    a.send("A", b"\x1b]4;1;rgb:00/00/01\x1b\\")
+    b.send("A", b"\x1b]4;1;rgb:00/00/02\x1b\\")
+    wait_for(lambda: b"\x1b]4;1;" in typed_in(held))
+    assert b"rgb:00/00/02" in typed_in(held) and b"rgb:00/00/01" not in typed_in(held)
+
+
+def test_R16_T23_the_size_stays(lab):
+    held = hold(lab)
+    large = attach(held, size=(120, 40))
+    held.first.say("size", cols=80, rows=24, px=[0, 0])
+    held.first.say("take_control")
+    wait_for(lambda: held.info()["cols"] == 80)
+    held.first.say("leave")
+    held.first.wait_end()
+    large.quiet()
+    assert (held.info()["cols"], held.info()["rows"]) == (80, 24)
+    large.type("x")
+    wait_for(lambda: (held.info()["cols"], held.info()["rows"]) == (120, 40))
+
+
+@pytest.mark.parametrize("windows", [0, 1, 3])
+def test_R16_T24_each_question_once(lab, windows):
+    held = hold(lab)
+    text = b"".join(question for _name, question in _fake.QUESTIONS)
+    held.first.type("later 0.7 raw " + text.hex() + "\r")
+    lab.wait_agent("later", pid=held.pid)
+    facts = {"background": "\x1b]11;rgb:0/0/0\x1b\\", "foreground": "\x1b]10;rgb:f/f/f\x1b\\", "keyboard": True,
+             "version": "\x1bP>|test 1\x1b\\", "status": True, "modes": [2026], "attributes": "\x1b[?62c"}
+    for each in [held.first, *(attach(held) for _ in range(windows - 1))]:
+        each.facts(**facts)
+    attach(held, role="watch", any_size=True)
+    if not windows:
+        held.first.close()
+    held.info()
+    before = len(typed_in(held))
+    lab.wait_agent("wrote", pid=held.pid)
+    wait_for(lambda: re.search(rb"\x1b\[\?[\d;]*c", typed_in(held)[before:]), 2)
+    time.sleep(0.2)
+    rest, names = typed_in(held)[before:], []
+    while rest:
+        name, match = next((name, match) for name, form in _fake.REPLIES if (match := form.match(rest)))
+        names.append(name)
+        rest = rest[match.end():]
+    assert names == [name for name, _question in _fake.QUESTIONS]
+
+
+def test_R16_T25_a_reply_from_the_wrong_window(lab):
+    held = hold(lab)
+    other = attach(held)
+    held.first.type("raw " + b"\x1b]4;1;?\x1b\\".hex() + "\r")
+    held.first.message("ask")
+    other.send("A", b"\x1b]4;1;rgb:00/00/01\x1b\\")
+    held.info()
+    held.first.send("A", b"\x1b]4;1;rgb:00/00/02\x1b\\")
+    wait_for(lambda: b"rgb:00/00/02" in typed_in(held))
+    assert b"rgb:00/00/01" not in typed_in(held) and other.named("ask") == []
+
+
+def test_R16_T26_the_clipboard(lab):
+    held = hold(lab)
+    other = attach(held)
+    held.first.type("raw " + b"\x1b]52;c;eA==\x07".hex() + "\r")
+    held.first.wait_output(b"\x1b]52;c;eA==\x07")
+    held.first.type("lines 1 1\r")
+    other.wait_output("line 0001")
+    assert b"]52;" not in other.output
+
+
+def test_R16_T27_how_many_there_are(lab):
+    held = hold(lab)
+    held.first.quiet()
+    other = held.window()
+    times = []
+    until = time.monotonic() + 3
+    while time.monotonic() < until:
+        other.type("a")
+        time.sleep(0.03)
+        seen = len(held.first.named("windows"))
+        held.first.quiet(0.01)
+        times += [time.monotonic()] * (len(held.first.named("windows")) - seen)
+    assert held.first.named("windows")[-1]["open"] == 2
+    other.say("leave")
+    held.first.wait(lambda each: each.named("windows")[-1]["open"] == 1)
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", held.first.named("windows")[-1]["last_input_at"])
+    assert 2 <= len(times) <= 5 and all(after - before > 0.9 for before, after in zip(times, times[1:]))
+
+
+@pytest.mark.parametrize("how", [signal.SIGKILL, signal.SIGSTOP])
+def test_R16_T28_one_window_breaks(lab, pair, how):
+    first, second, live = pair
+    who = procs.identity(first.process.pid)
+    assert procs.signal_exact(who, how)
+    try:
+        second.line("still here")
+        lab.wait_agent("turn", count=2)
+        second.wait_text("answer 2: ereh llits")
+        assert procs.alive(live["agent"]) and second.process.poll() is None
+    finally:
+        procs.signal_exact(who, signal.SIGCONT)
+
+
+EVERY_MODE = (b"\x1b]0;the agent's own\x07\x1b[?1049h\x1b[?25l\x1b[5 q\x1b[?1000;1002;1003;1006;1016h\x1b[?1004;2004h"
+              b"\x1b[?2026h\x1b[?2031h\x1b[?1h\x1b=\x1b[?7l\x1b[3;10r\x1b(0\x1b[31;44m\x1b[>5u"
+              b"\x1b]10;rgb:ff/00/00\x07\x1b]11;rgb:00/00/ff\x07\x1b]12;rgb:00/ff/00\x07\x1b]4;1;rgb:12/34/56\x07")
+
+BROKEN = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from cfab_sessions import launch, window
+window.Window._told_size = lambda *_: 1 / 0
+sys.exit(launch.open_session([sys.argv[2]]))
+"""
+
+
+@pytest.mark.parametrize("how", ["shortcut", "switching", "exit", "SIGTERM", "SIGHUP", "error", "helper killed"])
+def test_R16_T29_every_way_to_leave(lab, how):
+    lab.configure_agents(leaves_modes=True)
+    if how == "switching":
+        shown, live, other = two(lab)
+    else:
+        shown, live = begin(lab)
+    title = shown.screen.title
+    if how == "error":
+        shown = lab.terminal("/bin/sh", "-c", 'printf "\\033]0;my own\\007"; exec "$0" "$@"', PYTHON, "-I", "-S", "-c",
+                             BROKEN, SESSIONS_DIR, live["id"])
+        shown.wait_text("[100x30]")
+        title = "my own"
+    shown.line("raw " + EVERY_MODE.hex())
+    shown.wait(lambda each: {"wrapping off", "changed colours", "scroll region", "character set"}
+               <= each.screen.left_on(), what="every mode")
+    who = procs.identity(shown.process.pid)
+    if how == "shortcut":
+        shown.send(b"\x1c")
+        shown.wait_text("Esc leave")
+        shown.send("\x1b")
+    elif how == "switching":
+        ask(lab, shown, live)
+        choose(lab, shown, other["id"])
+        shown.wait_text("I am B")
+        time.sleep(0.2)
+        shown.send(b"\x1c")
+        shown.wait_text("Esc leave")
+        shown.send("\x1b")
+    elif how == "exit":
+        shown.line("crash 0")
+    elif how == "error":
+        shown.resize(90, 28)
+    elif how == "helper killed":
+        assert procs.signal_exact(live["helper"], signal.SIGKILL)
+    else:
+        assert procs.signal_exact(who, getattr(signal, how))
+    shown.wait_exit()
+    assert shown.left_on() == set() and shown.settings_restored()
+    # Titles are put aside and taken back by the terminal, so the one before is the one there was.
+    assert shown.screen.title != "the agent's own" and (how != "error" or shown.screen.title == title)
+    assert shown.screen.x == 0
+
+
+def test_R16_T30_the_last_output_stays(lab):
+    lab.configure_agents(last_words="goodbye")
+    lab.deploy()
+    shell = lab.shell()
+    shell.line("claude")
+    lab.wait_agent("ready")
+    shell.line("/exit")
+    shell.wait_text("goodbye")
+    shell.line("echo back")
+    shell.wait(lambda each: "back" in each.screen.lines())
+    lines = shell.screen.lines()
+    assert any(line.startswith("goodbye") for line in lines[:lines.index("back")])
+    assert os.path.exists(lab.deployed)
