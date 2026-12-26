@@ -228,6 +228,7 @@ def _make_gateway_group():
                     verb = cmd_name
                 # Emits JSON on stdout and raises SystemExit(EXIT_UNKNOWN_VERB).
                 unknown_verb(verb)
+            ctx.meta.setdefault("cfab.arguments", list(args))
             return super().resolve_command(ctx, args)
 
         def main(self, *args: Any, **kwargs: Any) -> Any:

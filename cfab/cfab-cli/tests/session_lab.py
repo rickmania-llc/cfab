@@ -159,6 +159,12 @@ class HeldSession:
         client.message("welcome")
         return client
 
+    def say(self, text: str, client: Optional[Client] = None) -> dict:
+        """Type a message and wait until the agent has dealt with it."""
+        count = len(self.lab.agent_log(self.pid, "turn", "refused"))
+        (client or self.first).type(text + "\r")
+        return self.lab.wait_agent("turn", "refused", count=count + 1, pid=self.pid)
+
     def info(self) -> dict:
         client = self.control()
         client.say("info")
@@ -326,6 +332,58 @@ class SessionLab:
         (self.deployed / "interpreter").write_text(interpreter + "\n", encoding="utf-8")
         return self.deployed
 
+    def deploy_hooks(self, interpreter: str = PYTHON, runtime: Path = SESSIONS_DIR) -> list:
+        """Place the hook plugins in the lab's account, as setup does."""
+        from cfab_cli.setup import sessions
+
+        files = sessions.hook_files(SESSIONS_DIR, self.home / ".claude", self.home / ".gemini/config", interpreter,
+                                    runtime)
+        for each in files:
+            each.dest.parent.mkdir(parents=True, exist_ok=True)
+            each.dest.write_bytes(each.content)
+            each.dest.chmod(0o755 if each.executable else 0o644)
+        return files
+
+    def install_cfab(self) -> None:
+        """Put this checkout's CLI on the lab's PATH, for the commands an agent runs."""
+        path = self.bin / "cfab"
+        path.write_text(f'#!/bin/sh\nPYTHONPATH="{CLI_ROOT}" PYTHONUSERBASE="{os.environ["PYTHONUSERBASE"]}" exec '
+                        f'"{sys.executable}" -c "from cfab_cli.cli import cli; cli()" "$@"\n', encoding="utf-8")
+        path.chmod(0o755)
+
+    def make_store(self) -> None:
+        """An empty store with one epic, store-ops, and one feature in it, stock-alerts."""
+        for args in (("create-epic", "store-ops", "Store Ops"),
+                     ("create-feature", "store-ops", "stock-alerts", "Stock Alerts")):
+            done = self.cfab(*args, env=self.env(CFAB_SESSIONS_RECORD="off"))
+            assert done.returncode == 0, done.stdout + done.stderr
+
+    @property
+    def store_of_records(self):
+        from cfab_cli.sessionlib import records
+
+        return records.Records(self.places)
+
+    def records(self) -> list[dict]:
+        return self.store_of_records.scan()[0]
+
+    def wait_record(self, probe: Callable[[dict], object] = lambda record: True, limit: float = 10.0) -> dict:
+        """Wait until the lab's only record satisfies *probe*."""
+        def found():
+            records = self.records()
+            assert len(records) < 2, records
+            return records[0] if records and probe(records[0]) else None
+        return wait_for(found, limit, "the record")
+
+    def ran(self, held: "HeldSession", command: str, client: Optional[Client] = None) -> dict:
+        """Have a held agent run a command, and hand back how that went."""
+        return self.did(held.pid, command, (client or held.first).type)
+
+    def did(self, pid: int, command: str, send: Callable[[str], None]) -> dict:
+        count = len(self.agent_log(pid, "ran"))
+        send(f"run {command}\r")
+        return self.wait_agent("ran", count=count + 1, pid=pid, limit=30)
+
     def shell(self, before: str = "", after: str = "", reads: bool = True, **options) -> Terminal:
         """An interactive bash whose start-up file reads the runtime's shell.sh."""
         line = f'. "{self.deployed}/shell.sh"\n' if reads else ""
@@ -404,10 +462,18 @@ class SessionLab:
     def running(self) -> list[tuple[str, dict]]:
         return [(role, who) for role, who in self._held() if who["pid"] != os.getpid() and procs.alive(who)]
 
+    def end_registered(self) -> None:
+        """A session with a record outlives its windows, so the lab ends it by its helper."""
+        registered = {record["id"] for record in self.records()}
+        for live in self.sessions():
+            if live["id"] in registered and live["helper"]["pid"] != os.getpid():
+                procs.signal_exact(live["helper"], signal.SIGTERM)
+
     def close(self) -> list[str]:
         """End everything this lab started; the helpers that had not ended by themselves are named."""
         for each in [*self.terminals, *self.clients]:
             each.close()
+        self.end_registered()
         end = time.monotonic() + self.grace
         while self.running() and time.monotonic() < end:
             time.sleep(0.01)

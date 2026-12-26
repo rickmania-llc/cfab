@@ -34,8 +34,6 @@ def command_type(command: Command, current: Optional[str]) -> Optional[str]:
     return None if only_looks(command, current is not None) else command.name
 
 
-UNCOUNTED = frozenset({"sessions", "setup", "config", "model", "doctor", "validate"})
-
 # Verb: the kind of work it is about, and the type it gives a session that has none.
 VERBS: dict[str, tuple[str, str]] = {}
 

@@ -1,0 +1,5 @@
+{
+  "cfab-hooks-fallback": {
+    "PreInvocation": [{"type": "command", "command": "./hook", "timeout": 5}]
+  }
+}

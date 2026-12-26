@@ -145,6 +145,10 @@ GATE_EXEMPT_VERBS: frozenset[str] = frozenset(
 SETUP_VERBS: frozenset[str] = frozenset({"setup"})
 
 
+# Looking after CFAB itself is no work a session would be listed for.
+UNCOUNTED_VERBS: frozenset[str] = frozenset({"sessions", "setup", "config", "model", "doctor", "validate"})
+
+
 def is_gated(verb: str | None) -> bool:
     """Every top-level verb holds the shared store gate unless it is exempt, so new verbs are gated."""
     return verb is not None and verb not in GATE_EXEMPT_VERBS
@@ -214,6 +218,21 @@ def _enter_store_gate(ctx: click.Context, deadline: float) -> None:
         _recover_swaps(cfab_dir, True, deadline, verb)
 
 
+def _join_session(ctx: click.Context) -> None:
+    """Register the agent session this call comes from. Nothing that goes wrong here may show in the answer."""
+    if os.environ.get("CFAB_SESSIONS_RECORD") == "off" or ctx.invoked_subcommand is None:
+        return
+    # Click also runs the root callback for a verb's own help, which is no use of CFAB.
+    if ctx.invoked_subcommand in UNCOUNTED_VERBS or "--help" in ctx.meta.get("cfab.arguments", ()):
+        return
+    try:
+        from .sessionlib import join
+
+        join.register_call(os.environ)
+    except Exception:
+        pass
+
+
 # ``env.GatewayGroup`` answers an unregistered or excluded verb with the structured UNKNOWN_VERB envelope.
 
 
@@ -236,6 +255,8 @@ def cli(ctx: click.Context) -> None:
         from .verbs.setup import no_store
 
         no_store(ctx.invoked_subcommand, ctx.obj["cfab_dir"])
+    # Before the gate, so that waiting for a record never holds the store.
+    _join_session(ctx)
     deadline = _gate_deadline()
     # A gated verb lists the swap records once, under its shared gate, so the normal case costs one listing.
     if is_gated(ctx.invoked_subcommand):
