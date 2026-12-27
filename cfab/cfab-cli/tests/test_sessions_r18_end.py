@@ -302,3 +302,12 @@ def test_a_session_in_a_folder_whose_name_is_no_text(lab):
     assert json.loads(lab.cfab("sessions", "--json", cwd=str(lab.home)).stdout)["data"][0]["id"] == held.id
     assert lab.cfab("sessions", "end", held.id, "--yes", cwd=str(lab.home)).returncode == 0
     held.wait_gone()
+
+
+@pytest.mark.parametrize("name, how, cause, code, number", [
+    ("claude", "unexpected", "signal", 143, "SIGTERM"), ("agy", "ended", "exit", 0, None)])
+def test_R21_a_signal_from_outside_that_the_agent_obeys(lab, name, how, cause, code, number):
+    held, = registered(lab, name=name)
+    held.signal("agent", signal.SIGTERM)
+    held.wait_gone()
+    assert end_of(lab) == ended(how, cause, code, number)

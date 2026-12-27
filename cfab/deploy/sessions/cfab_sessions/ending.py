@@ -26,9 +26,6 @@ class Result(NamedTuple):
     reason: Optional[str] = None
 
 
-# Before the end
-
-
 def question(entries: Sequence[dict], store: str) -> list[str]:
     """What the user should know before saying yes, one question for all of them."""
     lines = ["End this session?" if len(entries) == 1 else f"End these {len(entries)} sessions?"]
@@ -75,9 +72,6 @@ def _is_from(record: dict, state: dict) -> bool:
     talks = record.get("conversation") or {}
     return (session.get("agent") == (record.get("agent") or {}).get("name") and bool(session.get("conversation_id"))
             and session["conversation_id"] in (talks.get("id"), *(talks.get("earlier") or [])))
-
-
-# The end
 
 
 def end(places: Places, entries: Sequence[dict]) -> list[Result]:

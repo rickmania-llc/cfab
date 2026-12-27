@@ -101,8 +101,6 @@ class Fake:
         rows, cols, xpixel, ypixel = struct.unpack("HHHH", fcntl.ioctl(0, termios.TIOCGWINSZ, b"\0" * 8))
         return cols, rows, xpixel, ypixel
 
-    # The start
-
     def main(self):
         self.log("start", argv=self.argv, cwd=os.getcwd(), pid=os.getpid(), parent=os.getppid(),
                  env=self.first_environment(), umask=self.umask(), size=self.size(),
@@ -266,8 +264,6 @@ class Fake:
         self.in_file.write(data)
         return data
 
-    # Drawing
-
     def frame_lines(self):
         cols, rows, _, _ = self.size()
         return [f"[{cols}x{rows}]"[:cols], ("> " + self.typed)[:max(1, cols - 1)]]
@@ -304,8 +300,6 @@ class Fake:
     def report(self, state, extra=""):
         if self.reporting and not self.config.get("mute"):
             self.write(f"\x1b]7501;state={state}{extra}\x1b\\")
-
-    # Hooks
 
     def manifests(self):
         """The hook commands of every plugin, each with the folder it runs in and the format of its input."""
@@ -386,8 +380,6 @@ class Fake:
             return " ".join(step["errorMessage"]["userMessage"] for step in answer.get("injectSteps", [])
                             if "errorMessage" in step)
         return None
-
-    # Input
 
     def loop(self):
         while True:

@@ -67,8 +67,6 @@ class Window:
         cols, rows, _, _ = terminal.size()
         self.scanner = screen.Scanner(cols, rows, limit=0)
 
-    # The start and the loop
-
     def run(self) -> End:
         self._wake, wake_write = os.pipe()
         for handle in (self._wake, wake_write):
@@ -189,8 +187,6 @@ class Window:
             return
         self.start.refused(word)  # type: ignore[union-attr]
 
-    # Signals
-
     def _signals(self) -> None:
         try:
             numbers = os.read(self._wake, 100)
@@ -228,8 +224,6 @@ class Window:
         self.skipping = True
         self._resized()
         self._send("resume")
-
-    # To the helper
 
     def _send(self, name: str, **fields: object) -> None:
         self.sending += wire.message(name, "window", **fields)
@@ -307,8 +301,6 @@ class Window:
                 continue
             except OSError:
                 return
-
-    # From the helper
 
     def _receive(self) -> None:
         try:

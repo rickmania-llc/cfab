@@ -183,8 +183,6 @@ class Helper:
         self._masks: dict[int, int] = {}
         self._poll = select.poll()
 
-    # The start
-
     def prepare(self, job: dict) -> None:
         """Everything that can fail before the agent runs. Nothing here starts it."""
         places_mod.prepare(self.places)
@@ -286,8 +284,6 @@ class Helper:
             self.channel.sendall((json.dumps({"say": word, **more}) + "\n").encode())
         except OSError:
             pass
-
-    # The loop
 
     def run(self) -> None:
         for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGCHLD):
@@ -540,15 +536,16 @@ class Helper:
             return "ended", "end"
         if self.stop_cause:
             return "unexpected", self.stop_cause
-        if number:
+        if number or self.adapter.stopped_by_request(code):
             return "unexpected", "signal"
         return ("ended", "exit") if code == 0 else ("unexpected", "crash")
-
-    # The record
 
     def _note_end(self) -> None:
         code, number = self.exit or (None, None)
         how, cause = self.how()
+        if cause == "signal" and number is None:
+            # The agent caught the signal and left in good order, with an exit code that says so.
+            number = signal.SIGTERM
         self.ended = {"how": how, "cause": cause, "exit_code": code,
                       "signal": signal.Signals(number).name if number else None}
         self._record_due()
@@ -637,8 +634,6 @@ class Helper:
                 break
         self._deliver(self.scanner.finish())
 
-    # From the agent to the windows
-
     def _read_agent(self) -> bool:
         try:
             data = os.read(self.master, READ)
@@ -721,8 +716,6 @@ class Helper:
             if window.role in ("drive", "watch"):
                 window.send(wire.message("windows", "helper", **self.told_windows))
 
-    # From the windows to the agent
-
     def _next_input_ready(self) -> bool:
         return bool(self.answers and self.paster is None or self._typist())
 
@@ -768,8 +761,6 @@ class Helper:
         if self.paster is not None:
             self.paste_until = time.monotonic() + PASTE_WAIT
         return data
-
-    # The windows
 
     def _accept(self) -> None:
         connection = wire.accept(self.server)  # type: ignore[arg-type]
@@ -1076,8 +1067,6 @@ class Helper:
         self.registered = self.registered or self.store.exists(self.id)
         if not self.registered and not self.kept and self.started:
             self._ask_to_stop(signal.SIGHUP)
-
-    # The end
 
     def clean_up(self) -> None:
         for window in list(self.windows):

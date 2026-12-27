@@ -37,9 +37,6 @@ class Found(NamedTuple):
     off: bool = False
 
 
-# What is in the list
-
-
 def running(places: Places, now: Optional[float] = None) -> Found:
     """The running sessions, those that need the user first. Stale records are settled on the way."""
     store = records_mod.Records(places)
@@ -109,9 +106,6 @@ def _place_in_order(entry: dict) -> tuple:
     if state == "waiting":
         return 0, since, entry["id"]
     return (1 if state == "working" else 2), -since, entry["id"]
-
-
-# How it looks
 
 
 def clean(value: object) -> str:
@@ -385,8 +379,6 @@ class List:
         return f"\x1b[{';'.join(codes)}m{line}\x1b[m" if codes else line
 
 
-# The keys
-
 _KEYS = {"A": "up", "B": "down", "H": "home", "F": "end", "1~": "home", "4~": "end", "5~": "page up",
          "6~": "page down", "7~": "home", "8~": "end"}
 _SEQUENCE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|O[ -~])")
@@ -424,9 +416,6 @@ class Keys:
             elif char.isprintable():
                 found.append(("text", char))
         return found
-
-
-# On a terminal
 
 
 def _colours(environ: Mapping[str, str]) -> bool:
