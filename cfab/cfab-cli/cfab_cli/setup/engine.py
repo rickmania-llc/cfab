@@ -300,7 +300,7 @@ def startup_question(payload_root: Path, components: Optional[Iterable[str]] = N
         return None
     if sessions_mod.readiness(payload_root).interpreter is None:
         return None
-    return {"file": str(path), "lines": wanted.decode("utf-8").splitlines()}
+    return {"file": str(path), "lines": wanted.decode("utf-8").splitlines(), "found": found}
 
 
 def set_startup_line(choice: Optional[str], roots: Optional[Roots] = None) -> dict:

@@ -70,7 +70,7 @@ class Account:
 
     @property
     def asked(self) -> bool:
-        return "Add them?" in self.error
+        return "Type yes" in self.error
 
 
 @pytest.fixture
@@ -459,6 +459,23 @@ def test_R5_a_block_the_user_changed(account, answer):
     account.setup(answer=answer)
     assert account.asked and account.check()["state"] == "current"
     assert (account.rc.read_text() if account.rc.exists() else None) == (account.block if answer == "yes\n" else None)
+
+
+@pytest.mark.parametrize("there, words, no", [
+    (None, "would be added at the end of", "leave the file as it is"),
+    ("changed", "would replace the changed ones in", "take the changed ones out"),
+    ("right", "are already in", "take them out")])
+def test_R5_the_question_says_what_happens_to_the_file(account, there, words, no):
+    account.rc.write_text("export A=1\n")
+    if there:
+        account.setup("--startup-line", "add")
+        added = account.rc.read_text()
+        account.rc.write_text(added.replace("&& .", "&& source"))
+        account.setup()
+        account.rc.write_text(account.rc.read_text() if there == "changed" else added)
+    account.setup(answer="no\n")
+    assert f"these lines {words} {account.rc}:" in account.error and f"anything else to {no}: " in account.error
+    assert account.rc.read_text() == "export A=1\n"
 
 
 def test_R5_another_shell_without_a_question(account, monkeypatch):

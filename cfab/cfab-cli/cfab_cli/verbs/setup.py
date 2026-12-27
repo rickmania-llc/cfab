@@ -51,6 +51,15 @@ def _echo(line: str) -> None:
     click.echo(line, err=True)
 
 
+# By what the start-up file holds now: a no takes out what is there, so each question has to say that.
+_QUESTIONS = {
+    "absent": ("would be added at the end of", "Add them? Type yes, or anything else to leave the file as it is: "),
+    "changed": ("would replace the changed ones in",
+                "Put them back? Type yes, or anything else to take the changed ones out: "),
+    "right": ("are already in", "Keep them? Type yes, or anything else to take them out: "),
+}
+
+
 def can_ask() -> bool:
     return os.isatty(0) and os.isatty(2)
 
@@ -60,10 +69,11 @@ def ask(question: Optional[dict]) -> Optional[str]:
     if question is None:
         return None
     _echo("New terminals can hold claude and agy sessions: they go on when a terminal closes, and open from any other.")
-    _echo(f"For that, these lines would be added at the end of {question['file']}:\n")
+    what, choice = _QUESTIONS[question["found"]]
+    _echo(f"For that, these lines {what} {question['file']}:\n")
     for line in question["lines"]:
         _echo(f"  {line}")
-    click.echo("\nAdd them? Type yes, or anything else to leave the file as it is: ", err=True, nl=False)
+    click.echo(f"\n{choice}", err=True, nl=False)
     answer = sys.stdin.readline()
     if not answer:
         _echo("")
