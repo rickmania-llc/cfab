@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from cfab_cli.sessionlib import places, procs, wire
-from tests.session_lab import SESSIONS_DIR
+from tests.session_lab import SESSIONS_DIR, wait_for
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sessions_protocol_1.json"
 HELLO = {"t": "hello", "proto": 1, "min_proto": 1, "client": "terminal", "version": "1.0", "role": "drive",
@@ -277,3 +277,13 @@ def test_messages_that_are_not_text_or_sizes_are_refused():
     assert wire.size_of({"cols": 70000, "rows": 3}) is None
     assert wire.pixels_of({"px": [100, 200]}) == (100, 200)
     assert wire.pixels_of({"px": ["a", 2]}) == (0, 0) == wire.pixels_of({})
+
+
+def test_R4_focus_in_a_frame_of_answers(session_lab):
+    session_lab.install_agents()
+    held = session_lab.hold()
+    before = len(session_lab.agent_bytes(held.pid, "in"))
+    held.first.send("P", b"\x1b[O")
+    wait_for(lambda: session_lab.agent_bytes(held.pid, "in")[before:] == b"\x1b[O")
+    held.first.send("P", b"\x1b[I")
+    wait_for(lambda: session_lab.agent_bytes(held.pid, "in")[before:] == b"\x1b[O\x1b[I")

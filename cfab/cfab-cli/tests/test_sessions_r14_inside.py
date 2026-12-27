@@ -302,3 +302,35 @@ def test_R14_T19_setup_places_it():
     files = payload.enumerate_files(REPO_DEPLOY_DIR)
     skills = {each.dest.split("/", 1)[0] for each in files if each.kind == "skill"}
     assert len(skills) == 7 and "cfab-sessions" in skills
+
+
+def test_R14_R16_a_window_that_was_too_small_while_its_list_was_open(lab):
+    terminal, live = begin(lab)
+    ask(lab, terminal, live)
+    larger = open_it(lab, live, cols=140, rows=45)
+    larger.wait_text("[140x45]")
+    detach_one(lab, larger)
+    terminal.send("\x1b")
+    terminal.wait_text("[100x30]")
+    terminal.wait(lambda each: "in another window" not in each.screen.text())
+    lab.wait_agent("drawn", pid=live["agent"]["pid"])
+    time.sleep(1.2)
+    terminal.line("typed after the list")
+    terminal.wait_text("you: typed after the list")
+
+
+def test_R14_R16_a_terminal_made_larger_while_its_list_is_open(lab):
+    terminal, live = begin(lab)
+    ask(lab, terminal, live)
+    larger = open_it(lab, live, cols=140, rows=45)
+    larger.wait_text("[140x45]")
+    terminal.resize(150, 50)
+    terminal.send("\x1b")
+    terminal.wait(lambda each: "[140x45]" in each.screen.text())
+    terminal.line("typed after the list")
+    terminal.wait_text("you: typed after the list")
+
+
+def detach_one(lab, terminal):
+    terminal.close()
+    wait_for(lambda: [record["windows"]["open"] for record in lab.records()] == [1])

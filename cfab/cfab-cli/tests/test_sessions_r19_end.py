@@ -424,3 +424,25 @@ def test_R19_T23_a_session_of_an_older_version(lab):
     finally:
         old.server.close()
         Path(lab.places.live, old.id + ".json").unlink(missing_ok=True)
+
+
+def test_R19_what_the_agent_left_has_its_five_seconds(lab):
+    held = hold(lab)
+    held.first.type("run nohup sleep 60 >/dev/null 2>&1 & echo $!\r")
+    child = procs.identity(int(lab.wait_agent("ran", pid=held.pid)["out"]))
+    begun = time.monotonic()
+    assert lab.cfab("sessions", "end", held.id, "--yes").returncode == 0
+    held.wait_gone("agent", limit=2)
+    assert procs.alive(child) and not os.path.exists(held.socket)
+    held.wait_gone()
+    assert not procs.alive(child) and 4.8 < time.monotonic() - begun < 6.5
+
+
+def test_R19_only_the_agent_is_asked_to_stop(lab):
+    held = hold(lab)
+    note = lab.root / "told"
+    held.first.type(f"run sh -c 'trap \"echo TERM >> {note}\" TERM; while :; do sleep 0.1; done' >/dev/null 2>&1 & echo $!\r")
+    lab.wait_agent("ran", pid=held.pid)
+    assert lab.cfab("sessions", "end", held.id, "--yes").returncode == 0
+    held.wait_gone()
+    assert not note.exists()

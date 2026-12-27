@@ -13,7 +13,7 @@ import sys
 import time
 from typing import Mapping, Optional
 
-from . import LOCK_RETRY, SCOPE_WAIT, START_WAIT, adapters, ancestry, links, listing, live, places, procs, records, settings
+from . import LOCK_RETRY, SCOPE_WAIT, START_WAIT, adapters, ancestry, ending, links, listing, live, places, procs, records, settings
 from . import wire, work
 from .places import CannotStart
 from .terminal import Terminal

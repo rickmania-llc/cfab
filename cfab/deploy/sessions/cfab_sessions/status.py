@@ -47,7 +47,7 @@ class Status:
         return self._set(state, kind, word, "agent", now)
 
     def output(self, now: float) -> bool:
-        if self.current["source"] == "agent" or now < self._redraw_until and self.current["state"] != "working":
+        if self.current["source"] == "agent" or now < self._redraw_until:
             return False
         self._last_output = now
         return self._set("working", None, None, "screen", now)

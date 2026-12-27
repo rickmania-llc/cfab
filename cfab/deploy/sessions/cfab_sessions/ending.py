@@ -8,13 +8,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple, Optional, Sequence
 
-from . import (CLI_LOCK_WAIT, END_ANSWER_WAIT, KILL_WAIT, LAST_OUTPUT_WAIT, listing, links, procs,
+from . import (CLI_LOCK_WAIT, END_ANSWER_WAIT, KILL_WAIT, LAST_OUTPUT_WAIT, LOOK_EVERY, listing, links, procs,
                records as records_mod, wire)
 from .places import Places
 
 AT_ONCE = 8
 GONE_WAIT = 1.0
-LOOK_EVERY = 0.02
 
 
 class Result(NamedTuple):

@@ -16,13 +16,14 @@ import time
 from collections import deque
 from typing import Callable, Optional
 
-from . import (AGENT_INPUT, KILL_WAIT, LAST_OUTPUT_WAIT, LOCK_RETRY, LOG_LIMIT, PASTE_WAIT, PROTO, REDRAW_AFTER,
+from . import (AGENT_INPUT, KILL_WAIT, LAST_OUTPUT_WAIT, LOCK_RETRY, LOG_LIMIT, LOOK_EVERY, PASTE_WAIT, PROTO, REDRAW_AFTER,
                SILENT_TURNS, START_WAIT, WINDOW_GRACE, WINDOW_QUEUE, WINDOWS_EVERY, adapters, links, live,
                places as places_mod, procs, product_version, questions, records, screen, typed, wire)
 from .places import CannotStart, NotPrivate, Places
 from .status import Status
 
 READ = 65536
+STOPPING = "The computer shuts down or you log out, so this session ends."
 ENTER = (b"\r", b"\x1b[13u")
 FOCUS_IN, FOCUS_OUT = b"\x1b[I", b"\x1b[O"
 
@@ -168,6 +169,7 @@ class Helper:
         self.ended: Optional[dict] = None
         self.earlier: list[str] = []
         self.kill_at: Optional[float] = None
+        self.group_until: Optional[float] = None
         self.finish_at: Optional[float] = None
         self.nudge_at: Optional[float] = None
         self.tell_windows_at: Optional[float] = None
@@ -343,10 +345,8 @@ class Helper:
             wanted[self.outcome] = select.POLLIN
         if self.exit is None:
             now = time.monotonic()
-            held = any(window.full_since is not None and now < window.full_since + WINDOW_GRACE
-                       for window in self.windows)
             to_write = self.writing or self._next_input_ready()
-            wanted[self.master] = (0 if held else select.POLLIN) | (select.POLLOUT if to_write else 0)
+            wanted[self.master] = (0 if self._all_full(now) else select.POLLIN) | (select.POLLOUT if to_write else 0)
         for window in self.windows:
             reads = 0 if window.closing or window.input_size >= AGENT_INPUT else select.POLLIN
             wanted[window.connection.fileno()] = reads | (select.POLLOUT if window.waiting else 0)
@@ -356,6 +356,12 @@ class Helper:
             if self._masks.get(number) != mask:
                 self._poll.register(number, mask)
         self._masks = wanted
+
+    def _all_full(self, now: float) -> bool:
+        """One full window is no reason to let the agent wait, unless nobody else shows what it says."""
+        shown = [window for window in self.windows if window.shows and not window.slow]
+        return bool(shown) and all(window.full_since is not None and now < window.full_since + WINDOW_GRACE
+                                   for window in shown)
 
     def _deadlines(self) -> list[float]:
         ends = [self.record_at, self.kill_at, self.finish_at, self.nudge_at, self.tell_windows_at, self.questions.deadline()]
@@ -456,6 +462,11 @@ class Helper:
         self._first_record()
         self.say("started")
         self._drop_channel()
+        # A window may have left, or closed, while there was no session yet that this could mean anything for.
+        if self.kept:
+            self._register()
+        if self._windows_open() == 0:
+            self._last_window_closed()
 
     def _signals(self) -> None:
         try:
@@ -476,19 +487,23 @@ class Helper:
             self.stop_cause = "computer_stopped"
             # Written at once: a computer that shuts down may not wait for the agent.
             self._note_end()
+            for window in self.windows:
+                if window.role in ("drive", "watch"):
+                    window.send(wire.message("notice", "helper", text=STOPPING))
         self._ask_to_stop(signal.SIGTERM)
 
     def _ask_to_stop(self, number: int) -> None:
         if self.exit is None and not self.stop_started:
             self.stop_started = True
             self.kill_at = time.monotonic() + KILL_WAIT
-            self._signal_agent(number)
-            self._signal_agent(signal.SIGCONT)
+            # A closing terminal reaches everything in it; a request to stop is for the agent, which has its own to stop.
+            for each in (number, signal.SIGCONT):
+                self._signal_agent(each, group=number == signal.SIGHUP)
 
-    def _signal_agent(self, number: int) -> None:
+    def _signal_agent(self, number: int, group: bool = True) -> None:
         if self.agent_pid > 0 and self.exit is None:
             try:
-                os.killpg(self.agent_pid, number)
+                (os.killpg if group else os.kill)(self.agent_pid, number)
             except (ProcessLookupError, PermissionError):
                 pass
 
@@ -497,16 +512,18 @@ class Helper:
             change = os.waitid(os.P_PID, self.agent_pid, os.WEXITED | os.WSTOPPED | os.WNOHANG | os.WNOWAIT)
             if change is None:
                 return
-            if change.si_code != os.CLD_STOPPED and self.kill_at is not None:
-                # The rest of its group goes with it, while its number can belong to nobody else yet.
-                self._signal_agent(signal.SIGKILL)
-            _pid, status = os.waitpid(self.agent_pid, os.WUNTRACED)
-            if os.WIFSTOPPED(status):
-                if os.WSTOPSIG(status) == signal.SIGTSTP:
+            if change.si_code == os.CLD_STOPPED:
+                os.waitid(os.P_PID, self.agent_pid, os.WSTOPPED | os.WNOHANG)
+                if change.si_status == signal.SIGTSTP:
                     self._agent_suspended()
                 continue
-            code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else None
-            self._agent_ended(code, os.WTERMSIG(status) if os.WIFSIGNALED(status) else None)
+            if self.kill_at is None:
+                os.waitpid(self.agent_pid, 0)
+            else:
+                # Not collected yet: while it is there, the number of its group can belong to nobody else.
+                self.group_until = self.kill_at
+            ended = change.si_code == os.CLD_EXITED
+            self._agent_ended(change.si_status if ended else None, None if ended else change.si_status)
 
     def _agent_suspended(self) -> None:
         """Only the window that typed last goes to the background. The session goes on for the others."""
@@ -806,6 +823,9 @@ class Helper:
                 self._close(window)
 
     def _bytes(self, window: Window, kind: str, data: bytes) -> None:
+        if window.role == "drive" and kind == "P" and data in (FOCUS_IN, FOCUS_OUT):
+            self._window_focus(window, {"focus": data == FOCUS_IN})
+            return
         if window.role != "drive" or window.parked or not data:
             return
         if kind == "K":
@@ -945,9 +965,7 @@ class Helper:
         if window is self.control:
             if (window.size, window.pixels) != (self.size, self.pixels):
                 self._resize(window.size, window.pixels)
-        elif window.paused:
-            window.parked = not window.fits(self.size)
-        else:
+        elif not window.paused:
             self._check_fit(window)
 
     def _window_facts(self, window: Window, message: dict) -> None:
@@ -973,9 +991,12 @@ class Helper:
         window.send(wire.message("size", "helper", cols=self.size[0], rows=self.size[1]))
         if window is not self.control and not window.fits(self.size):
             self._park(window)
-        else:
+            return
+        if window.parked:
+            # It was told so before or while something else was on its screen, and still believes it.
             window.parked = False
-            self._refresh(window)
+            window.send(wire.message("unparked", "helper"))
+        self._refresh(window)
 
     def _window_take_control(self, window: Window, _message: dict) -> None:
         if window.role != "drive":
@@ -1080,6 +1101,20 @@ class Helper:
             _remove(live.live_path(self.places, self.id))
         if self.claim is not None:
             self.claim.release()
+        self._end_group()
+
+    def _end_group(self) -> None:
+        """What the agent left behind has the rest of the time it was given, and is then ended."""
+        if self.group_until is None:
+            return
+        os.close(self.master)
+        while time.monotonic() < self.group_until and procs.group_runs(self.agent_pid):
+            time.sleep(LOOK_EVERY)
+        try:
+            os.killpg(self.agent_pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        os.waitpid(self.agent_pid, 0)
 
 
 def _remove(path: str) -> None:

@@ -33,6 +33,7 @@ PICTURE_WAIT = 1.0
 WINDOW_GRACE = 0.1
 PASTE_WAIT = 1.0
 LOCK_RETRY = 0.05
+LOOK_EVERY = 0.02
 
 # Turns of one session after which a hook that never arrived is called silent.
 SILENT_TURNS = 3

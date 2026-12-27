@@ -12,6 +12,7 @@ import socket
 import subprocess
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -296,6 +297,8 @@ def test_R3_T22_a_request_to_terminate(session_lab, number):
     held = session_lab.hold()
     held.signal("helper", number)
     assert held.first.message("exit")["how"] == "unexpected"
+    assert [each["t"] for each in held.first.messages if each["t"] in ("notice", "exit")] == ["notice", "exit"]
+    assert "session ends" in held.first.message("notice")["text"]
     held.wait_gone()
     assert session_lab.agent_log(held.pid, "told to stop")
     assert os.listdir(session_lab.places.records) == []
@@ -484,3 +487,61 @@ def test_a_number_of_thousands_of_digits_does_not_end_the_session(session_lab):
     session_lab.wait_agent("wrote", pid=held.pid)
     held.say("still here")
     assert held.alive("helper")
+
+
+SLOW_START = "import time\n_run = run_program\ndef run_program(*given):\n    time.sleep(0.4)\n    _run(*given)"
+
+
+def test_R3_a_window_that_closes_before_the_agent_runs(session_lab):
+    session_lab.install_agents()
+    held = session_lab.begin(runtime=session_lab.runtime_copy(procs=SLOW_START))
+    window = held.window()
+    window.message("welcome")
+    window.close()
+    assert held.word() == {"say": "started"}
+    held.wait_gone()
+    assert session_lab.records() == []
+
+
+def test_R3_a_window_that_leaves_before_the_agent_runs(session_lab):
+    session_lab.install_agents()
+    held = session_lab.begin(runtime=session_lab.runtime_copy(procs=SLOW_START))
+    window = held.window()
+    window.message("welcome")
+    window.say("leave")
+    window.wait_end()
+    assert held.word() == {"say": "started"}
+    assert session_lab.wait_record()["id"] == held.id and held.alive("helper")
+    held.window().message("welcome")
+
+
+def test_R3_only_full_windows_make_the_agent_wait():
+    def window(full_since=None, slow=False, shows=True):
+        return SimpleNamespace(full_since=full_since, slow=slow, shows=shows)
+
+    full, slow, empty, parked = window(10.0), window(10.0, slow=True), window(), window(10.0, shows=False)
+    loop = helper.Helper.__new__(helper.Helper)
+    for windows, waits in (([full], True), ([full, slow, parked], True), ([full, empty], False), ([slow], False),
+                           ([], False)):
+        loop.windows = windows
+        assert loop._all_full(10.05) is waits and not loop._all_full(10.2)
+
+
+def test_R3_all_of_it_is_imported_at_the_start():
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); from cfab_sessions import launch;"
+            "print({'cfab_sessions.ending', 'concurrent.futures.thread'} & set(sys.modules))")
+    done = subprocess.run([PYTHON, "-I", "-S", "-c", code, str(SESSIONS_DIR)], capture_output=True, text=True)
+    assert "cfab_sessions.ending" in done.stdout and "concurrent.futures.thread" in done.stdout
+
+
+@pytest.mark.skipif(os.environ.get("CFAB_TEST_USER_MANAGER") != "1" or not shutil.which("systemd-run"),
+                    reason="uses the user's own systemd; set CFAB_TEST_USER_MANAGER=1 to run it")
+def test_R3_the_real_systemd_run(session_lab):
+    """The scope's name holds the session's ID, which is new, so no unit of the user's can be meant."""
+    session_lab.install_agents()
+    (session_lab.bin / "systemd-run").unlink()
+    (session_lab.bin / "systemd-run").symlink_to(shutil.which("systemd-run"))
+    env = session_lab.env(DBUS_SESSION_BUS_ADDRESS=f"unix:path=/run/user/{os.getuid()}/bus")
+    held = session_lab.hold(env=env)
+    assert f"cfab-session-{held.id}.scope" in Path(f"/proc/{held.helper['pid']}/cgroup").read_text()
+    held.leave()

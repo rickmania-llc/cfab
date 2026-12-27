@@ -503,3 +503,11 @@ def test_a_number_no_terminal_knows_passes_by(text):
 def test_a_terminal_that_sends_such_a_number(text):
     for key in ("ctrl+]", "f5"):
         typed.Reader(key).feed(text % (b"1" * 5000), 0)
+
+
+def test_R10_a_redraw_does_not_keep_a_session_working():
+    status = Status(0.0)
+    assert status.output(1.0)
+    status.redraw_asked(3.5)
+    assert not status.output(3.6)
+    assert status.tick(4.0) and status.current["state"] == "idle"

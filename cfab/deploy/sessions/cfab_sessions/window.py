@@ -172,7 +172,8 @@ class Window:
             del self.asked[kind]
             self.reader.expected.discard(kind)
         if self.wake_until is not None and now >= self.wake_until:
-            self.waking, self.wake_until = False, None
+            # Still no picture: keys go on going nowhere, but the next one asks for it again.
+            self.wake_until = None
         if now >= self.start_until and (not self.started or self.end.welcome is None):
             raise CannotStart("its helper does not answer")
 
@@ -280,9 +281,11 @@ class Window:
 
     def _wake_up(self) -> None:
         """A key in a window that is too small only asks for the picture: nobody saw what it would answer."""
-        if not self.waking:
-            self.waking, self.wake_pictures = True, 0
-            self._send("take_control")
+        if self.waking and self.wake_until is not None:
+            return
+        self.waking, self.wake_pictures = True, 0
+        self.wake_until = time.monotonic() + PICTURE_WAIT
+        self._send("take_control" if self.parked else "resume")
 
     def _leave(self) -> None:
         self._say_goodbye()

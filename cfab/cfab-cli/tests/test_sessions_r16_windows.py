@@ -516,3 +516,23 @@ def test_R16_T30_the_last_output_stays(lab):
     lines = shell.screen.lines()
     assert any(line.startswith("goodbye") for line in lines[:lines.index("back")])
     assert os.path.exists(lab.deployed)
+
+
+def test_R16_no_key_passes_before_the_picture_however_long_it_takes(lab):
+    _a, b, live = parked_pair(lab)
+    before = received(lab, live)
+    assert procs.signal_exact(live["agent"], signal.SIGSTOP)
+    try:
+        b.send("y")
+        b.wait(lambda each: "in another window" in each.screen.text())
+        time.sleep(1.3)
+        b.send("y")
+        time.sleep(0.2)
+    finally:
+        assert procs.signal_exact(live["agent"], signal.SIGCONT)
+    b.wait_text("Do you want to allow this? (y/n)")
+    b.wait_text("[80x24]")
+    time.sleep(0.3)
+    assert received(lab, live) == before
+    b.send("y")
+    assert lab.wait_agent("answer")["key"] == b"y".hex()

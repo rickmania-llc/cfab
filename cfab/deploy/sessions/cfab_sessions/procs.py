@@ -108,6 +108,15 @@ def _trees(pids: Sequence[Optional[int]]) -> list[list[int]]:
     return trees
 
 
+def group_runs(leader: int) -> bool:
+    """Whether a process of this group still runs, whatever has become of its leader."""
+    for name in os.listdir(PROC):
+        found = read_stat(int(name)) if name.isdigit() else None
+        if found is not None and found.group == leader and found.state not in ("Z", "X"):
+            return True
+    return False
+
+
 def tree_memory(pids: Sequence[Optional[int]]) -> list[int]:
     """The memory of each process and everything below it, in bytes; what ends meanwhile counts nothing."""
     return [sum(map(_memory, tree)) for tree in _trees(pids)]
