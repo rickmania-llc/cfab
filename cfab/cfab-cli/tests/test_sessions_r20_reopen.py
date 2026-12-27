@@ -11,11 +11,11 @@ from pathlib import Path
 import pytest
 
 from cfab_cli.sessionlib import live as live_mod
-from cfab_cli.sessionlib import places, procs, records
+from cfab_cli.sessionlib import listing, places, procs, records
 from tests.session_lab import PYTHON, SESSIONS_DIR, wait_for
 from tests.test_sessions_r6_register import direct, known
 from tests.test_sessions_r11_unconnected import unconnected
-from tests.test_sessions_r12_list import listed
+from tests.test_sessions_r12_list import entry, listed
 from tests.test_sessions_r13_open import begin, open_it
 from tests.test_sessions_r18_end import stored
 
@@ -409,3 +409,14 @@ def test_R20_T25_ended_with_json(session_lab):
     answer = json.loads(session_lab.cfab("sessions", "--ended", "--json").stdout)
     assert [each["id"] for each in answer["data"]] == [each["id"] for each in several]
     assert all(set(record) <= set(each) for record, each in zip(several, answer["data"]))
+
+
+@pytest.mark.parametrize("cause, code, words", [
+    ("computer_stopped", None, "the computer stopped"), ("crash", 1, "it stopped with code 1"),
+    ("gone", None, "it is gone; CFAB did not see how")])
+def test_R20_the_cause_is_never_cut(cause, code, words):
+    record = entry(ended=ended("2026-01-01T08:00:00Z", "unexpected", cause, code), windows=0)
+    opened = listing.List(listing.Found([record], 0), 0)
+    opened.ended = True
+    for cols in (80, 132, 200):
+        assert f"unexpected: {words}" in " ".join(" ".join(opened.lines(cols, 24)).split()), cols

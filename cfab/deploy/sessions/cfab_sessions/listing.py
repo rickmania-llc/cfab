@@ -25,6 +25,8 @@ ENDED_COLUMNS = ("name", "agent", "work", "ended", "how")
 # Columns by the width from which there is room for them, with their own width; the rest share what is left.
 FIXED = {"type": (90, 9), "agent": (80, 6), "status": (0, 23), "memory": (100, 8), "window": (70, 6),
          "ended": (70, 16), "how": (0, 31)}
+# From this width on, every way a session can end fits into its column.
+HOW_FROM, HOW_WIDE = 130, 44
 WORK_FROM = 58
 HELPER_OFF = "The helper is off, so new sessions can be opened from one place only. Turn it on with: cfab sessions on"
 
@@ -49,8 +51,7 @@ def running(places: Places, now: Optional[float] = None) -> Found:
     memory = procs.tree_memory([(entry.get("agent") or {}).get("pid") for entry in entries])
     for entry, size in zip(entries, memory):
         entry["memory_bytes"] = size
-        if (entry.get("status") or {}).get("state") == "idle":
-            entry["idle_seconds"] = _age(entry, moment)
+        entry["idle_seconds"] = _age(entry, moment) if (entry.get("status") or {}).get("state") == "idle" else None
         if entry.get("connection") != "held":
             entry["reason"] = not_connected(entry)
         entry["same_conversation"] = [other["id"] for other in entries if other is not entry
@@ -65,7 +66,7 @@ def ended(places: Places) -> Found:
     found, unreadable = store.scan()
     entries = [record for record in found if record.get("ended")]
     for entry in entries:
-        entry["same_conversation"] = []
+        entry.update(same_conversation=[], idle_seconds=None, memory_bytes=None)
     entries.sort(key=lambda entry: (str(entry["ended"].get("at")), entry["id"]), reverse=True)
     return Found(entries, len(unreadable))
 
@@ -175,6 +176,8 @@ def cells(entry: dict, now: float) -> dict[str, str]:
 def _widths(cols: int, columns: Sequence[str]) -> dict[str, int]:
     """How wide each column is on a screen of this width; one without room is left out."""
     fixed = {column: size for column, (least, size) in FIXED.items() if cols >= least and column in columns}
+    if cols >= HOW_FROM and "how" in fixed:
+        fixed["how"] = HOW_WIDE
     rest = max(1, cols - sum(size + 2 for size in fixed.values()))
     work = max(1, (rest - 2) // 2) if cols >= WORK_FROM else 0
     widths = {**fixed, "name": rest - (work + 2 if work else 0)}
@@ -348,7 +351,7 @@ class List:
         columns = ENDED_COLUMNS if self.ended else COLUMNS
         head = [f"{'Ended sessions' if self.ended else 'Sessions'} ({count})" + (f"   filter: {self.filter}" if self.filter else ""),
                 "  " + row({column: column for column in columns}, max(1, cols - 2))]
-        foot = [line for note in self.notes() for line in _wrapped(note, cols)][:max(0, rows - len(head) - 2)]
+        foot = [line for note in [*self._cut_end(cols), *self.notes()] for line in _wrapped(note, cols)][:max(0, rows - len(head) - 2)]
         foot.append("  ".join(self.keys()))
         self.page = max(1, rows - len(head) - len(foot))
         self.top = max(0, min(self.top, self._place, len(shown) - self.page))
@@ -363,6 +366,14 @@ class List:
         # On a screen that is too low for everything, the chosen session is what stays.
         first = max(0, min(len(head), len(lines) - rows))
         return lines[first:first + rows]
+
+    def _cut_end(self, cols: int) -> list[str]:
+        """How the chosen session ended, where its column cuts that off."""
+        if not self.ended or self.entry is None or not self.entry.get("ended"):
+            return []
+        text = clean(how_ended(self.entry["ended"]))
+        room = _widths(max(1, cols - 2), ENDED_COLUMNS)["how"]
+        return [f"{clean(self.entry.get('name'))}: {text}"] if width(text) > room else []
 
     def _row(self, entry: dict, cols: int, colours: bool) -> str:
         chosen = entry["id"] == self.chosen
@@ -540,8 +551,9 @@ class Shown:
         if self.terminal.pending:
             return
         cols, rows, _, _ = self.terminal.size()
-        lines = [line.encode("utf-8", "replace") + b"\x1b[K" for line in self.list.lines(cols, rows, self.colours)]
-        self.terminal.write(b"\x1b[H" + b"\r\n".join(lines) + b"\x1b[J")
+        *lines, last = [line.encode("utf-8", "replace") for line in self.list.lines(cols, rows, self.colours)]
+        # Each line is cleared before its text: after a full one the cursor still stands on the last cell.
+        self.terminal.write(b"\x1b[H" + b"".join(b"\x1b[K" + line + b"\r\n" for line in lines) + b"\x1b[J" + last)
 
 
 def refusal(places: Places) -> Optional[str]:

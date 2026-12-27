@@ -128,7 +128,9 @@ def test_R12_T9_json(session_lab):
     assert [first["id"], second["id"]] == [idle["id"], other["id"]]
     assert all(set(record) <= set(each) for record, each in ((idle, first), (other, second)))
     assert first["memory_bytes"] > 0 and 60 <= first["idle_seconds"] < 120 and "reason" not in first
-    assert "without the helper" in second["reason"] and "idle_seconds" not in second
+    assert "without the helper" in second["reason"] and second["idle_seconds"] is None
+    assert all(set(each) - set(record) - {"reason"} == {"idle_seconds", "memory_bytes"}
+               for record, each in ((idle, first), (other, second)))
 
 
 def test_R12_T10_no_sessions(session_lab):
@@ -168,6 +170,13 @@ def listed(lab, **options):
 
 def chosen(terminal):
     return next((line for line in terminal.screen.lines() if line.startswith(">")), "")
+
+
+@pytest.mark.parametrize("cols", [100, 120, 140])
+def test_R12_the_last_column_is_whole(session_lab, cols):
+    put(session_lab, windows=1)
+    terminal = listed(session_lab, cols=cols)
+    assert terminal.screen.lines()[1].endswith("window") and terminal.screen.lines()[2].endswith("open")
 
 
 def test_R12_T13_it_leaves_no_trace(session_lab):

@@ -177,7 +177,8 @@ def sessions_group(ended: bool, as_json: bool) -> None:
     now = time.time()
     found = listing.ended(places.resolve()) if ended else listing.running(places.resolve(), now)
     if as_json:
-        env.data("sessions", found.entries)
+        env.data("sessions", [{key: value for key, value in entry.items() if key != "same_conversation"}
+                              for entry in found.entries])
     lines = listing.plain(found, now)
     click.echo("\n".join(lines) if lines else "No ended sessions." if ended else "No sessions.")
 
