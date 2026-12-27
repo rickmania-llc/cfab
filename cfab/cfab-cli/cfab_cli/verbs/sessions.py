@@ -31,7 +31,7 @@ class Refused(Exception):
 
 def _brief(record: dict) -> dict:
     return {"id": record["id"], "name": record.get("name"), "agent": (record.get("agent") or {}).get("name"),
-            "folder": record.get("folder")}
+            "folder": record.get("folder"), "ended": bool(record.get("ended"))}
 
 
 def _refuse(as_json: bool, exc: Refused) -> None:
@@ -41,7 +41,7 @@ def _refuse(as_json: bool, exc: Refused) -> None:
         env.error(verb, exc.code, str(exc), details={"sessions": matches} if matches else None,
                   exit_code=exc.exit_code)
     for each in matches:
-        click.echo(f"{each['id']}  {each['name']}")
+        click.echo(f"{each['id']}  {each['name']}{'  (ended)' if each['ended'] else ''}")
     click.echo(f"cfab {verb}: {exc}", err=True)
     sys.exit(exc.exit_code)
 
@@ -95,16 +95,12 @@ def _matching(name: str, found: list) -> list:
     return []
 
 
-def _the_one(name: str, running: Optional[bool] = None) -> dict:
-    """The session a NAME means; with *running*, one in the other state only counts when no other fits."""
-    from ..sessionlib import records
-
+def _the_one(name: str, settle: bool = True) -> dict:
+    """The session a NAME means, whether it runs or has ended; which of several is for the user to say."""
     store = _records()
-    if running is not None:
+    if settle:
         store.settle()
-    found = store.scan()[0]
-    first = [each for each in found if running is None or records.is_live(each) is running]
-    fits = _matching(name, first) or _matching(name, found)
+    fits = _matching(name, store.scan()[0])
     if not fits:
         raise Refused(f"no session fits '{name}'")
     if len(fits) > 1:
@@ -193,7 +189,7 @@ def open_cmd(name: str) -> None:
         _check_folders()
         if not _on_terminal():
             raise Refused("a session can only be opened in a terminal")
-        session = _the_one(name, running=True)
+        session = _the_one(name)
         if session.get("connection") != "held" and not session.get("ended"):
             click.echo(listing.clean(listing.not_connected(session)), err=True)
             sys.exit(env.EXIT_VALIDATION)
@@ -210,7 +206,7 @@ def end_cmd(names: tuple[str, ...], yes: bool, as_json: bool) -> None:
     """End running sessions, and the agents in them."""
     from ..sessionlib import ending, listing, places
 
-    sessions = list({session["id"]: session for session in (_the_one(name, running=True) for name in names)}.values())
+    sessions = list({session["id"]: session for session in (_the_one(name) for name in names)}.values())
     held = [session for session in sessions if session.get("connection") == "held" and not session.get("ended")]
     if held and not yes:
         if not os.isatty(0):
@@ -243,7 +239,7 @@ def remove_cmd(names: tuple[str, ...], as_json: bool) -> None:
     """Take ended sessions off the list. The agent's own conversation stays where it is."""
     from ..sessionlib import CLI_LOCK_WAIT, records
 
-    sessions = list({session["id"]: session for session in (_the_one(name, running=False) for name in names)}.values())
+    sessions = list({session["id"]: session for session in (_the_one(name) for name in names)}.values())
     running = [session for session in sessions if records.is_live(session)]
     if running:
         raise Refused(f"{running[0]['name']} is running; end it first with: cfab sessions end {running[0]['id']}")
@@ -366,7 +362,7 @@ def link_cmd(name: str, as_json: bool, **options: Any) -> None:
     if len(given) != 1:
         raise Refused("give exactly one of --epic, --feature, --roadmap, --project, --run and --none",
                       code=env.EC_USAGE, exit_code=env.EXIT_USAGE)
-    session = _the_one(name)
+    session = _the_one(name, settle=False)
     target = _work(given)
 
     def change(record: dict) -> bool:

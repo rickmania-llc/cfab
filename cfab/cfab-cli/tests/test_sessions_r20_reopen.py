@@ -420,3 +420,22 @@ def test_R20_the_cause_is_never_cut(cause, code, words):
     opened.ended = True
     for cols in (80, 132, 200):
         assert f"unexpected: {words}" in " ".join(" ".join(opened.lines(cols, 24)).split()), cols
+
+
+@pytest.mark.parametrize("command", ["open", "end", "remove"])
+def test_R13_R19_R20_an_exact_name_first_in_whatever_state(lab, command):
+    lab.install_cfab()
+    stored(lab, name="planner: stock-alerts 2", alive=True)
+    gone = an_ended(lab, name="stock-alerts")
+    also = an_ended(lab, name="planner: one name")
+    running = stored(lab, name="planner: one name", alive=True)
+    flags = ["--yes"] if command == "end" else []
+    before = {path: path.read_bytes() for path in Path(lab.places.records).glob("*.json")}
+    terminal = lab.terminal(lab.bin / "cfab", "sessions", command, "planner: one name", *flags, cols=200)
+    assert terminal.wait_exit() == 1 and "2 sessions fit" in terminal.screen.text()
+    assert f"{also['id']}  planner: one name  (ended)" in terminal.screen.text()
+    assert f"{running['id']}  planner: one name" in terminal.screen.text()
+    assert {path: path.read_bytes() for path in Path(lab.places.records).glob("*.json")} == before
+    if command == "remove":
+        assert lab.cfab("sessions", "remove", "stock-alerts").returncode == 0
+        assert not lab.store_of_records.exists(gone["id"])
