@@ -356,6 +356,17 @@ def _note_run(run_id: str, epic: str | None, feature: str | None) -> None:
         logger.info("the session was not told about the run: %s", exc)
 
 
+def _work_of(run_id: str) -> tuple[str | None, str | None]:
+    """The epic and the feature a run was started for; a state file that cannot be read names none."""
+    try:
+        found = state.read_run_state(run_id) or {}
+    except Exception as exc:  # noqa: BLE001
+        logger.info("the work of the run is not known: %s", exc)
+        return None, None
+    epic, feature = (found.get(key) for key in ("epic_slug", "feature_slug"))
+    return (epic if isinstance(epic, str) else None), (feature if isinstance(feature, str) else None)
+
+
 def _ensure_worktree(
     project_root: Path,
     worktree_path: Path,
@@ -1685,7 +1696,7 @@ def cmd_resume_bootstrap(args: argparse.Namespace) -> int:
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("resume_bootstrap: %s", exc)
-    _note_run(run_id, None, None)
+    _note_run(run_id, *_work_of(run_id))
     _emit_json({
         "ok": True,
         "command": "resume_bootstrap",

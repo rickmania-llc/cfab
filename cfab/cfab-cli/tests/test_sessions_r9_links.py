@@ -702,6 +702,18 @@ def fake_note(lab, body):
     return runtime
 
 
+def test_R9_a_resumed_run_names_its_work(factory, session_lab):
+    agent = {"CLAUDE_CODE_SESSION_ID": "c-1"}
+    run_id, command = factory.bootstrap_args()
+    assert factory.run(command).returncode == 0
+    fake_note(session_lab, "exit 0")
+    assert factory.run(factory.command("resume_bootstrap", "--run-id", run_id), **agent).returncode == 0
+    assert session_lab.stub_log("note")[-7:] == ["note-run", "--run-id", run_id, "--epic", "store-ops", "--feature",
+                                                 "stock-alerts"]
+    (session_lab.store / "factory/runs" / run_id / "run-state.json").write_text("{broken")
+    assert factory.run(factory.command("resume_bootstrap", "--run-id", run_id), **agent).returncode == 0
+
+
 def test_R9_T38_no_note_where_it_cannot_help(factory, session_lab):
     agent = {"CLAUDE_CODE_SESSION_ID": "c-1"}
     plain = [factory.bootstrap()[1].stdout]
