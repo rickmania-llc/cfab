@@ -156,6 +156,13 @@ def test_other_forms_of_the_same_faults(lab, code, change):
     assert codes(lab) == [code]
 
 
+def test_R22_a_changed_line_is_still_named_after_a_setup_without_a_terminal(lab):
+    FAULTS["startup_line_changed"](lab)
+    assert setup(lab)["startup_line"] == "changed" and codes(lab) == ["startup_line_changed"]
+    setup(lab, "--startup-line", "skip")
+    assert codes(lab) == []
+
+
 def test_R22_T4_store_issues_come_first(lab):
     break_store(lab)
     record = stale(lab)

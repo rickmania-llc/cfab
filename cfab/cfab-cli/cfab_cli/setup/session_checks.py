@@ -57,8 +57,10 @@ def _bypasses(data: bytes, program: str) -> bool:
 
 
 def _start_up_line(roots: Roots, entry: dict) -> list[Finding]:
-    kind = startup_line.difference(roots.sessions_dir, entry)
     path = entry.get("file")
+    # A setup that finds the line changed takes the yes back and leaves the line; it is still not what was added.
+    asked = {**entry, "answer": "yes"} if path and not entry.get("answer") else entry
+    kind = startup_line.difference(roots.sessions_dir, asked)
     again = "Run cfab sessions on to put it right"
     if kind == "missing":
         return [Finding("startup_line_missing", f"the line of cfab sessions is no longer in {path}", again)]

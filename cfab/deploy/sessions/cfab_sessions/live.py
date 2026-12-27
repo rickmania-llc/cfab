@@ -120,6 +120,22 @@ class Claim:
             self._handle = -1
 
 
+def lingers(places: Places, agent_name: str, conversation: str) -> bool:
+    """Whether a session that is over still has the conversation, because what its agent left still runs."""
+    path = claim_path(places, agent_name, conversation)
+    if not os.path.exists(path):
+        return False
+    try:
+        handle = _lock_current(path)
+    except Taken as exc:
+        return read_live(places, exc.holder) is None
+    except OSError:
+        return False
+    _unlink(path)
+    os.close(handle)
+    return False
+
+
 def _lock_current(path: str) -> int:
     """Lock the file that has this name now: its last holder may have removed the one that was opened."""
     while True:

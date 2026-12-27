@@ -138,17 +138,19 @@ class Window:
     def give_up(self) -> None:
         """Nothing is shown after all. Answers still on their way must not reach the next program as typed keys."""
         while self.facts is not None and not self.facts.complete and not self.terminal.gone:
-            left = self.facts.deadline - time.monotonic()
-            if left <= 0:
-                break
+            left = max(0.0, self.facts.deadline - time.monotonic())
             found = self.reader.tick(time.monotonic())
-            if select.select([self.terminal.input], [], [], min(left, ESCAPE_WAIT))[0]:
+            # What has already arrived is taken even when the time is over: a slow start may have used all of it.
+            arrived = bool(select.select([self.terminal.input], [], [], min(left, ESCAPE_WAIT))[0])
+            if arrived:
                 found += self.reader.feed(self.terminal.read(), time.monotonic())
             for each in found:
                 if each.kind == "reply":
                     self.facts.take(each.answers, each.data)
                 elif each.kind == "key":
                     self.typed_early += each.data
+            if not left and not arrived:
+                break
         self._put_back()
         self.terminal.drain()
 

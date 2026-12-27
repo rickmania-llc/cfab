@@ -13,7 +13,7 @@ import sys
 import time
 from typing import Mapping, Optional
 
-from . import (GONE_POLL, LOCK_RETRY, SCOPE_WAIT, START_WAIT, adapters, ancestry, ending, links, listing, live,
+from . import (GONE_POLL, GONE_WAIT, KILL_WAIT, LOCK_RETRY, SCOPE_WAIT, START_WAIT, adapters, ancestry, ending, links, listing, live,
                places, procs, records, settings)
 from . import wire, work
 from .places import CannotStart
@@ -237,6 +237,8 @@ def start(arguments: list[str]) -> int:
         print(f"cfab: this session is not held (it reads an open file of this shell); starting {program} directly",
               file=sys.stderr, flush=True)
         return run_directly(program, given, env)
+    if job["conversation"]:
+        _wait_for_the_last(here, adapter.name, job["conversation"])
     try:
         end = hold(terminal, here, records.new_id(), job, env)
     except NoProgram:
@@ -277,6 +279,13 @@ def _show_the_first(terminal: Terminal, here: places.Places, env: Mapping[str, s
         time.sleep(LOCK_RETRY)
     print(f"cfab: {taken}", file=sys.stderr, flush=True)
     return 1
+
+
+def _wait_for_the_last(here: places.Places, agent: str, conversation: str, ended: Optional[dict] = None) -> None:
+    """What an ended agent left has some seconds; until then its helper has the conversation and the scope's name."""
+    limit = time.monotonic() + KILL_WAIT + GONE_WAIT
+    while time.monotonic() < limit and (live.lingers(here, agent, conversation) or ended and live.helper_alive(ended)):
+        time.sleep(LOCK_RETRY)
 
 
 def _held_with(here: places.Places, agent: str, conversation: str) -> Optional[dict]:
@@ -362,6 +371,7 @@ def reopen(terminal: Terminal, here: places.Places, env: Mapping[str, str], reco
     path = find_program(adapter.program, env)
     if path is None:
         raise CannotStart(f"{name} cannot be opened again: {adapter.program} was not found")
+    _wait_for_the_last(here, adapter.name, conversation, record)
     _refuse_a_second(here, env, adapter, conversation, name)
     # What a record holds may have been edited, so it is looked through like a start line.
     kept = record.get("start_options") or {}

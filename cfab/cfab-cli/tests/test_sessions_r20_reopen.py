@@ -438,3 +438,24 @@ def test_R13_R19_R20_an_exact_name_first_in_whatever_state(lab, command):
     if command == "remove":
         assert lab.cfab("sessions", "remove", "stock-alerts").returncode == 0
         assert not lab.store_of_records.exists(gone["id"])
+
+
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_R20_what_the_agent_left_is_gone_before_the_conversation_opens_again(lab, by_hand):
+    # Like the real one, this refuses a unit whose first process still runs.
+    units = lab.root / "units"
+    lab.stub("systemd-run", f'for each; do case $each in --unit=*) unit=$each; esac; done\n'
+                            f'exec 9>>"{lab.root}/$unit"\nflock -n 9 || {{ echo refused >> "{units}"; exit 1; }}\n'
+                            f'echo scoped >> "{units}"\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"')
+    terminal, live = begin(lab)
+    record = lab.wait_record(lambda each: each["conversation"]["id"])
+    terminal.line("run nohup sleep 2 >/dev/null 2>&1 & echo $!")
+    left = procs.identity(int(lab.wait_agent("ran")["out"]))
+    assert lab.cfab("sessions", "end", live["id"], "--yes").returncode == 0 and procs.alive(left)
+    terminal.wait_exit()
+    again = (lab.start("claude", "--resume", record["conversation"]["id"]) if by_hand else open_it(lab, record))
+    wait_for(lambda: len(lab.agent_pids()) == 2 or not procs.alive(left))
+    assert not procs.alive(left)
+    wait_for(lambda: len(lab.sessions()) == 1)
+    lab.wait_agent("ready", pid=wait_for(lambda: lab.agent_pids()[1:])[0])
+    assert units.read_text().split() == ["scoped", "scoped"] and "not held" not in again.screen.text()

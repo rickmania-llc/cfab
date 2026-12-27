@@ -8,8 +8,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple, Optional, Sequence
 
-from . import (CLI_LOCK_WAIT, END_ANSWER_WAIT, GONE_WAIT, KILL_WAIT, LAST_OUTPUT_WAIT, LOOK_EVERY, listing, links,
-               procs, records as records_mod, wire)
+from . import (CLI_LOCK_WAIT, END_ANSWER_WAIT, GONE_WAIT, KILL_WAIT, LAST_OUTPUT_WAIT, LOOK_EVERY, adapters,
+               links, listing, procs, records as records_mod, wire)
 from .places import Places
 
 AT_ONCE = 8
@@ -126,9 +126,14 @@ def _ask_helper(path: str) -> bool:
 def _end_directly(store: records_mod.Records, record: dict) -> tuple[str, Optional[str]]:
     """Do the helper's work, on the process the record names and on no other that has its number now."""
     agent = record.get("agent")
-    if not procs.signal_exact(agent, signal.SIGTERM):
+    if not procs.alive(agent):
         store.settle()
         return "failed", f"{record.get('name')} was not ended by this command: its agent does not run any more"
+    adapter = adapters.by_name(agent.get("name"))
+    if adapter is None:
+        procs.signal_exact(agent, signal.SIGTERM)
+    else:
+        adapter.ask_to_stop(agent["pid"])
     forced = False
     if not _wait(lambda: not procs.alive(agent), KILL_WAIT):
         forced = procs.signal_exact(agent, signal.SIGKILL, group=True)

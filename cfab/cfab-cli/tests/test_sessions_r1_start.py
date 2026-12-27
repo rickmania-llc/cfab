@@ -487,10 +487,10 @@ def test_R1_the_terminal_is_asked_while_the_helper_starts(session_lab):
     ready(session_lab, terminal)
 
 
-@pytest.mark.parametrize("delay", [0, 0.3])
-def test_R1_a_start_that_fails_leaves_no_answers_behind(session_lab, delay):
+@pytest.mark.parametrize("delay, took", [(0, 0), (0.3, 0), (0, 1.3)])
+def test_R1_a_start_that_fails_leaves_no_answers_behind(session_lab, delay, took):
     session_lab.install_agents()
-    broken = session_lab.runtime_copy(helper="Helper.prepare = lambda *_: os._exit(1)")
+    broken = session_lab.runtime_copy(helper=f"Helper.prepare = lambda *_: (time.sleep({took}), os._exit(1))")
     terminal = session_lab.terminal(
         "/bin/bash", "-c", f'printf "\\033]0;shell\\007"; exec {PYTHON} -I -S "{broken}/run.py" start claude', delay=delay)
     session_lab.wait_agent("ready")

@@ -108,6 +108,10 @@ def _trees(pids: Sequence[Optional[int]]) -> list[list[int]]:
     return trees
 
 
+def below(pid: int) -> list[int]:
+    return _trees([pid])[0][1:]
+
+
 def group_runs(leader: int) -> bool:
     """Whether a process of this group still runs, whatever has become of its leader."""
     for name in os.listdir(PROC):

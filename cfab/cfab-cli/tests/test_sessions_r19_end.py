@@ -15,7 +15,7 @@ import pytest
 
 from cfab_cli.sessionlib import ending, places, procs, records, wire
 from cfab_cli.sessionlib import live as live_mod
-from tests.session_lab import stays, wait_for
+from tests.session_lab import FAKE_AGENTS, stays, wait_for
 from tests.test_sessions_r4_wire import stored_frames
 from tests.test_sessions_r11_unconnected import SENTENCE, unconnected
 from tests.test_sessions_r12_list import chosen, listed, put
@@ -445,3 +445,43 @@ def test_R19_only_the_agent_is_asked_to_stop(lab):
     assert lab.cfab("sessions", "end", held.id, "--yes").returncode == 0
     held.wait_gone()
     assert not note.exists()
+
+
+@pytest.fixture
+def wrapped(session_lab):
+    """The lab with a script in the agent's place that runs the agent and waits for it."""
+    real = session_lab.root / "real"
+    real.mkdir()
+    (real / "claude").symlink_to(FAKE_AGENTS / "claude")
+    session_lab.stub("claude", f'"{real}/claude" "$@"')
+    session_lab.deploy_hooks()
+    session_lab.install_cfab()
+    return session_lab
+
+
+@pytest.mark.parametrize("helper", [True, False])
+def test_R19_an_agent_below_a_wrapper_is_asked_to_stop(wrapped, helper):
+    held = wrapped.begin("claude")
+    held.first = held.window()
+    wrapped.wait_agent("ready")
+    agent = procs.identity(wrapped.agent_pids()[-1])
+    held.first.type("/cfab-planner\r")
+    wrapped.wait_record()
+    assert agent["pid"] != held.pid
+    if helper:
+        assert wrapped.cfab("sessions", "end", held.id, "--yes").returncode == 0
+    else:
+        ending._end_directly(wrapped.store_of_records, wrapped.records()[0])
+    wait_for(lambda: not procs.alive(agent), 2)
+    assert wrapped.agent_log(agent["pid"], "told to stop")
+
+
+def test_R19_a_program_that_is_no_known_agent_is_asked_as_a_group(session_lab):
+    note = session_lab.root / "told"
+    session_lab.stub("claude", f"sh -c 'trap \"echo TERM >> {note}; exit\" TERM; echo up; while :; do sleep 0.1; done'")
+    held = session_lab.begin("claude")
+    held.first = held.window()
+    held.first.wait_output("up")
+    held.control().say("end", by="cli")
+    held.wait_gone(limit=3)
+    assert note.read_text() == "TERM\n"

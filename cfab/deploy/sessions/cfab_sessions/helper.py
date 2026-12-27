@@ -496,14 +496,17 @@ class Helper:
         if self.exit is None and not self.stop_started:
             self.stop_started = True
             self.kill_at = time.monotonic() + KILL_WAIT
-            # A closing terminal reaches everything in it; a request to stop is for the agent, which stops its own.
+            if number == signal.SIGTERM and self.agent_pid > 0:
+                self.adapter.ask_to_stop(self.agent_pid)
+                return
+            # A closing terminal reaches everything in it.
             for each in (number, signal.SIGCONT):
-                self._signal_agent(each, group=number == signal.SIGHUP)
+                self._signal_agent(each)
 
-    def _signal_agent(self, number: int, group: bool = True) -> None:
+    def _signal_agent(self, number: int) -> None:
         if self.agent_pid > 0 and self.exit is None:
             try:
-                (os.killpg if group else os.kill)(self.agent_pid, number)
+                os.killpg(self.agent_pid, number)
             except (ProcessLookupError, PermissionError):
                 pass
 
@@ -1099,13 +1102,14 @@ class Helper:
         if agent is not None and agent.get("start") is not None:
             live.remove_index(self.places, agent)
             _remove(live.live_path(self.places, self.id))
+        self._end_group()
+        # Not before: what the agent left behind may still write the conversation.
         if self.claim is not None:
             self.claim.release()
-        self._end_group()
 
     def _end_group(self) -> None:
         """What the agent left behind has the rest of the time it was given, and is then ended."""
-        if self.group_until is None:
+        if self.group_until is None or self.agent_pid <= 0:
             return
         os.close(self.master)
         while time.monotonic() < self.group_until and procs.group_runs(self.agent_pid):
