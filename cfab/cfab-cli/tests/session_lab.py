@@ -196,6 +196,9 @@ class HeldSession:
         self.wait_gone()
 
 
+TURNED_ON = {"components": {"sessions": {"status": "deployed", "startup_line": {"answer": "yes"}}}}
+
+
 class SessionLab:
     def __init__(self, tmp_path: Path) -> None:
         from cfab_cli.sessionlib import places
@@ -210,6 +213,10 @@ class SessionLab:
         for folder in (self.home, self.bin, self.work, self.store):
             folder.mkdir(parents=True)
         self.grace = 8.0
+        # Beside a plain store, which is where it is looked for until a test makes branches or runs a setup.
+        self.setup_record = self.home / "_setup/record.json"
+        self.setup_record.parent.mkdir()
+        self.setup_record.write_text(json.dumps(TURNED_ON), encoding="utf-8")
         self.handles: list[subprocess.Popen] = []
         self.terminals: list = []
         self.clients: list = []
@@ -261,6 +268,7 @@ class SessionLab:
         """Turn the lab's plain store into the branch layout, with *names* and the first one active."""
         root = self.home / ".cfab-branches"
         root.mkdir()
+        self.setup_record = self.setup_record.parent.rename(root / "_setup") / "record.json"
         entries = [{"name": name, "created_at": "2026-01-01T00:00:00+00:00", "description": None} for name in names]
         for name in names[1:]:
             (root / name).mkdir()

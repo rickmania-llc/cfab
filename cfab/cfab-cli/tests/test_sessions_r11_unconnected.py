@@ -92,6 +92,19 @@ def test_R11_T6_the_helper_is_off(session_lab):
     assert len(lines) == 2 and "helper is off" in lines[-1] and "cfab sessions on" in lines[-1]
 
 
+@pytest.mark.parametrize("record, off", [
+    (None, True), ({"components": {}}, True), ({"components": {"sessions": {"status": "skipped"}}}, True),
+    ({"components": {"sessions": {"status": "deployed", "startup_line": {"answer": "no"}}}}, True),
+    ({"components": {"sessions": {"status": "deployed", "startup_line": {"file": "/x"}}}}, False), ("broken", False)])
+def test_R11_the_helper_was_never_turned_on(session_lab, record, off):
+    if record is None:
+        session_lab.setup_record.unlink()
+    else:
+        session_lab.setup_record.write_text(json.dumps(record))
+    assert ("cfab sessions on" in session_lab.cfab("sessions").stdout) is off
+    assert "cfab sessions on" not in session_lab.cfab("sessions", "--json").stdout
+
+
 @pytest.mark.parametrize("reason", ["prompt_input_exit", "logout", "other"])
 def test_R11_T7_an_end(lab, reason):
     agent = unconnected(lab)

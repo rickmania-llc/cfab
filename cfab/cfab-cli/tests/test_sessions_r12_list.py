@@ -380,7 +380,7 @@ def test_R12_T30_one_conversation_twice(session_lab):
     put(session_lab, "planner: c", conversation={"id": "c-2", "earlier": []})
     found = {each["name"]: each["same_conversation"] for each in running(session_lab)}
     assert found == {"planner: a": [both[1]["id"]], "planner: b": [both[0]["id"]], "planner: c": []}
-    shown = listing.List(listing.running(session_lab.places), time.time())
+    shown = listing.List(listing.Found(listing.running(session_lab.places).entries, 0), time.time())
     names = {}
     for key in ("home", "down", "down"):
         shown.press(key)
