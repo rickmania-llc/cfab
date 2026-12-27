@@ -179,6 +179,28 @@ def test_R2_T9_no_direct_start_once_the_agent_runs(session_lab):
     assert "directly" not in terminal.screen.text()
 
 
+# The helper looks again only when the agent has ended, as on a computer that is busy.
+LATE = ("_attach = Helper._attach\ndef attach(self, window, hello):\n    _attach(self, window, hello)\n"
+        "    if self.go < 0: os.waitid(os.P_PID, self.agent_pid, os.WEXITED | os.WNOWAIT)\nHelper._attach = attach\n")
+
+
+@pytest.mark.parametrize("code", [0, 3])
+def test_R2_an_agent_that_ends_at_once_runs_once(session_lab, code):
+    session_lab.stub("claude", f"echo ran; exit {code}")
+    terminal = session_lab.start("claude", "x", runtime=session_lab.runtime_copy(helper=LATE))
+    assert terminal.wait_exit() == code
+    assert session_lab.stub_log("claude") == ["x"]
+    assert terminal.screen.text().split() == ["ran"] and terminal.settings_restored()
+
+
+def test_R2_an_agent_that_was_stopped_before_its_start_is_started_directly(session_lab):
+    session_lab.install_agents()
+    code = ("_ready = Helper.say\ndef say(self, word, **more):\n    _ready(self, word, **more)\n"
+            "    if word == 'ready': os.kill(self.agent_pid, signal.SIGKILL)\nHelper.say = say\n")
+    terminal = session_lab.start("claude", "x", runtime=session_lab.runtime_copy(helper=code))
+    assert session_lab.wait_agent("ready") and session_lab.agent_pids() == [terminal.process.pid]
+
+
 def test_R2_T10_the_terminal_of_before(session_lab):
     session_lab.install_agents()
     terminal = session_lab.start("claude", runtime=session_lab.runtime_copy(helper="Helper.prepare = lambda *_: os._exit(1)"))

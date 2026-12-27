@@ -256,15 +256,15 @@ class Helper:
         os.setpgid(0, 0)
         if os.read(go, 1) != b"g":
             return
-        os.tcsetpgrp(self.slave, os.getpid())
-        for target in (0, 1, 2):
-            os.dup2(self.slave, target)
-        os.closerange(3, outcome)
-        os.closerange(outcome + 1, 65536)
-        for number in (signal.SIGPIPE, signal.SIGXFSZ, signal.SIGTTOU):
-            signal.signal(number, signal.SIG_DFL)
-        env = {**self.env, **self.job.get("env", {}), "CFAB_SESSION_ID": self.id}
         try:
+            os.tcsetpgrp(self.slave, os.getpid())
+            for target in (0, 1, 2):
+                os.dup2(self.slave, target)
+            os.closerange(3, outcome)
+            os.closerange(outcome + 1, 65536)
+            for number in (signal.SIGPIPE, signal.SIGXFSZ, signal.SIGTTOU):
+                signal.signal(number, signal.SIG_DFL)
+            env = {**self.env, **self.job.get("env", {}), "CFAB_SESSION_ID": self.id}
             procs.run_program(self.job["program"], self.job["argv"], env)
         except OSError as exc:
             os.write(outcome, str(exc.errno).encode())
@@ -452,9 +452,9 @@ class Helper:
         self.outcome = -1
         if self.agent_pid == 0:
             return
-        if failure or self.exit is not None and not self.started:
-            number = int(failure or b"0")
-            self.say("failed", reason=f"{self.job['argv'][0]} cannot be started ({os.strerror(number)})", program=True)
+        if failure or self.go >= 0:
+            why = os.strerror(int(failure)) if failure else "it was stopped before that"
+            self.say("failed", reason=f"{self.job['argv'][0]} cannot be started ({why})", program=True)
             self.agent_pid = 0
             return
         self.started = True
@@ -520,6 +520,11 @@ class Helper:
                 if change.si_status == signal.SIGTSTP:
                     self._agent_suspended()
                 continue
+            if self.outcome >= 0:
+                # One that ends at once has run all the same, and must not be started a second time.
+                self._agent_started()
+                if self.agent_pid == 0:
+                    return
             if self.kill_at is None:
                 os.waitpid(self.agent_pid, 0)
             else:
