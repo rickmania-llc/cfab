@@ -437,9 +437,35 @@ def test_R5_T23_a_block_the_user_deleted(account):
     account.rc.write_text("export A=1\n")
     assert account.setup()["startup_line"] == "missing"
     assert account.rc.read_text() == "export A=1\n"
-    assert [each["kind"] for each in account.check()["differences"]] == ["missing"]
+    assert account.check()["state"] == "current"
     account.setup(answer="no\n")
     assert account.asked and account.check()["state"] == "current"
+
+
+@pytest.mark.parametrize("answer", [None, "yes\n", "no\n"])
+def test_R5_a_block_the_user_changed(account, answer):
+    account.setup("--startup-line", "add")
+    changed = account.rc.read_text().replace("&& .", "&& source")
+    account.rc.write_text(changed)
+    assert [each["kind"] for each in account.check()["differences"]] == ["modified"]
+    for _ in range(2):
+        result = account.setup()
+        assert result["startup_line"] == "changed" and any("cfab sessions on" in each for each in result["notes"])
+        assert account.rc.read_text() == changed and account.check()["state"] == "current"
+    if answer is None:
+        account.setup("--remove")
+        assert not account.rc.exists()
+        return
+    account.setup(answer=answer)
+    assert account.asked and account.check()["state"] == "current"
+    assert (account.rc.read_text() if account.rc.exists() else None) == (account.block if answer == "yes\n" else None)
+
+
+def test_R5_another_shell_without_a_question(account, monkeypatch):
+    monkeypatch.setenv("SHELL", "/usr/bin/fish")
+    result = account.setup()
+    assert result["startup_line"] == "not_asked"
+    assert any("no start-up line for the shell 'fish'" in each for each in result["notes"])
 
 
 @pytest.mark.parametrize("choice, state", [("add", "drifted"), ("skip", "current"), (None, "current")])

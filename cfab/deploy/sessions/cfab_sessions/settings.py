@@ -43,7 +43,9 @@ def helper_off(places: Places, environ: Optional[Mapping[str, str]] = None) -> b
     try:
         with open(path, encoding="utf-8") as handle:
             part = json.load(handle)["components"]["sessions"]
-        return part["status"] == "deployed" and (part.get("startup_line") or {}).get("answer") != "yes"
+        line = part.get("startup_line") or {}
+        # Setup takes a yes back when the user changed the block, which may still work.
+        return part["status"] == "deployed" and line.get("answer", "yes" if line.get("file") else None) != "yes"
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return False
 

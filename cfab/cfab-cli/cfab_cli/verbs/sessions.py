@@ -309,6 +309,8 @@ def on_cmd(yes: bool, as_json: bool) -> None:
         click.echo(text, err=True)
     held = line["startup_line"] in ("added", "present", "repaired")
     text = ("New sessions are held. A terminal that was open before may have to be opened again." if held else
+            "The helper is on, but its start-up line was changed, so new sessions may not be held."
+            if line["startup_line"] == "changed" else
             "The helper is on, but no shell uses it: its start-up line is not there.")
     _answer(as_json, text, files_touched=touched,
             extra={"helper": "on", "startup_line": line["startup_line"], "warnings": line["warnings"]})

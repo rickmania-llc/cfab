@@ -165,6 +165,11 @@ def _damaged(path: Path) -> str:
             "Take the block's lines out by hand, then run cfab sessions on")
 
 
+def _no_line_for(environ) -> str:
+    return (f"the helper has no start-up line for the shell '{login_shell(environ)}', only for bash and zsh; "
+            "no start-up file was changed")
+
+
 def removal(entry: Optional[dict]) -> Change:
     """Take the block out of the file the record names."""
     return _removal(entry, "removed", None) if entry and entry.get("file") else Change("absent")
@@ -181,14 +186,13 @@ def planned(home: Path, environ, runtime: Path, entry: Optional[dict], choice: O
         there = entry if recorded else {"file": str(current)} if current else None
         change = _removal(there, "skipped", {"answer": "no"}) if there else Change("skipped", {"answer": "no"})
         return change._replace(status="removed") if change.writes else change
-    if choice is None and entry.get("answer") != "yes":
-        return Change("not_asked", notes=("new terminals do not hold their agent sessions yet; "
-                                          "turn that on with: cfab sessions on",))
+    if choice is None and entry.get("answer") != "yes" and not recorded:
+        return Change("not_asked", notes=(
+            "new terminals do not hold their agent sessions yet; turn that on with: cfab sessions on" if current else
+            _no_line_for(environ),))
     path = current if choice == "add" else recorded
     if path is None:
-        return Change("no_line_for_shell", entry or None, notes=(
-            f"the helper has no start-up line for the shell '{login_shell(environ)}', only for bash and zsh; "
-            "no start-up file was changed",))
+        return Change("no_line_for_shell", entry or None, notes=(_no_line_for(environ),))
     data, wanted = read(path), block(runtime)
     found = ABSENT if data is None else state(data, wanted)
     same_file = recorded == path
@@ -200,9 +204,13 @@ def planned(home: Path, environ, runtime: Path, entry: Optional[dict], choice: O
         return Change("damaged", entry or None, path, warnings=(_damaged(path),))
     if found == RIGHT:
         return Change("present", kept, path, before=before)
-    if found == ABSENT and choice is None:
-        return Change("missing", entry, path, notes=(
-            f"the line of cfab sessions is no longer in {path}; put it back with: cfab sessions on",))
+    if choice is None:
+        # The user's own change counts as an answer taken back: nothing is written, and the next terminal asks again.
+        if found == ABSENT:
+            return Change("missing", None, path, notes=(
+                f"the line of cfab sessions is no longer in {path}; put it back with: cfab sessions on",))
+        return Change("changed", {key: value for key, value in entry.items() if key != "answer"}, path, notes=(
+            f"the line of cfab sessions in {path} is not as it was added; put it right with: cfab sessions on",))
     content, newline = with_block(data or b"", wanted)
     if found == ABSENT:
         kept.update(created=data is None, newline_added=newline)

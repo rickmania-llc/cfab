@@ -296,7 +296,7 @@ def startup_question(payload_root: Path, components: Optional[Iterable[str]] = N
     except OSError:
         return None
     found = startup_mod.ABSENT if data is None else startup_mod.state(data, wanted)
-    if found == startup_mod.DAMAGED or (entry.get("answer") == "yes" and found != startup_mod.ABSENT):
+    if found == startup_mod.DAMAGED or (entry.get("answer") == "yes" and found == startup_mod.RIGHT):
         return None
     if sessions_mod.readiness(payload_root).interpreter is None:
         return None
