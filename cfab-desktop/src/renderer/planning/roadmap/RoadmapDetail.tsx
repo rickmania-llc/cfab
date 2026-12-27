@@ -5,7 +5,7 @@ import type { RoadmapDetailTab, RoadmapItemsFilter, RoadmapProblem, RoadmapView 
 import type { RoadmapDetailPanelParams } from '../../workbench/openEntity'
 import { openPlanningBoardPanel } from '../../workbench/openEntity'
 import { EmptyState, MarkdownSkeleton, StatusBadge, Tab, TabPanel, Tabs, TabsList } from '../../components/shared'
-import { useTerminalSessions } from '../../hooks/useTerminal'
+import { useSessions } from '../../bots/botsStore'
 import { useRoadmap } from '../hooks/usePlanning'
 import { AttachedSessionsStrip } from '../AttachedSessionsStrip'
 import { sessionsForRoadmap } from '../planningSessions'
@@ -65,7 +65,7 @@ export function ProblemsTable({ problems }: { problems: RoadmapProblem[] }) {
 
 export function RoadmapDetail({ epicSlug, slug, viewState, onViewStateChange, onOpenEntity }: RoadmapDetailProps) {
   const { read, data: view, refreshError, refetch } = useRoadmap(epicSlug, slug)
-  const { sessions } = useTerminalSessions()
+  const sessions = useSessions()
   const launch = useRoadmapLaunch()
   const continueInPlanner = (): void => launch({ kind: 'continue', epic: epicSlug, slug })
   const selectedItem = viewState.selectedItem ?? null

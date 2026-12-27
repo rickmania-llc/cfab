@@ -7,27 +7,24 @@ import { homedir } from 'node:os'
 import type { IPty } from 'node-pty'
 import type { WebContents } from 'electron'
 import type {
-  AgentClient,
   AgentLaunchStartupState,
   Settings,
   SessionInfo,
   AgentLaunchMetadata,
-  SessionAgentType,
-  SessionAttachment,
   SessionSpawnArgs,
   SessionState,
   SessionStateMeta,
   SessionViewRole
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
-import { folderName, makeName } from '../../shared/bots/botText'
+import { madeName } from './appSessionName'
 import { spawnSessionPty } from './spawn'
 import { ScrollbackRing } from './scrollback'
 import { SessionSinkManager } from './sinks'
 import { InteractiveBackpressureTracker } from './backpressure'
 import { SessionStateDetector } from './stateDetect'
 import { initialLaunchStartup, reduceLaunchStartup } from './launchStartupState'
-import { deriveEpicSlug, matchesAttachment } from './attachmentMatch'
+import { deriveEpicSlug, describeCorrelation, matchesAttachment } from './attachmentMatch'
 
 /** node-pty types `onData` as strings, but with `encoding: null` it yields `Buffer`s; this is the one cast. */
 function onPtyDataBuffer(pty: IPty, listener: (chunk: Buffer) => void): void {
@@ -101,22 +98,6 @@ function computeLastActivity(record: SessionRecord): string {
   return describeRecency(record.lastOutputAt)
 }
 
-/** A watcher event names an entity, not a file, so the line is no finer than that. */
-function describeCorrelation(input: ActivityCorrelationInput): string {
-  const ref = input.entityRef
-  if (!ref) return 'activity detected'
-  switch (ref.kind) {
-    case 'feature':
-      return `writing in feature ${ref.id}`
-    case 'quest':
-      return `writing in quest ${ref.id}`
-    case 'epic':
-      return `updating epic ${ref.id}`
-    default:
-      return `activity in ${ref.id}`
-  }
-}
-
 /** Expands a leading `~` and verifies the directory still exists -- a configured-then-deleted `defaultCwd` degrades to the `homedir()` fallback instead of failing every spawn. */
 async function resolveDefaultCwd(defaultCwd: string | null): Promise<string | null> {
   const trimmed = defaultCwd?.trim()
@@ -127,13 +108,6 @@ async function resolveDefaultCwd(defaultCwd: string | null): Promise<string | nu
   } catch {
     return null
   }
-}
-
-/** The name CFAB makes for a session of the app; a shell has the one of its folder. */
-function madeName(agentType: SessionAgentType, client: AgentClient | undefined, attachment: SessionAttachment | undefined, cwd: string): string {
-  if (agentType === 'shell') return folderName(cwd)
-  const link = attachment ? { [attachment.type]: attachment.ref.split('/').pop() } : null
-  return makeName({ job: agentType === 'agent' ? null : agentType, agent: client ?? null, link, folder: cwd })
 }
 
 export class SessionRegistry {

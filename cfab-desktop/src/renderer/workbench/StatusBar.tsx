@@ -8,6 +8,8 @@ import { switchUniverse } from './universeStore'
 import BranchIndicator from './BranchIndicator'
 import { NotificationBell } from '../ambient/NotificationBell'
 import VersionLabel from './VersionLabel'
+import { useBotCounts } from '../bots/botsStore'
+import { countsText } from '../../shared/bots/botText'
 import { toastWatcherWarning } from '../components/shared'
 
 /**
@@ -66,36 +68,6 @@ function useWatcherHealth(): { status: WatcherStatus | null; refresh: () => void
   return { status, refresh }
 }
 
-/** Sessions that have not exited; null if the list call fails. */
-function useSessionCount(): number | null {
-  const [count, setCount] = useState<number | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-
-    async function refresh(): Promise<void> {
-      try {
-        const sessions = await window.cfab.sessions.list()
-        if (cancelled) return
-        setCount(sessions.filter((session) => session.state !== 'exited').length)
-      } catch {
-        if (!cancelled) setCount(null)
-      }
-    }
-
-    void refresh()
-    const unlistenState = window.cfab.events.on('session:state', () => void refresh())
-    const unlistenRemoved = window.cfab.events.on('session:removed', () => void refresh())
-    return () => {
-      cancelled = true
-      unlistenState()
-      unlistenRemoved()
-    }
-  }, [])
-
-  return count
-}
-
 /** Running factory runs, re-read on each `factory/runs/*` event; null if the read fails. */
 function useActiveRunCount(): number | null {
   const [count, setCount] = useState<number | null>(null)
@@ -142,7 +114,7 @@ function watcherHealthColor(status: WatcherStatus | null): string {
 export function StatusBar() {
   const api = useWorkbenchStore((state) => state.dockviewApi)
   const { status: watcherStatus, refresh: refreshWatcher } = useWatcherHealth()
-  const sessionCount = useSessionCount()
+  const botCounts = useBotCounts()
   const activeRunCount = useActiveRunCount()
   const cliProgress = useCliProgress()
 
@@ -194,10 +166,10 @@ export function StatusBar() {
         <button
           type="button"
           onClick={() => goToUniverse('agents')}
-          title="Go to Agents"
+          title="Go to the bots"
           style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer' }}
         >
-          {sessionCount === null ? 'sessions --' : `${sessionCount} session${sessionCount === 1 ? '' : 's'}`}
+          {botCounts === null ? 'bots --' : countsText(botCounts)}
         </button>
         <button
           type="button"

@@ -3,8 +3,7 @@
 import { useEffect } from 'react'
 import { ExternalLink, Skull } from 'lucide-react'
 import TerminalView from '../terminal/TerminalView'
-import { useTerminalSessions } from '../hooks/useTerminal'
-import { sessionLabel } from '../terminal/sessionLabel'
+import { useSessions } from '../bots/botsStore'
 import { useKillSessionConfirm } from '../terminal/useKillSessionConfirm'
 import { useCommandCenterStore } from './commandCenterStore'
 import './command-center.css'
@@ -14,7 +13,7 @@ import { LaunchConfigurationDetails } from '../terminal/LaunchConfigurationDetai
 export function ZoomedSessionView() {
   const zoomedSessionId = useCommandCenterStore((state) => state.zoomedSessionId)
   const closeZoom = useCommandCenterStore((state) => state.closeZoom)
-  const { sessions } = useTerminalSessions()
+  const sessions = useSessions()
   const {
     requestKill,
     dialog: killDialog,
@@ -65,14 +64,14 @@ export function ZoomedSessionView() {
   return (
     <div className="cfab-cc-zoom-overlay" role="dialog" aria-modal="true">
       <div className="cfab-cc-zoom-overlay__header">
-        <span>{session ? sessionLabel(session) : zoomedSessionId}</span>
+        <span>{session ? session.name : zoomedSessionId}</span>
         <div className="cfab-cc-zoom-overlay__actions">
           <button
             type="button"
             className="cfab-cc-zoom-overlay__action"
             title="Pop out terminal"
             aria-label="Pop out terminal"
-            disabled={!session || session.state === 'exited'}
+            disabled={session?.hold !== 'app' || session.state === 'exited'}
             onClick={() =>
               void handlePopOut().catch((err: unknown) => console.error('[command-center] pop-out failed:', err))
             }
@@ -84,7 +83,7 @@ export function ZoomedSessionView() {
             className="cfab-cc-zoom-overlay__action"
             title="Kill session"
             aria-label="Kill session"
-            disabled={!session || session.state === 'exited'}
+            disabled={session?.hold !== 'app' || session.state === 'exited'}
             onClick={() => session && requestKill(session)}
           >
             <Skull size={12} /> Kill

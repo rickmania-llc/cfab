@@ -1,0 +1,365 @@
+// Every session the app knows, whoever holds it: the records of the helper and what `SessionRegistry` runs itself.
+
+import { join } from 'node:path'
+import type { WebContents } from 'electron'
+import type {
+  AgentLaunchMetadata,
+  SessionInfo,
+  SessionSpawnArgs,
+  SessionState,
+  SessionViewRole
+} from '../../shared/ipc'
+import type { ActivityCorrelationInput } from '../../shared/types/topics'
+import { botStatus, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
+import { byPlace } from '../../shared/bots/crew'
+import { describeCorrelation, matchesAttachment } from './attachmentMatch'
+import type { Clock } from './held/clock'
+import { FolderWatch, type StartWatch } from './held/folderWatch'
+import { CHANGED_EVERY_MS } from './held/limits'
+import { homeOf, type Account } from './held/places'
+import { botOfRecord, isNotEnded, statusFactsOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
+import type { RecordStore, StoredRecord } from './held/RecordStore'
+import { SettlingRunner } from './held/settling'
+
+/** What the directory needs of `SessionRegistry`. */
+export interface AppSessions {
+  spawn(args: SessionSpawnArgs): Promise<SessionInfo>
+  createAgentSession(args: CreateAgentSessionArgs): Promise<SessionInfo>
+  setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void
+  list(): Promise<SessionInfo[]>
+  write(id: string, webContents: WebContents, data: string): void
+  resize(id: string, webContents: WebContents, cols: number, rows: number): void
+  kill(id: string): Promise<void>
+  remove(id: string): void
+  getScrollback(id: string, webContents?: WebContents): Uint8Array
+  attachView(id: string, webContents: WebContents, role: SessionViewRole): void
+  detachView(id: string, webContents: WebContents): void
+  recordAck(id: string, webContents: WebContents, n: number): void
+  killAll(): Promise<void>
+}
+
+export interface CreateAgentSessionArgs {
+  agentType: Exclude<SessionInfo['agentType'], 'shell'>
+  attachment?: SessionInfo['attachment']
+  cwd: string
+  executable: string
+  argv: string[]
+  launchMetadata: AgentLaunchMetadata
+  beforeSpawn?: () => Promise<void>
+}
+
+export interface BotDirectoryDeps {
+  records: Pick<RecordStore, 'start' | 'stop' | 'readAll' | 'all' | 'get'>
+  app: AppSessions
+  clock: Clock
+  watch: StartWatch
+  /** The folder where Claude Code keeps its running sessions; only a change in it is noticed, nothing is read. */
+  namesFolder: string
+  /** The app's store as it is configured. */
+  store: () => Promise<string>
+  epicTitle: (epic: string) => Promise<string | undefined>
+  settle: () => Promise<unknown>
+  /** How many windows of a held session are this app's own. */
+  ownWindows?: (id: string) => number
+  known?: (id: string) => Omit<KnownOfBot, 'worked'>
+  /** Something that a screen shows is different. */
+  onChanged: () => void
+}
+
+export function claudeSessionsFolder(account: Account): string {
+  return join(account.env.CLAUDE_CONFIG_DIR || join(homeOf(account), '.claude'), 'sessions')
+}
+
+const APP_STATES: Record<SessionState, RecordedState> = {
+  running: 'working',
+  'waiting-for-input': 'waiting',
+  idle: 'idle',
+  exited: 'ended',
+  'not-connected': 'unknown'
+}
+
+function factsOfApp(session: SessionInfo): StatusFacts {
+  const since = new Date(session.since).toISOString()
+  return {
+    hold: 'app',
+    job: session.job,
+    state: APP_STATES[session.state],
+    kind: null,
+    source: 'app',
+    since,
+    startedAt: session.spawnedAt,
+    ended: session.state === 'exited' ? { at: since, how: 'ended', cause: 'exit' } : null
+  }
+}
+
+/** The IDs of the running bots that share agent and conversation with each other. */
+function sharedConversations(live: SessionRecordFile[]): Map<string, string[]> {
+  const byConversation = new Map<string, string[]>()
+  for (const record of live) {
+    const conversation = record.conversation?.id
+    if (typeof conversation !== 'string' || !conversation) continue
+    const key = JSON.stringify([record.agent?.name, conversation])
+    byConversation.set(key, [...(byConversation.get(key) ?? []), record.id])
+  }
+  return new Map([...byConversation.values()].flatMap((ids) => ids.map((id) => [id, ids.filter((other) => other !== id)])))
+}
+
+export class BotDirectory {
+  private readonly deps: BotDirectoryDeps
+  private readonly settling: SettlingRunner
+  private readonly names: FolderWatch
+  private readonly titles = new Map<string, Promise<string | undefined>>()
+  /** For each bot the start and the last beginning of work that this run of the app saw. */
+  private readonly worked = new Map<string, { startedAt: number; since: number }>()
+  private readonly activity = new Map<string, { at: number; line: string }>()
+  private lastStore = ''
+  private lastSent = ''
+  private lastSentAt = -Infinity
+  private stopCheck: (() => void) | null = null
+  private stopNext: (() => void) | null = null
+
+  constructor(deps: BotDirectoryDeps) {
+    this.deps = deps
+    this.settling = new SettlingRunner(() => this.settle(), deps.clock)
+    this.names = new FolderWatch(deps.namesFolder, deps.watch, {
+      onName: () => this.settling.ask(),
+      onWhole: () => this.settling.ask()
+    })
+  }
+
+  start(): void {
+    this.names.refresh()
+    this.deps.records.start()
+    this.settling.ask()
+  }
+
+  stop(): void {
+    this.names.close()
+    this.deps.records.stop()
+    this.settling.stop()
+    this.stopCheck?.()
+    this.stopNext?.()
+  }
+
+  /** The Bots page was opened. */
+  pageOpened(): void {
+    this.settling.ask()
+  }
+
+  windowFocused(): void {
+    this.deps.records.readAll()
+    this.settling.ask()
+  }
+
+  /** A process was found gone. */
+  processGone(): void {
+    this.settling.ask()
+  }
+
+  /** Something that a bot is made of has changed. */
+  changed(): void {
+    this.noteWork()
+    this.checkAfter(Math.max(CHANGED_EVERY_MS / 2, this.lastSentAt + CHANGED_EVERY_MS - this.deps.clock.now()))
+  }
+
+  /** A title may be another one now, or the store another store. */
+  storeChanged(): void {
+    this.titles.clear()
+    this.changed()
+  }
+
+  correlateActivity(input: ActivityCorrelationInput): void {
+    const line = describeCorrelation(input)
+    for (const { record } of this.running()) {
+      const bot = botOfRecord(record, { store: this.lastStore, epicTitle: () => undefined })
+      if (matchesAttachment(bot.attachment, input.entityRef)) this.activity.set(record.id, { at: this.deps.clock.now(), line })
+    }
+    this.changed()
+  }
+
+  /** Everything that runs, what the app still holds, and what stopped unexpectedly and still needs the user. */
+  async list(): Promise<SessionInfo[]> {
+    const { shown, held } = await this.all()
+    return [...shown, ...held].sort(byPlace)
+  }
+
+  /** The ended records that `list` leaves out, the latest first. */
+  async listEnded(): Promise<SessionInfo[]> {
+    const { ended } = await this.all()
+    return ended.sort((one, other) => (other.ended?.at ?? 0) - (one.ended?.at ?? 0) || byPlace(one, other))
+  }
+
+  record(id: string): SessionRecordFile | undefined {
+    return this.deps.records.get(id)
+  }
+
+  async spawn(args: SessionSpawnArgs): Promise<SessionInfo> {
+    return this.shownOfApp(await this.deps.app.spawn(args))
+  }
+
+  async createAgentSession(args: CreateAgentSessionArgs): Promise<SessionInfo> {
+    return this.shownOfApp(await this.deps.app.createAgentSession(args))
+  }
+
+  setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void {
+    this.deps.app.setLaunchDefaultsSave(id, defaultsSave)
+  }
+
+  write(id: string, webContents: WebContents, data: string): void {
+    this.deps.app.write(id, webContents, data)
+  }
+
+  resize(id: string, webContents: WebContents, cols: number, rows: number): void {
+    this.deps.app.resize(id, webContents, cols, rows)
+  }
+
+  kill(id: string): Promise<void> {
+    return this.deps.app.kill(id)
+  }
+
+  remove(id: string): void {
+    this.deps.app.remove(id)
+  }
+
+  getScrollback(id: string, webContents?: WebContents): Uint8Array {
+    return this.deps.app.getScrollback(id, webContents)
+  }
+
+  attachView(id: string, webContents: WebContents, role: SessionViewRole): void {
+    this.deps.app.attachView(id, webContents, role)
+  }
+
+  detachView(id: string, webContents: WebContents): void {
+    this.deps.app.detachView(id, webContents)
+  }
+
+  recordAck(id: string, webContents: WebContents, n: number): void {
+    this.deps.app.recordAck(id, webContents, n)
+  }
+
+  killAll(): Promise<void> {
+    return this.deps.app.killAll()
+  }
+
+  private async settle(): Promise<unknown> {
+    // The folder may have been missing before; without this look a new name would wait for the next start of the app.
+    this.names.refresh()
+    return this.deps.settle()
+  }
+
+  private running(): StoredRecord[] {
+    return this.deps.records.all().filter((entry) => entry.live && isNotEnded(entry.record))
+  }
+
+  /** Kept at each change, because a bot can work and stop between two looks of a screen. */
+  private noteWork(): void {
+    for (const { record } of this.running()) {
+      if (record.status?.state === 'working') {
+        this.worked.set(record.id, { startedAt: timeOf(record.started_at), since: timeOf(record.status.since) })
+      }
+    }
+  }
+
+  private async titleOf(epic: string): Promise<string | undefined> {
+    let title = this.titles.get(epic)
+    if (!title) {
+      title = this.deps.epicTitle(epic).catch(() => undefined)
+      this.titles.set(epic, title)
+    }
+    return title
+  }
+
+  private async all(): Promise<{ shown: SessionInfo[]; held: SessionInfo[]; ended: SessionInfo[] }> {
+    this.lastStore = await this.deps.store()
+    const held = (await this.deps.app.list()).map((session) => this.shownOfApp(session))
+    const entries = this.deps.records.all()
+    const titles = new Map<string, string | undefined>()
+    for (const epic of new Set(entries.map((entry) => entry.record.link?.epic))) {
+      if (typeof epic === 'string' && epic) titles.set(epic, await this.titleOf(epic))
+    }
+    const shared = sharedConversations(entries.filter((entry) => entry.live).map((entry) => entry.record))
+    const shown: SessionInfo[] = []
+    const ended: SessionInfo[] = []
+    let next: number | null = null
+    for (const { record, live } of entries) {
+      if (!live && isNotEnded(record)) continue
+      const bot = botOfRecord(record, { store: this.lastStore, epicTitle: (epic) => titles.get(epic) })
+      const facts = statusFactsOf(record)
+      const known = this.knownOf(record)
+      const now = this.deps.clock.now()
+      const status = botStatus(facts, known, now)
+      const change = nextStatusChange(facts, known, now)
+      if (change !== null) next = Math.min(next ?? change, change)
+      const info: SessionInfo = {
+        ...bot,
+        ...status,
+        openElsewhere: this.openElsewhere(record, bot),
+        sameConversation: shared.get(record.id) ?? [],
+        lastActivity: this.activityOf(record)
+      }
+      ;(status.look === 'ended' ? ended : shown).push(info)
+    }
+    for (const session of held) {
+      const change = nextStatusChange(factsOfApp(session), this.knownOfApp(session), this.deps.clock.now())
+      if (session.job !== null && change !== null) next = Math.min(next ?? change, change)
+    }
+    this.checkAt(next)
+    return { shown, held, ended }
+  }
+
+  private knownOf(record: SessionRecordFile): KnownOfBot {
+    const worked = this.worked.get(record.id)
+    return { ...this.deps.known?.(record.id), worked: worked?.startedAt === timeOf(record.started_at) }
+  }
+
+  private knownOfApp(session: SessionInfo): KnownOfBot {
+    return this.deps.known?.(session.id) ?? {}
+  }
+
+  private shownOfApp(session: SessionInfo): SessionInfo {
+    const status = botStatus(factsOfApp(session), this.knownOfApp(session), this.deps.clock.now())
+    return { ...session, ...status, need: session.agentType === 'shell' ? null : status.need }
+  }
+
+  private openElsewhere(record: SessionRecordFile, bot: RecordedBot): number {
+    if (bot.hold === 'none') return bot.ended ? 0 : 1
+    const open = record.windows?.open
+    return Math.max(0, (typeof open === 'number' ? open : 0) - (this.deps.ownWindows?.(record.id) ?? 0))
+  }
+
+  private activityOf(record: SessionRecordFile): string {
+    const seen = this.activity.get(record.id)
+    const since = record.status?.state === 'working' ? timeOf(record.status.since) : this.worked.get(record.id)?.since
+    return seen && since !== undefined && seen.at >= since ? seen.line : ''
+  }
+
+  private checkAfter(ms: number): void {
+    this.stopCheck ??= this.deps.clock.after(ms, () => {
+      this.stopCheck = null
+      void this.check()
+    })
+  }
+
+  private checkAt(moment: number | null): void {
+    this.stopNext?.()
+    this.stopNext = moment === null ? null : this.deps.clock.after(Math.max(0, moment - this.deps.clock.now()), () => {
+      this.stopNext = null
+      void this.check()
+    })
+  }
+
+  /** Tells the windows only when a screen would show something else than before. */
+  private async check(): Promise<void> {
+    const all = await this.all().catch(() => null)
+    if (!all) return
+    const { shown, held, ended } = all
+    // The guess about an app-held session changes its recency line all the time, and has its own event.
+    const now = JSON.stringify([shown, held.map((session) => ({ ...session, lastActivity: '' })), ended])
+    if (now === this.lastSent) return
+    const wait = this.lastSentAt + CHANGED_EVERY_MS - this.deps.clock.now()
+    if (wait > 0) return this.checkAfter(wait)
+    this.lastSent = now
+    this.lastSentAt = this.deps.clock.now()
+    this.deps.onChanged()
+  }
+}

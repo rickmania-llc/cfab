@@ -8,7 +8,7 @@ import type { EpicSummary } from '../../shared/types/planning'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
 import { useEpics, useRoadmaps } from './hooks/usePlanning'
 import { summarizeRoadmapsByEpic } from '../../shared/roadmap/roadmapSummary'
-import { useTerminalSessions } from '../hooks/useTerminal'
+import { useSessions } from '../bots/botsStore'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { EpicList } from './EpicList'
 import { PlanningGraph } from './PlanningGraph'
@@ -45,7 +45,7 @@ export function PlanningBoard({ epicFilter, panelApi, onOpenEntity }: PlanningBo
   const [view, setView] = useState<BoardView>(loadStoredView)
   const { data: epicsResponse, isLoading } = useEpics()
   const { data: roadmapEntries } = useRoadmaps()
-  const { sessions } = useTerminalSessions()
+  const sessions = useSessions()
   const openTerminal = useOpenTerminal()
   const { capabilities } = useCliCapabilities()
   const canExport = capabilities?.export?.available ?? false

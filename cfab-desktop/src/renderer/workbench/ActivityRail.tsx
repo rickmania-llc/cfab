@@ -1,8 +1,10 @@
-import { useEffect, useState, type CSSProperties, type FC } from 'react'
+import type { CSSProperties, FC } from 'react'
 import { BookOpen, Bot, ClipboardList, Code2, Factory, MonitorPlay, Settings } from 'lucide-react'
 import { useWorkbenchStore, type UniverseKey } from './workbenchStore'
 import { switchUniverse, useUniverseStore } from './universeStore'
 import { SettingsDialog } from './SettingsDialog'
+import { useBotCounts } from '../bots/botsStore'
+import { needYouText } from '../../shared/bots/botText'
 
 const RAIL_TOP_ITEMS: ReadonlyArray<{ key: UniverseKey; label: string; Icon: typeof BookOpen }> = [
   { key: 'knowledge', label: 'Knowledge', Icon: BookOpen },
@@ -11,36 +13,6 @@ const RAIL_TOP_ITEMS: ReadonlyArray<{ key: UniverseKey; label: string; Icon: typ
   { key: 'agents', label: 'Agents', Icon: Bot },
   { key: 'code', label: 'Code', Icon: Code2 }
 ]
-
-/** Sessions waiting for input, for the Agents badge; null (no badge) if the list call fails. */
-function useWaitingSessionCount(): number | null {
-  const [count, setCount] = useState<number | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-
-    async function refresh(): Promise<void> {
-      try {
-        const sessions = await window.cfab.sessions.list()
-        if (cancelled) return
-        setCount(sessions.filter((session) => session.state === 'waiting-for-input').length)
-      } catch {
-        if (!cancelled) setCount(null)
-      }
-    }
-
-    void refresh()
-    const unlistenState = window.cfab.events.on('session:state', () => void refresh())
-    const unlistenRemoved = window.cfab.events.on('session:removed', () => void refresh())
-    return () => {
-      cancelled = true
-      unlistenState()
-      unlistenRemoved()
-    }
-  }, [])
-
-  return count
-}
 
 const railButtonStyle = (active: boolean): CSSProperties => ({
   position: 'relative',
@@ -59,7 +31,7 @@ const railButtonStyle = (active: boolean): CSSProperties => ({
 export const ActivityRail: FC = () => {
   const api = useWorkbenchStore((state) => state.dockviewApi)
   const activeUniverse = useUniverseStore((state) => state.activeUniverse)
-  const waitingCount = useWaitingSessionCount()
+  const needYou = useBotCounts()?.needYou ?? 0
   const settingsOpen = useWorkbenchStore((state) => state.settingsOpen)
   const settingsSection = useWorkbenchStore((state) => state.settingsSection)
   const settingsRequest = useWorkbenchStore((state) => state.settingsRequest)
@@ -110,15 +82,15 @@ export const ActivityRail: FC = () => {
             key={key}
             type="button"
             title={label}
-            aria-label={label}
+            aria-label={key === 'agents' && needYou > 0 ? `${label}, ${needYouText(needYou)}` : label}
             aria-pressed={activeUniverse === key}
             onClick={() => handleRailClick(key)}
             style={railButtonStyle(activeUniverse === key)}
           >
             <Icon size={18} />
-            {key === 'agents' && waitingCount !== null && waitingCount > 0 && (
+            {key === 'agents' && needYou > 0 && (
               <span
-                aria-label={`${waitingCount} session${waitingCount === 1 ? '' : 's'} waiting for input`}
+                aria-hidden="true"
                 style={{
                   position: 'absolute',
                   top: 2,
@@ -126,7 +98,7 @@ export const ActivityRail: FC = () => {
                   width: 8,
                   height: 8,
                   borderRadius: '50%',
-                  background: 'var(--cfab-primary)',
+                  background: 'var(--cfab-status-waiting)',
                   boxShadow: '0 0 0 2px var(--cfab-card)'
                 }}
               />

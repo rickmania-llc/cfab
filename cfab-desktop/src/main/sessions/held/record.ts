@@ -146,6 +146,10 @@ function sourceOf(record: SessionRecordFile): StatusSource {
   return source === 'agent' || source === 'screen' ? source : 'none'
 }
 
+export function isNotEnded(record: SessionRecordFile): boolean {
+  return !record.ended
+}
+
 /** What `botStatus` needs to know of a record. */
 export function statusFactsOf(record: SessionRecordFile): StatusFacts {
   const kind = record.status?.kind

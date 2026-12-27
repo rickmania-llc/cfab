@@ -2,9 +2,8 @@
 // Closing the window detaches from the session and never kills it.
 import { useEffect, useState } from 'react'
 import { Skull } from 'lucide-react'
-import { useTerminalSessions } from '../hooks/useTerminal'
+import { useSessions } from '../bots/botsStore'
 import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
-import { sessionLabel } from '../terminal/sessionLabel'
 import TerminalView from '../terminal/TerminalView'
 import { useKillSessionConfirm } from '../terminal/useKillSessionConfirm'
 import './terminal-window.css'
@@ -19,12 +18,12 @@ export function TerminalWindowApp() {
 }
 
 function TerminalWindow({ sessionId }: { sessionId: string }) {
-  const { sessions } = useTerminalSessions()
+  const sessions = useSessions()
   const [removed, setRemoved] = useState(false)
   const { requestKill, dialog: killDialog } = useKillSessionConfirm()
 
   const session = sessions.find((candidate) => candidate.id === sessionId)
-  const label = session ? sessionLabel(session) : sessionId
+  const label = session ? session.name : sessionId
 
   // The window title follows document.title, so main formats no label.
   useEffect(() => {
@@ -55,7 +54,7 @@ function TerminalWindow({ sessionId }: { sessionId: string }) {
             className="cfab-tw-header__kill"
             title="Kill session"
             aria-label="Kill session"
-            disabled={!session || session.state === 'exited'}
+            disabled={session?.hold !== 'app' || session.state === 'exited'}
             onClick={() => session && requestKill(session)}
           >
             <Skull size={14} />

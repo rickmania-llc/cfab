@@ -5,13 +5,13 @@ import type { SessionAgentType } from '../../shared/ipc'
 import { ContextMenu, type ContextMenuItem } from '../components/shared'
 import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
 import { TERMINAL_SPAWN_OPTIONS } from '../terminal/terminalSpawnOptions'
-import { useTerminalSessions } from '../hooks/useTerminal'
+import { useSessions } from '../bots/botsStore'
 import './command-center.css'
 import { useAgentLaunch } from '../terminal/AgentLaunchContext'
 
 export function CCHeader() {
   const { openAgentLaunch } = useAgentLaunch()
-  const { sessions } = useTerminalSessions()
+  const sessions = useSessions()
   const [spawnMenuAnchor, setSpawnMenuAnchor] = useState<{ x: number; y: number } | null>(null)
 
   // Exited sessions keep their tile until closed but are not counted.

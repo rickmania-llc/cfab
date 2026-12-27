@@ -3,13 +3,11 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import type { SessionInfo } from '../../shared/ipc'
 import { ConfirmDialog } from '../components/shared'
-import { useKillTerminalSession } from '../hooks/useTerminal'
-import { sessionLabel } from './sessionLabel'
 
 export const KILL_SESSION_MESSAGE = 'The running process will be terminated immediately.'
 
 export function killSessionTitle(session: SessionInfo): string {
-  return `Kill session ${sessionLabel(session)}?`
+  return `Kill session ${session.name}?`
 }
 
 export interface KillSessionConfirmOptions {
@@ -36,19 +34,22 @@ function killErrorMessage(err: unknown): string {
 export function useKillSessionConfirm(options: KillSessionConfirmOptions = {}): KillSessionConfirmResult {
   const [target, setTarget] = useState<SessionInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const { kill, isPending } = useKillTerminalSession()
+  const [isPending, setIsPending] = useState(false)
 
   // A rejected kill keeps the dialog open and says why; main rejects when the process outlives both signals.
   async function handleConfirm(): Promise<void> {
     if (!target) return
     const { id } = target
     setError(null)
+    setIsPending(true)
     try {
-      await kill(id)
+      await window.cfab.sessions.kill(id)
     } catch (err) {
       console.error('[terminal] kill failed:', err)
       setError(killErrorMessage(err))
       return
+    } finally {
+      setIsPending(false)
     }
     setTarget(null)
     options.onKilled?.(id)

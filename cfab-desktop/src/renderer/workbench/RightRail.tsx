@@ -2,11 +2,10 @@
 import { useRef, useState, type FC } from 'react'
 import { Activity, Plus } from 'lucide-react'
 import { ContextMenu, type ContextMenuItem } from '../components/shared'
-import type { SessionInfo, SessionState } from '../../shared/ipc'
-import { useTerminalSessions } from '../hooks/useTerminal'
+import type { SessionState } from '../../shared/ipc'
+import { useSessions } from '../bots/botsStore'
 import { useOpenTerminal, TERMINAL_SPAWN_OPTIONS, type TerminalSpawnOption } from '../hooks/useOpenTerminal'
 import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
-import { sessionLabel } from '../terminal/sessionLabel'
 import { useTerminalStore } from '../terminal/terminalStore'
 import { useWorkbenchStore } from './workbenchStore'
 import './chrome.css'
@@ -24,15 +23,10 @@ function dotClassName(state: SessionState): string {
   }
 }
 
-/** By spawn time, never by state: an icon must not jump the moment its session starts waiting for input. */
-function bySpawnTime(sessions: readonly SessionInfo[]): SessionInfo[] {
-  return [...sessions].sort((a, b) => a.spawnedAt - b.spawnedAt)
-}
-
 export const RightRail: FC = () => {
   const activityExpanded = useWorkbenchStore((state) => state.activityExpanded)
   const setActivityExpanded = useWorkbenchStore((state) => state.setActivityExpanded)
-  const { sessions } = useTerminalSessions()
+  const sessions = useSessions()
   const activeSessionId = useTerminalStore((state) => state.activeSessionId)
   const drawerOpen = useTerminalStore((state) => state.drawerOpen)
   const openInDrawer = useTerminalStore((state) => state.openInDrawer)
@@ -78,21 +72,22 @@ export const RightRail: FC = () => {
       </div>
 
       <div className="cfab-right-rail__group cfab-right-rail__terminals">
-        {bySpawnTime(sessions).map((session) => {
+        {sessions.map((session) => {
           const Icon = AGENT_TYPE_ICONS[session.agentType]
           const isShowing = drawerOpen && session.id === activeSessionId
           return (
             <button
               key={session.id}
               type="button"
-              title={sessionLabel(session)}
-              aria-label={`Open ${sessionLabel(session)} in the terminal drawer`}
+              title={session.name}
+              aria-label={`Open ${session.name} in the terminal drawer`}
               aria-pressed={isShowing}
               className={
                 'cfab-right-rail__button cfab-right-rail__session' +
                 (isShowing ? ' cfab-right-rail__button--active' : '') +
                 (session.state === 'exited' ? ' cfab-right-rail__session--exited' : '')
               }
+              disabled={session.hold !== 'app'}
               onClick={() => openInDrawer(session.id)}
             >
               <Icon size={18} />

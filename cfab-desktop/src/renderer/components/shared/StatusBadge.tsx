@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { cx } from './classNames'
 
-/** Session statuses need no `type`. */
+/** The looks of a bot need no `type`. */
 export type StatusBadgeEntityType = 'epic' | 'quest' | 'feature' | 'shard' | 'rd' | 'plan'
 
 export interface StatusBadgeProps {
@@ -42,7 +42,7 @@ interface StatusConfigEntry {
   icon: LucideIcon
 }
 
-/** `waiting-for-input` is meant to look the most urgent: it flags a session that needs the user. */
+/** `waiting` is meant to look the most urgent: it flags a session that needs the user. */
 // Exported beside the component, which fast refresh does not like.
 // eslint-disable-next-line react-refresh/only-export-components
 export const statusConfig: Record<string, StatusConfigEntry> = {
@@ -76,29 +76,36 @@ export const statusConfig: Record<string, StatusConfigEntry> = {
   paused: { label: 'Paused', color: 'var(--cfab-status-waiting)', bgColor: 'var(--cfab-status-waiting-bg)', icon: PauseCircle },
   unknown: { label: 'Unknown', color: 'var(--cfab-status-neutral)', bgColor: 'var(--cfab-status-neutral-bg)', icon: CircleDashed },
 
-  // Session statuses
-  'waiting-for-input': {
-    label: 'Waiting for input',
+  // Looks of a bot
+  working: { label: 'Working', color: 'var(--cfab-status-active)', bgColor: 'var(--cfab-status-active-bg)', icon: Loader2 },
+  waiting: {
+    label: 'Waiting',
     color: 'var(--cfab-status-waiting)',
     bgColor: 'var(--cfab-status-waiting-bg)',
     icon: AlertTriangle
   },
-  idle: {
-    label: 'Idle',
+  resting: {
+    label: 'Resting',
     color: 'var(--cfab-status-neutral)',
     bgColor: 'var(--cfab-status-neutral-bg)',
     icon: PauseCircle
   },
-  // Without its own entry an exited session would look like an unrecognized status.
-  exited: {
-    label: 'Exited',
+  'not-connected': {
+    label: 'Not connected',
+    color: 'var(--cfab-muted-foreground)',
+    bgColor: 'var(--cfab-status-neutral-bg)',
+    icon: Ban
+  },
+  stopped: { label: 'Stopped', color: 'var(--cfab-status-error)', bgColor: 'var(--cfab-status-error-bg)', icon: XCircle },
+  ended: {
+    label: 'Ended',
     color: 'var(--cfab-muted-foreground)',
     bgColor: 'var(--cfab-status-neutral-bg)',
     icon: Square
   }
 }
 
-const SPIN_STATUSES = new Set(['researching', 'in_progress', 'running'])
+const SPIN_STATUSES = new Set(['researching', 'in_progress', 'running', 'working'])
 
 const NEUTRAL_FALLBACK: StatusConfigEntry = {
   label: '',

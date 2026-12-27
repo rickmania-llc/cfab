@@ -1,6 +1,7 @@
 import { app, BrowserWindow, Menu } from 'electron'
 import { constants as fsConstants, statSync } from 'node:fs'
 import { access, readFile, realpath, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { registerAppProtocolAsPrivileged, registerAppProtocolHandler } from './protocol'
 import { WindowManager } from './WindowManager'
@@ -9,6 +10,7 @@ import { registerIpcHandlers } from './ipc/registerHandlers'
 import {
   broadcastSessionLaunchState,
   broadcastSessionRemoved,
+  broadcastSessionsChanged,
   broadcastSessionStateToUnattachedViews
 } from './ipc/sessionHandlers'
 import { StoreReader } from './store/StoreReader'
@@ -24,6 +26,12 @@ import { broadcastSystemChanged } from './ipc/systemHandlers'
 import { broadcastCliProgress } from './ipc/cliHandlers'
 import { fireWarmupPing } from './cli/warmup'
 import { SessionRegistry } from './sessions/SessionRegistry'
+import { BotDirectory, claudeSessionsFolder } from './sessions/BotDirectory'
+import { systemClock } from './sessions/held/clock'
+import { systemWatch } from './sessions/held/folderWatch'
+import { resolvePlaces } from './sessions/held/places'
+import { Processes } from './sessions/held/processes'
+import { RecordStore } from './sessions/held/RecordStore'
 import { AgentLaunchCoordinator } from './sessions/AgentLaunchCoordinator'
 import { AgentCapabilityService } from './agents/AgentCapabilityService'
 import { CapabilityCache } from './agents/capabilityCache'
@@ -105,6 +113,7 @@ const sessionRegistry = new SessionRegistry({
   getSettings: () => settingsStore.get(),
   onSessionState: (session, state, meta) => {
     void notificationService.notifySessionState(session, state, meta)
+    botDirectory.changed()
     broadcastSessionStateToUnattachedViews(
       { id: session.id, state, meta },
       (webContents) => sessionRegistry.getViewRole(session.id, webContents) !== undefined
@@ -115,8 +124,31 @@ const sessionRegistry = new SessionRegistry({
   onSessionRemoved: (id) => {
     windowManager.closeTerminalWindow(id)
     broadcastSessionRemoved({ id })
+    botDirectory.changed()
   },
   onLaunchState: (id, launchStartup) => broadcastSessionLaunchState({ id, launchStartup })
+})
+const account = { env: process.env, uid: process.getuid?.() ?? 0, home: homedir() }
+const recordStore = new RecordStore({
+  records: resolvePlaces(account).records,
+  uid: account.uid,
+  processes: new Processes('/proc'),
+  clock: systemClock,
+  watch: systemWatch,
+  onChanged: () => botDirectory.changed(),
+  onGone: () => botDirectory.processGone()
+})
+// In front of the registry: every list, view and start goes through it.
+const botDirectory = new BotDirectory({
+  records: recordStore,
+  app: sessionRegistry,
+  clock: systemClock,
+  watch: systemWatch,
+  namesFolder: claudeSessionsFolder(account),
+  store: async () => resolveCfabDir(await settingsStore.get()),
+  epicTitle: async (epic) => (await storeReader.getEpic(epic))?.name,
+  settle: () => cliInvoker.settleSessions(),
+  onChanged: () => broadcastSessionsChanged()
 })
 const capabilityService = new AgentCapabilityService({
   cache: new CapabilityCache(join(app.getPath('userData'), 'agent-capabilities.json'))
@@ -124,9 +156,10 @@ const capabilityService = new AgentCapabilityService({
 const agentLaunchCoordinator = new AgentLaunchCoordinator({
   settingsStore,
   capabilityService,
-  sessionRegistry
+  sessionRegistry: botDirectory
 })
 settingsStore.onChanged((settings) => {
+  botDirectory.storeChanged()
   const background = THEMES[settings.appearance.theme].colors.background
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed()) continue
@@ -187,9 +220,11 @@ const watcherService = new WatcherService({
   },
   onEntityInvalidate: (topic) => {
     storeReader.invalidate(topic)
+    if (topic === 'branch' || topic.startsWith('planning/')) botDirectory.storeChanged()
   },
   onManualRefresh: () => {
     void storeReader.handleStoreReloaded()
+    botDirectory.storeChanged()
   },
   onWatchError: (err) => {
     // eslint-disable-next-line no-console
@@ -197,6 +232,7 @@ const watcherService = new WatcherService({
   },
   onCorrelationInput: (input) => {
     sessionRegistry.correlateActivity(input)
+    botDirectory.correlateActivity(input)
   }
 })
 
@@ -265,7 +301,7 @@ app.whenReady().then(async () => {
     storeReader,
     watcherService,
     cliService: cliInvoker,
-    sessionService: sessionRegistry,
+    sessionService: botDirectory,
     agentLaunchService: agentLaunchCoordinator,
     layoutService: layoutStore,
     sourceReader: sourceRootReader,
@@ -288,6 +324,9 @@ app.whenReady().then(async () => {
     // eslint-disable-next-line no-console
     console.error('[watch] failed to start:', err)
   })
+
+  botDirectory.start()
+  app.on('browser-window-focus', () => botDirectory.windowFocused())
 
   // `loadURL` resolves only once the page has loaded, so a `did-finish-load` listener added after it never fires.
   await windowManager.createWorkbench()

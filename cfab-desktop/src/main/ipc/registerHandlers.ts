@@ -10,7 +10,6 @@ import { registerGitIpcHandlers } from './gitHandlers'
 import { registerNotificationIpcHandlers, type NotificationService } from './notificationHandlers'
 import { registerAppIpcHandlers } from './appHandlers'
 import { registerSystemIpcHandlers, type SystemService } from './systemHandlers'
-import { formatSessionLabel } from '../../shared/agentLaunch'
 
 // Method shapes only, so this module does not depend on the concrete services.
 export interface SettingsService {
@@ -69,8 +68,9 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
   ipcMain.handle(IPC_CHANNELS.windowsOpenTerminalWindow, async (_event, sessionId: string) => {
     const info = (await sessionService.list()).find((session) => session.id === sessionId)
     if (!info) throw new Error('windows.openTerminalWindow rejected: unknown session')
+    if (info.hold !== 'app') throw new Error('windows.openTerminalWindow rejected: the app does not hold this session')
     if (info.state === 'exited') throw new Error('windows.openTerminalWindow rejected: session has exited')
-    return windowService.openTerminalWindow(sessionId, formatSessionLabel(info))
+    return windowService.openTerminalWindow(sessionId, info.name)
   })
 
   registerStoreIpcHandlers({ storeReader })

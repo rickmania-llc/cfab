@@ -1,39 +1,17 @@
-// A tile for every session, those waiting for input first.
+// A tile for every session, those that need the user first.
 import { useEffect, useRef, useState } from 'react'
 import { MonitorPlay } from 'lucide-react'
 import { EmptyState } from '../components/shared'
-import type { SessionStatePayload } from '../../shared/ipc'
-import { useTerminalSessions } from '../hooks/useTerminal'
+import { needYouFirst } from '../../shared/bots/crew'
+import { useSessions } from '../bots/botsStore'
 import { useKillSessionConfirm } from '../terminal/useKillSessionConfirm'
 import { useNowTick } from '../terminal/uptime'
 import { useCommandCenterStore } from './commandCenterStore'
 import { SessionTile } from './SessionTile'
 import './command-center.css'
 
-/** `SessionInfo` has neither the prompt excerpt nor the time of the last state change; `session:state` does. */
-function useSessionStateCache(): {
-  promptExcerpts: Readonly<Record<string, string | undefined>>
-  stateSince: Readonly<Record<string, number>>
-} {
-  const [promptExcerpts, setPromptExcerpts] = useState<Record<string, string | undefined>>({})
-  const [stateSince, setStateSince] = useState<Record<string, number>>({})
-
-  useEffect(() => {
-    const unlisten = window.cfab.events.on('session:state', (payload: SessionStatePayload) => {
-      setStateSince((prev) => ({ ...prev, [payload.id]: Date.now() }))
-      if (payload.state === 'waiting-for-input') {
-        setPromptExcerpts((prev) => ({ ...prev, [payload.id]: payload.meta?.promptExcerpt }))
-      }
-    })
-    return unlisten
-  }, [])
-
-  return { promptExcerpts, stateSince }
-}
-
 export function TileGrid() {
-  const { sessions } = useTerminalSessions()
-  const { promptExcerpts, stateSince } = useSessionStateCache()
+  const sessions = useSessions()
   const now = useNowTick()
 
   const zoomedSessionId = useCommandCenterStore((state) => state.zoomedSessionId)
@@ -92,7 +70,7 @@ export function TileGrid() {
   }
 
   // Exited sessions stay in the grid until Close removes them.
-  const tiles = sessions
+  const tiles = needYouFirst(sessions)
 
   return (
     <>
@@ -117,8 +95,6 @@ export function TileGrid() {
                 session={session}
                 isVisible={visibleIds.has(session.id)}
                 isZoomed={zoomedSessionId === session.id}
-                promptExcerpt={promptExcerpts[session.id]}
-                stateSince={stateSince[session.id]}
                 now={now}
                 onZoom={(id) => void zoomSession(id)}
                 onPopOut={handlePopOut}

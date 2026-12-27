@@ -15,7 +15,7 @@ import {
   toastCliError
 } from '../components/shared'
 import { useProject, useProjects, useStaleness } from './hooks/useKnowledge'
-import { useTerminalSessions } from '../hooks/useTerminal'
+import { useSessions } from '../bots/botsStore'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
 import { StalenessPanel } from './StalenessPanel'
@@ -49,7 +49,7 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
   const { data: project, isLoading, refetch } = useProject(projectId)
   const { data: projectsResponse } = useProjects()
   const { data: staleness, isLoading: stalenessLoading } = useStaleness(projectId)
-  const { sessions } = useTerminalSessions()
+  const sessions = useSessions()
   const openTerminal = useOpenTerminal()
   const { capabilities } = useCliCapabilities()
   const canLocate = capabilities?.[OVERRIDE_VERB]?.available ?? false

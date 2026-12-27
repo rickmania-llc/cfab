@@ -3,7 +3,6 @@
 import { StatusBadge } from '../components/shared'
 import type { SessionInfo } from '../../shared/ipc'
 import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
-import { sessionLabel } from '../terminal/sessionLabel'
 import { useResumeTerminal } from '../hooks/useOpenTerminal'
 import './epicDetail.css'
 
@@ -26,11 +25,12 @@ export function AttachedSessionsStrip({ sessions }: AttachedSessionsStripProps) 
             type="button"
             className="cfab-attached-sessions-strip__chip"
             title="Jump to terminal"
+            disabled={session.hold !== 'app'}
             onClick={() => resumeTerminal(session.id)}
           >
             <Icon size={12} aria-hidden="true" />
-            <span>{sessionLabel(session)}</span>
-            <StatusBadge status={session.state} showIcon />
+            <span>{session.name}</span>
+            <StatusBadge status={session.look} showIcon />
           </button>
         )
       })}

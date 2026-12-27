@@ -18,7 +18,7 @@ import {
 } from '../components/shared'
 import { useEpic, useUpdateEpicStatus, useDeleteEpic, useRoadmaps } from './hooks/usePlanning'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
-import { useTerminalSessions } from '../hooks/useTerminal'
+import { useSessions } from '../bots/botsStore'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { openPlanningBoardPanel } from '../workbench/openEntity'
 import { epicDescriptionFilePath } from './planningDocPath'
@@ -53,7 +53,7 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
 
   const { data: epic, isLoading } = useEpic(epicSlug)
   const { capabilities } = useCliCapabilities()
-  const { sessions } = useTerminalSessions()
+  const sessions = useSessions()
   const { updateEpicStatus, isPending: statusPending } = useUpdateEpicStatus()
   const { deleteEpic, isPending: deletePending } = useDeleteEpic()
   const openTerminal = useOpenTerminal()

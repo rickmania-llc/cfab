@@ -1,7 +1,7 @@
 // Session attachment rules, kept free of node-pty and Electron so plain Node can load them.
 
 import type { SessionInfo } from '../../shared/ipc'
-import type { EntityRef } from '../../shared/types/topics'
+import type { ActivityCorrelationInput, EntityRef } from '../../shared/types/topics'
 
 /** The epic a session belongs to, parsed from its attachment: the ref itself for an epic, its first segment for a child. */
 export function deriveEpicSlug(attachment: SessionInfo['attachment']): string | null {
@@ -18,6 +18,22 @@ export function matchesAttachment(attachment: SessionInfo['attachment'], entityR
   if (!attachment || !entityRef) return false
   if (entityRef.kind !== attachment.type) return false
   return entityRefPath(entityRef) === attachment.ref
+}
+
+/** A watcher event names an entity, not a file, so the line is no finer than that. */
+export function describeCorrelation(input: ActivityCorrelationInput): string {
+  const ref = input.entityRef
+  if (!ref) return 'activity detected'
+  switch (ref.kind) {
+    case 'feature':
+      return `writing in feature ${ref.id}`
+    case 'quest':
+      return `writing in quest ${ref.id}`
+    case 'epic':
+      return `updating epic ${ref.id}`
+    default:
+      return `activity in ${ref.id}`
+  }
 }
 
 export function entityRefPath(ref: EntityRef): string {

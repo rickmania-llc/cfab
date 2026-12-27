@@ -1,10 +1,9 @@
 // The palette's Sessions section: live sessions to jump to, and the new-session choices, which live here rather than
 // in the action registry because they spawn a session and have no CLI verb.
 import { useEffect, useMemo } from 'react'
-import { useTerminalSessions } from '../../hooks/useTerminal'
+import { useSessions } from '../../bots/botsStore'
 import { useOpenTerminal, useResumeTerminal, TERMINAL_SPAWN_OPTIONS } from '../../hooks/useOpenTerminal'
 import { AGENT_TYPE_LABELS } from '../../terminal/agentTypeIcon'
-import { sessionLabel } from '../../terminal/sessionLabel'
 import { StatusBadge, toastCliError } from '../../components/shared'
 import { PaletteRowView, type PaletteRow } from '../CommandPalette'
 
@@ -16,7 +15,7 @@ export interface SessionsGroupProps {
 }
 
 export function SessionsGroup({ query, activeRowId, onRowsChange, onClosePalette }: SessionsGroupProps) {
-  const { sessions } = useTerminalSessions()
+  const sessions = useSessions()
   const resumeTerminal = useResumeTerminal()
   const openTerminal = useOpenTerminal()
 
@@ -24,13 +23,13 @@ export function SessionsGroup({ query, activeRowId, onRowsChange, onClosePalette
     const needle = query.trim().toLowerCase()
 
     const sessionRows: PaletteRow[] = sessions
-      .filter((session) => session.state !== 'exited')
-      .filter((session) => !needle || sessionLabel(session).toLowerCase().includes(needle))
+      .filter((session) => session.hold === 'app' && session.state !== 'exited')
+      .filter((session) => !needle || session.name.toLowerCase().includes(needle))
       .map((session) => ({
         id: `session:${session.id}`,
-        label: sessionLabel(session),
+        label: session.name,
         breadcrumb: AGENT_TYPE_LABELS[session.agentType],
-        rightSlot: <StatusBadge status={session.state} showIcon={false} />,
+        rightSlot: <StatusBadge status={session.look} showIcon={false} />,
         onActivate: () => {
           resumeTerminal(session.id)
           onClosePalette()

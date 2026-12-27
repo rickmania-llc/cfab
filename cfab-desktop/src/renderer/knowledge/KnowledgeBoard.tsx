@@ -7,7 +7,7 @@ import { NO_PROJECTS_BOARD_HINT } from '../../shared/projectIndexState'
 import { EmptyState, ViewToggle, toastCliError } from '../components/shared'
 import { cx } from '../components/shared/classNames'
 import { useIntegrations, useProjects } from './hooks/useKnowledge'
-import { useTerminalSessions } from '../hooks/useTerminal'
+import { useSessions } from '../bots/botsStore'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { ProjectCard } from './ProjectCard'
 import { IntegrationListCard } from './IntegrationListCard'
@@ -39,7 +39,7 @@ export function KnowledgeBoard({ panelApi, onOpenEntity }: KnowledgeBoardProps) 
   const [view, setView] = useState<BoardView>(loadStoredView)
   const { data: projectsResponse, isLoading } = useProjects()
   const { data: integrationsResponse } = useIntegrations()
-  const { sessions } = useTerminalSessions()
+  const sessions = useSessions()
   const openTerminal = useOpenTerminal()
 
   const projects = projectsResponse?.projects ?? []

@@ -223,6 +223,7 @@ const bridge: CfabBridge = {
     spawn: (args: SessionSpawnArgs): Promise<SessionInfo> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsSpawn, args),
     list: (): Promise<SessionInfo[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsList),
+    listEnded: (): Promise<SessionInfo[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsListEnded),
     write: (id: string, data: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsWrite, id, data),
     // (cols, rows): swapped arguments silently transpose the terminal.

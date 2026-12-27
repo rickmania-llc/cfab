@@ -40,6 +40,9 @@ const LONG_OP_TIMEOUT_MS = 600_000
 /** Semantic and hybrid search load the embedding model on every call, which takes seconds, so they get longer. */
 const DEEP_SEARCH_TIMEOUT_MS = 15_000
 
+/** Settling waits for locks and looks at every record. */
+export const SESSIONS_TIMEOUT_MS = 30_000
+
 /** `setup --check` reads every deployed file; a slow disk must not be mistaken for a hang. */
 export const SETUP_CHECK_TIMEOUT_MS = 30_000
 export const SETUP_RUN_TIMEOUT_MS = LONG_OP_TIMEOUT_MS
@@ -67,6 +70,13 @@ export class CliInvoker {
 
   private spawn(argv: string[], options: Parameters<typeof spawnCfab>[1]): ReturnType<typeof spawnCfab> {
     return (this.deps.spawn ?? spawnCfab)(argv, options)
+  }
+
+  /** `cfab sessions --json`, which settles records and takes over new names. Never queued; it rejects when it failed. */
+  async settleSessions(): Promise<void> {
+    const cfabDir = await this.deps.getCfabDir()
+    const raw = await this.spawn(['sessions', '--json'], { cfabDir, timeoutMs: SESSIONS_TIMEOUT_MS })
+    if (raw.exitCode !== 0) throw new Error(`cfab sessions ended with ${raw.timedOut ? 'a time-out' : raw.exitCode}`)
   }
 
   /** Read-only `setup --check`; never queued, so it answers while a write is running. */

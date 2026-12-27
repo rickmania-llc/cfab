@@ -5,7 +5,6 @@ import { ExternalLink, Skull } from 'lucide-react'
 import type { SessionInfo } from '../../shared/ipc'
 import { StatusBadge, EntityChip } from '../components/shared'
 import { attachmentToEntityRef } from '../terminal/attachmentToEntityRef'
-import { sessionLabel } from '../terminal/sessionLabel'
 import { formatDuration } from '../terminal/uptime'
 import { usePassiveTerminal } from './tileRenderCore'
 import './command-center.css'
@@ -20,10 +19,6 @@ export interface SessionTileProps {
   isVisible: boolean
   /** While zoomed, the tile shows a placeholder and detaches, so that the zoomed view can attach. */
   isZoomed: boolean
-  /** `SessionInfo` has no excerpt, so the grid keeps the one from `session:state`. */
-  promptExcerpt?: string
-  /** When the state last changed; undefined until this window has seen a change. */
-  stateSince?: number
   now: number
   onZoom: (id: string) => void
   /** Opens or focuses the session's pop-out window; the tile keeps its preview. */
@@ -38,8 +33,6 @@ export function SessionTile({
   session,
   isVisible,
   isZoomed,
-  promptExcerpt,
-  stateSince,
   now,
   onZoom,
   onPopOut,
@@ -53,7 +46,8 @@ export function SessionTile({
 
   const isExited = session.state === 'exited'
   const isWaiting = session.state === 'waiting-for-input'
-  const active = isVisible && !isZoomed && !isExited
+  const isElsewhere = session.hold !== 'app'
+  const active = isVisible && !isZoomed && !isExited && !isElsewhere
 
   const handle = usePassiveTerminal(naturalWrapRef, { sessionId: session.id, active })
 
@@ -89,7 +83,7 @@ export function SessionTile({
       : 1
 
   function handleZoom(): void {
-    if (isExited) return
+    if (isExited || isElsewhere) return
     onZoom(session.id)
   }
 
@@ -104,14 +98,14 @@ export function SessionTile({
 
   const entityRef = attachmentToEntityRef(session.attachment)
   const idleDurationSuffix =
-    (session.state === 'idle' || session.state === 'waiting-for-input') && stateSince !== undefined
-      ? ` · ${session.state === 'idle' ? 'idle' : 'waiting'} ${formatDuration(stateSince, now)}`
+    session.state === 'idle' || session.state === 'waiting-for-input'
+      ? ` · ${session.state === 'idle' ? 'idle' : 'waiting'} ${formatDuration(session.since, now)}`
       : ''
 
   if (isZoomed) {
     return (
       <div className="cfab-cc-tile cfab-cc-tile--zoomed-placeholder">
-        <span className="cfab-cc-tile__zoomed-label">{sessionLabel(session)} -- zoomed</span>
+        <span className="cfab-cc-tile__zoomed-label">{session.name} -- zoomed</span>
       </div>
     )
   }
@@ -126,7 +120,7 @@ export function SessionTile({
       }
       role="button"
       tabIndex={0}
-      aria-label={`${sessionLabel(session)} -- ${isExited ? 'exited' : 'click to zoom in'}`}
+      aria-label={`${session.name} -- ${isExited ? 'exited' : 'click to zoom in'}`}
       onClick={handleZoom}
       onKeyDown={handleKeyDown}
       onMouseEnter={() => handle.setFastCadence(true)}
@@ -138,12 +132,13 @@ export function SessionTile({
           className="cfab-cc-tile__terminal-natural"
           style={{ transform: `scale(${scale})` }}
         />
+        {isElsewhere && <p className="cfab-cc-tile__elsewhere">It runs in a terminal outside this app.</p>}
       </div>
 
       <div className="cfab-cc-tile__meta">
         <div className="cfab-cc-tile__badge-row">
-          <StatusBadge status={session.state} showIcon />
-          {isWaiting && (
+          <StatusBadge status={session.look} showIcon />
+          {isWaiting && !isElsewhere && (
             <button
               type="button"
               className="cfab-cc-tile__jump"
@@ -163,8 +158,6 @@ export function SessionTile({
           </div>
         )}
 
-        {isWaiting && promptExcerpt && <div className="cfab-cc-tile__excerpt">{promptExcerpt}</div>}
-
         <div className="cfab-cc-tile__activity" title={session.lastActivity}>
           {session.lastActivity}
         </div>
@@ -180,7 +173,7 @@ export function SessionTile({
               className="cfab-cc-tile__action"
               title="Pop out terminal"
               aria-label="Pop out terminal"
-              disabled={isExited}
+              disabled={isExited || isElsewhere}
               onClick={(event) => {
                 event.stopPropagation()
                 onPopOut(session.id)
@@ -193,7 +186,7 @@ export function SessionTile({
               className="cfab-cc-tile__action"
               title="Kill session"
               aria-label="Kill session"
-              disabled={isExited}
+              disabled={isExited || isElsewhere}
               onClick={(event) => {
                 event.stopPropagation()
                 onKillRequest(session)

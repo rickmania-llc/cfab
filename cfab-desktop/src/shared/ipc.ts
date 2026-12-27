@@ -436,6 +436,8 @@ export type SessionViewRole = 'interactive' | 'passive'
 export interface SessionsApi {
   spawn(args: SessionSpawnArgs): Promise<SessionInfo>
   list(): Promise<SessionInfo[]>
+  /** Ended sessions that `list` leaves out, the latest first. */
+  listEnded(): Promise<SessionInfo[]>
   /** Input to the pty; rejected from a passive view. */
   write(id: string, data: string): Promise<void>
   /** Takes `(cols, rows)`; swapped values silently transpose the terminal. Interactive views only. */
@@ -655,6 +657,8 @@ export interface StoreReloadedPayload {
 export type CfabEventChannel =
   | 'settings:changed'
   | 'store:reloaded'
+  /** Without content: read `sessions.list()` again. */
+  | 'sessions:changed'
   | 'session:data'
   | 'session:state'
   | 'session:launch-state'
@@ -678,6 +682,8 @@ export type CfabEventPayload<Channel extends CfabEventChannel> = Channel extends
       ? ActivityEntry
       : Channel extends 'cli:progress'
         ? CliProgressPayload
+        : Channel extends 'sessions:changed'
+        ? undefined
         : Channel extends 'session:data'
         ? SessionDataPayload
           : Channel extends 'session:state'
@@ -815,6 +821,7 @@ export const IPC_CHANNELS = {
   cliConfigSetOverride: 'cli.configSetOverride',
   sessionsSpawn: 'sessions.spawn',
   sessionsList: 'sessions.list',
+  sessionsListEnded: 'sessions.listEnded',
   sessionsWrite: 'sessions.write',
   sessionsResize: 'sessions.resize',
   sessionsKill: 'sessions.kill',

@@ -1,6 +1,7 @@
 // Every text about bots. Time, time zone and home folder are passed in, so the words are the same everywhere.
 
 import type { BotLink, BotLook, BotNeed, SessionInfo } from '../ipc'
+import type { BotCounts } from './crew'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -187,4 +188,17 @@ export function howItEnded(ended: NonNullable<SessionInfo['ended']>): string {
     default:
       return ended.how === 'ended' ? 'it ended' : 'it stopped'
   }
+}
+
+export function countsText({ bots, needYou }: BotCounts): string {
+  const all = `${bots} ${bots === 1 ? 'bot' : 'bots'}`
+  return needYou > 0 ? `${all}, ${needYou} ${needYou === 1 ? 'needs' : 'need'} you` : all
+}
+
+export function needYouText(count: number): string {
+  return `${count} ${count === 1 ? 'bot needs' : 'bots need'} you`
+}
+
+export function unreadableText(count: number): string {
+  return `${count} session ${count === 1 ? 'record' : 'records'} could not be read. cfab doctor says more.`
 }

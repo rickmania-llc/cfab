@@ -1,6 +1,5 @@
 import type { LaunchChoice, SessionInfo } from '../../shared/ipc'
-import { renderInitialPrompt } from '../../shared/agentLaunch'
-import { sessionClientLabel } from './sessionLabel'
+import { AGENT_CLIENT_LABELS, renderInitialPrompt } from '../../shared/agentLaunch'
 import './terminal.css'
 
 function choiceLabel(choice: LaunchChoice | undefined): string {
@@ -28,7 +27,7 @@ export function LaunchConfigurationDetails({ session }: { session: SessionInfo }
     <details className="cfab-launch-details">
       <summary>Launch configuration</summary>
       <dl>
-        <div><dt>Client</dt><dd>{sessionClientLabel(session)}</dd></div>
+        <div><dt>Client</dt><dd>{AGENT_CLIENT_LABELS[metadata?.client ?? session.client ?? 'claude']}</dd></div>
         <div><dt>Model choice</dt><dd>{choiceLabel(metadata?.choices.model)}</dd></div>
         <div><dt>Effort choice</dt><dd>{choiceLabel(metadata?.choices.effort)}</dd></div>
         <div><dt>Executable version</dt><dd>{metadata?.executableVersion ?? 'Not recorded'}</dd></div>

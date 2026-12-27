@@ -89,17 +89,6 @@ export function legacyInitialIntent(agentType: NonShellAgentType, stagedCommand?
     : { kind: 'literal', text: stagedCommand }
 }
 
-export function formatSessionLabel(info: {
-  agentType: string
-  attachment?: AgentLaunchAttachment
-  launchMetadata?: Pick<AgentLaunchMetadata, 'client'>
-}): string {
-  if (info.agentType === 'shell') return 'Shell'
-  const client = AGENT_CLIENT_LABELS[info.launchMetadata?.client ?? 'claude']
-  const role = info.attachment ? `${info.agentType}: ${info.attachment.ref}` : info.agentType
-  return `${client} ${role}`
-}
-
 export interface AgentLaunchSettings {
   schemaVersion: 1
   enabledClients: EnabledAgentClients

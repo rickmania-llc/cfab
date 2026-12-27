@@ -168,15 +168,6 @@
   gap: 4px;
 }
 
-.cfab-cc-tile__excerpt {
-  font-size: 0.6875rem;
-  font-family: var(--cfab-font-mono);
-  color: var(--cfab-status-waiting);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .cfab-cc-tile__activity {
   font-size: 0.6875rem;
   color: var(--cfab-muted-foreground);
@@ -279,4 +270,16 @@
 .cfab-cc-zoom-overlay__body {
   flex: 1;
   min-height: 0;
+}
+
+.cfab-cc-tile__elsewhere {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 12px;
+  text-align: center;
+  color: var(--cfab-muted-foreground);
 }

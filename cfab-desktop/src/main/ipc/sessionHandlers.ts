@@ -10,6 +10,7 @@ import type {
   AgentLaunchPrepareArgs,
   AgentLaunchRequestResult,
   CapabilityScope,
+  CfabEventChannel,
   SessionInfo,
   SessionLaunchStatePayload,
   SessionRemovedPayload,
@@ -21,6 +22,7 @@ import type {
 export interface SessionService {
   spawn(args: SessionSpawnArgs): Promise<SessionInfo>
   list(): Promise<SessionInfo[]>
+  listEnded(): Promise<SessionInfo[]>
   write(id: string, webContents: Electron.WebContents, data: string): void
   resize(id: string, webContents: Electron.WebContents, cols: number, rows: number): void
   kill(id: string): Promise<void>
@@ -68,27 +70,28 @@ export function broadcastSessionStateToUnattachedViews(
   }
 }
 
-/** To every window: by the time this fires, no view is attached to the session. */
-export function broadcastSessionRemoved(payload: SessionRemovedPayload): void {
+function toEveryWindow(channel: CfabEventChannel, payload?: unknown): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed() || win.webContents.isDestroyed()) continue
     try {
-      win.webContents.send('session:removed', payload)
+      win.webContents.send(channel, payload)
     } catch {
       // A bad window must never break delivery for every other window.
     }
   }
 }
 
+/** To every window: by the time this fires, no view is attached to the session. */
+export function broadcastSessionRemoved(payload: SessionRemovedPayload): void {
+  toEveryWindow('session:removed', payload)
+}
+
 export function broadcastSessionLaunchState(payload: SessionLaunchStatePayload): void {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (win.isDestroyed() || win.webContents.isDestroyed()) continue
-    try {
-      win.webContents.send('session:launch-state', payload)
-    } catch {
-      // A closing window must not prevent other views receiving the projection.
-    }
-  }
+  toEveryWindow('session:launch-state', payload)
+}
+
+export function broadcastSessionsChanged(): void {
+  toEveryWindow('sessions:changed')
 }
 
 /** `write` and `resize` throw for a view that is not interactive, which rejects the renderer's `invoke`. */
@@ -106,6 +109,7 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
   })
 
   ipcMain.handle(IPC_CHANNELS.sessionsList, () => sessionService.list())
+  ipcMain.handle(IPC_CHANNELS.sessionsListEnded, () => sessionService.listEnded())
 
   ipcMain.handle(IPC_CHANNELS.sessionsWrite, (event: IpcMainInvokeEvent, id: string, data: string) =>
     sessionService.write(id, event.sender, data)

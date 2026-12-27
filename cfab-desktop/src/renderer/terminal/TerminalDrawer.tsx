@@ -4,9 +4,8 @@ import { useEffect, type FC } from 'react'
 import { ChevronDown, ExternalLink, RotateCcw, Skull, X } from 'lucide-react'
 import { dragSashHandlers } from '../workbench/dragSash'
 import { useViewportSize } from '../workbench/useViewportSize'
-import { useTerminalSessions } from '../hooks/useTerminal'
+import { useSessions } from '../bots/botsStore'
 import { AGENT_TYPE_ICONS } from './agentTypeIcon'
-import { sessionLabel } from './sessionLabel'
 import { CommandCenterButton } from './CommandCenterButton'
 import { TerminalStatusRow } from './TerminalStatusRow'
 import { TerminalView } from './TerminalView'
@@ -24,7 +23,7 @@ export const TerminalDrawer: FC = () => {
   const closeDrawer = useTerminalStore((state) => state.closeDrawer)
   const replaceSession = useTerminalStore((state) => state.replaceSession)
   const { openAgentLaunch } = useAgentLaunch()
-  const { sessions } = useTerminalSessions()
+  const sessions = useSessions()
   // `drawerHeight` stays the user's preference; only the rendered height is clamped to the viewport, so the
   // dock above never collapses to 0px and a window that grows again gets the preferred height back.
   const { height: viewportHeight } = useViewportSize()
@@ -97,9 +96,9 @@ export const TerminalDrawer: FC = () => {
         onPointerDown={sash.onPointerDown}
       />
       <div className="cfab-terminal-drawer__header">
-        <span className="cfab-terminal-drawer__title" title={session ? sessionLabel(session) : activeSessionId}>
+        <span className="cfab-terminal-drawer__title" title={session ? session.name : activeSessionId}>
           {Icon && <Icon size={13} aria-hidden="true" />}
-          {session ? sessionLabel(session) : activeSessionId}
+          {session ? session.name : activeSessionId}
         </span>
         <div className="cfab-terminal-drawer__actions">
           <CommandCenterButton />
@@ -108,7 +107,7 @@ export const TerminalDrawer: FC = () => {
             className="cfab-terminal-drawer__popout"
             title="Pop out terminal"
             aria-label="Pop out terminal"
-            disabled={!session || session.state === 'exited'}
+            disabled={session?.hold !== 'app' || session.state === 'exited'}
             onClick={() => handlePopOut(activeSessionId)}
           >
             <ExternalLink size={14} />
@@ -118,7 +117,7 @@ export const TerminalDrawer: FC = () => {
             className="cfab-terminal-drawer__kill"
             title="Kill session"
             aria-label="Kill session"
-            disabled={!session || session.state === 'exited'}
+            disabled={session?.hold !== 'app' || session.state === 'exited'}
             onClick={() => session && requestKill(session)}
           >
             <Skull size={14} />

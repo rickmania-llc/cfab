@@ -14,6 +14,21 @@ export interface SpawnCliOptions {
   executable?: string
 }
 
+/** What every `cfab` of the app runs with. Its own calls are no sessions, whatever the app was started with. */
+export function callEnvironment(
+  env: Record<string, string | undefined>,
+  options: Pick<SpawnCliOptions, 'cfabDir' | 'env'> = {}
+): Record<string, string | undefined> {
+  const made: Record<string, string | undefined> = { ...env }
+  if (options.cfabDir) made.CFAB_DIR = options.cfabDir
+  for (const [key, value] of Object.entries(options.env ?? {})) {
+    // Deleting rather than skipping keeps a variable inherited from the launching shell out of the child.
+    if (value === undefined) delete made[key]
+    else made[key] = value
+  }
+  return { ...made, CFAB_SESSIONS_RECORD: 'off' }
+}
+
 export interface SpawnResult {
   stdout: string
   stderr: string
@@ -32,19 +47,11 @@ export const DEFAULT_SPAWN_TIMEOUT_MS = 10_000
  */
 export function spawnCfab(argv: string[], options: SpawnCliOptions = {}): Promise<SpawnResult> {
   return new Promise((resolve) => {
-    const env: NodeJS.ProcessEnv = { ...process.env }
-    if (options.cfabDir) env.CFAB_DIR = options.cfabDir
-    for (const [key, value] of Object.entries(options.env ?? {})) {
-      // Deleting rather than skipping keeps a variable inherited from the launching shell out of the child.
-      if (value === undefined) delete env[key]
-      else env[key] = value
-    }
-
     let child: ReturnType<typeof spawn>
     try {
       child = spawn(options.executable ?? getCliExecutable().executable, argv, {
         shell: false,
-        env,
+        env: callEnvironment(process.env, options),
         stdio: ['pipe', 'pipe', 'pipe']
       })
     } catch (err) {
