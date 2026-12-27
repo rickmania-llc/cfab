@@ -487,3 +487,19 @@ def test_input_movement_and_the_wheel_are_no_act():
 def test_input_replies_nobody_waits_for_are_dropped():
     late = REPLY_BYTES + b"\x1b[4;10;10t\x1b_Gi=1;OK\x1b\\"
     assert keys(b"a" + late + b"b") == [typed.Typed("key", b"ab")]
+
+
+@pytest.mark.parametrize("text", [b"\x1b[?%sh", b"\x1b[>%su", b"\x1b[=1;%su", b"\x1b[<%su", b"\x1b[?%s$p", b"\x1b[%s$p"])
+def test_a_number_no_terminal_knows_passes_by(text):
+    line = Line(window=True)
+    for size in (10, 5000):
+        line.feed(b"a" + text % (b"1" * size) + b"b")
+    assert line.out.replace(text % (b"1" * 10), b"").replace(text % (b"1" * 5000), b"") == b"abab"
+    assert line.scanner.modes.private == {}
+
+
+@pytest.mark.parametrize("text", [b"\x1b[%su", b"\x1b[93;%su", b"\x1b[27;%s;93~", b"\x1b[27;5;%s~", b"\x1b[%s~", b"\x1b[1;%sP",
+                                  b"\x1b[<%s;1;1M", b"\x1b[%s;1;1M", b"\x1b[?%s;1$y"])
+def test_a_terminal_that_sends_such_a_number(text):
+    for key in ("ctrl+]", "f5"):
+        typed.Reader(key).feed(text % (b"1" * 5000), 0)

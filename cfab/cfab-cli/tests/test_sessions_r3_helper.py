@@ -475,3 +475,12 @@ def test_a_program_a_shell_would_run_itself(session_lab):
     window = held.window()
     window.wait_output("plain one")
     window.wait_end()
+
+
+def test_a_number_of_thousands_of_digits_does_not_end_the_session(session_lab):
+    session_lab.install_agents()
+    held = session_lab.hold()
+    held.first.type("raw " + (b"\x1b[?" + b"1" * 5000 + b"h").hex() + "\r")
+    session_lab.wait_agent("wrote", pid=held.pid)
+    held.say("still here")
+    assert held.alive("helper")

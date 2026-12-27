@@ -23,7 +23,7 @@ REPLIES: dict[str, re.Pattern[bytes]] = {
     "secondary": re.compile(rb"\x1b\[>[\d;]*c"),
     "version": re.compile(rb"\x1bP>\|" + _TEXT + rb"\x1b\\"),
     "keyboard": re.compile(rb"\x1b\[\?\d+u"),
-    "mode": re.compile(rb"\x1b\[\?(\d+);(\d)\$y"),
+    "mode": re.compile(rb"\x1b\[\?(\d{1,9});(\d)\$y"),
     "status": re.compile(rb"\x1b\]7501;" + _TEXT + _END),
     "cursor": re.compile(rb"\x1b\[\d+;\d+R"),
     "cursor_page": re.compile(rb"\x1b\[\?[\d;]+R"),

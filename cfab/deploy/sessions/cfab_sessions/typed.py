@@ -15,12 +15,13 @@ _SEQUENCE = re.compile(
     rb"\x1b\[M[\x20-\xff]{3}|\x1b\[(?!M)[0-?]*[ -/]*[@-~]|\x1bO[ -~]|\x1b[\]P_^X][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\x1b"
     rb"|\x1b[^\[O\]P_^X\x1b]", re.S)
 _BEGUN = re.compile(rb"\x1b(?:\[(?:M[\x20-\xff]{0,2}|[0-?]*[ -/]*)?|O|[\]P_^X][^\x07\x1b]*\x1b?)?", re.S)
-_MOUSE = re.compile(rb"\x1b\[<(\d+);\d+;\d+[Mm]|\x1b\[(\d+);\d+;\d+M|\x1b\[M(.)..", re.S)
+_MOUSE = re.compile(rb"\x1b\[<(\d{1,9});\d+;\d+[Mm]|\x1b\[(\d{1,9});\d+;\d+M|\x1b\[M(.)..", re.S)
 # Sequences only a terminal sends by itself; no key looks like them.
 _ONLY_REPLY = re.compile(rb"\x1b\[[?>=][0-?]*[ -/]*[@-~]|\x1b\[[0-?]*\$y|\x1b\[[468];\d+;\d+t|\x1b[\]P_^X].*", re.S)
-_KITTY = re.compile(rb"\x1b\[(\d+)(?::(\d*))?(?::\d*)?(?:;(\d*)(?::(\d))?)?(?:;[\d:]*)?u")
-_FUNCTION = re.compile(rb"\x1b\[(?:1|(\d+))?(?:;(\d+)(?::(\d))?)?([~PQRS])")
-_OTHER_KEYS = re.compile(rb"\x1b\[27;(\d+);(\d+)~")
+# Numbers are no longer than any key has, because Python refuses to read thousands of digits.
+_KITTY = re.compile(rb"\x1b\[(\d{1,9})(?::(\d*))?(?::\d*)?(?:;(\d{0,9})(?::(\d))?)?(?:;[\d:]*)?u")
+_FUNCTION = re.compile(rb"\x1b\[(?:1|(\d{1,9}))?(?:;(\d{1,9})(?::(\d))?)?([~PQRS])")
+_OTHER_KEYS = re.compile(rb"\x1b\[27;(\d{1,9});(\d{1,9})~")
 
 _CONTROL_KEYS = {"ctrl+\\": (0x1c, (92,)), "ctrl+]": (0x1d, (93,)), "ctrl+^": (0x1e, (94, 54))}
 _FUNCTION_NUMBERS = dict(zip(("11", "12", "13", "14", "15", "17", "18", "19", "20", "21", "23", "24"), range(1, 13)))

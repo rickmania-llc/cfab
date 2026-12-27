@@ -13,6 +13,7 @@ ESC = b"\x1b"
 # A sequence that is longer is passed on as it comes, so an endless one cannot stop the output.
 HELD = 4096
 BLOCK = 4096
+LONGEST_NUMBER = 9
 
 _CSI = re.compile(rb"\x1b\[([<=>?]?)([0-?]*)([ -/]*)([@-~])")
 _CSI_START = re.compile(rb"\x1b\[[0-?]*[ -/]*")
@@ -40,6 +41,11 @@ RESET_COLOURS = b"\x1b]104\x1b\\\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\"
 
 # What of a terminal must be undone step by step: the second screen, two depths of keyboard flags, and colours.
 CLEAN = (False, 0, 0, False)
+
+
+def _number(part: bytes) -> Optional[int]:
+    """A parameter's value. Python refuses to read thousands of digits, so one no terminal knows counts as none."""
+    return int(part) if len(part) <= LONGEST_NUMBER and part.isdigit() else None
 
 
 def undo_shape(shape: tuple) -> bytes:
@@ -109,10 +115,11 @@ class Modes:
     def csi(self, private: bytes, params: bytes, between: bytes, final: bytes) -> None:
         if private == b"?" and final in b"hl" and not between:
             for part in params.split(b";"):
-                if part.isdigit() and int(part) != 1048:
-                    self.private[int(part)] = final == b"h"
+                number = _number(part)
+                if number is not None and number != 1048:
+                    self.private[number] = final == b"h"
         elif final == b"u" and private in (b">", b"<", b"="):
-            self._keyboard(private, [int(part) if part.isdigit() else 0 for part in params.split(b";")])
+            self._keyboard(private, [_number(part) or 0 for part in params.split(b";")])
         elif private:
             return
         elif final == b"r" and not between:
@@ -341,7 +348,7 @@ class Scanner:
         self.modes.csi(private, params, between, final)
         self._emit("out", whole)
         apart = private == b"?" and final in b"hl" and all(
-            part.isdigit() and int(part) in APART for part in params.split(b";"))
+            _number(part) in APART for part in params.split(b";"))
         once = (final == b"J" and not private and params == b"3") or (final == b"t" and not between)
         if not (apart or once or was_second or final == b"u" or (final == b"q" and between == b" ")):
             self._keep(whole)
@@ -356,7 +363,7 @@ class Scanner:
         if final == b"u" and private == b"?":
             return Question("keyboard", whole, self.modes.flags())
         if final == b"p" and between == b"$":
-            number = int(params) if params.isdigit() else 0
+            number = _number(params) or 0
             if private == b"?":
                 return Question("mode", whole, (number, self.modes.is_on(number)))
             return Question("unanswered", whole, b"\x1b[%d;0$y" % number)
