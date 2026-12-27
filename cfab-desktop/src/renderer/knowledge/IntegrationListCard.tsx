@@ -1,12 +1,4 @@
-// IntegrationListCard (web-parity port of `cfab-ui`'s
-// `IntegrationCard.tsx` LIST form -- distinct from the desktop's existing
-// `IntegrationCard.tsx`, which is the detail panel's header summary). The
-// knowledge board's stacked full-width integration card: icon tile + name +
-// colored type pill (+ Deprecated pill) + two-line description + a
-// "Projects:" chip row (each chip jumps to that project's overview) + a
-// "Document" staged-terminal action + a decorative trailing arrow. The
-// whole card opens the `integration-detail` panel (the desktop's tab-level
-// integration entity, standing in for the web's in-place list→detail swap).
+// An integration on the knowledge board; the whole card opens its detail tab.
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { ArrowRight, FileEdit, Link2 } from 'lucide-react'
 import type { Integration } from '../../shared/types/knowledge'

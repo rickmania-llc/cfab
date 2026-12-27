@@ -1,22 +1,5 @@
-// SessionsGroup (RD d14-ambient-layer R2/R4, component-catalog §2.3) -- the
-// palette's Sessions section: `sessions.list()` rows (agent-type icon +
-// label + `StatusBadge`, D:8), sourced via the same `useTerminalSessions`
-// hook (D:9) the agents-navigator itself uses (no poll, `session:state`
-// push-driven). Enter jumps to that session's terminal-dock tab via
-// `useResumeTerminal` (D:9) -- the exact hook `SessionRow.tsx`'s own "Jump
-// to terminal" action calls. Degrades to an empty group when D:6's session
-// feed is absent (`useTerminalSessions` already degrades to `[]` on a
-// rejected `sessions.list()` call).
-//
-// R4 coverage closeout: the agents-navigator's own QuickActionButton spawn
-// group (D:9 R6 -- "New planner/knowledge/factory session" / "Plain shell")
-// has no `cli.mutate` verb behind it (it calls `sessions.spawn`, a distinct
-// IPC surface Coordination Pin B's verb-string discipline does not govern),
-// so it does not belong in `actionRegistry.ts` -- but it is still a
-// navigator affordance the palette must not leave unreachable. Reusing
-// `TERMINAL_SPAWN_OPTIONS`/`useOpenTerminal` (D:9) verbatim here, rather
-// than re-deriving a spawn call, closes that gap under the group it
-// actually belongs to.
+// The palette's Sessions section: live sessions to jump to, and the new-session choices, which live here rather than
+// in the action registry because they spawn a session and have no CLI verb.
 import { useEffect, useMemo } from 'react'
 import { useTerminalSessions } from '../../hooks/useTerminal'
 import { useOpenTerminal, useResumeTerminal, TERMINAL_SPAWN_OPTIONS } from '../../hooks/useOpenTerminal'

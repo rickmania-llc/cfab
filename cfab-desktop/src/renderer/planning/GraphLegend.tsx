@@ -1,6 +1,3 @@
-// GraphLegend (RD d11-planning-panels R3, overlay bottom-left; PORT of the
-// knowledge-graph chrome pattern). The status-color key + the one edge kind
-// (quest -> feature dependency).
 import { statusConfig } from '../components/shared/StatusBadge'
 import './planningGraph.css'
 

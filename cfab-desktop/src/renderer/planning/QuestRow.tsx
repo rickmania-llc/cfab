@@ -1,8 +1,3 @@
-// QuestRow (RD d11-planning-panels R1, component-catalog §5.1 -- Level 2 of
-// the PlanningTree). Compass icon + quest name + status dot. Opens
-// `quest-detail` via the standardized `onOpenEntity(ref)` (R8) -- no context
-// menu (the RD's own Context Menus bullet enumerates Epic and Feature rows
-// only).
 import { Compass } from 'lucide-react'
 import type { QuestSummary } from '../../shared/types/planning'
 import type { EntityRef } from '../../shared/entity'

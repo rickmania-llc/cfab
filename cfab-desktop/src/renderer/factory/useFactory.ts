@@ -22,7 +22,7 @@ function toError(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err))
 }
 
-/** The shared fetch+state+registration core (verbatim structure to `usePlanning.ts`'s own `usePlanningQuery` / `useKnowledge.ts`'s `useKnowledgeQuery`). */
+/** Fetches on mount and on each key change, and again when the key is invalidated. */
 export function useFactoryQuery<T>(
   queryKey: QueryKey,
   fetcher: () => Promise<T>,
@@ -74,14 +74,8 @@ export function useFactoryQuery<T>(
   return { data, isLoading, error, refetch }
 }
 
-// ---------------------------------------------------------------------
-// Read hooks
-// ---------------------------------------------------------------------
-
 export function useFactoryRuns(filter?: RunsFilter): FactoryQueryResult<FactoryRunListResponse> {
   const result = useFactoryQuery(['factory', 'runs'], () => factoryApi.getRuns(filter))
-  // Binding table: `['factory','runs']` <- `factory/runs/*` -- replaces the
-  // SOURCE adaptive 3s/30s poll AND the retired `useFactoryRunsEventStream` SSE.
   useTopic('factory/runs/*')
   return result
 }
@@ -89,13 +83,11 @@ export function useFactoryRuns(filter?: RunsFilter): FactoryQueryResult<FactoryR
 export function useFactoryRun(runId: string): FactoryQueryResult<RunStateSnapshot | null> {
   const enabled = Boolean(runId)
   const result = useFactoryQuery(['factory', 'runs', runId], () => factoryApi.getRun(runId), { enabled })
-  // Binding table: `['factory','runs',runId]` <- `factory/runs/{run}/*` --
-  // replaces the SOURCE run WebSocket (Transport Contract A / R3).
   useTopic(`factory/runs/${runId}/*`, { enabled, holdAfterTerminal: true })
   return result
 }
 
-// The store holds the branch only while the run's monitor is open; otherwise one read, since a run's branch never changes.
+// The store holds the branch only while the run's monitor is open; otherwise one read, as the branch never changes.
 export function useRunBranch(runId: string | undefined): string | undefined {
   const storeBranch = useFactoryStore((state) => (runId ? state.runs[runId]?.dev_branch : undefined))
   const [readBranch, setReadBranch] = useState<{ runId: string; branch: string | undefined }>()
@@ -246,24 +238,16 @@ export function useLiveElapsedMs(
   const started = startedAt ? Date.parse(startedAt) : Number.NaN
   const canTick = isLive && !Number.isNaN(started)
 
-  // Hold the ticking value in state and read the wall clock ONLY inside the
-  // effect below -- never during render (render must stay pure; reading
-  // `Date.now()` in the render body trips react-hooks/purity and can yield
-  // inconsistent output under React 19 concurrent / StrictMode double-render).
-  // Seed with the server-computed `elapsedMs` so the first frame is a sane,
-  // clock-free value until the interval writes the first live sample.
+  // The clock is read only in the effect, so render stays pure; `elapsedMs` seeds the first frame.
   const [liveMs, setLiveMs] = useState(elapsedMs)
 
   useEffect(() => {
     if (!canTick) return undefined
-    // Compute immediately so we don't wait a full second for the first sample.
     const update = () => setLiveMs(Math.max(0, Date.now() - started))
     update()
     const interval = setInterval(update, 1000)
     return () => clearInterval(interval)
   }, [canTick, started])
 
-  // Terminal / clock-less runs return the fixed server value directly; a live
-  // run returns the effect-driven sample.
   return canTick ? liveMs : elapsedMs
 }

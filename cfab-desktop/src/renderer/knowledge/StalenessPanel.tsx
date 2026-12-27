@@ -1,15 +1,4 @@
-// StalenessPanel (web-parity port of `cfab-ui`'s `StalenessPanel.tsx`) --
-// the collapsible per-project staleness strip under the project-overview
-// header. Header row = one big expand/collapse button (chevron + status
-// icon + summary sentence + "(x/y systems stale, n broken)" counts) plus an
-// "Update Knowledge" action; the expanded body is the read-only per-system
-// table (System / Status / Commits Behind / Changes). Expansion defaults to
-// open exactly when the project is stale; once the user toggles, their
-// choice sticks (the web's `userExpanded` behavior). The web's
-// `knowledge_pipeline` agent launch severs to the desktop's staged
-// `/cfab-knowledge` terminal convention -- the caller owns the launch
-// (`onUpdate`) and the busy flag (`isUpdating`), same sourcing as
-// ProjectRow's Re-index.
+// The project page's staleness strip. Open by default while loading or stale; once the user toggles it, that sticks.
 import { useState } from 'react'
 import { CheckCircle2, ChevronDown, ChevronRight, Clock, Database, HelpCircle, Loader2 } from 'lucide-react'
 import type { StalenessResponse, SystemStaleness } from '../../shared/types/knowledge'

@@ -6,10 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { FileQuestion } from 'lucide-react'
 import type { GitLineChangeResult } from '../../shared/types/git'
-// The narrower `editor.api` entry (not the bare `monaco-editor` package
-// specifier) -- see `monacoEnv.ts`'s own doc comment for why: the bare
-// specifier resolves to `editor.main.js`, which pulls in four heavy
-// worker-backed language services this feature deliberately excludes.
+// `editor.api`, because the bare `monaco-editor` import brings in the language services (see `monacoEnv.ts`).
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import './monacoEnv'
 import { EmptyState } from '../components/shared'
@@ -68,7 +65,7 @@ function modelUri(absolutePath: string, ref: string | undefined): monaco.Uri {
 
 const READ_ONLY_MESSAGE = { value: 'Read-only — opened from the code-navigator' }
 
-/** The Monaco-inferred language's own display name (e.g. `'typescript'` -> `'TypeScript'`), read off `getLanguages()`'s own alias list rather than a hand-rolled id->label dictionary. */
+/** For example `typescript` -> `TypeScript`. */
 function languageDisplayName(languageId: string): string {
   const found = monaco.languages.getLanguages().find((lang) => lang.id === languageId)
   return found?.aliases?.[0] ?? languageId
@@ -103,10 +100,7 @@ export function CodeViewer({ api, params }: IDockviewPanelProps<CodeViewerPanelP
   const lineChanges = useLineChanges(root, relPath, { ref, base, projectId, enabled: exists && !unviewable })
   const decorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null)
 
-  // Editor create/dispose -- exactly once per mount instance (idempotent
-  // under StrictMode #866). The container div is ALWAYS rendered (see the
-  // JSX below, which only toggles its visibility) so this effect's `ref`
-  // resolves regardless of whether a file is currently open.
+  // Once per mount. The container is always rendered, only hidden, so that the ref is set even with no file open.
   useEffect(() => {
     if (!containerRef.current) return undefined
     syncMonacoAppearance()
@@ -128,26 +122,14 @@ export function CodeViewer({ api, params }: IDockviewPanelProps<CodeViewerPanelP
     }
   }, [])
 
-  // Re-layout on visibility regain (D:7 `renderer:'always'` policy, R2) --
-  // `code-viewer` is in `ALWAYS_RENDER_PANEL_NAMES`, so Dockview never
-  // strips this panel's DOM to 0px while hidden, but it also never calls
-  // `.layout()` for us -- that is this panel's own job on every visibility
-  // regain (a backgrounded-then-refocused tab, an edge-dock collapse/
-  // expand cycle).
+  // Dockview keeps this panel's DOM while it is hidden but never calls `layout()`, so do it when it shows again.
   useEffect(() => {
     const disposable = registerRefitOnVisible(api, () => editorRef.current?.layout())
     return () => disposable.dispose()
   }, [api])
 
-  // Model create/reuse -- keyed on `absolutePath` (the file's own identity)
-  // and on the first content arrival (`contentReady`; the async read always
-  // lands after mount), NOT on `content`. `getModel` before `createModel`: reopening
-  // the same file never throws a duplicate-URI error, incl. under
-  // StrictMode's mount/cleanup/remount double-invoke (a fast remount may
-  // find the previous instance's model already disposed -- and correctly
-  // recreates -- or, if a stale async .then() from a first pass lands after
-  // a second pass already created one, correctly reuses it instead of
-  // throwing).
+  // Keyed on the file and on the first content, not on every change of it. `getModel` comes first because
+  // `createModel` throws on a duplicate URI, which a remount can cause.
   useEffect(() => {
     if (!editorRef.current || !absolutePath || content === undefined || unviewable) return undefined
     const uri = modelUri(absolutePath, ref)
@@ -163,15 +145,10 @@ export function CodeViewer({ api, params }: IDockviewPanelProps<CodeViewerPanelP
     setLanguageLabel(languageDisplayName(model.getLanguageId()))
     const ownedModel = model
     return () => {
-      // Only the effect invocation that actually CREATED the model disposes
-      // it -- an invocation that merely reused an already-live model (e.g.
-      // the second half of a StrictMode double-invoke) leaves disposal to
-      // whichever invocation owns it, avoiding a double-dispose race.
+      // Only the run that created the model disposes it, so that it is not disposed twice.
       if (createdHere) ownedModel.dispose()
     }
-    // Deliberately excludes `content` -- see the live-reload effect below,
-    // which mutates this SAME model in place instead of re-running this one
-    // (RD R2: "mutate in place, never recreate the editor").
+    // `content` is left out: the live-reload effect below updates the same model in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uriKey, contentReady, unviewable])
 
@@ -195,11 +172,7 @@ export function CodeViewer({ api, params }: IDockviewPanelProps<CodeViewerPanelP
     decorationsRef.current.set(lineChanges?.ok ? markerDecorations(lineChanges, model.getLineCount()) : [])
   }, [lineChanges, uriKey, contentReady, reloadToken])
 
-  // Live reload (RD R2): `useCodeFile`'s `reloadToken` increments on every
-  // re-read AFTER the first (the file's own `file:{path}` topic, or the
-  // global `store:reloaded` branch-switch reset) -- apply
-  // `saveViewState -> setValue -> restoreViewState` so scroll/selection
-  // survive; never recreate the editor or the model.
+  // Live reload: the view state is restored so that scroll and selection survive.
   useEffect(() => {
     if (reloadToken <= 0) return
     const editor = editorRef.current

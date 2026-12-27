@@ -1,16 +1,4 @@
-// EntityChip (RD d8-shared-primitives R3, catalog 3.7; NEW -- no direct
-// port). A small inline pill: a type icon + the entity name. Used in
-// activity-feed sentences (D:14), MarkdownViewer link resolution (R5),
-// session metadata (D:9/D:15), and cross-link rows (every Wave 3 panel).
-//
-// Accepts either an already-resolved `EntityRef` or a raw cfab-dir-
-// relative store path -- given a path, it resolves through the R4
-// `resolveEntityRef` pure function. A path that resolves to `null` renders
-// nothing (inert) rather than a broken chip (R3 acceptance).
-//
-// Router-free (handoff D9; grail Severance item 3): the chip does not know
-// how to open a tab -- it only invokes the injected `onOpenEntity(ref)`
-// prop; the consuming panel wires that to Dockview `openTab(entityRef)`.
+// A small pill with a type icon and a name. The caller decides what opening it does.
 import type { KeyboardEvent } from 'react'
 import {
   Compass,
@@ -31,14 +19,7 @@ import { resolveEntityRef } from '../../../shared/resolveEntityRef'
 import type { EntityRef, EntityType } from '../../../shared/entity'
 import { cx } from './classNames'
 
-/**
- * The icon vocabulary (catalog preamble): Mountain=epic, Compass=quest,
- * Lightbulb=feature, FileText=RD/document, ListChecks=plan, Factory=run.
- * `grail`/`shard` are quest-family artifacts and share Compass; `project`/
- * `system`/`integration`/`code-map-node` (the RD's "plus project /
- * integration / code-map-node icons", left to this feature's own pick)
- * get Folder/Cpu/Link2/Map respectively -- a literal, obvious fit for each.
- */
+/** A quest's documents share its icon. */
 const ENTITY_ICONS: Record<EntityType, LucideIcon> = {
   epic: Mountain,
   quest: Compass,
@@ -61,7 +42,7 @@ const ENTITY_ICONS: Record<EntityType, LucideIcon> = {
   roadmap: Route
 }
 
-/** The ref's own most-specific slug, as a sensible default display name when the consumer doesn't supply a friendlier `label`. */
+/** The ref's most specific slug. */
 function defaultLabel(entityRef: EntityRef): string {
   switch (entityRef.entityType) {
     case 'epic':
@@ -102,7 +83,7 @@ function defaultLabel(entityRef: EntityRef): string {
   }
 }
 
-/** The hover breadcrumb (catalog 3.7, e.g. `atlas-portal › checkout-v2 › cart-sync`) -- derives purely from the ref's own ancestor fields, never a store read. */
+/** The hover breadcrumb, built from the ref alone. */
 function breadcrumbParts(entityRef: EntityRef): string[] {
   switch (entityRef.entityType) {
     case 'epic':
@@ -146,17 +127,12 @@ function breadcrumbParts(entityRef: EntityRef): string[] {
 }
 
 export interface EntityChipProps {
-  /** Either an already-resolved `EntityRef` (R4) or a cfab-dir-relative store path to resolve through it. */
+  /** An `EntityRef`, or a store-relative path to resolve; a path that does not resolve renders nothing. */
   target: EntityRef | string
-  /** Invoked with the resolved ref on click/Enter/Space -- the chip never opens a tab itself (handoff D9). */
   onOpenEntity: (ref: EntityRef) => void
   /** Overrides the ref-derived default display name. */
   label?: string
-  /**
-   * The entity's status, for the hover tooltip (catalog 3.7). Injectable by
-   * the consumer (a light store lookup) -- omitted entirely renders the
-   * breadcrumb alone (degrade gracefully, R3).
-   */
+  /** Shown in the hover tooltip when given. */
   status?: string
   className?: string
 }
@@ -164,7 +140,6 @@ export interface EntityChipProps {
 export function EntityChip({ target, onOpenEntity, label, status, className }: EntityChipProps) {
   const entityRef = typeof target === 'string' ? resolveEntityRef(target) : target
 
-  // An unresolvable path renders inert -- never a broken chip (R3 acceptance).
   if (!entityRef) return null
 
   const Icon = ENTITY_ICONS[entityRef.entityType]
@@ -172,8 +147,7 @@ export function EntityChip({ target, onOpenEntity, label, status, className }: E
   const breadcrumb = breadcrumbParts(entityRef).join(' › ')
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>): void {
-    // Native <button> already activates on Enter/Space; this only stops the
-    // keystroke from bubbling to a host list/tree that also binds arrow/enter.
+    // The button handles Enter/Space itself; this keeps a surrounding list from acting on them too.
     if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
   }
 

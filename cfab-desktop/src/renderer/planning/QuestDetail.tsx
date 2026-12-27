@@ -1,17 +1,4 @@
-// QuestDetail (RD d11-planning-panels R5, component-catalog §5.7; PORT of
-// `QuestDetailPage` content). Header: Compass icon + quest name +
-// StatusBadge; the retired "Run Shards" (`quest_create`, chain) and
-// "Synthesize Grail" (`grail_synthesize`) agent affordances are severed --
-// staged `/cfab-planner` commands via `sessions.spawn` (quest-attached),
-// no `AgentPromptDialog`. Body: REWORKED to mirror the web
-// `QuestDetailPage` layout (web-parity containment): internal
-// Goal | Shards (n) | Grail tabs. The Shards tab is a master-detail split --
-// fixed-width shard list left, the selected shard's research doc rendered
-// inline right; the Grail tab is the full-width synthesized markdown (shown
-// only once the quest is complete or a grail exists, same gate as the web).
-// Quest is the LOWEST-level entity with its own Dockview tab -- shard/grail
-// clicks stay contained here (`openEntity` routes those refs back into this
-// panel via tab/selection params), never a separate `markdown-viewer` tab.
+// Shards and the grail open inside this panel (`openEntity` routes their refs back here), not as tabs of their own.
 import { Award, Compass, FileQuestion, FileSearch, Play, Zap } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import {
@@ -51,7 +38,6 @@ function toMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-/** The Shards tab's right pane -- the selected shard's research doc, inline (web parity: shard header + markdown, never a separate tab). */
 function ShardDocumentPane({
   epicSlug,
   questSlug,
@@ -94,8 +80,7 @@ export function QuestDetail({
   onOpenEntity
 }: QuestDetailProps) {
   const { data: quest, isLoading } = useQuest(epicSlug, questSlug)
-  // Grail fetched eagerly alongside the quest (web parity) -- it drives the
-  // conditional Grail tab, not just the tab's own body.
+  // Read here, not in its tab, because it also decides whether the Grail tab shows.
   const { data: grail } = useGrail(epicSlug, questSlug)
   const openTerminal = useOpenTerminal()
 
@@ -114,9 +99,6 @@ export function QuestDetail({
   const attachment = { type: 'quest' as const, ref: `${epicSlug}/${questSlug}` }
   const hasGrail = Boolean(grail?.exists && grail.content)
   const completedShards = quest.shard_map.filter((shard) => shard.status === 'complete').length
-  // Web-parity button gating: Run Shards only while incomplete shards
-  // remain; Synthesize Grail only once every shard is done -- both hidden
-  // entirely once the quest itself is complete.
   const canRunShards = quest.status !== 'complete' && quest.shard_map.length > 0 && completedShards < quest.shard_map.length
   const canSynthesize = quest.status !== 'complete' && quest.shard_map.length > 0 && completedShards === quest.shard_map.length
 
@@ -138,9 +120,6 @@ export function QuestDetail({
 
   return (
     <div className="cfab-quest-detail">
-      {/* Web-parity page header: breadcrumb / title row with gated colored
-          action buttons / goal-summary paragraph / meta row (shard
-          progress, related-project pills, "Used by" feature pills). */}
       <div className="cfab-page-header">
         <div className="cfab-breadcrumb">
           <button type="button" onClick={() => openPlanningBoardPanel()}>
@@ -209,10 +188,7 @@ export function QuestDetail({
         <TabsList>
           <Tab value="goal">Goal</Tab>
           <Tab value="shards">Shards ({quest.shard_map.length})</Tab>
-          {/* Same gate as the web: the tab button appears once the quest is
-              complete or a grail exists; the panel itself always renders (a
-              stale `tab: 'grail'` param degrades to the empty state, not a
-              blank body). */}
+          {/* The panel renders even without its tab button, so a saved `tab: 'grail'` shows the empty state. */}
           {(quest.status === 'complete' || hasGrail) && <Tab value="grail">Grail</Tab>}
         </TabsList>
 

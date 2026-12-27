@@ -1,10 +1,4 @@
-// Knowledge-domain types (RD R1 -- d3-store-read-layer). Adopted verbatim
-// from the ui-port-inventory grail's Type Contract (cross-checked against
-// `cfab-ui/frontend/src/types/knowledge.ts`), plus one documented additive
-// field: `ProjectSummary.component_count` (D:10 Wave-3 finding). Everything
-// else below is transcribed unchanged -- this is a starting interface set,
-// not a re-model. Lives in `src/shared/` so both the main-process loaders and
-// the renderer's future read hooks type-check against one source.
+// Knowledge-domain types, shared by the main-process loaders and the renderer.
 
 export interface ProjectSummary {
   id: string
@@ -14,15 +8,9 @@ export interface ProjectSummary {
   indexed_at: string | null
   status: string
   git_commit: string | null
-  /**
-   * Additive field (D:10, Wave 3 RD finding) -- not part of the grail's
-   * transcribed contract. `getProjects` populates this from each project's
-   * `index.json` `components[]` length. `0` or absent is a valid value (a
-   * component-less project); the D:10 knowledge-graph falls back to a
-   * uniform node size in that case -- emitting it is correct, not an error.
-   */
+  /** Length of the project index's `components`; the knowledge graph sizes nodes by it. */
   component_count?: number
-  /** Additive: the registry entry's `archived` flag; absent means not archived. */
+  /** The registry entry's `archived` flag; absent means not archived. */
   archived?: boolean
 }
 
@@ -198,13 +186,7 @@ export interface TestConfigView {
   error: string | null
 }
 
-/**
- * `resolveSourceRoot(projectId)` result (RD R4) -- the one StoreReader read
- * that reaches outside `~/.cfab`, delegating to CLI C5
- * (`cfab project path <id>`). Mirrors the CLI's `{project_id, path, branch,
- * exists}` envelope `data` shape verbatim; `exists:false` (never a throw) is
- * the clean not-found result for an unknown project.
- */
+/** `cfab project path <id>`'s data; an unknown project is `exists:false`, not a throw. */
 export interface ProjectPathResolution {
   project_id: string
   /** Absolute source directory, or `null` when the project is not found on this machine. */

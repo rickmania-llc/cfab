@@ -11,7 +11,6 @@ import { reviewStateLabel, reviewStateOf } from '../../shared/reviewState'
 import type { CliMutateVerb } from '../../shared/types/cli'
 import { unwrapCliResult } from '../cliError'
 
-/** `hooks/useBranch.ts` only exposes React hooks (unusable from this plain data module) -- these four typed wrappers call `cli.mutate` directly, exactly what that hook's own body does, so the palette's branch actions still ride D:5's real typed argument shapes (never an `any`/`never` cast). */
 async function switchBranch(name: string): Promise<void> {
   unwrapCliResult(await window.cfab.cli.mutate('branch switch', { name }), 'branch switch')
 }
@@ -32,15 +31,13 @@ export interface ActionListItem {
 }
 
 export interface ActionRunContext {
-  /** Pushes a chained list-picker (RD's "switch branch → the branch list") -- `items` are already resolved (this feature's targets -- branches/epics/features/runs -- are all small, already-read-through-`store.*`/`cli.listBranches` lists, never paginated). */
+  /** Pushes a chained list picker; `items` are already loaded. */
   pushListPicker: (opts: { title: string; items: readonly ActionListItem[]; onSelect: (id: string) => void }) => void
-  /** Pushes a chained name-prompt (RD's "save-perspective → a name prompt", reused here for branch create/rename). */
+  /** Pushes a chained text prompt. */
   pushPrompt: (opts: { title: string; placeholder?: string; onSubmit: (value: string) => void }) => void
-  /** Clears the whole chain -- called once a chain's terminal step fires. */
   clearPickers: () => void
-  /** Non-destructive terminal step: runs immediately, toasts the outcome, closes the palette. */
   runDirect: (run: () => Promise<void>) => void
-  /** Destructive terminal step (RD: "destructive rows render in destructive color and route through ConfirmDialog"): defers to the caller's ConfirmDialog, which itself calls `run` on confirm. */
+  /** For destructive actions: the palette asks first and calls `run` on confirm. */
   confirmAndRun: (opts: { title: string; message: ReactNode; confirmLabel?: string; run: () => Promise<void> }) => void
   /** Closes the palette, then asks to resume the run in a factory terminal; supplied by the palette because hooks own the launch modal. */
   resumeInTerminal: (run: ResumeSubject) => void

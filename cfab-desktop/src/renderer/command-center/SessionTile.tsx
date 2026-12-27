@@ -1,13 +1,5 @@
-// SessionTile (RD d15-command-center R4/R6). The read-only DOM mini-xterm
-// tile: a REAL `Terminal` (via `tileRenderCore.ts`'s `usePassiveTerminal`,
-// `disableStdin:true`, no addons -- 0 WebGL contexts), the fixed-viewport
-// CSS scale-to-fit (Decision 2), the hover role-flip (full-rate on hover,
-// same DOM terminal, no re-init), the metadata region (D:8's `StatusBadge`
-// session variants + `EntityChip`, uptime, D:6's rendered LastActivityLine,
-// the waiting prompt excerpt + `[Jump]`), and the visual states
-// (running/waiting/idle/zoomed/exited). A click anywhere on the tile (or
-// its `[Jump]`) zooms it (R5, via the `onZoom` callback the caller wires to
-// `commandCenterStore.zoomSession`); the footer's action buttons never do.
+// A read-only preview of one session: a real xterm at a fixed size, scaled with CSS to fit the tile. A click zooms it;
+// the footer buttons do not.
 import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, Skull } from 'lucide-react'
 import type { SessionInfo } from '../../shared/ipc'
@@ -18,28 +10,27 @@ import { formatDuration } from '../terminal/uptime'
 import { usePassiveTerminal } from './tileRenderCore'
 import './command-center.css'
 
-/** `EntityChip`'s `onOpenEntity` binding (RD R4 Notes): W2 has no center-document host to open a tab in (it is a plain tree, not Dockview -- Decision 4), so the chip renders inert here rather than reaching across a window/renderer boundary D:15 owns no IPC channel for (D:15 adds no IPC channels). Sanctioned degrade, per the RD's own "or leave inert in W2 where no document host exists" escape hatch. */
+/** This window has no document tabs to open an entity in, so its chips do nothing. */
 function noopOpenEntity(): void {
-  // Intentionally inert in W2 -- see doc comment above.
 }
 
 export interface SessionTileProps {
   session: SessionInfo
-  /** IntersectionObserver visibility (R3, owned by `TileGrid`) -- offscreen suspends the D:6 attach without disposing the DOM `Terminal`. */
+  /** Offscreen tiles detach from their session but keep their terminal. */
   isVisible: boolean
-  /** This session is the currently ZOOMED one elsewhere (R5) -- the tile shows a placeholder card instead of its own terminal (its passive attach is suspended so `ZoomedSessionView` can promote to interactive). */
+  /** While zoomed, the tile shows a placeholder and detaches, so that the zoomed view can attach. */
   isZoomed: boolean
-  /** The `session:state.meta.promptExcerpt` last observed for this session while waiting-for-input (R4/R6, plan pin 4) -- `SessionInfo` itself carries no excerpt field; the caller (`TileGrid`) caches it from the `session:state` push. */
+  /** `SessionInfo` has no excerpt, so the grid keeps the one from `session:state`. */
   promptExcerpt?: string
-  /** `Date.now()` of this session's last observed `session:state` transition (idle-duration suffix, mirrors `agents/SessionRow`'s own convention) -- `undefined` until the first one this window has seen. */
+  /** When the state last changed; undefined until this window has seen a change. */
   stateSince?: number
   now: number
   onZoom: (id: string) => void
-  /** Footer Pop out -- opens (or focuses) the session's pop-out window; the tile keeps its passive preview. */
+  /** Opens or focuses the session's pop-out window; the tile keeps its preview. */
   onPopOut: (id: string) => void
-  /** Footer Kill -- the caller (`TileGrid`) owns the one confirm dialog. */
+  /** The grid owns the confirm dialog. */
   onKillRequest: (session: SessionInfo) => void
-  /** Exited-only footer Close -- a real main-process remove, wired by `TileGrid`. */
+  /** Removes an exited session. */
   onClose: (id: string) => void
 }
 
@@ -66,10 +57,7 @@ export function SessionTile({
 
   const handle = usePassiveTerminal(naturalWrapRef, { sessionId: session.id, active })
 
-  // Measures the tile's own allotted box (R3: "the grid reflows
-  // responsively") -- a plain ResizeObserver on the outer viewport, so the
-  // CSS scale factor below recomputes on every grid reflow/window resize,
-  // never a per-tile `sessions.resize` (Decision 2).
+  // A reflow of the grid changes the CSS scale only; the session is never resized.
   useEffect(() => {
     const viewport = viewportRef.current
     if (!viewport) return
@@ -81,12 +69,8 @@ export function SessionTile({
     return () => ro.disconnect()
   }, [])
 
-  // Measures the terminal's own NATURAL pixel size once xterm has rendered
-  // it (Decision 2: the terminal is constructed at a fixed cols/rows and
-  // never `fit()`/resized -- this runs strictly after `usePassiveTerminal`'s
-  // own effect has called `terminal.open(...)`, since React fires effects
-  // in declaration order within one commit, so the `.xterm` node already
-  // exists here).
+  // The terminal's natural size. `.xterm` exists by now because the effect that opens the terminal is declared, and so
+  // runs, before this one.
   useEffect(() => {
     const wrap = naturalWrapRef.current
     const el = wrap?.querySelector<HTMLElement>('.xterm')

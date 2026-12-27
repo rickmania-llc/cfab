@@ -1,14 +1,4 @@
-// KnowledgeBoard -- the web-parity Knowledge cards overview (PORT of
-// `cfab-ui`'s `KnowledgePage`), the surface the desktop never shipped:
-// the D:10 navigator/graph pair had no analogue of the web's main
-// `/knowledge` page. Header mirrors the web -- Database icon + "Projects
-// (n)" + an in-place Cards ⇄ Graph ViewToggle (persisted to localStorage,
-// same convention as the planning board) + "Discover Integrations" (staged
-// `/cfab-knowledge` terminal, the severed form of the web's terminal
-// modal) + Refresh (watcher re-scan). Cards view = the whole-card-clickable
-// `ProjectCard` grid with the `IntegrationListCard` section stacked below
-// (web: integrations render in cards view only); Graph view embeds the
-// existing `KnowledgeGraph` in place.
+// The knowledge overview: project cards with the integrations below them, or the knowledge graph in their place.
 import { useState } from 'react'
 import { Database, Link2, RefreshCw, Search } from 'lucide-react'
 import type { DockviewPanelApi } from 'dockview-react'
@@ -149,9 +139,6 @@ export function KnowledgeBoard({ panelApi, onOpenEntity }: KnowledgeBoardProps) 
               </div>
             )}
 
-            {/* Web parity: the Integrations section renders in cards view
-                only, stacked below the project grid; it vanishes entirely
-                when there are none (no empty state, per the web). */}
             {integrations.length > 0 && (
               <div className="cfab-knowledge-board__integrations">
                 <h2 className="cfab-knowledge-board__title cfab-knowledge-board__integrations-title">

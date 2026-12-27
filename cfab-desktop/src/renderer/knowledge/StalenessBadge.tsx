@@ -1,11 +1,4 @@
-// StalenessBadge (RD d10-knowledge-panels R1 -- "knowledge-specific, built
-// here, not a D:8 primitive"). Re-homes onto the navigator's ProjectRow (R1)
-// and the project-overview header (R2). Renders `StalenessResponse.status`
-// (`up_to_date`/`stale`/`broken`/`unknown`) + `commits_behind` when known.
-// Deliberately its own small component rather than D:8's `StatusBadge` --
-// staleness is a distinct status vocabulary from the epic/quest/feature/
-// factory-run matrix `statusConfig` owns, and the RD is explicit this badge
-// is not a shared primitive.
+// Not a `StatusBadge`: staleness is its own set of states.
 import { AlertTriangle, CheckCircle2, CircleDashed, HelpCircle, XCircle, type LucideIcon } from 'lucide-react'
 import type { StalenessResponse, StalenessStatus } from '../../shared/types/knowledge'
 import { cx } from '../components/shared/classNames'

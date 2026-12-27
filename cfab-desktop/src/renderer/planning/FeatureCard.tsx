@@ -1,15 +1,4 @@
-// FeatureCard (RD d11-planning-panels R4/R6, component-catalog §5.6;
-// web-parity rework). Mirrors the web `FeatureCard`: the WHOLE card opens
-// `feature-detail` (role="button", Enter-key support); header = yellow
-// Lightbulb + name + purple size pill + StatusBadge ("Planned" for
-// complete); progress rows with the web's leading icons (Compass/FileText/
-// ListChecks, parsed from `FeatureSummary`'s pre-formatted "x/y" strings);
-// the first 2 quest slugs as plain pills -- green-tinted when that ref is
-// complete -- then "+N more" (non-clickable, per the web); and a footer
-// whose "+ RDs"/"+ Plans" staged-terminal actions appear only while the
-// feature is still plannable (hidden once complete/executed, and for
-// dev_frd). The footer "View →" is decorative; inner buttons
-// stopPropagation. Self-fetches via `useFeature` for `size`/`quest_refs`.
+// Each card reads its full feature for `size` and `quest_refs`, which the summary lacks.
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { Compass, FileText, Lightbulb, ListChecks, Plus } from 'lucide-react'
 import type { FeatureSummary } from '../../shared/types/planning'

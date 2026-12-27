@@ -1,19 +1,4 @@
-// PlanningNavigator (RD d11-planning-panels R1, panel-catalog §4.2,
-// component-catalog §5.1; NEW compact form of the `PlanningPage` data). The
-// left-dock `planning-navigator` panel, opened by activity rail **P** (D:7).
-// Live, watcher-driven (`useEpics`, R7 -- never a poll). Registered directly
-// at the `planning-navigator` panel-registry name (R1/R8) -- no separate
-// panel-host wrapper, mirroring D:9's `agents-navigator` / D:10's
-// `knowledge-navigator` precedent: a global navigator carries no
-// per-instance `params` identity to lift a host wrapper around.
-//
-// The StatusFilter (two-mode `active|archived`) is a CLIENT-SIDE filter
-// over the frozen `useEpics()`'s full result, same as the SearchField's
-// name filter (`PlanningTree`) -- the frozen hook's `queryKey` stays the
-// bare `['epics']` (R7's "signatures/queryKeys/return types verbatim"), so
-// the filter mode is never baked into the query identity; `'active'` shows
-// every non-archived epic (`active`/`complete`), `'archived'` shows only
-// `archived` ones.
+// `useEpics` keys its query on `['epics']` alone, so the status filter is applied here and not passed to it.
 import { useState } from 'react'
 import { ClipboardList } from 'lucide-react'
 import { EmptyState, CardSkeleton, type StatusFilterMode } from '../components/shared'

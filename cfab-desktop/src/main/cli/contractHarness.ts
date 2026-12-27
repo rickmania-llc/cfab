@@ -1,11 +1,6 @@
-// The CLI contract harness: an assertive drift check against the installed `cfab` binary, reusing the
-// app's own parser and verb map so it validates the contract the invoker depends on. A runnable script, not
-// a test gate; `scripts/run-contract-harness.ts` is its entry point.
-//
-// It targets the fixture store only. The older checks write nothing but a reversible archive/unarchive
-// round-trip on it; the test-config, cleanup, executed-hold and epic-bundle checks each write to their own temporary copy
-// of it, removed afterwards. The capability probe is informational, and the graceful-degradation check uses a
-// verb that is guaranteed never to exist, so neither breaks when the CLI gains or drops a verb.
+// A drift check of the installed `cfab` against what the app expects, using the app's own parser and argv builder.
+// Run it with `scripts/run-contract-harness.ts`, on the fixture store only: one check archives and unarchives
+// an epic there, and every other write goes to a temporary copy.
 
 import { createHash, randomBytes } from 'node:crypto'
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -38,7 +33,6 @@ export interface HarnessReport {
   allPassed: boolean
 }
 
-/** C1: a read view (`list epics`) parses the indented `data{...}` shape. */
 async function checkDataShape(cfabDir: string): Promise<HarnessCheckResult> {
   const raw = await spawnCfab(['list', 'epics'], { cfabDir })
   const parsed = parseCliOutput(raw.stdout, 'list epics')
@@ -50,7 +44,6 @@ async function checkDataShape(cfabDir: string): Promise<HarnessCheckResult> {
   }
 }
 
-/** C1: `search` parses the compact single-line top-level `results[]` shape. */
 async function checkResultsShape(cfabDir: string): Promise<HarnessCheckResult> {
   const raw = await spawnCfab(['search', 'payment', '--mode', 'keyword'], { cfabDir })
   const parsed = parseCliOutput(raw.stdout, 'search')
@@ -63,14 +56,7 @@ async function checkResultsShape(cfabDir: string): Promise<HarnessCheckResult> {
   }
 }
 
-/**
- * C1 + C7 combined into one reversible round-trip against `checkout-v2`
- * (fewer writes against the fixture than a separate check per assertion):
- * a write verb parses the indented `post_cascade{statuses,files_touched}`
- * shape at exit 0 (C1), and a mutation's own `ok:true` is trusted regardless
- * of a surrounding `validate`'s pre-existing drift report (C7) -- also
- * times the write for the C8 warm-mutation-latency budget.
- */
+/** One archive and unarchive round trip serves three checks, to write to the fixture as little as possible. */
 async function checkWriteShapeValidateDiffAndLatency(cfabDir: string): Promise<HarnessCheckResult[]> {
   const results: HarnessCheckResult[] = []
   const beforeRaw = await spawnCfab(['validate'], { cfabDir })
@@ -109,14 +95,12 @@ async function checkWriteShapeValidateDiffAndLatency(cfabDir: string): Promise<H
       detail: `write.ok=${archiveResult.ok} preExistingIssues=${before.issues.length} driftDelta=${JSON.stringify(driftDelta)}`
     })
   } finally {
-    // Always restore, even if an assertion above threw.
     await spawnCfab(['unarchive-epic', 'checkout-v2'], { cfabDir })
   }
 
   return results
 }
 
-/** C1: `validate` parses the `result{clean,issues[]}` shape. */
 async function checkResultShape(cfabDir: string): Promise<HarnessCheckResult> {
   const raw = await spawnCfab(['validate'], { cfabDir })
   const parsed = parseCliOutput(raw.stdout, 'validate')
@@ -128,11 +112,6 @@ async function checkResultShape(cfabDir: string): Promise<HarnessCheckResult> {
   }
 }
 
-/**
- * C2: an exit-1 precondition error (delete-epic while the fixture epic is
- * non-empty) surfaces error.code/details from STDOUT as a typed,
- * safe/expected result -- never read from stderr, never a throw.
- */
 async function checkPreconditionError(cfabDir: string): Promise<HarnessCheckResult> {
   const raw = await spawnCfab(['delete-epic', 'checkout-v2'], { cfabDir })
   const result = toCliResult(raw, 'delete-epic')
@@ -144,13 +123,7 @@ async function checkPreconditionError(cfabDir: string): Promise<HarnessCheckResu
   }
 }
 
-/**
- * C2: a deliberately-malformed invocation (missing required argument to a
- * present verb) is detected as the distinct USAGE_ERROR classification,
- * regardless of whether the installed binary emits it as structured JSON on
- * stdout (exit 5, hardened binary) or as stderr text + exit 2 (older
- * binary) -- classification keys off error.code, never raw exit code.
- */
+/** Older binaries report a usage error as text with exit 2, newer ones as JSON with exit 5; both classify alike. */
 async function checkUsageError(cfabDir: string): Promise<HarnessCheckResult> {
   const raw = await spawnCfab(['show', 'quest', 'checkout-v2'], { cfabDir })
   const result = toCliResult(raw, 'show quest')
@@ -162,13 +135,7 @@ async function checkUsageError(cfabDir: string): Promise<HarnessCheckResult> {
   }
 }
 
-/**
- * R5: the graceful-degradation MECHANISM (never a particular verb's
- * current shipped state, which legitimately drifts as D:1 executes) --
- * a synthetic, guaranteed-never-registered verb degrades to a typed
- * UNKNOWN_VERB/unavailable result, never a crash. Also exercises C2's
- * "trust exit 3" assumption.
- */
+/** Uses a verb that cannot exist, so the check holds as the CLI gains and drops verbs. */
 async function checkGracefulUnknownVerb(cfabDir: string): Promise<HarnessCheckResult> {
   const verb = 'definitely-not-a-real-verb-contract-harness-probe'
   const raw = await spawnCfab([verb], { cfabDir })
@@ -181,7 +148,7 @@ async function checkGracefulUnknownVerb(cfabDir: string): Promise<HarnessCheckRe
   }
 }
 
-/** C8/R6: the typeahead (keyword-mode) search path is fast -- generously bounded to absorb CI/sandbox variance while still catching a real regression toward the ~3.6s semantic/hybrid profile. */
+/** Generous for slow machines, yet catches keyword search becoming as slow as semantic search (about 3.6s). */
 async function checkTypeaheadKeywordFast(cfabDir: string): Promise<HarnessCheckResult> {
   const start = Date.now()
   const raw = await spawnCfab(['search', 'checkout', '--mode', 'keyword'], { cfabDir })
@@ -196,10 +163,7 @@ async function checkTypeaheadKeywordFast(cfabDir: string): Promise<HarnessCheckR
 
 const TEMP_PREFIX = 'cfab-harness-'
 
-/**
- * Runs `body` against a fresh copy of the fixture store in its own temp directory, removed afterwards.
- * The removal only ever targets the directory this function just created under the OS temp dir.
- */
+/** Runs `body` on a fresh copy of the fixture store in its own temp directory; only that directory is removed. */
 async function withStoreCopy<T>(cfabDir: string, body: (copy: string) => Promise<T>): Promise<T> {
   const tempRoot = resolve(tmpdir())
   const workDir = await mkdtemp(join(tempRoot, TEMP_PREFIX))
@@ -218,7 +182,6 @@ function failed(id: string, description: string, err: unknown): HarnessCheckResu
   return { id, description, pass: false, detail: err instanceof Error ? err.message : String(err) }
 }
 
-/** C10: `show test-config` returns the six keys the desktop's test-config view passes through. */
 async function checkShowTestConfig(cfabDir: string): Promise<HarnessCheckResult> {
   const raw = await spawnCfab(['show', 'test-config', 'atlas-portal'], { cfabDir })
   const result = toDataResult<Record<string, unknown>>(raw, 'show test-config')
@@ -232,7 +195,6 @@ async function checkShowTestConfig(cfabDir: string): Promise<HarnessCheckResult>
   }
 }
 
-/** C11: a stale base token is refused with the file untouched; the view's own token writes and returns the new one. */
 async function checkBaseToken(cfabDir: string): Promise<HarnessCheckResult[]> {
   const staleDescription = 'testconfig set with a stale --base-token is a PRECONDITION_ERROR (stale_base_token) and leaves the file unchanged'
   const freshDescription = "testconfig set with the view's token succeeds and returns extra.extra.token starting sha256:"
@@ -280,7 +242,7 @@ async function checkBaseToken(cfabDir: string): Promise<HarnessCheckResult[]> {
   }
 }
 
-/** C12: cleaning up a running run needs --force, and --force deletes it; the throwaway run has no worktree. */
+/** The run being cleaned up is made up for the check and has no worktree. */
 async function checkRunCleanup(cfabDir: string): Promise<HarnessCheckResult[]> {
   const gateDescription = 'run cleanup of a running run without flags is a PRECONDITION_ERROR naming --force'
   const forceDescription = 'run cleanup --force deletes the running throwaway run'
@@ -316,7 +278,6 @@ async function checkRunCleanup(cfabDir: string): Promise<HarnessCheckResult[]> {
   }
 }
 
-/** C13: the desktop's executed-hold prediction names exactly the runs the CLI's mark-executed refusal blocks on. */
 async function checkExecutedHold(cfabDir: string): Promise<HarnessCheckResult> {
   const description = "mark-executed's blocking_runs equal executedHolds() over the same feature.json"
   try {
@@ -346,7 +307,7 @@ async function checkExecutedHold(cfabDir: string): Promise<HarnessCheckResult> {
   }
 }
 
-/** C14: an epic export and its preview return the shapes the epic dialogs narrow; the bundle sits beside the copy, since export refuses an --out inside the store. */
+/** The bundle is written beside the store copy, because export refuses an `--out` inside the store. */
 async function checkEpicBundleShapes(cfabDir: string): Promise<HarnessCheckResult> {
   const description = 'export --epic checkout-v2 --features cart-sync and its import --preview return the epic wire shapes'
   try {
@@ -572,11 +533,7 @@ async function checkRoadmaps(cfabDir: string): Promise<HarnessCheckResult[]> {
   return ROADMAP_CHECKS.map(([id, description]) => results.get(id) ?? failed(id, description, 'did not run'))
 }
 
-/**
- * Runs every check against `cfabDir` and probes verb-map availability.
- * Never throws: a spawn/parse failure inside a single check surfaces as
- * that check's own `pass:false`, not an exception that aborts the run.
- */
+/** Runs every check, then probes which verbs exist. A failing check is reported in the result, not thrown. */
 export async function runContractHarness(cfabDir: string): Promise<HarnessReport> {
   const checks: HarnessCheckResult[] = []
 

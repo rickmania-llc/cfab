@@ -1,21 +1,4 @@
-// ConfirmDialog (RD d8-shared-primitives R7, catalog 2.6). Ported from
-// `components/ui/ConfirmDialog.tsx` (re-implemented, never imported) --
-// verbatim prop contract (`message`/`onClose`, not `body`/`onCancel`;
-// `isPending` already controlled by the caller, not awaited internally --
-// the dialog owns the pending UX, D:5 owns the subprocess). Extended
-// minimally per R7:
-//   1. The port's `'Working…'` TEXT SWAP on the confirm button is replaced
-//      by a spinner (an `aria-label` keeps the same information available
-//      to assistive tech).
-//   2. A focus-trap is ADDED (absent from the port): Tab/Shift-Tab cycles
-//      within the dialog, focus moves to the dialog on open, and returns to
-//      the trigger on close.
-//   3. The port's Escape-closes `useEffect` is guarded to fire only when
-//      NOT pending.
-//
-// No `cli.mutate` call lives in this file (Resolved Decision #5) -- the
-// consumer wires `onConfirm` to its own `cli.mutate(...)` call and drives
-// `isPending` from that promise's lifecycle.
+// A modal confirmation that traps focus. The caller runs the action and passes its pending state.
 import { useEffect, useRef, type ReactNode } from 'react'
 import { AlertTriangle, Loader2, X } from 'lucide-react'
 import { cx } from './classNames'
@@ -26,7 +9,7 @@ export interface ConfirmDialogProps {
   confirmLabel?: string
   cancelLabel?: string
   isOpen: boolean
-  /** Caller-driven pending state (R7 Notes) -- typically the caller's own `cli.mutate(...)` promise lifecycle. This dialog never awaits a promise itself. */
+  /** The dialog never awaits `onConfirm`; the caller says when the action is running. */
   isPending: boolean
   variant?: 'destructive' | 'default'
   onConfirm: () => void
@@ -50,8 +33,7 @@ export function ConfirmDialog({
   const dialogRef = useRef<HTMLDivElement>(null)
   const previouslyFocusedRef = useRef<HTMLElement | null>(null)
 
-  // Escape closes -- guarded to fire only when NOT pending (R7 MOD over the
-  // port, which closed unconditionally on Escape).
+  // Escape is ignored while the action is pending.
   useEffect(() => {
     if (!isOpen) return
     function onKey(event: KeyboardEvent): void {
@@ -61,10 +43,7 @@ export function ConfirmDialog({
     return () => window.removeEventListener('keydown', onKey)
   }, [isOpen, isPending, onClose])
 
-  // Focus-trap (R7 MOD -- absent from the port): capture the trigger on
-  // open, focus the dialog's first focusable element, cycle Tab/Shift+Tab
-  // within the dialog while open, and restore focus to the trigger on
-  // close/unmount.
+  // Focus moves into the dialog, Tab cycles inside it, and closing returns focus to the trigger.
   useEffect(() => {
     if (!isOpen) return
     previouslyFocusedRef.current = document.activeElement as HTMLElement | null

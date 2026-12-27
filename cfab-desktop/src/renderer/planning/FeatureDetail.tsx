@@ -1,6 +1,4 @@
-// The feature panel: header with the executed hold and the next action (review or a factory run), linked
-// runs, and the FRD, RDs, Plans, Quests and Quality Reports tabs. The Reports tab reads a run's mirrored
-// files, from its recorded paths and the mirror listing, and renders each through its artifact viewer.
+// The Reports tab reads a run's mirrored files, from its recorded paths and the mirror listing.
 import { ClipboardCheck, Compass, Copy, Factory, FileQuestion, FileSearch, FileText, Lightbulb, ListChecks, Scale } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import { artifactLabel, mirrorArtifactsOf, orderArtifacts } from '../../shared/runArtifacts'
@@ -48,7 +46,7 @@ export type FeatureDetailTab = 'frd' | 'rds' | 'plans' | 'quests' | 'reports'
 export interface FeatureDetailProps {
   epicSlug: string
   featureSlug: string
-  /** `null` = no explicit choice yet -- the web default applies (Plans when plans exist, else FRD). */
+  /** `null` until the user picks a tab; then Plans is shown if there are plans, else the FRD. */
   tab: FeatureDetailTab | null
   onTabChange: (tab: FeatureDetailTab) => void
   selectedRD: string | null
@@ -63,7 +61,7 @@ export interface FeatureDetailProps {
   onOpenEntity: (ref: EntityRef) => void
 }
 
-// /cfab-review reads the run dir, so a cleaned-up run cannot be reviewed; its run id rides as the pick.
+// `/cfab-review` reads the run directory, so a cleaned-up run cannot be reviewed.
 function ReviewRunButton({ epicSlug, featureSlug, runId }: { epicSlug: string; featureSlug: string; runId: string }) {
   const { data: snapshot, isLoading } = useFactoryRun(runId)
   const openTerminal = useOpenTerminal()
@@ -138,7 +136,6 @@ function toMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-/** The RDs tab's right pane -- the selected RD inline. Web parity: no title header, the markdown starts immediately. */
 function RDDocumentPane({
   epicSlug,
   featureSlug,
@@ -159,7 +156,6 @@ function RDDocumentPane({
   return <MarkdownViewer content={data.content} path={data.path} onOpenEntity={onOpenEntity} />
 }
 
-/** The Plans tab's right pane -- the web's sticky mono path bar (+ copy) above the inline plan markdown. */
 function PlanDocumentPane({
   epicSlug,
   featureSlug,
@@ -211,7 +207,7 @@ function PlanDocumentPane({
   )
 }
 
-/** The Reports tab's right pane: the selected run's mirrored artifacts, a type bar in chip order, and "More". */
+/** The selected run's mirrored artifacts, picked from a type bar with the rest under "More". */
 function RunReportsPane({
   epicSlug,
   featureSlug,
@@ -330,9 +326,6 @@ export function FeatureDetail({
   const markExecutedAvailable = capabilities?.['mark-executed']?.available ?? false
   const selectedRun = feature.factory_runs.find((run) => run.run_id === selectedRunId) ?? null
 
-  // Web-parity header gating: Run in Code Factory only for a complete
-  // feature that still has unexecuted plans; the StatusBadge itself is the
-  // mark-executed affordance (clickable only when the CLI verb is live).
   const canRunFactory = feature.status === 'complete' && feature.plans.some((plan) => !plan.executed)
   // A dev FRD has no plans to gate it, so any status but executed can be marked.
   const isDevFrd = feature.type === 'dev_frd'
@@ -344,9 +337,7 @@ export function FeatureDetail({
   const rdsComplete = feature.rds.filter((rd) => rd.status === 'complete').length
   const plansComplete = feature.plans.filter((plan) => plan.status === 'complete').length
 
-  // Web default-tab logic: Plans when plans exist, else FRD; and a stale
-  // param pointing at a hidden tab (no quest refs / no runs) degrades to
-  // that same default rather than a blank body.
+  // A saved tab that is now hidden falls back to the default, not to a blank body.
   const fallbackTab: FeatureDetailTab = feature.plans.length > 0 ? 'plans' : 'frd'
   let activeTab: FeatureDetailTab = tab ?? fallbackTab
   if (activeTab === 'quests' && feature.quest_refs.length === 0) activeTab = fallbackTab
@@ -378,7 +369,7 @@ export function FeatureDetail({
     }
   }
 
-  // Selecting a run shows its first artifact in chip order; deselecting clears the selection.
+  // With the artifact cleared, a newly selected run opens on its first one.
   function handleSelectRun(runId: string | null): void {
     onSelectedRunIdChange(runId)
     onSelectedArtifactChange(null)
@@ -386,10 +377,6 @@ export function FeatureDetail({
 
   return (
     <div className="cfab-feature-detail">
-      {/* Web-parity page header: breadcrumb / title row with gated amber
-          factory action + clickable StatusBadge (the mark-executed
-          affordance) / size-details row / meta row of ProgressBadges +
-          related-project pills. */}
       <div className="cfab-page-header">
         <div className="cfab-breadcrumb">
           <button type="button" onClick={() => openPlanningBoardPanel()}>

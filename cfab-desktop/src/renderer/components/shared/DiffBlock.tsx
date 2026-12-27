@@ -1,11 +1,5 @@
-// DiffBlock (RD d8-shared-primitives R5). A clean port of
-// `components/knowledge/DiffBlock.tsx` (re-implemented, never imported) --
-// no router coupling in the source, so it ports alongside the MarkdownViewer
-// MOD unchanged in behavior. Renders a unified `git diff` (the body of a
-// ```diff fenced block) as a GitHub-style table with real source line-
-// number gutters, grouped per file, each with a "Viewed" checkbox that
-// collapses that file's body. Distinct from the standalone Monaco diff-
-// viewer PANEL (D:13) -- this is the inline in-document diff renderer only.
+// A unified diff inside a markdown document, as a table with line numbers. Each file has a "Viewed" checkbox that
+// folds it.
 import { useMemo, useState } from 'react'
 import { cx } from './classNames'
 

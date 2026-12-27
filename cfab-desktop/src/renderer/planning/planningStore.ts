@@ -90,39 +90,22 @@ export function getReport(
   return window.cfab.store.getReport(epicSlug, featureSlug, runId, reportType)
 }
 
-// ---------------------------------------------------------------------
-// Mutations -- re-back onto `cli.mutate` (severance item 8: the manual
-// `useQueryClient` invalidation the port's mutations drove drops out
-// entirely; `topic:planning/*` re-reads every subscriber once the watcher
-// observes the CLI's write, R7).
-// ---------------------------------------------------------------------
+// No manual cache invalidation: the watcher sees the CLI's write and every planning subscriber reads again.
 
-/**
- * `updateEpicStatus(slug, status)` -> `cli.mutate('archive-epic'|'unarchive-epic', {slug})`
- * (CLI Verb Audit: `archive-epic` ships today; `unarchive-epic` is a D:1
- * item -- gate the `active` direction behind `cli.capabilities()` at the
- * call site, this function does not probe itself).
- */
+/** Not every `cfab` build has `unarchive-epic`, so callers check `cli.capabilities()` before passing `active`. */
 export function updateEpicStatus(slug: string, status: 'active' | 'archived'): Promise<void> {
   const verb = status === 'archived' ? 'archive-epic' : 'unarchive-epic'
   return window.cfab.cli.mutate(verb, { slug }).then((result) => unwrap(result, verb))
 }
 
-/** `deleteEpic(slug)` -> `cli.mutate('delete-epic', {slug})` (server-side guard: refuses while >=1 quest/feature, exit 1 -- surfaces as `result.ok:false`). */
+/** The CLI refuses to delete an epic that still has quests or features. */
 export function deleteEpic(slug: string): Promise<void> {
   return window.cfab.cli.mutate('delete-epic', { slug }).then((result) => unwrap(result, 'delete-epic'))
 }
 
 /**
- * `updateFeatureStatus(e, f, status)` -> `cli.mutate('mark-executed', {epicSlug, featureSlug})`
- * for the one transition the installed binary supports today
- * (`complete` -> `executed`). The frozen signature keeps the full
- * `FeatureSummary['status']` union (never narrowed) so a caller passing a
- * status this binary doesn't support yet gets an honest rejection rather
- * than a hook whose signature silently changed -- CLI Verb Audit: a general
- * `feature status set` is a blocking D:1 gap, not a D:11 workaround; the
- * call site gates on `cli.capabilities()['mark-executed']` before calling
- * this at all.
+ * Only `executed` can be set (by `mark-executed`); any other status is rejected, because the CLI has no general
+ * status verb. Callers check `cli.capabilities()['mark-executed']` first.
  */
 export function updateFeatureStatus(
   epicSlug: string,

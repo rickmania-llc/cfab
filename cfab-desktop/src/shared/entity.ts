@@ -1,5 +1,5 @@
-// The `EntityRef` union: the typed result of `resolveEntityRef`, behind EntityChip icons and MarkdownViewer
-// store links. Type-only, safe in every process. Not the watcher's unrelated `EntityRef` in types/topics.
+// The typed result of `resolveEntityRef`, behind EntityChip icons and MarkdownViewer store links.
+// Not the watcher's unrelated `EntityRef` in types/topics.
 import type { ReportType } from './types/planning'
 
 export interface EpicRef {
@@ -64,7 +64,7 @@ export interface RunRef {
   run: string
 }
 
-/** A run's own report, from layouts saved before run artifacts; opened as the matching `run-artifact`. */
+/** A run report as older saved layouts name it; opened as the matching `run-artifact`. */
 export interface FactoryReportRef {
   run: string
   reportType: 'qc-report' | 'triage-report' | 'e2e'

@@ -1,17 +1,4 @@
-// NotificationBell (RD d14-ambient-layer R3, component-catalog §2.4) --
-// the status-bar popover CONTENT (D:7 ships the bell SLOT in `StatusBar.tsx`;
-// this feature ships what fills it). Reads `notifications.list()`,
-// subscribes `notification:fired` for live updates (no poll), renders
-// history rows (kind icon + classified sentence + relative time +
-// `EntityChip`), shows the unseen-count indicator, and calls
-// `notifications.markSeen()` on popover open.
-//
-// Plan-time confirmation 1 (bell-slot injection mechanism), resolved here:
-// `StatusBar.tsx` had no injected-content prop to begin with (its own R8
-// comment: "the popover body ships in D:14") -- this feature renders
-// directly into the slot's DOM position (`StatusBar.tsx` now imports and
-// mounts this component in place of the inert placeholder button), the
-// second of the two wiring options the RD names.
+// The popover behind the status bar's bell: notification history, updated by `notification:fired`.
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Bell, Factory as FactoryIcon } from 'lucide-react'
 import { EntityChip } from '../components/shared'
@@ -44,10 +31,7 @@ export function NotificationBell() {
       .list()
       .then((list) => {
         setRecords(list)
-        // Info-2: while the popover is already open the user is actively
-        // viewing history, so a notification firing right now counts as seen.
-        // Keep the badge cleared and persist markSeen so a later reopen does
-        // not resurrect a stale unseen count.
+        // A notification that arrives while the popover is open counts as seen, so no stale badge comes back.
         if (isOpenRef.current) {
           setUnseenCount(0)
           void window.cfab.notifications.markSeen()
@@ -66,8 +50,7 @@ export function NotificationBell() {
     return window.cfab.events.on('notification:fired', () => refresh())
   }, [])
 
-  // Mirror popover open-state into a ref so the mount-time `notification:fired`
-  // subscription (which captures `refresh` once) always reads the live value.
+  // The subscription captures `refresh` once, so it reads the open state from a ref.
   useEffect(() => {
     isOpenRef.current = isOpen
   }, [isOpen])

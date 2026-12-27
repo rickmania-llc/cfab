@@ -41,12 +41,7 @@ import {
   reportPath
 } from '../pathResolver'
 
-// ---------------------------------------------------------------------
-// Raw on-disk shapes (planning_service.py / schemas.md field-by-field
-// reference). Permissive/partial -- every read below applies the same
-// default-on-missing discipline the port readers use (`qr.get("provides",
-// "")`), never assuming a field is present.
-// ---------------------------------------------------------------------
+// On-disk shapes, partial on purpose: every field is defaulted when read, never assumed present.
 
 interface RawEpicRegistryEntry {
   slug: string
@@ -133,10 +128,7 @@ interface RawPlanEntry {
   rd_slug?: string
   status?: string
   path?: string
-  // The live schema calls this field `requirements` (schemas.md, the
-  // `create-plan` cfab verb); the older port-source reference reads
-  // `stories`. Accept either, `requirements` first, so this loader tracks
-  // the current on-disk contract without silently dropping legacy data.
+  // The current field is `requirements`; older data says `stories`.
   requirements?: number
   stories?: number
   executed?: boolean
@@ -260,10 +252,6 @@ export function mapFactoryRuns(raw: unknown): FactoryRunRef[] {
 function toRelative(planningRoot: string, absolutePath: string): string {
   return relative(planningRoot, absolutePath)
 }
-
-// ---------------------------------------------------------------------
-// Epics
-// ---------------------------------------------------------------------
 
 export async function getEpics(cfabDir: string, filter?: EpicsFilter): Promise<EpicListResponse> {
   const registry = await readJsonFile<RawEpicsJson>(epicsJsonPath(cfabDir))
@@ -399,10 +387,6 @@ export async function getEpicExportData(cfabDir: string, epicSlug: string): Prom
   }
 }
 
-// ---------------------------------------------------------------------
-// Quests
-// ---------------------------------------------------------------------
-
 export async function getQuest(
   cfabDir: string,
   epicSlug: string,
@@ -468,10 +452,6 @@ export async function getShard(
   }
 }
 
-// ---------------------------------------------------------------------
-// Features
-// ---------------------------------------------------------------------
-
 export async function getFeature(
   cfabDir: string,
   epicSlug: string,
@@ -504,8 +484,6 @@ export async function getFeature(
     rd_slug: p.rd_slug ?? '',
     status: p.status ?? '',
     path: p.path ?? '',
-    // `requirements` is the current on-disk field name; `stories` is kept
-    // only as a fallback for pre-migration data (see RawPlanEntry).
     stories: p.requirements ?? p.stories ?? 0,
     executed: p.executed ?? false
   }))

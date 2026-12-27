@@ -1,44 +1,6 @@
-// The Monaco worker-environment wiring this feature owns (RD d13-code-panels
-// R5; grail Theme 6 recs 1 & 4). Import this module ONCE, before the first
-// `monaco.editor.create`/`createDiffEditor` call anywhere in the renderer
-// (CodeViewer.tsx and DiffViewer.tsx both import it directly, at module
-// scope, ahead of their own component bodies) -- Monaco resolves
-// `self.MonacoEnvironment.getWorker` lazily, the first time it actually needs
-// a worker, but the assignment itself must already be in place by then.
-//
-// -- The "no language workers in v1" import surface, verified by hand --
-// `import * as monaco from 'monaco-editor'` (the bare package specifier)
-// resolves to `esm/vs/editor/editor.main.js`, which unconditionally imports
-// FOUR heavy `language/{css,html,json,typescript}` contributions -- each of
-// which registers its OWN web-worker-based language SERVICE (autocomplete/
-// diagnostics), which is exactly the multi-MB-for-no-v1-benefit the RD
-// explicitly rules out (a read-only viewer needs no IntelliSense). Verified
-// empirically: building with the bare specifier produced separate
-// `ts.worker` (12.8 MB!), `json.worker`, `css.worker`, and `html.worker`
-// chunks in `out/renderer/assets/` -- confirming the bare import DOES pull
-// them in, not merely a theoretical risk.
-//
-// The fix, also verified by inspecting `node_modules/monaco-editor/esm/vs/`
-// directly: `edcore.main.js` is the SAME core-editor-plus-every-browser-
-// contribution bundle `editor.main.js` re-exports, MINUS those four heavy
-// language services (no worker registration inside it at all) -- diffing
-// the two files confirms `edcore.main.js` is a strict subset. Importing it
-// here, PLUS every `basic-languages/*/*.contribution.js` (each one is a
-// small, LAZILY-loaded, pure-Monarch tokenizer/language-configuration
-// module -- no worker, confirmed by their own source: `registerLanguage`
-// only calls `languages.registerTokensProviderFactory`/
-// `onLanguageEncountered`, both main-thread), reproduces every visible
-// editor feature the RD asks for (line numbers, minimap, find widget,
-// folding, bracket matching, inferred-language Monarch highlighting for the
-// full basic-languages set) with zero language-service workers shipped.
-// `monaco.editor.getLanguages()` (CodeViewer's language-tag display) still
-// resolves every basic language's registration this way.
-//
-// This is the ONLY file in this feature that imports the bare `monaco-
-// editor` package specifier's side-effecting modules; `CodeViewer.tsx`/
-// `DiffViewer.tsx` import the narrower `monaco-editor/esm/vs/editor/
-// editor.api` for the `monaco.*` namespace itself (types + the `editor`/
-// `languages`/`Uri` values), which does NOT re-trigger `editor.main.js`.
+// Import before creating any Monaco editor. The bare `monaco-editor` import brings in the CSS, HTML, JSON and
+// TypeScript language services and their workers (megabytes that a read-only viewer does not need), so this imports
+// `edcore.main.js` and the `basic-languages` highlighters instead.
 import 'monaco-editor/esm/vs/editor/edcore.main.js'
 import 'monaco-editor/esm/vs/basic-languages/abap/abap.contribution.js'
 import 'monaco-editor/esm/vs/basic-languages/apex/apex.contribution.js'
@@ -122,21 +84,9 @@ import 'monaco-editor/esm/vs/basic-languages/wgsl/wgsl.contribution.js'
 import 'monaco-editor/esm/vs/basic-languages/xml/xml.contribution.js'
 import 'monaco-editor/esm/vs/basic-languages/yaml/yaml.contribution.js'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
-// `editor.api.d.ts` itself declares the ambient `self.MonacoEnvironment`
-// global (`declare global { var MonacoEnvironment: Environment | undefined }`)
-// -- a plain side-effect import brings that declaration file into the
-// program (and, at runtime, is a cheap re-export module already implied by
-// the contributions above); no separate `declare global` block needed here.
+// Declares the type of `self.MonacoEnvironment`.
 import 'monaco-editor/esm/vs/editor/editor.api.js'
 
-/**
- * Installs `self.MonacoEnvironment.getWorker`, returning the bundled
- * `editor.worker` chunk for every requested label. A plain object
- * (re-)assignment -- calling this more than once (e.g. both CodeViewer AND
- * DiffViewer import this module) is idempotent by construction, and ES
- * module caching means the module body underneath only actually evaluates
- * once per bundle regardless of how many files import it.
- */
 function installMonacoEnvironment(): void {
   globalThis.MonacoEnvironment = {
     getWorker: (): Worker => new EditorWorker()

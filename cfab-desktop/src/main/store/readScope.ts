@@ -2,22 +2,12 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, sep } from 'node:path'
 import type { Settings } from '@shared/ipc'
 
-/**
- * Basenames the reader must never open, even though they sit at the store
- * root (RD R2) -- these are CLI-internal derived indices (search/FTS/vector
- * is a CLI concern, locked D5); the reader owns no index logic.
- */
+/** The CLI's derived search indexes, which the desktop never opens. */
 const FORBIDDEN_BASENAMES = new Set(['knowledge.db', 'embeddings.npz'])
 
 /**
- * Whether a cfab-dir-relative path is safe for `readArtifact` to open:
- * not absolute, never traverses above the store root, and never one of the
- * CLI-internal derived-index files (RD R2 bounded read scope). This is the
- * one guard standing between the renderer-facing `store.readArtifact(path)`
- * channel (an arbitrary string over IPC) and the filesystem -- every
- * store-internal path the loaders/pathResolver construct is safe by
- * construction and never needs this check, but the generic primitive is
- * exposed directly to the renderer and must defend itself.
+ * Guards the renderer-facing `store.readArtifact` channel, which accepts any string: the path must be relative,
+ * stay inside the store and not name a search index.
  */
 export function isSafeRelativePath(relPath: string): boolean {
   if (!relPath || isAbsolute(relPath)) return false

@@ -1,11 +1,5 @@
-// R-A1 (d16-desktop-punch-list): the D:8 `ConfirmDialog`'s quit-flow
-// receiver. Mounted once at the app root (`App.tsx`, mirrors
-// `useNotificationNavigate`'s mount-once-at-root shape). Listens for
-// `quit:requested` (pushed by `main/index.ts`'s `before-quit` handler when
-// >=1 session is alive) and renders the shared `ConfirmDialog`; on confirm
-// it calls `window.cfab.app.confirmQuit()` (kills every session, then
-// main re-issues `app.quit()`); on cancel/close it just dismisses -- the
-// app keeps running, sessions keep running, nothing else happens.
+// Asks before quitting while sessions are alive: main sends `quit:requested`, and confirming kills every session
+// and quits.
 import { useEffect, useState } from 'react'
 import { ConfirmDialog } from '../components/shared'
 

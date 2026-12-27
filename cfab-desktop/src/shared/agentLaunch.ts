@@ -1,8 +1,4 @@
-/**
- * Pure, serializable launch-domain vocabulary shared by main, preload,
- * renderer, and the deterministic D:19 harness. This module deliberately
- * has no Electron or native dependencies.
- */
+/** Agent launch types and pure helpers, shared by every process: no Electron or native dependencies. */
 
 export type AgentClient = 'claude' | 'codex' | 'agy'
 export const AGENT_CLIENTS = ['claude', 'codex', 'agy'] as const satisfies readonly AgentClient[]
@@ -83,7 +79,7 @@ export function renderInitialPrompt(client: AgentClient, intent: InitialIntent):
   return prompt
 }
 
-/** Honest conversion for pre-D:19 records: only an exact known leading token is semantic. */
+/** For records with no `initialIntent`: only an exact leading `/cfab-<role>` token counts as the workflow. */
 export function legacyInitialIntent(agentType: NonShellAgentType, stagedCommand?: string): InitialIntent {
   if (!stagedCommand) return { kind: 'workflow', workflow: agentType, taskSuffix: '' }
   const prefix = `/cfab-${agentType}`
@@ -352,18 +348,15 @@ export function mergeAgentLaunchSettings(
   return {
     schemaVersion: 1,
     enabledClients: patch.enabledClients ?? current.enabledClients,
-    // Preserve a stored preference while a single client is enabled. It is
-    // restored if the user later enables multiple clients.
+    // The preference survives while only one client is enabled.
     preferredClient: patch.preferredClient ?? current.preferredClient,
     defaults
   }
 }
 
 export function normalizeAgentLaunchSettings(value: unknown): AgentLaunchSettings {
-  // Absence is the only legacy case that receives D:19 defaults. Once the
-  // field exists it is main-owned persisted input and must fail closed: a
-  // malformed discriminant must never be silently converted into values that
-  // can later reach executable selection or argv construction.
+  // Only a missing value gets the defaults. A malformed one throws, so it never reaches the choice of executable
+  // or its arguments.
   if (value === undefined) return cloneAgentLaunchSettings(DEFAULT_AGENT_LAUNCH_SETTINGS)
   if (!value || typeof value !== 'object') throw new Error('settings.agentLaunch must be an object')
   const parsed = value as Partial<AgentLaunchSettings>
@@ -381,7 +374,7 @@ export function normalizeAgentLaunchSettings(value: unknown): AgentLaunchSetting
   for (const client of AGENT_CLIENTS) {
     const choices = parsed.defaults?.[client]
     if (choices === undefined && client === 'agy') {
-      // Backwards-compatible default for settings persisted before agy was added.
+      // Settings saved before agy existed have no entry for it.
       defaults.agy = cloneAgentChoices(DEFAULT_AGENT_CHOICES)
       continue
     }

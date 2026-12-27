@@ -1,36 +1,4 @@
-// TerminalView (RD d9-terminal-dock R1; WebGL wiring added R2, re-fit
-// wiring extended R8). PORT of `ClaudeTerminal.tsx`
-// (`cfab-ui/frontend/src/components/terminal/ClaudeTerminal.tsx`,
-// re-implemented, never imported -- Port-Source Facts): the xterm surface
-// structure ports verbatim; only the transport rows change, per
-// ui-port-inventory grail's Transport Contract B:
-//   - output: `session:data` (raw `Uint8Array`, no envelope) -> `terminal.write(chunk, cb)`,
-//     the `cb` driving D:6's ACK counter (R1/R8).
-//   - input:  `terminal.onData` -> `sessions.write(id, data)`, raw pass-through (R1).
-//   - resize: `fitAddon.fit()` -> the UI/wire `{rows, cols}` -> **`sessions.resize(id, cols, rows)`**
-//     -- the ARG-ORDER FLIP happens at exactly this one boundary (plan pin 4 /
-//     Contract B / D:6 RD R9), never re-flipped downstream.
-//   - replay: `sessions.getScrollback(id)` written before live delivery
-//     replaces the port's `\r`-wake resume hack.
-//   - exit/error: driven by `session:state`, never an inline JSON data frame.
-// Session id + lifecycle come from D:6 (`sessions.spawn`'s `SessionInfo.id`)
-// -- the port's client-side `crypto.randomUUID()` and its `?prompt=`/
-// `?session_id=` WebSocket URL encoding are dropped entirely (Contract B).
-//
-// Pre-flight (plan's un-numbered step) confirmed against the executed
-// scaffold before this file was created:
-//   1. Renderer-root: `src/renderer/terminal/` (flat, not `.../src/...`) --
-//      matches D:7 (`src/renderer/workbench/`) and D:8
-//      (`src/renderer/components/shared/`) exactly.
-//   3. D:7's panel registry is a plain `components: Record<name, FC>` entry
-//      (`panelRegistry.ts`), and `renderer:'always'` is ALREADY declared for
-//      the `terminal` type name (`ALWAYS_RENDER_PANEL_NAMES`) and set per
-//      canned-perspective-JSON panel entry -- R8 (`TerminalPanel.tsx`) only
-//      needs to register the FC, not touch that policy.
-//
-// R2 (a later commit) layers the WebGL policy + the `buildTerminalTheme`
-// port onto this same file; this commit proves the transport swap on plain
-// DOM rendering first (the plan's own sequencing rationale).
+// The xterm surface of one session. It attaches and replays the scrollback on mount, and detaches on unmount.
 import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -46,9 +14,9 @@ import { isAgentLaunchModalActive } from './modalActive'
 
 export interface TerminalViewProps {
   sessionId: string
-  /** Panel-visible AND this session's own tab is the active one (R8) -- drives the FitAddon re-fit + (R2) the WebGL load/dispose transition. */
+  /** Re-fits the terminal when it becomes visible, and loads or drops WebGL. */
   isVisible: boolean
-  /** `session:state('exited', {code})` for this session (R3's exited tab/bar treatment is the caller's job, not this view's). */
+  /** Called when the process exits; any exit bar is the caller's job. */
   onExited?: (code: number | undefined) => void
 }
 
@@ -68,21 +36,12 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
 
     const terminal = new Terminal({
       cursorBlink: true,
-      // xterm 6 breaking changes accounted (grail "D:8" Rec 1): the canvas
-      // renderer is removed (DOM by default; WebGL loads only while
-      // focused/visible, via webglPolicy below) -- this port never sets
-      // `overviewRulerWidth` (renamed `overviewRuler` in xterm 6) or any
-      // other xterm-5-era option, so there is nothing to rename; noted
-      // here so this check is not re-run.
       ...terminalOptionsFor(getEffectiveAppearance())
     })
     const fitAddon = new FitAddon()
     const webLinksAddon = new WebLinksAddon()
-    // Re-fit when the active renderer swaps (WebGL load / context-loss
-    // revert): the two renderers measure cells differently, so the grid
-    // must be re-fit to the same container under the new metrics — pre-
-    // attach the corrected grid reaches the pty via `attachAndReplay`'s
-    // trailing `propagateResize()`, post-attach it propagates here.
+    // WebGL and DOM rendering measure cells differently, so a renderer swap needs a re-fit. A size found before
+    // attach reaches the pty through `attachAndReplay`.
     const webglPolicy = createWebglPolicy(() => {
       if (disposed) return
       if (isAttached) propagateResize()
@@ -98,7 +57,7 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
 
     setTimeout(() => fitAddon.fit(), 10)
 
-    /** ACK-driving write (R1/R8): xterm decodes UTF-8 statefully across writes; the `cb` accumulates processed bytes/chars and emits `session:ack` at D:6's `CHAR_COUNT_ACK_SIZE` granularity. Bytes stay bytes going in -- `chunk` is never decoded/base64'd here. */
+    /** Acks once xterm has processed the bytes (flow control). They stay bytes: xterm decodes UTF-8 across writes. */
     function writeChunk(chunk: Uint8Array): void {
       terminal.write(chunk, () => {
         ackAccumulator += chunk.length
@@ -110,18 +69,14 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
       })
     }
 
-    /** The ONE resize boundary (plan pin 4 / Contract B / D:6 RD R9): the UI/wire event is `{rows, cols}`; the IPC signature is `(cols, rows)` -- flipped HERE, never re-flipped downstream. A wrong order silently transposes every terminal. */
+    /** `sessions.resize` takes (cols, rows); swapped arguments silently transpose the terminal. */
     function propagateResize(): void {
       fitAddon.fit()
       const { rows, cols } = terminal
       void window.cfab.sessions.resize(sessionId, cols, rows).catch(() => {})
     }
 
-    // Live-delivery + state listeners are registered BEFORE `attach()` is
-    // even called (not just before the replay read) -- an IPC push with no
-    // renderer-side listener yet registered is simply lost, so subscribing
-    // first is what guarantees no chunk in the attach->replay window is
-    // ever dropped.
+    // Listeners go on before attach(): a push that nothing is listening for is lost.
     const unsubData = window.cfab.events.on('session:data', (payload) => {
       if (payload.id !== sessionId) return
       writeChunk(payload.chunk)
@@ -138,10 +93,7 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
       }
     })
 
-    // Keystrokes -> pty, raw pass-through, no interpretation (R1, full TUI
-    // fidelity -- NFR §8). Dropped (never queued) if it arrives before
-    // `attach()` resolves -- a vanishingly unlikely race (a single IPC round
-    // trip), and this view is never the sole place a user could re-type.
+    // Input typed before attach() resolves is dropped, not queued.
     terminal.onData((data) => {
       if (isAgentLaunchModalActive()) return
       if (!isAttached) return
@@ -170,21 +122,14 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
     })
 
     async function attachAndReplay(): Promise<void> {
-      // `attach` before `getScrollback` (SessionRegistry's own contract):
-      // together they freeze the replay boundary so replay-then-live never
-      // tears, and it lets a late `session:data` land in `pending` (main
-      // side) rather than being missed.
+      // attach before getScrollback: together they fix the replay boundary, so replay then live output never tears.
       await window.cfab.sessions.attach(sessionId, 'interactive')
       if (disposed) return
       isAttached = true
       const scrollback = await window.cfab.sessions.getScrollback(sessionId)
       if (disposed) return
-      // Replay-then-live, no `\r`-wake hack (Contract B) -- the screen
-      // restores from the exact bytes D:6 buffered, not a synthetic
-      // keystroke.
       if (scrollback.length > 0) writeChunk(scrollback)
-      // Size the pty to the already-fitted terminal once attached, in case
-      // no resize event fired during the brief pre-attach window.
+      // No resize event may have fired before the attach, so send the fitted size now.
       propagateResize()
     }
     void attachAndReplay().catch((err: unknown) => {
@@ -200,8 +145,7 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
       unsubAppearance()
       unsubData()
       unsubState()
-      // Detach, never kill -- the pty survives this view's unmount (R8's
-      // persist-on-close; killing is an explicit R6 action only).
+      // Detach, never kill: the pty outlives this view.
       void window.cfab.sessions.detach(sessionId).catch(() => {})
       webglPolicy.dispose()
       terminal.dispose()
@@ -209,19 +153,11 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
       fitAddonRef.current = null
       webglPolicyRef.current = null
     }
-    // `onExited` is read once at mount time (a fresh
-    // effect run would re-attach/replay the whole session for an inline
-    // callback identity change, which no caller needs) -- both are stable
-    // per session in every caller of this view.
+    // `onExited` is left out on purpose: a new callback identity must not re-attach and replay the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId])
 
-  // R8 (re-fit) + R2 (the WebGL focus/visibility transition) share this one
-  // `isVisible` signal -- re-fit (+ propagate the resize) whenever this
-  // view transitions to visible (a hidden `renderer:'always'` panel/tab is
-  // 0px until this fires: drag-resize/tab-switch/dock-expand all land
-  // here), and load/dispose WebGL on the same transition (R2's W1 budget
-  // policy: focused/visible-only WebGL, DOM for background/collapsed).
+  // A hidden view is 0px, so it is re-fitted when it becomes visible; WebGL is held only while visible.
   useEffect(() => {
     isVisibleRef.current = isVisible
     const fitAddon = fitAddonRef.current

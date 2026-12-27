@@ -3,13 +3,7 @@ import { spawnCfab } from '../cli/spawn'
 import type { ReportType } from '@shared/types/planning'
 import type { ProjectPathResolution } from '@shared/types/knowledge'
 
-// ---------------------------------------------------------------------
-// Store-internal entity -> path resolution (RD R4). Computed from the
-// known on-disk layout (`~/.cfab/templates/planning/schemas.md` + the
-// port readers' path logic) -- every function below is a pure path join,
-// never a read. The bounded-read-scope guard (R2) lives in `readScope.ts`;
-// these resolvers simply never construct a path outside the domains below.
-// ---------------------------------------------------------------------
+// Paths inside the store. These helpers only join names; nothing is read.
 
 export function planningDir(cfabDir: string): string {
   return join(cfabDir, 'planning')
@@ -26,8 +20,6 @@ export function factoryRunsDir(cfabDir: string): string {
 export function manifestJsonPath(cfabDir: string): string {
   return join(cfabDir, 'manifest.json')
 }
-
-// --- Planning ---
 
 export function epicsJsonPath(cfabDir: string): string {
   return join(planningDir(cfabDir), 'epics.json')
@@ -100,10 +92,7 @@ export function planPath(
   return join(featureDir(cfabDir, epicSlug, featureSlug), 'plans', `${planSlug}.md`)
 }
 
-// Filename layout matches what the factory bookkeeping mirrors into
-// `factory-runs/{run_id}/` on the feature (`record-factory-run` / the
-// retired `_post_reports_to_feature`) -- `diff` is the one report type
-// whose on-disk name (`DIFF.md`) doesn't match its `reportType` key.
+// The names the factory's reports are recorded under in a feature's `factory-runs/{run_id}/`.
 const REPORT_FILENAMES: Record<ReportType, string> = {
   'qc-report': 'qc-report.md',
   'triage-report': 'triage-report.md',
@@ -125,8 +114,6 @@ export function reportPath(
     REPORT_FILENAMES[reportType]
   )
 }
-
-// --- Knowledge ---
 
 export function projectsJsonPath(cfabDir: string): string {
   return join(knowledgeDir(cfabDir), 'projects.json')
@@ -153,11 +140,8 @@ export function projectSystemPath(cfabDir: string, projectId: string, slug: stri
 }
 
 /**
- * Resolves a project-relative document path using the same convention
- * `knowledge_service.py::get_document` enforces: strip a leading slash,
- * reject any segment containing `..` (the caller must treat that as
- * `exists:false`, not read on), and default a bare directory-ish path to
- * its `index.md` (the code-map tree convention).
+ * Strips leading slashes and maps a directory to its `index.md`. Returns null for any path containing `..`, which
+ * callers treat as a missing document.
  */
 export function projectDocRelativePath(docPath: string): string | null {
   const stripped = docPath.replace(/^\/+/, '')
@@ -178,8 +162,6 @@ export function integrationsIndexJsonPath(cfabDir: string): string {
 export function integrationPath(cfabDir: string, integrationId: string): string {
   return join(knowledgeDir(cfabDir), 'integrations', `${integrationId}.md`)
 }
-
-// --- Factory ---
 
 export function runDir(cfabDir: string, runId: string): string {
   return join(factoryRunsDir(cfabDir), runId)
@@ -205,39 +187,14 @@ export function runE2ePath(cfabDir: string, runId: string): string {
   return join(runDir(cfabDir, runId), 'e2e.md')
 }
 
-// ---------------------------------------------------------------------
-// resolveSourceRoot -- the one resolver that reaches outside `~/.cfab`
-// (RD R4). Delegates to CLI C5 (`cfab project path <id>`), confirmed
-// present today (cli-contract-audit grail). The spawn is routed through
-// D:5's sole gateway primitive (`spawnCfab`), so this module no longer
-// imports `node:child_process` directly -- satisfying R1's "single `cfab`
-// spawn call site / no other main-process code spawns `cfab`". The
-// `CliPathRunner` seam is retained so call sites are untouched.
-// ---------------------------------------------------------------------
+// The one lookup that leads outside the store: `cfab project path <id>`.
 
 export type CliPathRunner = (projectId: string, cfabDir?: string) => Promise<ProjectPathResolution>
 
-/**
- * Upper bound (ms) on the `cfab project path` spawn. The lookup is a fast
- * local metadata read, so this is deliberately generous -- it exists only so
- * a `cfab` process that spawns and then hangs cannot leave a
- * `store.resolveSourceRoot` invoke pending forever (`spawnCfab` reaps the
- * child and settles to a timed-out `SpawnResult`, which degrades below to a
- * clean not-found result).
- */
+/** Only so that a hung `cfab` cannot leave the renderer's request pending for ever. */
 const CLI_PATH_TIMEOUT_MS = 10_000
 
-/**
- * `cfab project path <id>` via the D:5 sole-gateway spawn primitive
- * (`spawnCfab`). This is a READ, so it uses the spawn/parse layer directly
- * and is deliberately NOT routed through the CliInvoker mutation queue.
- * Parses the JSON envelope on stdout (`{"ok":true, ..., "data":{project_id,
- * path, branch, exists}}`); any failure (spawn error, non-zero/unexpected
- * exit, unparseable stdout, or a hang past `CLI_PATH_TIMEOUT_MS`) degrades to
- * a clean not-found result -- `spawnCfab` **never rejects/throws**,
- * matching R4's "clean not-found/exists:false result -- never a crash" for an
- * unknown project.
- */
+/** A read, so it bypasses CliInvoker's mutation queue. Any failure resolves to not-found; it never rejects. */
 export const defaultCliPathRunner: CliPathRunner = async (projectId, cfabDir) => {
   const notFound: ProjectPathResolution = {
     project_id: projectId,

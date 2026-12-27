@@ -1,9 +1,3 @@
-// NodeContextMenu (RD d11-planning-panels R3, D:8 `ContextMenu`). For an
-// epic node: Open epic / Open board filtered / Open planner session here
-// (all via `onOpenEntity`/`sessions.spawn`, the RD's own enumerated set).
-// For a quest/feature node (not explicitly enumerated by the RD, but a
-// right-click must do SOMETHING sensible rather than silently no-op): a
-// plain "Open" opening that entity's own document.
 import { Eye, LayoutGrid, Terminal as TerminalIcon } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import type { PlanningNodeKind } from './graphSync'

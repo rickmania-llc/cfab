@@ -45,19 +45,11 @@ import type { FeatureRoadmapItems, RoadmapListEntry, RoadmapLog, RoadmapRead, Ro
 
 
 export interface StoreReaderDeps {
-  /** Resolves the current store root -- called fresh on every read (never
-   * cached by this class) so a live `SettingsStore.set({cfabDirOverride})`
-   * takes effect on the very next call, no restart needed. Async because it
-   * ultimately reads through `SettingsStore.get()`. */
+  /** Called on every read, so a cfab directory override applies without a restart. */
   getCfabDir: () => Promise<string>
-  /** Injectable seam for `resolveSourceRoot`'s CLI spawn (RD R4) -- tests
-   * and D:5's future CliInvoker can supply a replacement. */
+  /** Replaces the CLI spawn behind `resolveSourceRoot`, for tests. */
   cliPathRunner?: CliPathRunner
-  /** R-C1 (d16-desktop-punch-list): the `context status`/`context overview
-   * --with-staleness` source `getStaleness` calls through -- `CliInvoker`
-   * itself satisfies this structurally (`main/index.ts` wires it). Omitted
-   * (e.g. a test harness with no CLI) degrades `getStaleness` to
-   * `status:'unknown'`, same as before this requirement landed. */
+  /** The CLI reads behind `getStaleness`; `CliInvoker` satisfies it. Without one, staleness is 'unknown'. */
   contextStalenessSource?: knowledgeLoaders.ContextStalenessSource
   /** The `show test-config` source behind `getTestConfigView`; `CliInvoker` satisfies it. */
   testConfigViewSource?: knowledgeLoaders.TestConfigViewSource
@@ -65,17 +57,7 @@ export interface StoreReaderDeps {
   roadmapViewSource?: RoadmapViewSource
 }
 
-/**
- * The read-only orchestrating service (RD R1-R6, R8). Owns the three
- * domain loaders, the generic `readArtifact` primitive, the path resolver,
- * and the manifest gate. Every method is read-only -- no write API is
- * exposed anywhere on this class (locked D2); the reader is the eyes, not
- * the hands (D:5's CliInvoker owns every mutation).
- *
- * Read/query methods may run concurrently (RD R8) -- nothing here
- * serializes; only *mutating* CLI calls (D:5's) do that, and this class
- * never mutates.
- */
+/** The read-only view of the store: nothing here writes, so reads may run concurrently. */
 export class StoreReader {
   private readonly getCfabDir: () => Promise<string>
   private readonly cliPathRunner: CliPathRunner | undefined
@@ -100,10 +82,6 @@ export class StoreReader {
   private async cfabDir(): Promise<string> {
     return this.getCfabDir()
   }
-
-  // ---------------------------------------------------------------------
-  // Knowledge
-  // ---------------------------------------------------------------------
 
   async getProjects(): Promise<ProjectListResponse> {
     return knowledgeLoaders.getProjects(await this.cfabDir())
@@ -144,27 +122,9 @@ export class StoreReader {
     return knowledgeLoaders.getTestConfigView(projectId, this.testConfigViewSource)
   }
 
-  /**
-   * D:10 finding (see this feature's own R-C1, d16-desktop-punch-list) --
-   * the assumption that no `cfab` CLI verb computes real project
-   * staleness was WRONG: `context status` computes per-project
-   * commits-behind server-side, and `context overview --with-staleness`
-   * computes per-system entry-points-scoped git staleness -- both already
-   * shipped. `getStaleness` now routes through `contextStalenessSource`
-   * (`CliInvoker`, wired by `main/index.ts`) rather than fabricating
-   * `status:'unknown'` unconditionally; it still degrades honestly to
-   * `unknown` + a populated `error` on any CLI failure, or when no source
-   * is wired at all (e.g. a test harness). `useStaleness` (R6) still wires
-   * this onto a `knowledge/{project}` `useTopic` subscription (never a
-   * poll).
-   */
   async getStaleness(projectId: string): Promise<StalenessResponse | null> {
     return knowledgeLoaders.getStaleness(await this.cfabDir(), projectId, this.contextStalenessSource)
   }
-
-  // ---------------------------------------------------------------------
-  // Planning
-  // ---------------------------------------------------------------------
 
   async getEpics(filter?: EpicsFilter): Promise<EpicListResponse> {
     return planningLoaders.getEpics(await this.cfabDir(), filter)
@@ -237,10 +197,6 @@ export class StoreReader {
     return this.roadmapReader.getFeatureRoadmapItems(epicSlug, featureSlug)
   }
 
-  // ---------------------------------------------------------------------
-  // Factory (read-only slice)
-  // ---------------------------------------------------------------------
-
   async getRuns(filter?: RunsFilter): Promise<FactoryRunListResponse> {
     return factoryLoaders.getRuns(await this.cfabDir(), filter)
   }
@@ -249,17 +205,7 @@ export class StoreReader {
     return factoryLoaders.getRun(await this.cfabDir(), runId)
   }
 
-  // ---------------------------------------------------------------------
-  // Generic primitives
-  // ---------------------------------------------------------------------
-
-  /**
-   * The generic `store.readArtifact` IPC channel backing. `relPath` is
-   * untrusted renderer input over IPC -- validated by `isSafeRelativePath`
-   * (R2) before ever touching the filesystem; a rejected path returns
-   * `exists:false` exactly like a missing file (never a thrown/rejected
-   * promise).
-   */
+  /** `relPath` is untrusted renderer input; a rejected path reads the same as a missing file. */
   async readArtifact(relPath: string): Promise<ReadArtifactResult> {
     if (!isSafeRelativePath(relPath)) {
       return { path: relPath, content: '', exists: false }
@@ -297,56 +243,30 @@ export class StoreReader {
     return resolveSourceRootPrimitive(projectId, this.cliPathRunner, await this.cfabDir())
   }
 
-  // ---------------------------------------------------------------------
-  // Manifest gate (RD R5)
-  // ---------------------------------------------------------------------
-
-  /** Runs the R5 version gate against the current cfab-dir and remembers
-   * the result for `getStoreStatus`. Call once on startup;
-   * `handleStoreReloaded` re-runs it after a `store:reloaded` signal (D:4,
-   * not yet wired -- see that method's doc). */
+  /** Checks the store's schema version and keeps the result for `getStoreStatus`. */
   async checkManifest(): Promise<ManifestCheckResult> {
     const result = await checkManifest(await this.cfabDir())
     this.lastManifestCheck = result
     return result
   }
 
-  /** The last computed manifest state, running the check once (lazily) if
-   * nothing has called `checkManifest`/`handleStoreReloaded` yet. This
-   * backs the additional `store.getStoreStatus` convenience channel (RD
-   * R5's "typed store-status/degraded-mode shape the shell can render"). */
+  /** The last manifest check, running one if there is none yet. */
   async getStoreStatus(): Promise<ManifestCheckResult> {
     if (this.lastManifestCheck) return this.lastManifestCheck
     return this.checkManifest()
   }
 
-  // ---------------------------------------------------------------------
-  // Cache (RD R6) -- watcher-only invalidation, never a TTL. Reads above
-  // bypass the cache entirely today (the interim no-cache/read-through
-  // decision -- see cache.ts); these are the clean hooks D:4 wires into,
-  // and the one point (a branch-switch `store:reloaded`) that also
-  // re-triggers the R5 manifest recheck.
-  // ---------------------------------------------------------------------
-
-  /** Invalidates one cached entity/topic -- the per-event hook D:4 wires into. */
   invalidate(key: string): void {
     this.cache.invalidate(key)
     this.roadmapReader.dropForTopic(key)
   }
 
-  /** Discards the entire cache. */
   invalidateAll(): void {
     this.cache.invalidateAll()
     this.roadmapReader.dropAll()
   }
 
-  /**
-   * Handles the `store:reloaded` clean-reload signal (D:4's branch-switch
-   * event). No emitter fires this yet -- D:4 doesn't exist -- this is the
-   * method D:4 will call once it lands. Discards the entire cache (R6) and
-   * re-runs the manifest version gate (R5), since a branch switch can land
-   * on a store written by a different CLI version.
-   */
+  /** A branch switch can land on a store written by another CLI version, so the manifest is checked again. */
   async handleStoreReloaded(): Promise<ManifestCheckResult> {
     this.cache.invalidateAll()
     this.roadmapReader.dropAll()

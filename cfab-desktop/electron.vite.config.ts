@@ -46,12 +46,6 @@ function storeImagesInDev(): Plugin {
   }
 }
 
-// electron-vite's three build sections (RD R1). See also: R2 (single
-// bundled preload), R6 (node-pty externalized from the main bundle so
-// electron-builder can ship + rebuild the real package instead of a
-// bundled copy), and D:9/D:13 (renderer `?worker` support for Monaco's
-// `editor.worker` and xterm, pre-configured now so those later features
-// drop in without touching this file).
 export default defineConfig({
   main: {
     resolve: {
@@ -61,12 +55,8 @@ export default defineConfig({
     },
     build: {
       rollupOptions: {
-        // node-pty ships a native addon; keep it a runtime `require()`
-        // instead of bundling it, so electron-builder's asarUnpack (R6)
-        // can unpack the real package. externalizeDepsPlugin (below)
-        // does this for every `dependencies` entry automatically -- this
-        // is explicit for the one package this feature's packaging is
-        // built around.
+        // node-pty has a native addon, so it stays a runtime `require()` that electron-builder can unpack and rebuild.
+        // `externalizeDepsPlugin` already does this for every dependency; it is spelled out for this one.
         external: ['node-pty']
       }
     },
@@ -81,8 +71,7 @@ export default defineConfig({
     build: {
       rollupOptions: {
         output: {
-          // A sandboxed preload cannot `require` app CommonJS across
-          // files (R2) -- bundle to exactly one file.
+          // A sandboxed preload cannot `require` other app files, so it is one CommonJS bundle.
           format: 'cjs',
           entryFileNames: '[name].js'
         }
@@ -98,27 +87,15 @@ export default defineConfig({
       }
     },
     worker: {
-      // Pre-configured for `?worker` imports so D:9 (Monaco's bundled
-      // `editor.worker`) and D:13 (xterm) drop in without touching this
-      // file. Not consumed by this feature's empty shell.
+      // Monaco's editor worker is imported with `?worker`.
       format: 'es'
     },
     build: {
       rollupOptions: {
         input: {
           index: resolve('src/renderer/index.html'),
-          // D:15 (RD Technical Context "W2 renderer-entry reconciliation",
-          // Decision 8, reconciliation (a) -- the recommended path): a
-          // SECOND renderer HTML input for the Command Center (W2) tree, so
-          // W1 (Workbench/Dockview) and W2 (plain React, no Dockview) build
-          // as two clean, separate bundles rather than branching one shared
-          // entry on window role. `WindowManager.ts` (D:2) loads
-          // `app://bundle/command-center/index.html` for the `commandCenter`
-          // window role -- see that file's `openOrFocus`.
+          // One entry per kind of window, so each builds as its own bundle.
           commandCenter: resolve('src/renderer/command-center/index.html'),
-          // The pop-out terminal window: a THIRD renderer input, same shape
-          // as the Command Center's. `WindowManager.openTerminalWindow` loads
-          // `terminal-window/index.html?session=<id>`.
           terminalWindow: resolve('src/renderer/terminal-window/index.html')
         }
       }

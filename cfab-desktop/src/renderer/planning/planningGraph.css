@@ -1,11 +1,3 @@
-/*
- * The planning-graph panel styles (RD d11-planning-panels R3). Plain CSS
- * classes (no Tailwind in this scaffold) -- mirrors
- * `knowledge/knowledgeGraph.css`'s chrome vocabulary (toolbar/legend/node)
- * so the two graphs read as one system, extended with per-kind node
- * variants (epic/quest/feature) this graph's three-level hierarchy needs.
- */
-
 .cfab-planning-graph {
   position: relative;
   width: 100%;
@@ -93,8 +85,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  /* Brighter border + a slightly lifted surface so nodes read distinctly
-     against the near-black canvas (they previously blended in). */
+  /* A brighter border and lifted surface keep nodes distinct against the near-black canvas. */
   border: 1px solid color-mix(in oklch, var(--cfab-border) 45%, var(--cfab-muted-foreground));
   border-radius: 8px;
   background: color-mix(in oklch, var(--cfab-card) 86%, var(--cfab-foreground) 14%);
@@ -153,9 +144,7 @@
   opacity: 0;
 }
 
-/* Ownership edges (epic -> quest/feature) are secondary chrome: thin and
-   dim so the quest -> feature DEPENDENCY edges (R3's primary relationship)
-   still read as the emphasis. */
+/* Ownership edges stay thin and dim so the dependency edges stand out. */
 .cfab-planning-graph .react-flow__edge.cfab-edge--ownership .react-flow__edge-path {
   stroke: var(--cfab-border);
   stroke-width: 1;
@@ -165,9 +154,7 @@
   stroke-width: 1.5;
 }
 
-/* Dark-theme React Flow's own chrome. @xyflow ships a LIGHT default -- its
-   MiniMap renders as a glaring white box in dark mode -- so remap its
-   documented `*-props` theming variables onto this app's oklch tokens. */
+/* React Flow ships light defaults (a white minimap on a dark theme), so map its theming variables to our tokens. */
 .cfab-planning-graph .react-flow {
   --xy-minimap-background-color-props: var(--cfab-card);
   --xy-minimap-mask-background-color-props: color-mix(in oklch, var(--cfab-background) 55%, transparent);

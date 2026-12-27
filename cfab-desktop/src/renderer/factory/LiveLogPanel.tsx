@@ -1,19 +1,5 @@
-// LiveLogPanel (RD d12-factory-panels R2 -- PORT verbatim, SOURCE
-// `cfab-ui/frontend/src/components/factory/LiveLogPanel.tsx`, 175 lines).
-// Header (entry count + auto-scroll affordance) over the scrolling list; the
-// 5 LogEntry types with icon+color+label -- Text/Thinking/Tool Call/Result/
-// fallback Event; HH:MM:SS timestamp; collapsible/truncated long tool
-// payloads; auto-scroll sticks to bottom, scroll-up disengages, "Jump to
-// latest" resume affordance. Honors `MAX_LOG_ENTRIES = 500` (store cap, R3).
-//
-// Transport-reality note (see `useFactoryWebSocket.ts`'s header comment):
-// the desktop transport never emits `session:text|thinking|tool_call|
-// tool_result` messages (no such stream exists in D:4) -- every entry this
-// feature's `factoryStore` appends today uses the fallback `'event'` type
-// (phase/requirement/completion/error transitions). The full 5-type
-// dispatch table is kept verbatim regardless: it is the documented type
-// contract (`LogEntry.type`), and a future D:4 enhancement that DOES emit
-// real session events would render correctly with zero changes here.
+// The run's live log, following the newest entry until the user scrolls up. The store appends only 'event' entries:
+// nothing feeds the `session:*` types, which are rendered for when something does.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Brain, CheckCircle, MessageSquare, Wrench } from 'lucide-react'
 import type { LogEntry } from '../../shared/types/factory'

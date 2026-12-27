@@ -1,38 +1,12 @@
-// progress.md parser (R-D2, d16-desktop-punch-list) -- the desktop-side
-// INTERIM fallback for a CLI-launched run whose `run-state.json` predates
-// R-D1 (the CLI-side factory_bookkeeping mirror, `cfab/deploy/cfab/
-// templates/factory/factory_bookkeeping/progress.py`). Parses the SAME
-// factory-execute-authored checkpoint format that module parses, into the
-// SAME `FactoryRequirement[]` shape (`shared/types/factory.ts`) --
-// independently, not by importing Python, but the two are kept in lockstep
-// by inspection (mirror any format change in both places).
-//
-// Format parsed (`deploy/cfab/templates/factory/prompt_templates/
-// init.md` writes the header; `.../execute.md` appends each checkpoint)::
-//
-//   <!-- requirement_count: N -->
-//
-//   ## Requirement 1: [Title from plan]
-//
-//   - **Status**: complete
-//   - **Files modified**: ...
-//   - **Notes**: ...
-//
-// Never throws -- an unparseable/empty string degrades to `[]`, exactly
-// like every other loader in this module tree's "typed empty, never
-// throw" discipline (`storeIo.ts`'s own doc comment).
+// Reads requirement checkpoints from a run's progress.md, for a run-state.json that has no requirement list.
+// Same format and status mapping as the CLI's factory_bookkeeping/progress.py: change both together.
 import type { FactoryRequirement, RequirementStatus } from '@shared/types/factory'
 
 const REQUIREMENT_COUNT_RE = /<!--\s*requirement_count:\s*(\d+)\s*-->/
 const CHECKPOINT_HEADER_RE = /^##\s*Requirement\s+(\d+)\s*:\s*(.+?)\s*$/gm
 const STATUS_RE = /-\s*\*\*Status\*\*:\s*(complete|in_progress|blocked)/i
 
-// progress.md's own checkpoint vocabulary (execute.md's "Status values:
-// complete, in_progress, blocked") -> the desktop's frozen
-// `RequirementStatus` enum. `blocked` has no 1:1 desktop status; `failed`
-// is the closest existing semantic (not silently making progress) rather
-// than inventing a 5th value elsewhere in the app doesn't know how to
-// render. Mirrors `progress.py`'s own `_STATUS_MAP` verbatim.
+// There is no `blocked` status here, so it shows as `failed`: the requirement is not moving.
 const STATUS_MAP: Record<string, RequirementStatus> = {
   complete: 'complete',
   in_progress: 'in_progress',
@@ -42,19 +16,15 @@ const STATUS_MAP: Record<string, RequirementStatus> = {
 interface HeaderMatch {
   id: number
   title: string
-  /** Index just past this header's own line -- where its checkpoint body starts. */
+  /** Where the checkpoint body starts. */
   bodyStart: number
-  /** Index where this header's own match started -- the previous checkpoint's body ends here. */
+  /** Where the previous checkpoint's body ends. */
   matchStart: number
 }
 
 function findHeaders(text: string): HeaderMatch[] {
   const headers: HeaderMatch[] = []
   let match: RegExpExecArray | null
-  // Reset lastIndex -- this regex is a module-level `g` singleton, reused
-  // across calls; a prior call's exec loop always runs to completion
-  // (null), so `lastIndex` is already 0 on entry, but resetting explicitly
-  // guards against any future refactor that breaks out early.
   CHECKPOINT_HEADER_RE.lastIndex = 0
   while ((match = CHECKPOINT_HEADER_RE.exec(text)) !== null) {
     const id = Number(match[1])
@@ -70,12 +40,7 @@ function findHeaders(text: string): HeaderMatch[] {
 }
 
 /**
- * Parses `progress.md`'s full text into a `FactoryRequirement[]` list --
- * one entry per requirement mentioned in the file, PLUS a synthetic
- * `'pending'` entry for every requirement id `1..N` (from the
- * `<!-- requirement_count: N -->` header) with no checkpoint yet, when
- * that header is present and parses as a positive integer. Returns `[]`
- * for empty/unparseable input -- never throws.
+ * With a `requirement_count` header, requirements that have no checkpoint yet are listed as pending. Never throws.
  */
 export function parseProgressMd(text: string): FactoryRequirement[] {
   if (!text || !text.trim()) return []
@@ -91,16 +56,12 @@ export function parseProgressMd(text: string): FactoryRequirement[] {
   const checkpoints = new Map<number, FactoryRequirement>()
 
   headers.forEach((header, index) => {
-    // This checkpoint's own body runs from the end of its header line to
-    // the start of the NEXT header (or end of file) -- never let a later
-    // requirement's status line bleed backward into an earlier one.
     const bodyEnd = index + 1 < headers.length ? headers[index + 1].matchStart : text.length
     const body = text.slice(header.bodyStart, bodyEnd)
     const statusMatch = STATUS_RE.exec(body)
     const rawStatus = statusMatch ? statusMatch[1].toLowerCase() : undefined
     const status: RequirementStatus = rawStatus ? (STATUS_MAP[rawStatus] ?? 'in_progress') : 'in_progress'
-    // A duplicate header -- last one in the file wins (same convention as
-    // `progress.py`).
+    // For a duplicate header, the last one wins.
     checkpoints.set(header.id, { id: header.id, title: header.title, status })
   })
 

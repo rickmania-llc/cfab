@@ -1,16 +1,4 @@
-// SystemsTab PORT (RD d10-knowledge-panels R2; web-parity rework). Mirrors
-// the web `SystemsTab`: a "Systems (N)" heading over a card grid --
-// whole-card-clickable SystemCards (icon tile + name + two-line description
-// clamp + an Entry Points block showing the first 3 mono paths and
-// "+N more" + a decorative "View Documentation →" footer) -- and an
-// in-place drill-down to `SystemDetail` (Back link, header with icon tile +
-// name + description, a full entry-points panel, then the system doc
-// markdown). Entry points render as `EntityChip`s in the detail (the
-// desktop improvement over the web's inert list -- they resolve to
-// `code-map-node` refs directly, see the original R2 note). Selection is
-// LIFTED to the panel host and serialized into Dockview params, so a
-// `system` EntityRef can re-point an already-open overview at a specific
-// system (web `?`-param equivalent) and the drill-down restores.
+// The selected system is held by the panel host, not here, so a `system` ref can point an open overview at one.
 import { FileCode, FileQuestion, Layers, Settings2 } from 'lucide-react'
 import type { EntityRef } from '../../../shared/entity'
 import type { SystemInfo } from '../../../shared/types/knowledge'

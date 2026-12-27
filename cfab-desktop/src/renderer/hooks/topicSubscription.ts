@@ -1,10 +1,5 @@
-// The framework-free core of `useTopic` (RD d4-watcher-topics R5) --
-// subscribes one topic over the `window.cfab` bridge, invalidates its
-// bound queryKey(s) (+ any caller-supplied extras) on every coalesced
-// event, and exposes a single idempotent `dispose()`. Extracted out of the
-// React hook itself (`useTopic.ts`) so this exact subscribe/unsubscribe/
-// cancelled-race logic is unit-testable without a DOM or a React renderer --
-// no `react` import anywhere in this file.
+// The core of `useTopic`, free of React so it can be tested without a renderer: it subscribes one topic, invalidates
+// that topic's query keys on every event, and disposes once.
 
 import { queryKeysForTopic, type QueryKey } from '../../shared/topicBindings'
 import { getQueryInvalidationClient, type QueryInvalidationClient } from './queryInvalidationClient'
@@ -22,16 +17,11 @@ export interface CfabEventsBridge {
 }
 
 export interface TopicSubscriptionOptions {
-  /** The CLI-resolved source root -- required for a `source:{projectId}` topic (R1/R4); ignored otherwise. */
+  /** The CLI-resolved source root: required for a `source:{projectId}` topic, ignored otherwise. */
   root?: string
   /** Keeps a run-topic subscription alive after the run turns terminal, until this handle is disposed. */
   holdAfterTerminal?: boolean
-  /**
-   * Lazily re-read on every coalesced event (not captured once at
-   * subscribe-time) so a caller's queryKeys can change across renders
-   * without forcing a resubscribe. Required for a `file:{path}` topic (R6
-   * has no generic binding-table row for a bare path).
-   */
+  /** Read again on every event, so the keys can change without a resubscribe. A `file:{path}` topic needs them. */
   getExtraQueryKeys?: () => readonly QueryKey[] | undefined
 }
 
@@ -39,14 +29,7 @@ export interface TopicSubscriptionHandle {
   dispose: () => void
 }
 
-/**
- * Subscribes `topic` over `watch`/`events`. `watch.subscribe` is invoked
- * fire-and-forget; if `dispose()` is called before it resolves (an
- * immediate unmount, or React StrictMode's mount/cleanup/remount
- * double-invoke), the resolved subscriptionId is unsubscribed the instant
- * it arrives rather than leaking a server-side subscription nothing would
- * otherwise ever tear down.
- */
+/** `dispose()` may run before `subscribe` resolves (StrictMode, a quick unmount): the late id is unsubscribed then. */
 export function createTopicSubscription(
   topic: string,
   watch: CfabWatchBridge,
@@ -70,18 +53,6 @@ export function createTopicSubscription(
     }
   }
 
-  // Registered before the subscribe invoke settles -- WatcherService cannot
-  // fan an event to us until after it has processed our subscribe(), so
-  // there is no missed-event window either way; this ordering just avoids
-  // ever depending on invoke-resolution timing.
-  // R-J1 (d16-desktop-punch-list): no `(event: TopicEvent)` param -- this
-  // listener never reads the payload, only reacts to "something
-  // happened." A zero-arg callback still satisfies `CfabEventsBridge.
-  // on`'s `(payload: TopicEvent) => void` listener type (fewer declared
-  // params is a valid assignable function shape); the unused-param lint
-  // error this replaces required an ACTUAL (even if renamed/`_`-prefixed)
-  // parameter to trigger, so dropping it entirely is the correct fix, not
-  // a rename.
   const unlisten = events.on(`topic:${topic}`, () => invalidate())
 
   const subscribeOptions = {

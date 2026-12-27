@@ -1,7 +1,5 @@
 /**
- * The seven app themes, shared by main (window background), preload (startup CSS) and every
- * renderer window. Ported from cfab-ui's palette; Obsidian reproduces this app's original
- * neutral-grey palette rather than cfab-ui's.
+ * The app themes, shared by main (window background), preload (startup CSS) and every renderer window.
  *
  * Value format rules:
  * - `background` and `terminal-bg` are opaque hex: they feed `BrowserWindow.backgroundColor` and

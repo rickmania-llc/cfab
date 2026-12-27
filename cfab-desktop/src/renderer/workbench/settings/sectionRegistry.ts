@@ -1,11 +1,6 @@
-// The Settings dialog's sections. The nav, the panel switch and the dirty and error markers all derive from
-// SETTINGS_SECTIONS, so adding a section needs no change to the dialog's layout or to any CSS:
-//   1. Write FooSection.tsx, a component whose props are SettingsSectionContext.
-//   2. Add any new fields to SettingsFormState, toForm, buildSettingsPatch and validateSettingsForm (settingsForm.ts).
-//   3. Append { id: 'foo', label: 'Foo', icon, fields: [...], render: (ctx) => createElement(FooSection, ctx) } to
-//      SETTINGS_SECTIONS. This file stays .ts for the react-refresh lint rule, so render uses createElement, not JSX.
-// A section whose state lives outside the form, as Project roots does, also needs a context slice and an isDirty
-// predicate: a change to the dialog's state and save wiring, not to its layout.
+// The Settings dialog's nav, panel switch and markers all derive from SETTINGS_SECTIONS. A new section needs a
+// component, its fields in settingsForm.ts and an entry here. This stays .ts for the react-refresh lint rule, so
+// render uses createElement. State outside the form (as Project roots has) also needs a context slice and isDirty.
 import { createElement, type ReactNode } from 'react'
 import { Bell, Bot, FolderOpen, Info, Palette, SquareTerminal, type LucideIcon } from 'lucide-react'
 import type { AgentCapabilityResponse, AgentClient } from '../../../shared/ipc'

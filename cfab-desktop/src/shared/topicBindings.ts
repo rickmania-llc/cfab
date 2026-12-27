@@ -1,55 +1,24 @@
-// The queryKey<->topic binding table (RD d4-watcher-topics R6) -- the
-// executable half `useTopic` (R5) drives, plus the documentation-artifact
-// BINDING_TABLE. Authored verbatim from the RD's normative binding table
-// so every panel FRD (D:10-D:15) reads one single-sourced artifact.
-//
-// Lives in `src/shared/` because it is consumed from BOTH processes: the
-// renderer hooks (`useTopic`/`topicSubscription`) resolve invalidations
-// here, while the main process re-exports it via `watch/topicMap.ts`.
-// Physically shared placement (rather than a renderer import reaching into
-// `src/main/`) keeps each composite tsconfig project's file list closed
-// over its own include globs -- `tsc -b` (M-15) fails with TS6307
-// otherwise. Import-free of `node:*`/`electron`; every function is a pure
-// string transform.
+// Which query keys each watcher topic invalidates. It lives in `shared/` because the renderer hooks use it and
+// `main/watch/topicMap.ts` re-exports it: a renderer import from `src/main/` breaks `tsc -b` (TS6307).
 
-// ---------------------------------------------------------------------
-// The frozen queryKey vocabulary (ui-port grail's Frozen Hook Surface).
-// Represented as plain string arrays -- the same shape TanStack Query's
-// `queryKey`/`invalidateQueries({queryKey})` uses, so a future panel FRD
-// (D:10-D:15) that adopts a real query-cache library can pass its
-// `invalidateQueries` straight through the `Invalidation` shapes below
-// with zero adaptation.
-// ---------------------------------------------------------------------
+/** The array shape of TanStack Query's `queryKey`, so a real query-cache library could take these as they are. */
 
 export type QueryKey = readonly string[]
 
-/**
- * One row of the RD's normative binding table (R6). Purely descriptive --
- * `queryKeyShape` documents the frozen shape (with its real param names) the
- * way the RD's table does; the executable half is `queryKeysForTopic` below,
- * which every row here has a matching arm in (except `retired`/`nonTopic`
- * rows, which intentionally have none).
- */
+/** A descriptive row; `queryKeysForTopic` is the executable form. */
 export interface BindingRow {
-  /** The frozen queryKey shape, e.g. `"['project', projectId]"`. */
   queryKeyShape: string
-  /** The watcher topic(s) that invalidate it, or `null` for a retired/non-topic row. */
+  /** Null when no watcher topic applies. */
   topic: string | null
   consumingPanel: string
   notes?: string
-  /** `true` for a row the RD marks retired -- no topic fires for it (superseded UI removed). */
+  /** Nothing fires for it: the UI it served is gone. */
   retired?: boolean
-  /** `true` for a row backed by something other than a watcher topic (SessionRegistry, a plain CLI read). */
+  /** Fed by something other than a watcher topic. */
   nonTopic?: boolean
 }
 
-/**
- * The binding table, authored in full and verbatim from the RD's
- * "Requirements #6" table -- every frozen queryKey bound to its topic(s),
- * retired/non-topic rows marked explicitly. This array is the documentation
- * artifact the RD's acceptance criteria calls for; `queryKeysForTopic` below
- * is the same table made executable for `useTopic`.
- */
+/** Every query key and the topic that invalidates it. */
 export const BINDING_TABLE: readonly BindingRow[] = [
   { queryKeyShape: "['projects']", topic: 'knowledge/*', consumingPanel: 'D10', notes: 'any knowledge write' },
   { queryKeyShape: "['project', id]", topic: 'knowledge/{project}/*', consumingPanel: 'D10', notes: 'project-scoped' },
@@ -226,14 +195,7 @@ export const BINDING_TABLE: readonly BindingRow[] = [
   }
 ]
 
-// ---------------------------------------------------------------------
-// Invalidation targets (R6 executable half) -- what `useTopic` (R5) calls
-// on a coalesced event. Two shapes because the frozen queryKey shape isn't
-// always a prefix of the topic's own parametrization (e.g. `report`'s runId
-// sits at index 3, not index 0) -- `predicate` mirrors the same
-// `invalidateQueries({predicate})` escape hatch a real query-cache library
-// exposes, so this stays a drop-in for whichever one a later panel FRD adopts.
-// ---------------------------------------------------------------------
+// A predicate is for keys where the topic's id is not a prefix, such as the run id at index 3 of `report`.
 
 export interface PrefixInvalidation {
   kind: 'prefix'
@@ -242,7 +204,6 @@ export interface PrefixInvalidation {
 
 export interface PredicateInvalidation {
   kind: 'predicate'
-  /** Documents which frozen queryKey shape this predicate targets. */
   queryKeyShape: string
   matches: (queryKey: readonly unknown[]) => boolean
 }
@@ -254,23 +215,8 @@ function prefix(...queryKey: string[]): PrefixInvalidation {
 }
 
 /**
- * The reverse lookup `useTopic` (R5) drives: given a concrete, already-fired
- * topic name, which queryKey(s)/predicate(s) does it invalidate? Implements
- * the ancestor-bubbling rule's *consuming* half -- WatcherService (R1) does
- * the *producing* half by firing every ancestor topic on a write, so a
- * subscriber at any level receives its own `topic:<name>` event and this
- * function only ever needs to resolve the single topic it was asked about,
- * never walk ancestors itself.
- *
- * `file:{path}` topics have no generic row here on purpose -- no row in the
- * binding table above is keyed by `file:{path}` alone (it only appears via
- * `∪` unions on specific entity rows, e.g. `['document', ...]` /
- * `['grail', ...]`), because a bare path cannot be parsed back into which of
- * several same-shaped frozen keys it belongs to (a `.md` under `rds/` vs.
- * `plans/` is only disambiguable by the resolver that built the path in the
- * first place). The panel that opened a `file:{path}` subscription already
- * knows exactly which queryKey it wants invalidated -- `useTopic`'s optional
- * `queryKeys` parameter is exactly this caller-supplied escape hatch (R5).
+ * The keys one fired topic invalidates. The watcher fires every ancestor topic itself, so none are walked here.
+ * `file:` topics match nothing, as a path does not say which key it is: pass `queryKeys` to `useTopic`.
  */
 export function queryKeysForTopic(topic: string): Invalidation[] {
   if (topic === 'knowledge/*') {
@@ -344,9 +290,7 @@ export function queryKeysForTopic(topic: string): Invalidation[] {
       {
         kind: 'predicate',
         queryKeyShape: "['report', epicSlug, featureSlug, runId, reportType]",
-        // `runId` sits at index 3 of the frozen `report` key, not a prefix
-        // position -- the RD's own D11<->D12 join note (report rows live
-        // under `factory/runs/{run}/`, keyed by planning coordinates).
+        // `runId` is at index 3 of the `report` key, so no prefix can match it.
         matches: (key) => key[0] === 'report' && key[3] === runId
       }
     ]
@@ -366,9 +310,5 @@ export function queryKeysForTopic(topic: string): Invalidation[] {
     return [prefix('git', gitMatch[1])]
   }
 
-  // `file:{path}` and anything unrecognized: no table-driven invalidation.
-  // `file:{path}` subscribers pass their own `queryKeys` to `useTopic`;
-  // anything else is an unclassified topic name, which is a caller bug, not
-  // a crash (mirrors R8's "malformed input degrades" discipline).
   return []
 }

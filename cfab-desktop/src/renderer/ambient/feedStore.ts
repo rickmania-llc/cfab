@@ -1,17 +1,5 @@
-// feedStore -- the Zustand client-state store backing the activity-feed
-// (RD d14-ambient-layer R1; handoff §3.3 "Zustand for client state"): the
-// paused flag + pending buffer, the visible item list, the active domain
-// filters, and the follow-mode flag. `ActivityFeed.tsx` is the ONLY
-// consumer that pushes into this store (from its `activity:entry`/
-// `store:reloaded` subscriptions); `FeedHeader.tsx` reads/toggles the
-// filter/follow/pause state; `FeedEntry.tsx` reads/toggles a single item's
-// expanded flag.
-//
-// The feed RENDERS D:4's already-classified, already-coalesced stream --
-// it never classifies or coalesces (Decision 5). This store's own job is
-// purely presentational bookkeeping: what's currently visible, what's
-// buffered while paused, which domains are filtered in, and whether
-// follow-mode should auto-open the next entry.
+// What the activity feed shows: the entries, the buffer filled while paused, the domain filters and follow mode.
+// `useActivityIngest` pushes into it. Entries arrive already classified and coalesced.
 import { create } from 'zustand'
 import type { ActivityEntry } from '../../shared/types/topics'
 
@@ -22,7 +10,7 @@ export const ALL_FEED_DOMAINS: readonly FeedDomain[] = ['knowledge', 'planning',
 export interface FeedEntryItem {
   kind: 'entry'
   id: string
-  /** `null` for a topic none of the four filter chips cover (e.g. a bare `file:`/`source:` topic) -- such an entry is never excluded by the domain filter set. */
+  /** `null` when no filter chip covers the topic; the filters never hide such an entry. */
   domain: FeedDomain | null
   entry: ActivityEntry
 }
@@ -35,7 +23,7 @@ export interface FeedDividerItem {
 
 export type FeedItem = FeedEntryItem | FeedDividerItem
 
-/** Hard cap on the visible + pending buffers combined (per list) -- an activity feed is a live tail, not an unbounded log; a long-running session must not grow this without limit (plan Cross-Cutting Concerns -- Performance, mirroring the `NotificationRecord` bounded-ring discipline R3 applies main-side). */
+/** The visible and the pending list are each capped, so that a long session does not grow without limit. */
 const MAX_BUFFER = 300
 
 let nextItemId = 0
@@ -44,7 +32,7 @@ function makeItemId(prefix: 'entry' | 'divider'): string {
   return `${prefix}-${nextItemId}`
 }
 
-/** Classifies a topic string into a FeedHeader filter domain (component-catalog §9.1's Knowledge/Planning/Factory/Branch chips). `null` for anything the four chips don't cover. */
+/** The filter chip a topic belongs to, or `null`. */
 export function domainForTopic(topic: string): FeedDomain | null {
   if (topic === 'branch') return 'branch'
   if (topic.startsWith('knowledge')) return 'knowledge'
@@ -53,12 +41,11 @@ export function domainForTopic(topic: string): FeedDomain | null {
   return null
 }
 
-/** Builds a `FeedEntryItem` from a raw `activity:entry` payload -- the one place an incoming `ActivityEntry` gets its stable item id + domain classification. */
 export function createFeedEntryItem(entry: ActivityEntry): FeedEntryItem {
   return { kind: 'entry', id: makeItemId('entry'), domain: domainForTopic(entry.topic), entry }
 }
 
-/** Builds a `FeedDividerItem` for the branch-switch boundary (RD R1's BranchDivider). Only inserted on an ACTUAL `active_branch` change (D:14), not a routine same-branch reload. */
+/** The line drawn where the active branch changed. */
 export function createFeedDividerItem(timestamp: number = Date.now()): FeedDividerItem {
   return { kind: 'divider', id: makeItemId('divider'), timestamp }
 }
@@ -76,13 +63,13 @@ interface FeedState {
   activeFilters: ReadonlySet<FeedDomain>
   followMode: boolean
   expandedIds: ReadonlySet<string>
-  /** Queues `item` -- into `items` when live, into `pending` while paused. Returns `true` when it landed live (the caller's cue to run follow-mode auto-open), `false` when buffered. */
+  /** Returns `false` when the item was buffered because the feed is paused. */
   pushItem: (item: FeedItem) => boolean
   setPaused: (paused: boolean) => void
   toggleFilter: (domain: FeedDomain) => void
   setFollowMode: (on: boolean) => void
   toggleExpanded: (id: string) => void
-  /** Test/dev-only reset -- not called by any production path. */
+  /** For tests. */
   reset: () => void
 }
 
@@ -106,8 +93,6 @@ export const useFeedStore = create<FeedState>((set, get) => ({
 
   setPaused: (paused) => {
     if (!paused) {
-      // Resume: flush whatever buffered while paused back to the front of
-      // the visible list, newest-first, then clear the pending buffer.
       set((state) => ({
         paused: false,
         items: trim([...state.pending, ...state.items]),

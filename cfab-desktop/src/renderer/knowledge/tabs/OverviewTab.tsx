@@ -1,7 +1,3 @@
-// OverviewTab PORT (RD d10-knowledge-panels R2) -- a `useDocument(projectId,
-// 'overview.md')` -> `MarkdownViewer`, gated on `!data?.exists || !data.
-// content` -> the `FileQuestion` empty state. Preserves the hardcoded
-// relative-path string + the `exists:false` gate verbatim (RD R2/R6 Notes).
 import { FileQuestion } from 'lucide-react'
 import type { EntityRef } from '../../../shared/entity'
 import { PROJECT_DOCUMENT_HINT } from '../../../shared/projectIndexState'

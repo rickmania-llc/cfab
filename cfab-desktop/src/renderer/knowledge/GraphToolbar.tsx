@@ -1,5 +1,3 @@
-// GraphToolbar (RD d10-knowledge-panels R5, overlay top-right, PORT). Zoom
-// in/out/fit, layout re-run, edge-type filter toggles.
 import { Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { integrationTypeMeta } from './integrationTypes'

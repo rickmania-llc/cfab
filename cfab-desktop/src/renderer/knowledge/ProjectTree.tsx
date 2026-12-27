@@ -1,12 +1,4 @@
-// ProjectTree (RD d10-knowledge-panels R1) -- the three-level tree
-// (NavigatorHeader's SearchField filters this list; ProjectRow owns the
-// Level 2/3 expansion). Filters by project name/id only: each row's
-// components/systems are fetched lazily on expand (`ProjectRow`'s own
-// `useProject` call), so a deeper full-text match over nested entries would
-// require eagerly fetching every project's detail up front -- exactly the
-// "reads direct... panels never poll" discipline this feature otherwise
-// avoids paying for rows the user never expands. Documented narrowing, not
-// a silent omission.
+// The filter matches a project's name and id, not the systems or integrations under it.
 import { FileQuestion } from 'lucide-react'
 import type { Integration, ProjectSummary } from '../../shared/types/knowledge'
 import type { EntityRef } from '../../shared/entity'

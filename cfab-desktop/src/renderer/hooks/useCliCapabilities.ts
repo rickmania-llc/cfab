@@ -1,14 +1,4 @@
-// useCliCapabilities -- a small shared fetch-once wrapper over
-// `cli.capabilities()` (D:5 R5's capability probe). Not part of any domain's
-// ui-port frozen hook surface -- originally authored under
-// `knowledge/hooks/` for D:10's own gating helper (R1's Archive), PROMOTED
-// here (d11-planning-panels R1) since a second domain now needs the exact
-// same probe verbatim (Unarchive/feature-archive/feature-status-set, per
-// the RD's CLI Verb Audit) -- mirrors this feature's `openDocument.ts`/
-// `queryRegistry.ts` promotion precedent rather than a second copy. Fetched
-// once per mount (capability availability is a binary-install-time fact,
-// not a live watcher-driven feed -- no `useTopic` subscription is
-// appropriate here).
+// Reads `cli.capabilities()` once per mount: which verbs exist is fixed by the installed binary, so nothing watches it.
 import { useEffect, useState } from 'react'
 import type { VerbCapabilityMap } from '../../shared/types/cli'
 

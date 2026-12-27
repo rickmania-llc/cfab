@@ -20,13 +20,7 @@ export function ActionsGroup({ query, activeRowId, onRowsChange, onRunAction }: 
     return ACTION_REGISTRY.filter((action) => !needle || action.label.toLowerCase().includes(needle)).map(
       (action) => {
         const entry = action.verb ? capabilities?.[action.verb] : undefined
-        // No capability entry yet (probe still loading, or an entry this
-        // installed binary's `--help` probe hasn't classified) degrades to
-        // "unknown -> available" rather than hiding every action before the
-        // very first probe resolves -- `entry === undefined` while
-        // `capabilities` itself is already loaded means the probe legitimately
-        // found no such verb registered, which the `false` fallback below
-        // still correctly disables.
+        // Until the probe answers, every action counts as available; after that, a verb it does not list is not.
         const available = !action.verb || capabilities === null ? true : (entry?.available ?? false)
         const row: PaletteRow = {
           id: `action:${action.id}`,

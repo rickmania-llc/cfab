@@ -1,20 +1,5 @@
-// CommandPalette (RD d14-ambient-layer R2/R4, component-catalog §2.3;
-// panel-catalog §3; frame 5). The global `Ctrl+Shift+P` overlay -- a
-// Zustand-client (`paletteStore.ts`) modal, never a Dockview panel, never
-// layout-serialized (Decision 6). Owns the SearchInput, the grouped
-// ResultList (Entities/Actions/Sessions), keyboard traversal
-// (↑/↓/Enter/Esc across every visible row, flattened across groups) and
-// the chained-picker state machine (list-picker / name-prompt).
-// (The R2 Perspectives group was removed along with the perspective
-// system -- the workbench has one fixed standard layout now.)
-//
-// Architecture: this file owns ALL keyboard-traversal + chain-state logic;
-// the `groups/*.tsx` components are near-presentational -- each owns
-// its OWN data fetch (Entities' debounced `cli.query`, Actions' filtered
-// `actionRegistry` + `cli.capabilities()`, Sessions' `sessions.list()`)
-// and reports its current row set upward via `onRowsChange`, so this
-// component can maintain ONE flat, navigable row list across all groups
-// without re-deriving any group's own fetch logic itself.
+// The `Ctrl+Shift+P` overlay. This file owns keyboard traversal and the chained pickers; each group fetches its own
+// rows and reports them through `onRowsChange`, so there is one flat list to move through.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { ConfirmDialog, toastCliError, toastCliSuccess } from '../components/shared'
@@ -30,7 +15,7 @@ import { isAgentLaunchModalActive } from '../terminal/modalActive'
 import { useResumeInTerminal } from '../factory/useResumeInTerminal'
 import { toCliToast } from '../cliError'
 
-/** One navigable row -- the shape every group reports upward, and every recent-item / chained-picker row is normalized into, so the traversal logic below never special-cases its source. */
+/** Every source of rows is normalised into this, so traversal treats them alike. */
 export interface PaletteRow {
   id: string
   label: string
@@ -43,23 +28,8 @@ export interface PaletteRow {
 }
 
 /**
- * Shared row renderer -- icon-free by design (each group already renders
- * its own leading glyph inline where one applies); active/destructive/
- * disabled states read uniformly here so every group's rows look and
- * behave identically.
- *
- * R4 keyboard-first note: a palette row is deliberately NOT its own
- * `role=button`/`tabIndex=0` DOM focus stop (the pattern `FeedEntry.tsx`
- * carries for the feed) -- with dozens of rows across four groups, forcing
- * a Tab stop per row would make the palette slower to operate by keyboard,
- * not faster. Instead this follows the standard ARIA combobox/listbox
- * pattern (`CommandPalette.tsx`'s single always-focused `<input
- * role="combobox">` + this `role="option"` + `aria-activedescendant`) --
- * the same technique every mainstream command palette (VS Code's Quick
- * Open, macOS Spotlight) uses. Enter-activation and full no-mouse
- * operability both still hold: the input's own keydown handler is what
- * moves `active` and fires `onActivate`, never a per-row focus/keydown
- * listener.
+ * A row is not a focus stop, which would make dozens of Tab stops: focus stays in the combobox input, which
+ * points at the active row with `aria-activedescendant`.
  */
 export function PaletteRowView({ row, active }: { row: PaletteRow; active: boolean }) {
   return (
@@ -133,12 +103,6 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null)
   const resume = useResumeInTerminal()
 
-  // Global `Ctrl+Shift+P` toggle (D:7's keybinding surface, carried to
-  // D:14) -- a plain `window` keydown listener: not scoped to the dockview
-  // API, so ordinary effect cleanup is StrictMode-safe here and no
-  // `runOncePerInstance` guard is needed (`strictModeGuard.ts`'s doc
-  // comment explains the split). This is the app's ONLY global keybinding
-  // now that D:17 R6 retired the F12 maximize-center binding.
   useEffect(() => {
     function handleKeydown(event: KeyboardEvent): void {
       if (isAgentLaunchModalActive()) return
@@ -156,10 +120,6 @@ export function CommandPalette() {
 
   const topPicker: ChainedPicker | undefined = pickerStack[pickerStack.length - 1]
 
-  // Resets the picker-local filter/prompt text whenever the palette closes
-  // or the chain advances/backs up a level -- a plain reset-on-change
-  // effect (not state derived from props), same class of exception
-  // `ContextMenu.tsx`'s own mount-time focus effect is suppressed for.
   useEffect(() => {
     if (!isOpen) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -225,7 +185,6 @@ export function CommandPalette() {
     usePaletteStore.getState().close()
   }
 
-  // -- Recent items (empty-query state) --
   const recentRows: PaletteRow[] = useMemo(
     () =>
       recentItems.map((item) => {
@@ -250,7 +209,6 @@ export function CommandPalette() {
     [recentItems]
   )
 
-  // -- The top chained-picker's own rows (list mode only; prompt mode has none) --
   const pickerRows: PaletteRow[] = useMemo(() => {
     if (topPicker?.kind !== 'list') return []
     const needle = pickerFilter.trim().toLowerCase()

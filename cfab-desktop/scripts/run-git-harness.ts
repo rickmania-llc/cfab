@@ -1,7 +1,5 @@
-// Exercises GitService against throwaway repositories: a project root inside a larger repo, renames across the
-// root's boundary, awkward file names, untracked directories, a merge conflict, linked and detached worktrees, an
-// unborn branch, refused refs and paths, and output caps. Every repository's .git must be byte-identical after
-// all service calls, which is the read-only guarantee.
+// Runs GitService against throwaway repositories with the awkward cases (a root inside a larger repo, odd file names,
+// a conflict, worktrees, an unborn branch). Each `.git` must be byte-identical afterwards: the service only reads.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'

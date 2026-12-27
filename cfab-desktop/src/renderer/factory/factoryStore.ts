@@ -1,6 +1,5 @@
-// The run monitor's Zustand store: one RunState per open run, updated through named actions. The watcher
-// topic carries no payload, so `useFactoryWebSocket` diffs successive snapshot reads to decide which action
-// fires; every value set here is read fresh from disk, never accumulated from a delta.
+// The run monitor's store: one RunState per open run. The watcher topic carries no payload, so `useFactoryWebSocket`
+// diffs successive snapshot reads; every value set here is read fresh from disk, never accumulated from a delta.
 import { create } from 'zustand'
 import type { LogEntry, RunState, RunStateSnapshot } from '../../shared/types/factory'
 
@@ -9,13 +8,13 @@ export const MAX_LOG_ENTRIES = 500
 export interface FactoryStoreState {
   runs: Record<string, RunState>
   selectedRunId: string | null
-  /** Runs whose first read found no run dir, typically cleaned up after their reports were recorded. */
+  /** Runs whose run dir is gone, typically cleaned up after their reports were recorded. */
   missingRuns: Record<string, true>
   onRunMissing: (runId: string) => void
 
-  /** `run:connected`-equivalent -- the initial (or resubscribe) full snapshot read. Seeds `log: []`/`error: undefined` fresh (a genuinely new watch). */
+  /** A new watch: takes the whole snapshot and starts with an empty log and no error. */
   onRunConnected: (snapshot: RunStateSnapshot) => void
-  /** `run:phase_changed`-equivalent -- sets `phase` (+ appends a visible log entry so the Live Log tab has real content to show for this transition). */
+  /** Sets `phase` and logs the change. */
   onPhaseChanged: (runId: string, phase: string) => void
   /** Sets, never increments, the requirement fields from a fresh re-read. */
   onRequirementUpdated: (
@@ -27,17 +26,17 @@ export interface FactoryStoreState {
       current_requirement_id: number | null
     }
   ) => void
-  /** `run:completed`-equivalent -- absolute-sets every terminal-snapshot field; `current_requirement_id: null` (matches the port's own already-absolute `onRunCompleted`, R3 Notes). */
+  /** Takes every field of the final snapshot and clears the current requirement. */
   onRunCompleted: (runId: string, snapshot: RunStateSnapshot) => void
   /** Sets `RunState.error` and appends a visible Live Log entry. */
   onRunError: (runId: string, error: { message: string; phase?: string }) => void
-  /** Clears `RunState.error`, on a later clean terminal state or on cleanup. */
+  /** Clears `RunState.error`, once the run reads as terminal. */
   clearRunError: (runId: string) => void
-  /** Appends a `LogEntry` to `log`, honoring `MAX_LOG_ENTRIES` (oldest dropped) -- the one place every log-worthy transition funnels through. */
+  /** Appends to `log`, dropping the oldest entry past `MAX_LOG_ENTRIES`. */
   appendLogEntry: (runId: string, entry: LogEntry) => void
 
   setSelectedRunId: (id: string | null) => void
-  /** `ws_connected` means the run's watcher subscription is live; it stays true after the run ends, until the monitor closes. */
+  /** The run's watcher subscription is live. It stays true after the run ends, until the monitor closes. */
   setWsConnected: (runId: string, connected: boolean) => void
   removeRun: (runId: string) => void
 }
@@ -50,7 +49,7 @@ function pushLog(log: readonly LogEntry[], entry: LogEntry): LogEntry[] {
   return log.length >= MAX_LOG_ENTRIES ? [...log.slice(1), entry] : [...log, entry]
 }
 
-/** The fallback `Event` `LogEntry` type (port SOURCE `LiveLogPanel.tsx` L31-35) -- every synthetic entry this store's diff-driven actions append uses it, since none of them is an actual `session:*` message (see the module header). */
+/** Every entry the store writes itself is a plain 'event': none comes from a session stream. */
 function eventLogEntry(content: string): LogEntry {
   return { type: 'event', timestamp: nowIso(), content }
 }

@@ -1,8 +1,3 @@
-// ProjectNode PORT (RD d10-knowledge-panels R5 -- ported near-verbatim).
-// The graph's node visual: a near-square card (status dot + name, slug,
-// branch, live staleness stacked and centered) with default/hover/selected
-// (accent ring) states. The transient entrance highlight (R5's NEW behavior) is a pure
-// CSS animation keyed off `data.entering`.
 import type { NodeProps } from '@xyflow/react'
 import { Handle, Position } from '@xyflow/react'
 import { GitBranch } from 'lucide-react'
@@ -17,8 +12,7 @@ const NODE_WIDTH = 160
 
 export function ProjectNode({ data, selected }: NodeProps<ProjectFlowNode>) {
   const dotColor = statusConfig[data.status]?.color ?? 'var(--cfab-status-neutral)'
-  // The same per-project read the navigator's ProjectRow makes: two CLI
-  // spawns per node on mount and nothing caches them (see `useStaleness`).
+  // Two CLI spawns per node on mount, and nothing caches them.
   const { data: staleness, isLoading: stalenessLoading } = useStaleness(data.projectId)
 
   return (

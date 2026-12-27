@@ -1,7 +1,3 @@
-// uptime (RD d9-terminal-dock R5/R6) -- the live-ticking uptime/duration
-// helper shared by `TerminalStatusRow` (a session's own uptime, R5) and
-// `agents/SessionRow` (uptime + idle duration, R6), so both format
-// durations identically.
 import { useEffect, useState } from 'react'
 
 export function formatDuration(fromMs: number, nowMs: number): string {
@@ -14,7 +10,7 @@ export function formatDuration(fromMs: number, nowMs: number): string {
   return `${seconds}s`
 }
 
-/** Live-ticking `Date.now()`, re-rendered once per second -- just enough resolution for an uptime/idle-duration display, never a per-100ms timer. */
+/** `Date.now()`, updated once a second. */
 export function useNowTick(): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {

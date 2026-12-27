@@ -1,11 +1,3 @@
-// SessionRow (RD d9-terminal-dock R6, component-catalog §7.1). One row per
-// session: agent-type icon, label, state StatusBadge (D:8 -- waiting-for-
-// input is the highest-visual-priority variant; idle shows its duration),
-// uptime, and the row actions via D:8's ContextMenu (Jump to terminal /
-// Open in Command Center -- wired live by D:15 (d15-command-center R7),
-// passing this row's own session id as `sessionRef` so it both opens/
-// focuses W2 AND zooms straight to this session's tile / Kill session
-// behind a ConfirmDialog the parent owns).
 import { useState } from 'react'
 import { MoreVertical } from 'lucide-react'
 import { ContextMenu, StatusBadge, type ContextMenuItem } from '../components/shared'
@@ -18,7 +10,7 @@ import './agents.css'
 export interface SessionRowProps {
   session: SessionInfo
   now: number
-  /** `Date.now()` of this session's last observed `session:state` transition (R6's "idle duration") -- `undefined` until the first one this app session has seen for it. */
+  /** When the state last changed; undefined until the navigator has seen a change. */
   stateSince?: number
   onJump: () => void
   onKillRequest: () => void

@@ -1,28 +1,9 @@
-// TerminalStatusRow (RD d9-terminal-dock R5, component-catalog §7.2; the R4
-// staged-hint host). A slim per-terminal row: cwd, the attached EntityChip
-// (D:8 -- consumed, never redefined), and a live-ticking uptime; also the
-// "press Enter to run" staged-command hint (R4) -- presentation only, the
-// mechanics (visible-not-executed, no trailing newline) are entirely D:6's.
 import type { SessionInfo } from '../../shared/ipc'
 import { EntityChip } from '../components/shared'
 import { attachmentToEntityRef } from './attachmentToEntityRef'
 import { openEntity } from '../workbench/openEntity'
 import { formatDuration, useNowTick } from './uptime'
 import './terminal.css'
-
-// `EntityChip`'s `onOpenEntity` binding (handoff D9: "no router, ever" --
-// internal Dockview navigation only) now goes straight through the shared
-// `openEntity` dispatcher (`workbench/openEntity.ts`) instead of a local
-// no-position `addPanel` call. RD d11-planning-panels' own follow-on note
-// (recorded post-D:10 execution) flags this file's PREVIOUS local `openEntity`
-// as a known carried-over placement bug: a bare `addPanel` with no `position`
-// lands the document in whatever GROUP is currently active -- the left
-// navigator dock, right after a chip click there -- squeezing `epic-detail`
-// to dock width instead of opening it as a center document. Switched here
-// because D:11 takes ownership of `epic-detail`'s real implementation this
-// same feature; every other entity type this row's chip might carry now
-// routes through the shared dispatcher too (rather than degrading to a
-// silent no-op for anything but `epic`).
 
 export interface TerminalStatusRowProps {
   session: SessionInfo

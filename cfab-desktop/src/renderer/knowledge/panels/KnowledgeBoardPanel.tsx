@@ -1,8 +1,4 @@
-// KnowledgeBoardPanel -- the Dockview panel-host wrapper registered at
-// `knowledge-board` (the web-parity Knowledge cards overview; singleton,
-// mirroring `PlanningBoardPanel`'s convention). No params identity; `api`
-// rides along so the board's in-place Graph view can refit on
-// panel-visibility regain, same as the standalone `knowledge-graph` panel.
+// `api` is passed on so the board's graph view can refit when the panel becomes visible again.
 import type { IDockviewPanelProps } from 'dockview-react'
 import { openEntity } from '../../workbench/openEntity'
 import { KnowledgeBoard } from '../KnowledgeBoard'

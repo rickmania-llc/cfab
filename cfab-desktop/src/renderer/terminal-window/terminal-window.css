@@ -1,11 +1,4 @@
-/*
- * Pop-out terminal window styles. Side-effect imported once from
- * `TerminalWindowApp.tsx`, same one-import-per-domain convention as
- * `command-center.css`.
- *
- * Theme tokens come from `tokens.css` and this window's appearance runtime,
- * like every other window; this file declares none of its own.
- */
+/* Pop-out terminal window styles. */
 
 .cfab-tw-app {
   display: flex;
@@ -22,7 +15,7 @@
   color: var(--cfab-muted-foreground);
 }
 
-/* Mirrors `.cfab-terminal-drawer__header`, so the pop-out reads as the drawer's terminal, moved. */
+/* Matches `.cfab-terminal-drawer__header`, so the pop-out reads as the same terminal. */
 .cfab-tw-header {
   display: flex;
   align-items: center;

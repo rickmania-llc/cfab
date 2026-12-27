@@ -1,16 +1,6 @@
 /*
- * project-overview styles (RD d10-knowledge-panels R2; web-parity rework).
- * The page header reuses the shared `.cfab-page-header*` vocabulary
- * (planning.css -- bundled app-wide via panelRegistry's static imports).
- *
- * SCROLL FIX (the D:10 defect): `__tabs` + `__panel` finally give this
- * panel the same chain every planning detail panel has -- the Tabs wrapper
- * takes the remaining panel height (`flex:1; min-height:0`) and each tab
- * panel owns scrolling (`overflow-y:auto`). Without these, `.cfab-tabs`'s
- * automatic minimum height let tall content overflow the panel root, which
- * has no scrollbar and is clipped by dockview's `overflow:hidden` group --
- * Overview/Tech Stack/Systems content below the fold was unreachable, and
- * the embedded Code Map's `height:100%` chain broke both its scrollers.
+ * `__tabs` and `__panel` make each tab scroll itself: dockview clips the panel root, so without them tall content
+ * cannot be reached. The page header classes (`.cfab-page-header*`) are in planning.css.
  */
 
 .cfab-project-overview {
@@ -20,8 +10,6 @@
   min-height: 0;
 }
 
-/* Loading / not-found early returns -- give the bare skeleton/empty-state
-   a padded, scroll-safe home. */
 .cfab-project-overview--state {
   overflow-y: auto;
   padding: 16px 20px;
@@ -50,7 +38,6 @@
   color: var(--cfab-foreground);
 }
 
-/* "Run Systems Agent" -- the web QuickActionButton outline treatment. */
 .cfab-project-overview__agent-button {
   display: inline-flex;
   align-items: center;
@@ -133,7 +120,6 @@
   color: var(--cfab-foreground);
 }
 
-/* StalenessPanel strip -- fixed (never scrolls with the tab body). */
 .cfab-project-overview__staleness {
   padding: 12px 20px 0;
   flex-shrink: 0;
@@ -154,16 +140,11 @@
   padding: 16px 20px;
 }
 
-/* The Code Map tab hosts CodeMapViewer's own two-pane split -- the panel
-   must provide a definite height and no scrolling of its own. */
+/* CodeMapViewer splits and scrolls itself: it needs a definite height and no scrolling here. */
 .cfab-project-overview__panel--flush {
   overflow: hidden;
   padding: 0;
 }
-
-/* ------------------------------------------------------------------ */
-/* StalenessPanel (web-parity port)                                    */
-/* ------------------------------------------------------------------ */
 
 .cfab-staleness-panel {
   border: 1px solid var(--cfab-border);
@@ -227,8 +208,7 @@
 
 .cfab-staleness-panel__body {
   border-top: 1px solid var(--cfab-border);
-  /* The table is informational -- cap it so a many-system project cannot
-     starve the tabs below out of the panel. */
+  /* Capped, so a project with many systems cannot push the tabs out of the panel. */
   max-height: 200px;
   overflow-y: auto;
 }

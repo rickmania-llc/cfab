@@ -1,13 +1,4 @@
-// The D:8 shared-primitives module barrel (RD d8-shared-primitives R1).
-// Every primitive in this feature is imported from here by knowledge,
-// planning, factory, code, chrome, and ambient consumers -- one public
-// surface. Once shipped, every export here is frozen: renaming or removing
-// one is a breaking change to every downstream consumer (D:7, D:9-D:15),
-// not a local refactor (plan Cross-Cutting Concerns -- Backward
-// Compatibility).
-//
-// Side-effect CSS imports load exactly once, however many individual
-// component modules a bundler graph pulls in independently of this barrel.
+// Barrel of the shared components. Importing it also loads their CSS.
 import './tokens.css'
 import './shared.css'
 

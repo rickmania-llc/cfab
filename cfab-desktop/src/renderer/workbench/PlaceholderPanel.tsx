@@ -1,12 +1,4 @@
-// The registry's shared placeholder stub (RD d7-workbench-shell R2,
-// explicit requirement): every panel-type name in `panelRegistry.ts` maps
-// to this ONE component. It renders a neutral empty/loading state and
-// reads only its `params` identity (never live data -- `params` =
-// identity, store = truth, D4) so a restored perspective (R5/R6) has
-// something real to show before the owning feature (D:9-D:15) replaces
-// this stub at the same registry name. Kept in its own file (rather than
-// alongside the registry's non-component exports) so this module exports
-// nothing but the one component.
+// The panel registry's default entry, for a name with no component of its own.
 import type { FC } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 

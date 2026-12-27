@@ -1,20 +1,4 @@
-// StatusBadge + ProgressBadge (RD d8-shared-primitives R1; `statusConfig`
-// extended with the session variants by R2 -- this commit). Relocated
-// from `components/planning/StatusBadge.tsx` (re-implemented, never
-// imported -- Port-Source Facts) into this shared module: `StatusBadge` and
-// `ProgressBadge` are consumed far beyond planning (knowledge staleness,
-// factory runs, the D:7 chrome status bar), so the planning-folder home was
-// wrong (R1). Behavior-preserving move -- same props, same `statusConfig`
-// keys/labels/icons, same "feature+complete -> 'Planned'" relabel, same
-// fallback-to-neutral-pill degrade-gracefully behavior already present in
-// the port.
-//
-// The source's Tailwind utility classes (`text-status-*`/`bg-status-*-bg`)
-// don't exist in this scaffold (pre-flight finding: no Tailwind here) --
-// ported onto the oklch custom-property tokens in `tokens.css` + the
-// `.cfab-badge*`/`.cfab-progress-badge*` classes in `shared.css`
-// instead, preserving every visual state (icon, spin-on-active-status,
-// hover-when-clickable).
+// Status pill and progress bar.
 import type { KeyboardEvent } from 'react'
 import {
   AlertTriangle,
@@ -36,7 +20,7 @@ import {
 } from 'lucide-react'
 import { cx } from './classNames'
 
-/** Entity types a StatusBadge's `type` prop distinguishes (port contract, R1). Session status rendering (R2) doesn't need its own `type` value -- the `status` string alone (`running`/`waiting-for-input`/`idle`) is enough to key `statusConfig`. */
+/** Session statuses need no `type`. */
 export type StatusBadgeEntityType = 'epic' | 'quest' | 'feature' | 'shard' | 'rd' | 'plan'
 
 export interface StatusBadgeProps {
@@ -52,31 +36,14 @@ export interface StatusBadgeProps {
 
 interface StatusConfigEntry {
   label: string
-  /** An oklch custom-property reference (e.g. `var(--cfab-status-active)`), never a raw hex/ad-hoc color (cross-cutting: "style from the oklch token set only"). */
+  /** A `var(--cfab-*)` token, not a raw colour. */
   color: string
   bgColor: string
   icon: LucideIcon
 }
 
-/**
- * The entity-type x status matrix (catalog 3.1). Keys carried verbatim from
- * the verified port source (Port-Source Facts) -- `dev_frd` (purple
- * planning) and `completed_with_findings` (amber factory) both survive this
- * relocation unmodified, per R2's explicit callout. `waiting-for-input` and
- * `idle` (R2) are the only two genuinely NEW keys: `waiting-for-input` is
- * the first hyphenated key in this config (no hyphenated keys existed in
- * the port), the warning family, and deliberately the most saturated/most
- * urgent-reading status of all (the D:9 agents rows / D:7 chrome session
- * affordance / D:15 Command Center tiles all key off it to flag a session
- * needing attention); `idle` reuses the existing -neutral family verbatim
- * (a muted/neutral treatment -- no new hue needed). `running` already
- * existed (green/active) and doubles as the session `running` treatment --
- * no new entry for it.
- */
-// `statusConfig` is deliberately co-located with StatusBadge and re-exported
-// from the frozen module barrel (index.ts) as part of D:8's public surface --
-// relocating it purely to satisfy fast-refresh would churn that surface for a
-// dev-experience-only rule. Knowingly suppressed per QC triage guidance.
+/** `waiting-for-input` is meant to look the most urgent: it flags a session that needs the user. */
+// Exported beside the component, which fast refresh does not like.
 // eslint-disable-next-line react-refresh/only-export-components
 export const statusConfig: Record<string, StatusConfigEntry> = {
   // Epic statuses
@@ -109,7 +76,7 @@ export const statusConfig: Record<string, StatusConfigEntry> = {
   paused: { label: 'Paused', color: 'var(--cfab-status-waiting)', bgColor: 'var(--cfab-status-waiting-bg)', icon: PauseCircle },
   unknown: { label: 'Unknown', color: 'var(--cfab-status-neutral)', bgColor: 'var(--cfab-status-neutral-bg)', icon: CircleDashed },
 
-  // Session statuses (R2 -- the only two genuinely new keys)
+  // Session statuses
   'waiting-for-input': {
     label: 'Waiting for input',
     color: 'var(--cfab-status-waiting)',
@@ -122,13 +89,7 @@ export const statusConfig: Record<string, StatusConfigEntry> = {
     bgColor: 'var(--cfab-status-neutral-bg)',
     icon: PauseCircle
   },
-  // R-I2 (d16-desktop-punch-list, D:15 F4 / D:8 gap): a dead session (its
-  // `SessionState`, `shared/ipc.ts`) previously had no distinct variant --
-  // unknown statuses fall to `NEUTRAL_FALLBACK` below, indistinguishable
-  // from a genuinely unrecognized status string. `Square` (a stop-icon
-  // convention) + the muted-foreground color (distinct from `idle`'s
-  // neutral-family PauseCircle, distinct from `failed`'s error-red XCircle)
-  // makes a dead Command Center tile visually identifiable at a glance.
+  // Without its own entry an exited session would look like an unrecognized status.
   exited: {
     label: 'Exited',
     color: 'var(--cfab-muted-foreground)',
@@ -137,7 +98,6 @@ export const statusConfig: Record<string, StatusConfigEntry> = {
   }
 }
 
-/** Statuses that spin their icon (port behavior, carried verbatim). */
 const SPIN_STATUSES = new Set(['researching', 'in_progress', 'running'])
 
 const NEUTRAL_FALLBACK: StatusConfigEntry = {
@@ -156,13 +116,10 @@ export function StatusBadge({
   clickable = false,
   label: labelOverride
 }: StatusBadgeProps) {
-  // Degrade gracefully: an unrecognized status never crashes -- it falls
-  // back to a neutral pill labeled with the raw status string (port
-  // behavior, preserved verbatim).
+  // An unrecognized status becomes a neutral pill with the raw string.
   const config = statusConfig[status] ?? { ...NEUTRAL_FALLBACK, label: status }
 
-  // Features with status "complete" display as "Planned" (plans are done,
-  // not yet executed) -- port behavior, preserved verbatim.
+  // A complete feature is planned but not yet executed.
   const label = labelOverride ?? (type === 'feature' && status === 'complete' ? 'Planned' : config.label)
   const Icon = config.icon
   const isClickable = clickable || Boolean(onClick)
@@ -200,7 +157,7 @@ export interface ProgressBadgeProps {
   variant?: 'default' | 'executed' | 'dev_frd'
 }
 
-/** Solid fill for a complete bar; a 60%-alpha `color-mix` over the same token for an in-progress bar (the port's own `/60` Tailwind opacity modifier, ported onto CSS's native `color-mix()`). */
+/** Executed and dev FRD bars are 60% opaque until complete; the default bar changes colour instead. */
 function progressBarColor(variant: 'default' | 'executed' | 'dev_frd', isComplete: boolean): string {
   if (variant === 'executed') {
     return isComplete

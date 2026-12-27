@@ -1,18 +1,5 @@
-/*
- * The ambient-layer styles (RD d14-ambient-layer). Plain CSS classes (this
- * scaffold has no Tailwind, per D:8's own pre-flight finding) -- co-located
- * with `src/renderer/ambient/`, side-effect imported once from
- * `ActivityFeed.tsx`/`CommandPalette.tsx`/`NotificationBell.tsx` (every
- * component below renders as one of their descendants). Every color value
- * is a `var(--cfab-*)` token reference, never an ad-hoc hex/rgb literal.
- *
- * Grows one section per requirement, each section header naming the RD
- * requirement it backs.
- */
+/* Colours are theme tokens only, never literals. */
 
-/* ------------------------------------------------------------------ */
-/* R1 -- ActivityFeed / FeedHeader / FeedEntry / BranchDivider          */
-/* ------------------------------------------------------------------ */
 .cfab-activity-feed {
   display: flex;
   flex-direction: column;
@@ -205,9 +192,6 @@
   white-space: nowrap;
 }
 
-/* ------------------------------------------------------------------ */
-/* R2/R4 -- CommandPalette overlay + grouped ResultList + row states    */
-/* ------------------------------------------------------------------ */
 .cfab-palette-overlay {
   position: fixed;
   inset: 0;
@@ -325,9 +309,6 @@
   flex-shrink: 0;
 }
 
-/* ------------------------------------------------------------------ */
-/* R3 -- NotificationBell (fills D:7's status-bar slot)                 */
-/* ------------------------------------------------------------------ */
 .cfab-bell {
   position: relative;
   display: flex;

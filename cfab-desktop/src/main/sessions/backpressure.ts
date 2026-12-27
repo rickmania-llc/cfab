@@ -1,14 +1,5 @@
-// Application-level, ACK-based flow control (RD d6-session-core R3; plan
-// pin 8) -- interactive views govern, observers never gate. `webContents.
-// send`/MessagePort give no OS-level backpressure, so the renderer's own
-// `write(chunk, cb)` callback accumulates processed chars and acks every
-// >= `CharCountAckSize`; main tracks `unacked = sent - acked` PER
-// INTERACTIVE VIEW and calls `pty.pause()`/`pty.resume()` at the VS Code
-// watermarks (real OS-pty socket backpressure).
-//
-// The hard invariant `CharCountAckSize <= LowWatermarkChars` is asserted at
-// construction (a correctness trap per the RD's own Notes, not a tuning
-// knob) -- never just documented and hoped for.
+// ACK-based flow control for one pty, since `webContents.send` gives no backpressure: the renderer acks what it
+// has processed, and the pty is paused while any interactive view is too far behind.
 
 import { CHAR_COUNT_ACK_SIZE, HIGH_WATERMARK_CHARS, LOW_WATERMARK_CHARS } from '../../shared/ipc'
 
@@ -18,22 +9,8 @@ export interface BackpressureCallbacks {
 }
 
 /**
- * Tracks `unacked` bytes-sent-minus-chars-acked PER interactive viewId for
- * one session, and calls `onPause`/`onResume` at the VS Code watermarks.
- * Deliberately never fed a passive view's sent/ack counts -- "observers
- * never gate" (RD R3) is enforced by the *caller* (`SessionRegistry`/
- * `sinks.ts`) simply never calling `recordSent`/`recordAck` for a passive
- * view, not by a role check inside this class. With zero interactive
- * views tracked, `maxUnacked` is 0 (below every watermark), so "no
- * interactive view attached -> never pause" holds by construction.
- *
- * Unit note: main never decodes PTY output (R2's "bytes stay bytes"), so
- * `recordSent`'s count is the raw byte length flushed to that view, used
- * as this ledger's proxy for the VS Code constants' "chars sent" side --
- * the renderer's own ack count is whatever it computes from its decode.
- * Both watermarks and the ack granularity are nominal units of the same
- * ledger, so the pause/resume behavior holds regardless of an exact
- * byte-vs-UTF16-char equivalence.
+ * The caller (`sinks.ts`) records interactive views only: a passive view never acks, so it would pause the pty.
+ * Both sides count bytes, although the limits are named `_CHARS`.
  */
 export class InteractiveBackpressureTracker {
   private readonly callbacks: BackpressureCallbacks
@@ -41,6 +18,7 @@ export class InteractiveBackpressureTracker {
   private paused = false
 
   constructor(callbacks: BackpressureCallbacks) {
+    // A larger ack step could leave an unacked rest above the low mark, and the pty paused for good.
     if (CHAR_COUNT_ACK_SIZE > LOW_WATERMARK_CHARS) {
       throw new Error(
         `CharCountAckSize (${CHAR_COUNT_ACK_SIZE}) must be <= LowWatermarkChars (${LOW_WATERMARK_CHARS}) -- violating this invariant can wedge the pty permanently (RD R3).`
@@ -53,14 +31,13 @@ export class InteractiveBackpressureTracker {
     return this.paused
   }
 
-  /** Records bytes flushed to an interactive view. Never call this for a passive view -- that is precisely how "observers never gate" would be violated. */
+  /** Never call this for a passive view: observers must not be able to pause the pty. */
   recordSent(viewId: number, byteLength: number): void {
     const next = (this.unackedByView.get(viewId) ?? 0) + byteLength
     this.unackedByView.set(viewId, next)
     this.evaluate()
   }
 
-  /** Records an interactive view's `session:ack(id, n)` (RD R3). */
   recordAck(viewId: number, n: number): void {
     if (!this.unackedByView.has(viewId)) return
     const current = this.unackedByView.get(viewId) ?? 0
@@ -68,7 +45,7 @@ export class InteractiveBackpressureTracker {
     this.evaluate()
   }
 
-  /** Stops tracking a detached/demoted interactive view -- its contribution to `maxUnacked` disappears, which can itself trigger a resume (a session with multiple interactive views pauses when ANY crosses the high watermark; removing the one holding it there can release the pty). */
+  /** A removed view no longer counts, which may resume the pty. */
   detachView(viewId: number): void {
     this.unackedByView.delete(viewId)
     this.evaluate()

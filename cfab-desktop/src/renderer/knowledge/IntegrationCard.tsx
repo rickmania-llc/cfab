@@ -1,11 +1,4 @@
-// IntegrationCard (RD d10-knowledge-panels R4 -- a light MOD over the
-// current N-project-buttons card, catalog §4.4 form). Two project
-// `EntityChip`s (D:8) joined by a direction glyph + an integration type tag
-// + a one-line description, over the `Integration` shape from
-// `useIntegrations()`/`useIntegration()`. Renders every project past the
-// first two as trailing chips (never silently dropped) -- the RD's own
-// wireframe only shows the two-project case, this is the graceful
-// extension for an N>2 integration.
+// The header card of an integration: its projects as chips (all of them, also past two), type and description.
 import type { EntityRef } from '../../shared/entity'
 import type { Integration } from '../../shared/types/knowledge'
 import { EntityChip } from '../components/shared'

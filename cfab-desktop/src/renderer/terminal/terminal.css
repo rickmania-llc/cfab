@@ -1,16 +1,4 @@
-/*
- * The terminal-domain styles (RD d9-terminal-dock; re-homed by
- * d17-universe-tabs R5).
- * Plain CSS classes (pre-flight finding, carried from D:8: this scaffold has
- * no Tailwind) -- co-located with `src/renderer/terminal/`, side-effect
- * imported from `TerminalDrawer.tsx` (the always-mounted host since D:17 R5
- * re-homed the terminal out of dockview) and from `TerminalView.tsx`/
- * `TerminalStatusRow.tsx` -- same convention as `shared/index.ts` importing
- * `tokens.css`+`shared.css`.
- *
- * Grows one section per requirement, each section header naming the RD
- * requirement it backs (shared.css's own convention).
- */
+/* Terminal view and drawer styles. */
 
 .cfab-terminal-view {
   width: 100%;
@@ -21,15 +9,6 @@
   padding: 4px;
 }
 
-/* ------------------------------------------------------------------ */
-/* D:9 R3 remnants KEPT after the D:17 R5 re-home: the "process exited"   */
-/* bar and the Command Center button moved hosts (TerminalTabStrip ->     */
-/* TerminalDrawer) unchanged, so their rules move with them. Everything   */
-/* else in the retired R8/R3 sections -- the panel shell, the tab strip,  */
-/* the per-session tabs and their dots, the view stack, the empty-dock    */
-/* spawn button -- went with the components that owned them (the rail's   */
-/* own dot rules live in `workbench/chrome.css`).                         */
-/* ------------------------------------------------------------------ */
 .cfab-terminal-cc-button {
   display: flex;
   align-items: center;
@@ -87,9 +66,6 @@
   background: var(--cfab-muted);
 }
 
-/* ------------------------------------------------------------------ */
-/* R5 -- TerminalStatusRow (cwd, EntityChip, uptime) + R4 staged hint    */
-/* ------------------------------------------------------------------ */
 .cfab-terminal-status-row {
   display: flex;
   align-items: center;
@@ -125,15 +101,7 @@
   color: var(--cfab-primary);
 }
 
-/* ------------------------------------------------------------------ */
-/* D:17 R5 -- TerminalDrawer (the plain-chrome bottom drawer that        */
-/* replaced the bottom edge dock and its tab bar). One terminal at a     */
-/* time: a header (label + Command Center + Pop out + Kill + minimize),  */
-/* the TerminalView, the exited bar, and the status row -- no tab strip  */
-/* anywhere.                                                             */
-/* The top-edge sash's own rules live beside the activity panel's in     */
-/* `workbench/chrome.css`, since the two are one affordance in two axes. */
-/* ------------------------------------------------------------------ */
+/* The drawer's resize sash is styled in `workbench/chrome.css`, beside the activity panel's. */
 .cfab-terminal-drawer {
   display: flex;
   flex-direction: column;

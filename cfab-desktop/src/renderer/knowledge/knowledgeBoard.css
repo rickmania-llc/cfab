@@ -1,11 +1,3 @@
-/*
- * knowledge-board styles -- the web-parity Knowledge cards overview
- * (`KnowledgePage` port): header, container-responsive project-card grid,
- * and the stacked integrations section. Mirrors `planningBoard.css`'s
- * layout conventions (container-driven `auto-fill`/`minmax` grids with
- * `min-width: 0` card guards -- see that file's comments).
- */
-
 .cfab-knowledge-board {
   display: flex;
   flex-direction: column;
@@ -64,8 +56,7 @@
   gap: 24px;
 }
 
-/* Graph view fills the body edge-to-edge -- ReactFlow owns its own
-   panning; the board must not scroll around it. */
+/* ReactFlow pans the graph itself, so the board must not scroll around it. */
 .cfab-knowledge-board__body--graph {
   overflow: hidden;
   padding: 0;
@@ -77,10 +68,6 @@
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 12px;
 }
-
-/* ------------------------------------------------------------------ */
-/* ProjectCard                                                          */
-/* ------------------------------------------------------------------ */
 
 .cfab-knowledge-project-card {
   display: flex;
@@ -188,7 +175,6 @@
   margin-top: 4px;
 }
 
-/* Web: `bg-status-executed-bg text-status-executed` Update pill button. */
 .cfab-knowledge-project-card__update {
   display: inline-flex;
   align-items: center;
@@ -211,10 +197,6 @@
   opacity: 0.6;
   cursor: default;
 }
-
-/* ------------------------------------------------------------------ */
-/* Integrations section + IntegrationListCard                           */
-/* ------------------------------------------------------------------ */
 
 .cfab-knowledge-board__integrations {
   border-top: 1px solid var(--cfab-border);
@@ -291,8 +273,6 @@
   color: var(--cfab-foreground);
 }
 
-/* Web type-pill palette: WebSocket purple / REST API blue / gRPC green /
-   Messaging orange; unknown types fall back to muted. */
 .cfab-integration-list-card__type {
   font-size: 0.6875rem;
   padding: 2px 8px;

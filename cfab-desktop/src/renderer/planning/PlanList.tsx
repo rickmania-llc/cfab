@@ -1,13 +1,3 @@
-// PlanList (RD d11-planning-panels R6 -- PORT, component-catalog §5.8;
-// web-parity containment rework). Mirrors the web `PlanList`: whole-row
-// toggle buttons, CheckCircle/Circle status icon, plan name, then an inert
-// "From: {rd_slug}" line + "{stories} stories" chip + "Executed" chip, and
-// the "(x/y complete)" list header. Selection stays LIFTED to the
-// `feature-detail` panel host (serialized into Dockview params, OQ9
-// Decision 1) -- but this component no longer opens anything itself: the
-// selected plan renders in feature-detail's own split pane (with its path
-// bar), never a separate Dockview tab. The linked-RD chip is inert text for
-// web parity (the RDs tab is one click away in the same panel).
 import { BookOpen, CheckCircle, Circle, ListChecks } from 'lucide-react'
 import type { PlanSummary } from '../../shared/types/planning'
 import { EmptyState } from '../components/shared'

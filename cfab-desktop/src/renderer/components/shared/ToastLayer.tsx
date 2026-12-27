@@ -1,10 +1,4 @@
-// ToastLayer (RD d8-shared-primitives R8, catalog 2.7; NEW -- no direct
-// port). A bottom-right transient stack: CLI action results, CLI errors
-// (rendered human-readably from D:5's structured payload with a Details
-// expander -- never a raw JSON dump), and watcher warnings. Mounts ONCE
-// near the app root (a D:2/D:7 host concern for placement); any component
-// raises a toast via the `toast(...)` API in `useToast.ts` without prop-
-// drilling.
+// The bottom-right toast stack, mounted once. Raise a toast with `toast()` from `useToast.ts`.
 import { useEffect } from 'react'
 import { AlertTriangle, CheckCircle, Info, X, type LucideIcon } from 'lucide-react'
 import { dismissToast, useToastStore, type ToastRecord, type ToastVariant } from './useToast'
@@ -18,8 +12,7 @@ const VARIANT_ICON: Record<ToastVariant, LucideIcon> = {
 }
 
 function ToastItem({ record }: { record: ToastRecord }) {
-  // Auto-dismiss (with the manual dismiss button below always available) --
-  // `durationMs: 0` opts a toast out of auto-dismiss entirely.
+  // `durationMs: 0` keeps the toast until it is dismissed.
   useEffect(() => {
     if (record.durationMs <= 0) return
     const timer = window.setTimeout(() => dismissToast(record.id), record.durationMs)

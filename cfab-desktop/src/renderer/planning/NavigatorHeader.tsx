@@ -1,8 +1,3 @@
-// NavigatorHeader (RD d11-planning-panels R1) -- "Planning" title +
-// SearchField (D:8 -- local tree filter, distinct from the global palette)
-// + StatusFilter (D:8 -- the two-mode active|archived toggle) + toolbar
-// (open Board -> R2; open Graph -> R3; New Epic -> R-F1,
-// d16-desktop-punch-list).
 import { LayoutGrid, Plus, Waypoints } from 'lucide-react'
 import { SearchField, StatusFilter, toastCliError, type StatusFilterMode } from '../components/shared'
 import { openPlanningBoardPanel, openPlanningGraphPanel } from '../workbench/openEntity'
@@ -23,10 +18,7 @@ function toMessage(err: unknown): string {
 export function NavigatorHeader({ filter, onFilterChange, statusFilter, onStatusFilterChange }: NavigatorHeaderProps) {
   const openTerminal = useOpenTerminal()
 
-  // R-F1: stages a `/cfab-planner` "create epic" session -- mirrors
-  // `EpicDetail.tsx`'s own `handleNewQuest`/`handleNewFeature` pattern
-  // (the RD's named pattern to copy), minus an `attachment` (a NEW epic
-  // has nothing to attach to yet).
+  // No `attachment`: a new epic has nothing to attach to yet.
   function handleNewEpic(): void {
     void openTerminal({
       agentType: 'planner',

@@ -24,7 +24,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true,
-    /* D:7: perspectives/*.json are imported directly by panelRegistry/PerspectiveSwitcher. */
+    /* The default layout is imported as JSON. */
     "resolveJsonModule": true,
 
     /* Path aliases -- renderer process (web runtime), shares src/shared/ */
@@ -34,6 +34,7 @@
       "@shared/*": ["./src/shared/*"]
     }
   },
+  /* Each folder below src/renderer is named here; a new one has to be added. */
   "include": [
     "src/renderer/src/**/*.ts",
     "src/renderer/src/**/*.tsx",
@@ -41,49 +42,24 @@
     "src/renderer/hooks/**/*.tsx",
     "src/renderer/workbench/**/*.ts",
     "src/renderer/workbench/**/*.tsx",
-    /* D:8: the shared primitives module -- a sibling of hooks/workbench
-       directly under src/renderer/ (not src/renderer/src/), matching the
-       convention those two directories already established. */
     "src/renderer/components/**/*.ts",
     "src/renderer/components/**/*.tsx",
-    /* D:9: the terminal dock + agents-navigator modules -- two more flat
-       domain directories directly under src/renderer/, same convention. */
     "src/renderer/terminal/**/*.ts",
     "src/renderer/terminal/**/*.tsx",
     "src/renderer/agents/**/*.ts",
     "src/renderer/agents/**/*.tsx",
-    /* D:10: the knowledge panels -- another flat domain directory directly
-       under src/renderer/, same convention as terminal/agents (D:9). */
     "src/renderer/knowledge/**/*.ts",
     "src/renderer/knowledge/**/*.tsx",
-    /* D:11: the planning panels -- another flat domain directory directly
-       under src/renderer/, same convention as knowledge (D:10). */
     "src/renderer/planning/**/*.ts",
     "src/renderer/planning/**/*.tsx",
-    /* D:12: the factory panels -- another flat domain directory directly
-       under src/renderer/, same convention as planning (D:11). */
     "src/renderer/factory/**/*.ts",
     "src/renderer/factory/**/*.tsx",
-    /* D:13: the code panels -- another flat domain directory directly
-       under src/renderer/, same convention as factory (D:12). Added at the
-       R6 registry gate, once every other requirement's own files existed to
-       include. */
     "src/renderer/code/**/*.ts",
     "src/renderer/code/**/*.tsx",
-    /* D:14: the ambient layer (activity-feed, command palette,
-       NotificationBell) -- another flat domain directory directly under
-       src/renderer/, same convention as code (D:13). */
     "src/renderer/ambient/**/*.ts",
     "src/renderer/ambient/**/*.tsx",
-    /* D:15: the Command Center (W2) renderer tree -- another flat domain
-       directory directly under src/renderer/, same convention as ambient
-       (D:14). Its own renderer-entry root (main.tsx) lives here too, a
-       sibling of src/renderer/src/main.tsx (W1's own entry). */
     "src/renderer/command-center/**/*.ts",
     "src/renderer/command-center/**/*.tsx",
-    /* The pop-out terminal-window renderer tree -- another flat domain
-       directory directly under src/renderer/ with its own entry root
-       (main.tsx), same convention as command-center. */
     "src/renderer/terminal-window/**/*.ts",
     "src/renderer/terminal-window/**/*.tsx",
     "src/renderer/artifacts/**/*.ts",

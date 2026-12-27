@@ -1,13 +1,3 @@
-// RDList (RD d11-planning-panels R6 -- PORT, component-catalog §5.8;
-// web-parity containment rework). Mirrors the web `RDList`: whole-row
-// toggle buttons (click selects, click-again deselects), CheckCircle/Circle
-// status icon, RD name, scope/layer chips, and the "(x/y complete)" list
-// header. Selection stays LIFTED to the `feature-detail` panel host
-// (serialized into Dockview params, OQ9 Decision 1) -- but this component
-// no longer opens anything itself: the selected RD renders in
-// feature-detail's own split pane, never a separate Dockview tab. The
-// desktop-only linked-plan chip is dropped for web parity (the Plans tab's
-// "From:" chip carries the same join the other direction).
 import { CheckCircle, Circle, FileText, Layers } from 'lucide-react'
 import type { RDSummary } from '../../shared/types/planning'
 import { EmptyState } from '../components/shared'

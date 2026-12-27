@@ -1,9 +1,3 @@
-// GraphToolbar (RD d11-planning-panels R3, overlay top-right; PORT of the
-// knowledge-graph chrome pattern). Zoom in/out/fit + layout re-run. No
-// edge-type filter here (unlike `knowledge/GraphToolbar.tsx`) -- this
-// graph's only edge kind is the single quest->feature dependency (R3's node/
-// edge model), so a per-type filter toggle would have exactly one row;
-// documented scope narrowing, not an omission.
 import { Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import './planningGraph.css'

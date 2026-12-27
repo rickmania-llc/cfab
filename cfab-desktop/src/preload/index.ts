@@ -95,10 +95,7 @@ if (startupAppearance) {
   }
 }
 
-// The single bundled preload (RD R2). `window.cfab` is the ONLY global
-// this file adds -- no ad-hoc `ipcRenderer`, no raw fs paths outside
-// main-resolved roots. Everything the renderer can reach lives on this one
-// object, typed against `src/shared/ipc.ts`.
+// `window.cfab` is the only global added: no raw `ipcRenderer`. Members are thin invokes into `main/ipc` handlers.
 const bridge: CfabBridge = {
   settings: {
     get: (): Promise<Settings> => ipcRenderer.invoke(IPC_CHANNELS.settingsGet),
@@ -128,15 +125,11 @@ const bridge: CfabBridge = {
     openTerminalWindow: (sessionId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.windowsOpenTerminalWindow, sessionId)
   },
-  // store.* (D:3, this feature) -- backed by StoreReader's ipcMain.handle
-  // registrations (storeHandlers.ts). Every method is a thin invoke
-  // pass-through; no ad-hoc ipcRenderer calls, no direct fs access.
   store: {
     getProjects: (): Promise<ProjectListResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.storeGetProjects),
     getProject: (id: string): Promise<Project | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.storeGetProject, id),
-    // D:10 addition -- see `StoreApi`'s doc comment (`src/shared/ipc.ts`).
     getCodeMapTree: (projectId: string): Promise<CodeMapTreeResponse | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.storeGetCodeMapTree, projectId),
     getDocument: (projectId: string, docPath: string): Promise<DocumentResponse> =>
@@ -169,7 +162,6 @@ const bridge: CfabBridge = {
       ipcRenderer.invoke(IPC_CHANNELS.storeGetEpicExportData, slug),
     getQuest: (epicSlug: string, questSlug: string): Promise<Quest | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.storeGetQuest, epicSlug, questSlug),
-    // D:11 addition -- see `StoreApi`'s doc comment (`src/shared/ipc.ts`).
     getGrail: (epicSlug: string, questSlug: string): Promise<GrailDocument> =>
       ipcRenderer.invoke(IPC_CHANNELS.storeGetGrail, epicSlug, questSlug),
     getShard: (epicSlug: string, questSlug: string, shardSlug: string): Promise<ShardDocument | null> =>
@@ -201,9 +193,6 @@ const bridge: CfabBridge = {
     getStoreStatus: (): Promise<ManifestCheckResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.storeGetStoreStatus)
   },
-  // watch.* (RD d4-watcher-topics, R4/R8) -- backed by WatcherService's
-  // ipcMain.handle registrations (watchHandlers.ts). Thin invoke
-  // pass-throughs, same as every other bridge member.
   watch: {
     subscribe: (topic: string, opts?: SourceSubscribeOptions): Promise<string> =>
       ipcRenderer.invoke(IPC_CHANNELS.watchSubscribe, topic, opts),
@@ -212,10 +201,6 @@ const bridge: CfabBridge = {
     status: (): Promise<WatcherStatus> => ipcRenderer.invoke(IPC_CHANNELS.watchStatus),
     refresh: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.watchRefresh)
   },
-  // cli.* (RD d5-cli-invoker, R5) -- backed by CliInvoker's ipcMain.handle
-  // registrations (cliHandlers.ts). Thin invoke pass-throughs, same as
-  // every other bridge member; the `cli:progress` push (R9) rides the
-  // generic `events.on` mechanism below, not a dedicated method here.
   cli: {
     mutate: <V extends CliMutateVerb>(verb: V, args: CliMutateArgsMap[V]): Promise<CliResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.cliMutate, verb, args),
@@ -234,20 +219,13 @@ const bridge: CfabBridge = {
     configSetOverride: (projectId: string, path: string): Promise<CliResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.cliConfigSetOverride, projectId, path)
   },
-  // sessions.* (RD d6-session-core, R9) -- backed by SessionRegistry's
-  // ipcMain.handle registrations (sessionHandlers.ts). Thin invoke
-  // pass-throughs, same as every other bridge member; `session:data`/
-  // `session:state` push rides the generic `events.on` mechanism below,
-  // same as `cli:progress`.
   sessions: {
     spawn: (args: SessionSpawnArgs): Promise<SessionInfo> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsSpawn, args),
     list: (): Promise<SessionInfo[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsList),
     write: (id: string, data: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsWrite, id, data),
-    // ARG ORDER PINNED: (cols, rows) -- see SessionsApi.resize's doc
-    // comment. This pass-through never flips anything; the {rows,cols} ->
-    // (cols,rows) adapter lives upstream, in the (not-yet-built) D:9 hook.
+    // (cols, rows): swapped arguments silently transpose the terminal.
     resize: (id: string, cols: number, rows: number): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsResize, id, cols, rows),
     kill: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsKill, id),
@@ -260,26 +238,17 @@ const bridge: CfabBridge = {
     ack: (id: string, n: number): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionAck, id, n),
     killAll: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsKillAll)
   },
-  // layout.* (RD d7-workbench-shell R5) -- backed by LayoutStore's
-  // ipcMain.handle registrations (layoutHandlers.ts). Thin invoke
-  // pass-throughs, same as every other bridge member.
   layout: {
     save: (name: string, state: WorkbenchSessionState): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.layoutSave, name, state),
     load: (name: string): Promise<WorkbenchSessionState> => ipcRenderer.invoke(IPC_CHANNELS.layoutLoad, name)
   },
-  // source.* (RD d13-code-panels R1/R2 seam) -- backed by
-  // `SourceRootReader`'s `ipcMain.handle` registrations (`codeHandlers.ts`).
-  // Thin invoke pass-through, same as every other bridge member.
   source: {
     listDir: (root: string, relPath: string): Promise<SourceEntry[] | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.sourceListDir, root, relPath),
     readFile: (root: string, relPath: string): Promise<SourceFileReadResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.sourceReadFile, root, relPath)
   },
-  // diff.* (RD d13-code-panels R4) -- backed by `diffArtifactLoader.ts`'s
-  // `ipcMain.handle` registration (`codeHandlers.ts`). Thin invoke
-  // pass-through, same as every other bridge member.
   diff: {
     loadArtifact: (diffArtifactPath: string, runRef?: string): Promise<DiffLoadResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.diffLoadArtifact, diffArtifactPath, runRef),
@@ -307,22 +276,13 @@ const bridge: CfabBridge = {
     drift: (root: string, commit: string, branch: string): Promise<GitDrift> =>
       ipcRenderer.invoke(IPC_CHANNELS.gitDrift, root, commit, branch)
   },
-  // notifications.* (RD d14-ambient-layer R3) -- backed by
-  // NotificationService's ipcMain.handle registrations
-  // (notificationHandlers.ts). Thin invoke pass-throughs, same as every
-  // other bridge member; `notification:fired`/`notification:navigate` push
-  // ride the generic `events.on` mechanism below, same as `cli:progress`.
   notifications: {
     list: (): Promise<NotificationRecord[]> => ipcRenderer.invoke(IPC_CHANNELS.notificationsList),
     markSeen: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.notificationsMarkSeen)
   },
-  // app.* (R-A1, d16-desktop-punch-list) -- the quit-confirm round-trip's
-  // one invoke channel. `quit:requested` (main->renderer) rides the
-  // generic `events.on` mechanism below, same as `cli:progress`.
   app: {
     confirmQuit: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.appConfirmQuit)
   },
-  // `system:changed` rides the generic `events.on` below.
   system: {
     getInfo: (): Promise<SystemInfo> => ipcRenderer.invoke(IPC_CHANNELS.systemGetInfo),
     recheck: (): Promise<SystemInfo> => ipcRenderer.invoke(IPC_CHANNELS.systemRecheck),

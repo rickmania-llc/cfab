@@ -92,7 +92,6 @@ export interface FactoryRunListResponse {
   runs: FactoryRunSummary[]
 }
 
-/** Optional filter for `store.getRuns` (RD API Surface table). */
 export interface RunsFilter {
   status?: RunStatus
 }

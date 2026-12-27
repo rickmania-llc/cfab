@@ -25,14 +25,14 @@ import type { FeatureDetailTab } from '../planning/FeatureDetail'
 import type { EpicDetailTab, EpicFeaturesView } from '../planning/EpicDetail'
 import type { ProjectOverviewTabKey } from '../knowledge/ProjectOverview'
 
-/** `project-overview` panel identity (D:10 R2; web-parity rework) -- `tab`/`systemSlug` are the panel-local view state, serialized for restore AND writable via `openDocument`'s `navigate` merge (a `system` EntityRef re-points an already-open overview at its Systems drill-down). */
+/** `tab` and `systemSlug` are view state: saved for restore, and set through `navigate` by a `system` ref. */
 export interface ProjectOverviewPanelParams {
   projectId: string
   tab?: ProjectOverviewTabKey
   systemSlug?: string | null
 }
 
-/** `code-map-viewer` panel identity (D:10 R3; web-parity rework) -- `selectedPath` is the panel-local selection, serialized for restore and writable via `navigate` (a `code-map-node` EntityRef re-points an already-open viewer). */
+/** `selectedPath` is view state, set through `navigate` by a `code-map-node` ref. */
 export interface CodeMapViewerPanelParams {
   projectId: string
   selectedPath?: string
@@ -42,21 +42,14 @@ export interface IntegrationDetailPanelParams {
   integrationId: string
 }
 
-/** `epic-detail` panel identity (RD d11-planning-panels R4; web-parity rework) -- `tab`/`featuresView` are the panel-local view state, serialized for restore via the same stateless write-through convention as quest/feature detail. */
+/** `tab` and `featuresView` are view state, saved for restore. */
 export interface EpicDetailPanelParams {
   epic: string
   tab?: EpicDetailTab
   featuresView?: EpicFeaturesView
 }
 
-/**
- * `quest-detail` panel identity (RD R5; web-parity containment rework) --
- * `tab`/`selectedShard` are the panel-local view state (OQ9 Decision 1),
- * serialized so they restore on reopen/perspective-restore AND writable via
- * `openDocument`'s `navigate` merge: a shard/grail EntityRef re-points an
- * already-open quest panel at that inner view (the web `?tab=` equivalent)
- * instead of minting a separate `markdown-viewer` tab.
- */
+/** `tab` and `selectedShard` are view state: saved for restore, and set through `navigate` by grail and shard refs. */
 export interface QuestDetailPanelParams {
   epic: string
   quest: string
@@ -64,7 +57,7 @@ export interface QuestDetailPanelParams {
   selectedShard?: string | null
 }
 
-/** `feature-detail` panel identity (RD R6; web-parity containment rework) -- the panel-local view state (OQ9 Decision 1): active tab + the RD/plan/run/report-type selections, serialized for restore and writable via `navigate` (rd/plan/report EntityRefs re-point an open feature panel). */
+/** The tab and selections are view state: saved for restore, and set through `navigate` by rd, plan and report refs. */
 export interface FeatureDetailPanelParams {
   epic: string
   feature: string
@@ -91,7 +84,7 @@ export interface RoadmapDetailPanelParams {
   itemsFilter?: RoadmapItemsFilter
 }
 
-/** `planning-board` panel identity (RD R2) -- a singleton tab (mirrors `knowledge-graph`'s own no-per-instance-identity precedent), `epicFilter` seeds the navigator's "Open Board filtered to the epic" context-menu action (R1). */
+/** A singleton tab; `epicFilter` opens the board filtered to one epic. */
 export interface PlanningBoardPanelParams {
   epicFilter?: string
 }
@@ -104,17 +97,11 @@ export interface MarkdownDocumentPanelParams {
   >
 }
 
-/** `run-monitor` panel identity (RD d12-factory-panels R2/R7) -- a factory run addressed by `run_id` alone. */
 export interface RunMonitorPanelParams {
   runId: string
 }
 
-/**
- * Opens (or activates, if already open) the center-document panel `ref`
- * resolves to, via the shared `openDocument` helper (which owns the
- * center-placement rule). A no-op for an entity type no landed feature owns
- * yet, or when the dock isn't mounted.
- */
+/** Opens the center document of `ref`; does nothing for a type with no panel, or before the dock is mounted. */
 export function openEntity(ref: EntityRef): void {
   const api = useWorkbenchStore.getState().dockviewApi
   if (!api) return
@@ -125,10 +112,7 @@ export function openEntity(ref: EntityRef): void {
       openDocument(api, { id: `project-overview:${ref.ref.project}`, component: 'project-overview', params, title: ref.ref.project })
       return
     }
-    // Web-parity containment (same doctrine as the planning cases below): a
-    // system lives INSIDE its project's overview -- the ref re-points an
-    // already-open overview at the Systems drill-down via the `navigate`
-    // merge instead of only focusing the tab.
+    // A system is shown inside its project's overview.
     case 'system': {
       const navigate: Partial<ProjectOverviewPanelParams> = { tab: 'systems', systemSlug: ref.ref.slug }
       const params: ProjectOverviewPanelParams = { projectId: ref.ref.project, ...navigate }
@@ -192,12 +176,6 @@ export function openEntity(ref: EntityRef): void {
       })
       return
     }
-    // Web-parity containment (the cfab-ui layout doctrine): quest and
-    // feature are the LOWEST-level entities that get their own Dockview tab.
-    // Everything beneath them -- grail/shard under a quest, rd/plan/report
-    // under a feature -- routes INTO the parent panel via the `navigate`
-    // param merge (the web `?tab=` deep-link equivalent), never into a
-    // separate `markdown-viewer` tab.
     case 'grail': {
       const navigate: Partial<QuestDetailPanelParams> = { tab: 'grail' }
       const params: QuestDetailPanelParams = { epic: ref.ref.epic, quest: ref.ref.quest, ...navigate }
@@ -278,10 +256,6 @@ export function openEntity(ref: EntityRef): void {
     case 'run-artifact':
       openRunArtifact(api, ref.ref)
       return
-    // R-B3 (d16-desktop-punch-list): the diff route every producer (the
-    // factory diff chip, Reports diff rows) shares -- opens the D:13
-    // `diff-viewer` document panel, reconstructing via
-    // `src/main/code/diffArtifactLoader.ts`.
     case 'diff': {
       const params: DiffViewerPanelParams = {
         diffArtifactPath: ref.ref.diffArtifactPath,
@@ -329,26 +303,11 @@ function openRunArtifact(api: DockviewApi, ref: RunArtifactRef): void {
   })
 }
 
-/**
- * R-B1 (d16-desktop-punch-list): "Open source" (`ProjectOverview`'s "Open
- * source root", `CodeMapViewer`'s "Open source") pre-scopes the
- * `code-navigator` left-dock panel to `projectId` and activates it. Not an
- * `onOpenEntity` target -- a code-map node's `path` is always a SOURCE
- * DIRECTORY (`buildCodeMapNode`, main-side, recurses directories only,
- * never individual files), so "open the referenced source" means "browse
- * this project's real source tree from its resolved root," not open one
- * guessed file in the D:13 code viewer. `pendingCodeRoot`
- * (`workbenchStore.ts`) is the one-shot handoff `CodeNavigator` consumes on
- * mount/update to pre-select this root via the same `store.resolveSourceRoot`
- * C5 joiner its own RootPicker flow already uses.
- */
+/** Shows the project's source tree in the Code universe: code-map paths are directories, so there is no one file. */
 export function openProjectSourceRoot(projectId: string): void {
   const { dockviewApi: api, setPendingCodeRoot } = useWorkbenchStore.getState()
   if (!api) return
-  // D:17 R1/R3: switching to the Code UNIVERSE (not just its navigator)
-  // restores Code's own center tab set alongside the navigator; the
-  // `pendingCodeRoot` one-shot handoff is unchanged, and is set BEFORE the
-  // switch so `CodeNavigator` sees it on its very first render.
+  // Set before the switch, so CodeNavigator sees it on its first render.
   setPendingCodeRoot(projectId)
   switchUniverse(api, 'code')
 }
@@ -381,40 +340,19 @@ export function openSourceCitation(
   })
 }
 
-/**
- * Opens (or activates) the singleton `knowledge-board` panel -- the
- * web-parity Knowledge cards overview (project grid + integrations list,
- * the desktop analogue of the web's `/knowledge` page), mirroring
- * `openPlanningBoardPanel`'s singleton convention.
- */
+/** The Knowledge overview: project cards and integrations. */
 export function openKnowledgeBoardPanel(): void {
   const api = useWorkbenchStore.getState().dockviewApi
   if (!api) return
   openDocument(api, { id: 'knowledge-board', component: 'knowledge-board', params: {}, title: 'Knowledge' })
 }
 
-/**
- * Opens (or activates) the single global `knowledge-graph` panel (D:10 R1's
- * NavigatorHeader toolbar button; R5 marks it floatable/maximizable). Not
- * an `onOpenEntity` target -- the graph isn't a single entity's document --
- * so this is its own small helper rather than a fabricated `EntityRef`.
- */
 export function openKnowledgeGraphPanel(): void {
   const api = useWorkbenchStore.getState().dockviewApi
   if (!api) return
-  // `knowledge-graph` is an ALWAYS_RENDER panel, so `openDocument` applies
-  // `renderer:'always'` automatically (the imperative-open counterpart of the
-  // serialized-perspective policy) -- @xyflow needs a real size for fitView.
   openDocument(api, { id: 'knowledge-graph', component: 'knowledge-graph', params: {}, title: 'Knowledge Graph' })
 }
 
-/**
- * Opens (or activates) the singleton `planning-board` panel (RD R1's
- * navigator toolbar / R2's ViewToggle target). `epicFilter` seeds the
- * board's StatusFilter/scope when opened from a specific epic's context
- * menu ("Open Board filtered to the epic", R1) -- omitted for the plain
- * toolbar open.
- */
 export function openPlanningBoardPanel(epicFilter?: string): void {
   const api = useWorkbenchStore.getState().dockviewApi
   if (!api) return
@@ -422,11 +360,8 @@ export function openPlanningBoardPanel(epicFilter?: string): void {
   openDocument(api, { id: 'planning-board', component: 'planning-board', params, title: 'Planning Board' })
 }
 
-/** Opens (or activates) the singleton `planning-graph` panel (RD R1/R2's ViewToggle target; R3 marks it floatable/maximizable). */
 export function openPlanningGraphPanel(): void {
   const api = useWorkbenchStore.getState().dockviewApi
   if (!api) return
-  // `planning-graph` is an ALWAYS_RENDER panel (panelRegistry.ts) -- same
-  // `renderer:'always'` reasoning as `openKnowledgeGraphPanel` above.
   openDocument(api, { id: 'planning-graph', component: 'planning-graph', params: {}, title: 'Planning Graph' })
 }

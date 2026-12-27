@@ -1,15 +1,3 @@
-// EpicRow (RD d11-planning-panels R1, component-catalog §5.1 -- Level 1 of
-// the PlanningTree). Mountain icon + epic name + mini StatusBadge + a
-// pulsing RunningAgentIndicator (sourced from `sessions.list()` attachment-
-// filtered on the epic-slug equivalent -- severance item 2, never the
-// retired agent store). Opens `epic-detail` via `onOpenEntity` (R8);
-// expands into QuestRow/FeatureRow children (fetched via `useEpic`, lazily
-// rendered only while expanded, mirroring `knowledge/ProjectRow.tsx`'s own
-// precedent). The context menu offers Open / Open Board filtered / Open
-// planner session here (staged, visible-not-executed) / Archive-Unarchive
-// (ConfirmDialog + `cli.mutate`, Unarchive disabled-with-tooltip while
-// D:1-pending) / Delete (disabled while agents are attached, else
-// ConfirmDialog).
 import { useState, type MouseEvent as ReactMouseEvent } from 'react'
 import {
   Archive,
@@ -169,9 +157,7 @@ export function EpicRow({ epic, sessions, capabilities, roadmaps, roadmapsAvaila
 
   return (
     <div className="cfab-planning-row cfab-planning-row--epic">
-      {/* Web-parity click model (consistent with QuestRow/FeatureRow):
-          single click on the row OPENS the epic (and expands it); only the
-          chevron toggles expansion without opening. */}
+      {/* A click on the row opens the epic and expands it; only the chevron toggles without opening. */}
       <button
         type="button"
         className="cfab-planning-row__header"

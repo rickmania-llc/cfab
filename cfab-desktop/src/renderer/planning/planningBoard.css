@@ -1,10 +1,3 @@
-/*
- * The planning-board panel styles (RD d11-planning-panels R2). Plain CSS
- * classes (no Tailwind in this scaffold). EpicCard's content model is kept
- * EXACTLY per the RD -- these classes are a straight visual port of the
- * web `EpicCard`/`EpicList`, not a restyle.
- */
-
 .cfab-planning-board {
   display: flex;
   flex-direction: column;
@@ -32,9 +25,6 @@
   flex: 1;
 }
 
-/* R-F1 (d16-desktop-punch-list) -- mirrors `epicDetail.css`'s own
-   `.cfab-epic-detail__toolbar button` treatment (the New Quest/New
-   Feature staged-command buttons this affordance's own pattern copies). */
 .cfab-planning-board__new-epic {
   display: flex;
   align-items: center;
@@ -85,8 +75,7 @@
   padding: 12px;
 }
 
-/* Graph view fills the body edge-to-edge -- ReactFlow owns its own
-   scrolling/panning, so the board must not scroll around it. */
+/* The graph pans and zooms itself, so the board must not scroll around it. */
 .cfab-planning-board__body--graph {
   overflow: hidden;
   padding: 0;
@@ -94,11 +83,8 @@
 
 .cfab-epic-list {
   display: grid;
-  /* `auto-fill` + `minmax` is CONTAINER-responsive: it fits as many ~300px
-     columns as the board's own width allows. The old viewport `@media`
-     overrides forced 2/3 columns based on the WINDOW width, which overflowed
-     the narrower center panel (a 3rd card clipped + a horizontal scrollbar).
-     Fixed width columns keyed off the panel, not the window. */
+  /* Columns follow the panel's width: a viewport media query follows the window and would overflow the narrower
+     center panel. */
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 12px;
 }
@@ -112,8 +98,7 @@
   border-radius: 8px;
   background: var(--cfab-card);
   cursor: pointer;
-  /* Grid-item guard: without this, `min-width: auto` lets nowrap content
-     inflate the track past its `minmax` bound (see epicDetail.css). */
+  /* Without this, `min-width: auto` lets nowrap content push the card past its grid track. */
   min-width: 0;
   transition:
     border-color 120ms ease,
@@ -121,8 +106,6 @@
     background 400ms ease;
 }
 
-/* Web-parity hover: half-strength primary border + a primary-tinted
-   shadow (`hover:border-primary/50 hover:shadow-lg hover:shadow-primary/5`). */
 .cfab-epic-card:hover {
   border-color: color-mix(in oklch, var(--cfab-primary) 50%, transparent);
   box-shadow: 0 4px 14px color-mix(in oklch, var(--cfab-primary) 8%, transparent);
@@ -151,22 +134,15 @@
 .cfab-epic-card__name {
   flex: 1;
   min-width: 0;
-  /* Two-line clamp (the `line-clamp-2` idiom from planning.css's shard
-     titles): a long title wraps to a second line before ellipsizing
-     instead of truncating on one. */
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-weight: 600;
-  /* Web parity: card titles are foreground-colored semibold, larger than
-     the body rows (`text-lg font-semibold` on the retired card). */
   font-size: 0.9375rem;
   color: var(--cfab-foreground);
 }
 
-/* The web's icon-led progress rows: Compass beside the quest badge, a
-   Lightbulb beside the stacked feature badges. */
 .cfab-epic-card__progress-row {
   display: flex;
   align-items: flex-start;

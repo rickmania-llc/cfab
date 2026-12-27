@@ -11,19 +11,8 @@ import { mergeAppearance, normalizeAppearance, validateAppearance } from '../sha
 import { normalizeLegacyClaudeArgs } from './sessions/legacyClaudeArgs'
 
 /**
- * Persists user settings -- cfab-dir override, notification policy, and
- * waiting-detection thresholds (RD R5) -- to a JSON file in the app's
- * `userData` directory (`settings.json`), separate from WindowManager's
- * window-state.json (R4): geometry is window-lifecycle state, this is
- * user preference.
- *
- * Creates the file with `DEFAULT_SETTINGS` on first read. `set()` merges
- * a partial patch onto the current settings and persists atomically
- * (write to a temp file, then rename) so a crash mid-write never
- * corrupts the settings file. `scrollbackRingSize` (D:6 RD R10) and the
- * `waitingDetectionThresholds.promptPatterns` set (D:6 RD R5) extend the
- * originally-seeded three keys -- downstream features (D:15's
- * notifications) add further keys as they need them.
+ * User settings in `userData/settings.json`, created with the defaults on first read. Changes are applied one at a
+ * time and written to a temp file that is renamed over it, so a crash cannot leave half a file.
  */
 export class SettingsStore {
   private readonly filePath: string
@@ -94,8 +83,7 @@ export class SettingsStore {
         try {
           listener(snapshot)
         } catch {
-          // A renderer broadcast failure cannot turn a durable mutation into
-          // a reported settings failure or poison the serialized queue.
+          // The change is already on disk, so a failing listener must not report it as failed.
         }
       }
       return snapshot
@@ -311,10 +299,7 @@ export class SettingsStore {
   }
 
   private async persist(settings: Settings): Promise<void> {
-    // Per-call unique tmp suffix (symmetry with WindowManager): guards
-    // the shared-tmp-path race if two `set()` calls ever overlap.
-    // `seq` is read synchronously before any await so concurrent calls
-    // get distinct suffixes.
+    // A tmp path per write, so two writes can never rename each other's file away.
     const seq = this.persistSeq++
     await mkdir(dirname(this.filePath), { recursive: true })
     const tmpPath = `${this.filePath}.${seq}.tmp`

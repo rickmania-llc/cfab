@@ -1,11 +1,4 @@
-/*
- * SystemsTab styles (RD d10-knowledge-panels R2; web-parity rework) -- the
- * web `SystemsTab` card grid (icon-tile cards, two-line description clamp,
- * Entry Points block, "View Documentation →" footer) + the in-place
- * SystemDetail. Scrolling is owned by project-overview's `__panel`
- * container -- nothing here declares its own overflow. The padding the old
- * grid carried moves to that panel too.
- */
+/* No overflow rules here: the project overview's `__panel` scrolls and pads. */
 
 .cfab-systems-tab {
   display: flex;
@@ -40,8 +33,7 @@
   background: var(--cfab-card);
   cursor: pointer;
   color: var(--cfab-foreground);
-  /* Grid-item guard against long nowrap entry-point paths inflating the
-     track (same trap the planning card grids hit). */
+  /* Without this, long nowrap entry-point paths widen the grid track. */
   min-width: 0;
   transition:
     border-color 120ms ease,
@@ -130,8 +122,6 @@
   font-size: 0.6875rem;
   color: var(--cfab-muted-foreground);
 }
-
-/* SystemDetail (in-place drill-down). */
 
 .cfab-system-detail {
   display: flex;

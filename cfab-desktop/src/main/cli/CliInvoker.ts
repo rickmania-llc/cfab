@@ -1,14 +1,5 @@
-// CliInvoker (RD d5-cli-invoker R1/R4/R5) -- the sole main-process gateway
-// for every `~/.cfab` mutation this app performs. Orchestrates the pieces
-// landed by earlier steps: resolves the store root (same SettingsStore
-// cfab-dir override + `CFAB_DIR` convention D:3/D:4 already use),
-// builds typed argv via `verbMap.ts`, spawns via `spawn.ts` (the ONE
-// `child_process` call site), routes `mutate` through `queue.ts`'s
-// one-writer FIFO while `query`/`listBranches`/`capabilities` bypass it
-// entirely, and maps every outcome to a typed result via `envelope.ts` --
-// never a throw. The renderer reaches this exclusively through the typed
-// `window.cfab.cli.*` preload surface (`cliHandlers.ts` + `preload/
-// index.ts`); no other main-process code spawns `cfab`.
+// The app's `cfab` calls for the renderer and main: writes run one at a time, reads run beside them, and a failed
+// command comes back as a typed result instead of a throw.
 
 import { randomUUID } from 'node:crypto'
 import { spawnCfab } from './spawn'
@@ -40,22 +31,13 @@ import type { ContextOverviewData, ContextStatusData } from './contextTypes'
 import type { CliProjectListEntry } from './projectTypes'
 import { isEpicArg, isFeatureArg, isRoadmapSlug } from '../../shared/roadmap/roadmapIds'
 
-/**
- * Upper bound (ms) for a warm mutation or a keyword-mode query (RD R6 C8:
- * ~140-180ms warm profile, ~2.8x headroom under the 500ms budget) -- well
- * short of the deep-search budget below, so a hung keyword-path spawn is
- * reaped promptly rather than blocking behind semantic/hybrid's worst case.
- */
+/** Bound for a quick call (a write, a keyword search, a read view), which normally takes well under a second. */
 const WARM_OP_TIMEOUT_MS = 10_000
 
 /** Bounds a hung long-running verb (a branch switch or fork, an export or an import) so it cannot wedge the queue. */
 const LONG_OP_TIMEOUT_MS = 600_000
 
-/**
- * Upper bound (ms) for a non-typeahead deep search (RD R6: semantic/hybrid
- * cold-loads the embedding model at ~3.6s/spawn) -- generous enough that a
- * legitimate cold semantic/hybrid call is never mistaken for a hang.
- */
+/** Semantic and hybrid search load the embedding model on every call, which takes seconds, so they get longer. */
 const DEEP_SEARCH_TIMEOUT_MS = 15_000
 
 /** `setup --check` reads every deployed file; a slow disk must not be mistaken for a hang. */
@@ -64,15 +46,9 @@ export const SETUP_RUN_TIMEOUT_MS = LONG_OP_TIMEOUT_MS
 export const SETUP_PROGRESS_MESSAGE = 'Setting up CFAB for this account'
 
 export interface CliInvokerDeps {
-  /** Resolves the current store root -- called fresh on every invocation, mirroring StoreReader/WatcherService's own `getCfabDir` convention so a live `SettingsStore.set({cfabDirOverride})` takes effect on the very next call, no restart needed. */
+  /** Read on every call, so a changed store directory setting applies without a restart. */
   getCfabDir: () => Promise<string>
-  /**
-   * Long-op interim state for the StatusBar spinner (RD R9). CliInvoker
-   * never reaches into a renderer/window registry itself; the caller
-   * (`main/index.ts`) wires this to `cliHandlers.ts`'s `broadcastCliProgress`.
-   * Omit to run with no progress emission (e.g. the contract harness, which
-   * has no renderer to spin a spinner for).
-   */
+  /** Start and end of long commands, for the status bar's spinner. */
   onProgress?: (payload: CliProgressPayload) => void
   /** Runs after a successful `branch switch`: the switch moves the store symlink, which the manifest watch cannot observe by itself. */
   onBranchSwitched?: () => Promise<void>
@@ -115,7 +91,7 @@ export class CliInvoker {
     })
   }
 
-  /** `cli.mutate` (R4: serialized, one writer at a time, submission order). */
+  /** Writes run one at a time, in the order they were asked for. */
   async mutate<V extends CliMutateVerb>(verb: V, args: CliMutateArgsMap[V]): Promise<CliResult> {
     return this.queue.enqueue(() => this.runMutate(verb, args))
   }
@@ -163,26 +139,13 @@ export class CliInvoker {
   }
 
   /**
-   * `cli.query` (R4: concurrent, never serialized behind a write).
-   *
-   * R6 HARD typeahead gate: `opts.allowDeepSearch` must be explicitly
-   * `true` for `opts.mode` to take effect at all -- omitted/`false` FORCES
-   * `--mode keyword` regardless of what `mode` says, so a typeahead call
-   * site structurally cannot reach `semantic`/`hybrid` (~3.6s/spawn) no
-   * matter what it passes. This is enforced here, on the trusted
-   * main-process side, not left to renderer-side caller discipline.
+   * Runs beside writes. `mode` applies only with `allowDeepSearch`, else it is `keyword`: the other modes take
+   * seconds per call, so a typeahead must not reach them by accident.
    */
   async query(q: string, opts: CliQueryOpts = {}): Promise<QueryResult> {
     const cfabDir = await this.deps.getCfabDir()
     const mode = opts.allowDeepSearch ? (opts.mode ?? 'keyword') : 'keyword'
-    // W2: build the options FIRST, then place the free-text query LAST after
-    // a `--` end-of-options sentinel. Typed-args discipline (R1) already
-    // prevents *shell* interpretation, but Click still parses a leading-`-`
-    // positional (a palette/deep-search query like `-foo` or `--verbose`) as
-    // an *option*, degrading a literal-text search to a USAGE_ERROR instead
-    // of searching for that text. Verified against the installed binary:
-    // `cfab search --mode keyword -- --foo` searches the literal "--foo"
-    // (ok:true), where `cfab search --foo` returns a USAGE_ERROR (exit 5).
+    // The text goes last, after `--`: otherwise a query like `-foo` is read as an option and is a usage error.
     const argv = ['search', '--mode', mode]
     if (opts.project) argv.push('--project', opts.project)
     if (opts.docType) argv.push('--doc-type', opts.docType)
@@ -196,25 +159,14 @@ export class CliInvoker {
     return toQueryResult(raw, 'search')
   }
 
-  /** `cli.listBranches` (R4: concurrent). */
   async listBranches(): Promise<BranchInfo[]> {
     const cfabDir = await this.deps.getCfabDir()
     return fetchBranches(cfabDir)
   }
 
   /**
-   * `cli.capabilities` (R5: concurrent) -- the runtime verb-availability
-   * probe, memoized as a shared promise. Capability availability is a
-   * binary-install-time fact (`useCliCapabilities`'s own contract), yet the
-   * probe costs 58 concurrent `--help` spawns (~1.3s of saturated cores) --
-   * un-memoized, every consumer mount re-paid that in full. Memoizing the
-   * PROMISE (not the resolved map) also dedups concurrent first callers
-   * onto one in-flight probe. Keyed on the resolved cfabDir so a live
-   * `cfabDirOverride` change still re-probes on the next call (the
-   * `getCfabDir` convention above); a rejected probe is evicted so the
-   * next call retries instead of caching the failure for the app's
-   * lifetime. A CLI reinstall while the app runs is NOT detected -- the
-   * map refreshes on relaunch, consistent with "install-time fact".
+   * Which verbs the installed `cfab` has. A probe starts one `--help` process per verb, so it is memoized per store
+   * directory and shared by concurrent callers. A failed probe is retried; a reinstalled CLI shows after a restart.
    */
   async capabilities(): Promise<VerbCapabilityMap> {
     const cfabDir = await this.deps.getCfabDir()
@@ -230,25 +182,14 @@ export class CliInvoker {
     return probe.promise
   }
 
-  /**
-   * Read-only `validate` call (R7), never enqueued (it never mutates).
-   * Standalone convenience for a caller that wants a raw drift snapshot.
-   */
+  /** Read-only `validate`; never queued. */
   async runValidate(): Promise<ValidateResult> {
     const cfabDir = await this.deps.getCfabDir()
     const raw = await this.spawn(['validate'], { cfabDir })
     return toValidateResult(raw, 'validate')
   }
 
-  /**
-   * Optional validate-diff-not-gate helper (R7): runs `validate` before and
-   * after a mutation and returns the NEW issues the write introduced
-   * (never treating pre-existing drift as caused by this write). `result.
-   * ok` is ALWAYS the mutation's own envelope (`this.mutate`'s outcome) --
-   * `driftDelta` is a separate, purely advisory signal that never feeds
-   * back into it. Not a mandated flow (C7 makes a self-check unnecessary);
-   * provided for a caller that wants the advisory anyway.
-   */
+  /** Runs a mutation between two `validate` calls. `driftDelta` lists the new issues and never changes `result`. */
   async validateAroundMutation<V extends CliMutateVerb>(
     verb: V,
     args: CliMutateArgsMap[V]
@@ -259,27 +200,14 @@ export class CliInvoker {
     return { result, driftDelta: diffValidateIssues(before, after) }
   }
 
-  /**
-   * Read-only `context status` call (R-C1, d16-desktop-punch-list) -- the
-   * per-project git-commit-behind freshness source `getStaleness`
-   * (`loaders/knowledge.ts`) maps into the app's frozen `StalenessResponse`
-   * shape. Never enqueued (never mutates), mirrors `runValidate`'s
-   * standalone convention.
-   */
+  /** Read-only `context status`: each project's commits behind. Never queued. */
   async getContextStatus(): Promise<DataResult<ContextStatusData>> {
     const cfabDir = await this.deps.getCfabDir()
     const raw = await this.spawn(['context', 'status'], { cfabDir })
     return toDataResult<ContextStatusData>(raw, 'context status')
   }
 
-  /**
-   * Read-only `context overview --with-staleness` call (R-C1) -- the
-   * per-SYSTEM staleness source `getStaleness` folds into
-   * `StalenessResponse.systems`. A separate spawn from `getContextStatus`
-   * (the CLI has no single verb returning both project- and system-level
-   * freshness together); acceptable here since `getStaleness` is a
-   * project-overview-open read, never a poll.
-   */
+  /** Read-only staleness per system. The CLI has no one verb for this and `context status` together. */
   async getContextOverviewStaleness(): Promise<DataResult<ContextOverviewData>> {
     const cfabDir = await this.deps.getCfabDir()
     const raw = await this.spawn(['context', 'overview', '--with-staleness'], { cfabDir })
@@ -336,14 +264,7 @@ export class CliInvoker {
     return this.mutate('config override set', { projectId, path })
   }
 
-  /**
-   * Read-only `list projects` call (R-H1, d16-desktop-punch-list) -- the
-   * CLI-resolved project root allow-list `SourceWatcherManager`/
-   * `OpenFileWatcherManager` (`main/watch/sourceWatcher.ts`) validate a
-   * watch/file-watch request's `root`/`absolutePath` against, tightening
-   * the pre-R-H1 "any existing absolute directory outside the store"
-   * interim guard. Never enqueued (never mutates).
-   */
+  /** Read-only `list projects`; the resolved paths are the allowlist for renderer-supplied source roots. */
   async listProjects(): Promise<DataResult<CliProjectListEntry[]>> {
     const cfabDir = await this.deps.getCfabDir()
     const raw = await this.spawn(['list', 'projects'], { cfabDir })

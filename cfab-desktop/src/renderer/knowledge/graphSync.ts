@@ -1,13 +1,4 @@
-// graphSync (RD d10-knowledge-panels R5 -- the pure reconciler, "the single
-// largest risk in an otherwise-mechanical feature"). `(currentNodes,
-// desiredNodes) -> nextNodes` (+ the edge equivalent): diffs by identity
-// (project id / edge id), inserts added nodes at a non-overlapping grid
-// slot with a transient entrance-highlight flag, PRESERVES the existing
-// `position` of updated nodes (never resets a user's pan/drag), and drops
-// removed nodes + their incident edges. A pure function -- no I/O, no
-// `@xyflow/react` state hooks -- so it is independently reasoned about
-// (Notes for Implementation: "were the testing posture different, unit-
-// testable").
+// Pure functions that turn projects and integrations into graph nodes and edges.
 import type { Node, Edge } from '@xyflow/react'
 import type { GraphNodePosition } from '../../shared/ipc'
 import type { Integration, ProjectSummary } from '../../shared/types/knowledge'
@@ -18,16 +9,16 @@ export interface ProjectNodeData extends Record<string, unknown> {
   displayName: string
   status: string
   branch: string
-  /** Bookkeeping only (never rendered) -- the grid slot this node was originally assigned, so a later re-sync's "next free slot" never collides with (or reflows) an existing node. */
+  /** The grid slot counted out at creation, so a later node takes a higher one. Not rendered. */
   gridIndex: number
-  /** Transient -- true only for the render cycle right after this node was added, driving the CSS entrance-highlight; cleared by `KnowledgeGraph`'s own timer, never re-set by a later reconcile of the SAME node. */
+  /** Set when a node is added and cleared by `KnowledgeGraph`'s timer; drives the entrance highlight. */
   entering: boolean
 }
 
 export type ProjectFlowNode = Node<ProjectNodeData, 'projectNode'>
 
 export interface IntegrationEdgeData extends Record<string, unknown> {
-  /** Every integration linking this project pair (store order). An edge is one per PAIR, never one per integration, so parallel links never draw as indistinguishable overlapping curves. */
+  /** Every integration between this pair: one edge per pair, so parallel links do not draw over each other. */
   integrations: Integration[]
 }
 
@@ -43,15 +34,7 @@ function gridPositionForIndex(index: number): { x: number; y: number } {
   return { x: col * GRID_COL_WIDTH, y: row * GRID_ROW_HEIGHT }
 }
 
-/**
- * Diffs `current` against `desired` (`ProjectSummary[]`, R6's
- * `useProjects()`) by project id: added projects land at their remembered
- * position when `seedPositions` has one, else at a fresh non-overlapping
- * grid slot, with `entering:true`; updated projects merge fresh `data` but
- * keep their existing `position` verbatim (a user's pan/drag, persisted by
- * ReactFlow's own `onNodesChange`, is never reset); a project no longer in
- * `desired` is simply not carried forward (removed).
- */
+/** Known projects keep their position; new ones take their remembered position or the next grid slot. */
 export function reconcileProjectNodes(
   current: readonly ProjectFlowNode[],
   desired: readonly ProjectSummary[],
@@ -70,13 +53,8 @@ export function reconcileProjectNodes(
           displayName: project.display_name,
           status: project.status,
           branch: project.branch,
-          // PRESERVE the transient flag -- `KnowledgeGraph`'s 1.4s timer is
-          // its ONLY clearer (the `entering` doc-comment's contract). One
-          // store index operation fires several watcher ticks (project dir
-          // + projects.json), so a second reconcile lands within ~100ms of
-          // the add; hard-setting `false` here wiped the flag before the
-          // entrance highlight ever painted (found via e2e: a 100ms-cadence
-          // class timeline never once caught `--entering`).
+          // Kept as it is: one index operation fires several watcher ticks, and clearing the flag on the second
+          // merge would drop the highlight before it paints.
           entering: existing.data.entering
         }
       }
@@ -100,13 +78,7 @@ export function reconcileProjectNodes(
   })
 }
 
-/**
- * A CLEAN full rebuild -- every node gets a fresh grid slot in `desired`'s
- * own order, `entering:false` (RD R5: "on `store:reloaded`... no per-node
- * entrance animation for the bulk rebuild"). Also the manual "layout re-
- * run" toolbar action (GraphToolbar) -- both are the same "discard and
- * rebuild clean" operation, just triggered by a different caller.
- */
+/** Every node on a fresh grid slot with no highlight: for `store:reloaded` and for "Re-run layout". */
 export function rebuildProjectNodes(desired: readonly ProjectSummary[]): ProjectFlowNode[] {
   return desired.map((project, index) => ({
     id: project.id,
@@ -123,13 +95,7 @@ export function rebuildProjectNodes(desired: readonly ProjectSummary[]): Project
   }))
 }
 
-/**
- * One edge per unordered project pair (ids sorted, so A->B and B->A from two
- * integrations merge). An N>2-project integration still contributes a chain
- * of consecutive-pair edges -- the same "never silently drop data" choice
- * `IntegrationCard`'s own N>2 extension makes. Fully derived from its
- * inputs: edges carry no user state worth preserving across a rebuild.
- */
+/** One edge per unordered project pair. An integration of three or more projects links them in a chain. */
 export function buildIntegrationEdges(
   desired: readonly Integration[],
   nodeIds: ReadonlySet<string>
@@ -157,12 +123,7 @@ export function buildIntegrationEdges(
   }))
 }
 
-/**
- * The edge as drawn under the toolbar's type filter: only visible-type
- * integrations survive (`null` when none do), labeled by name for one and
- * by count for several, stroked in the type color or the mixed tone, and
- * dashed when any surviving integration is not `active`.
- */
+/** The edge as drawn under the type filter, or null when all its types are hidden. Dashed if any is not active. */
 export function presentIntegrationEdge(
   edge: IntegrationFlowEdge,
   hiddenTypes: ReadonlySet<string>

@@ -1,10 +1,4 @@
-// sortEpics (RD d11-planning-panels R2 -- PORT of `cfab-ui/frontend/src/
-// components/planning/sortEpics.ts`, re-implemented, never imported). Ports
-// verbatim: sort (1) active-agent epics first, (2) most unexecuted features,
-// (3) most total features, (4) most `quest_count`, (5) `name.localeCompare`.
-// The running-agent dependency is an injected param -- this util stays pure
-// (feed it the `sessions.list()`-derived `runningCountByEpic` map,
-// `planningSessions.ts`, replacing the retired `useAgentSessions`).
+// Epics with a running agent come first, then by most unexecuted features, features, quests, and name.
 import type { EpicSummary } from '../../shared/types/planning'
 
 export function sortEpics(

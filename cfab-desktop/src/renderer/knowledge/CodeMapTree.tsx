@@ -1,8 +1,4 @@
-// CodeMapTree PORT (RD d10-knowledge-panels R3) -- the recursive directory/
-// component tree over `CodeMapNode`/`CodeMapTreeResponse`. Rows = folder/
-// file icon + name, selected-row highlight, `has_content` gating (a pure
-// directory node with no `index.md` isn't independently selectable), auto-
-// expand `depth < 2` (ported verbatim).
+// The code-map tree, open two levels deep. A directory with no `index.md` can be expanded but not selected.
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen } from 'lucide-react'
 import type { CodeMapNode } from '../../shared/types/knowledge'
@@ -44,9 +40,6 @@ export function CodeMapTree({ node, selectedPath, onSelect, depth = 0 }: CodeMap
         ) : (
           <span className="cfab-code-map-tree__chevron-spacer" />
         )}
-        {/* Web accents: yellow folders (open variant while expanded), blue
-            leaf docs, and a "doc" badge on folders that ALSO carry their
-            own index.md. */}
         {hasChildren ? (
           expanded ? (
             <FolderOpen size={13} className="cfab-code-map-tree__icon--folder" aria-hidden="true" />

@@ -1,14 +1,4 @@
-// EpicCard (RD d11-planning-panels R2 -- PORT, component-catalog §5.2;
-// web-parity rework). Mirrors the web `EpicCard`: the WHOLE card is the
-// click target (role="button", Enter-key support, hover border/shadow) and
-// opens `epic-detail`; the footer "View →" is decorative text, not a
-// button. Content model: header (Mountain + name + StatusBadge); progress
-// block with the web's leading icons -- a Compass row (Quests x/y) and a
-// Lightbulb row stacking Planned / conditional Dev FRDs / conditional
-// Executed; up to 3 plain related-project pills + "+N more" (non-clickable,
-// per the web -- the chip row is no longer EntityChips); and the
-// RunningAgentIndicator in the footer. The value-change flash on watcher
-// events (`useProgressFlash`) is the one desktop-only affordance kept.
+// The whole card opens the epic; the "View →" in its footer is only a label.
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Compass, Lightbulb, Mountain, Upload } from 'lucide-react'
 import type { EpicSummary } from '../../shared/types/planning'
@@ -32,12 +22,7 @@ export interface EpicCardProps {
 
 const MAX_PROJECT_PILLS = 3
 
-/**
- * A subtle value-change flash whenever any of the card's own progress
- * numbers change between renders (a fresh `useEpics()` read on a
- * `planning/*` watcher event, R7) -- no flash on first mount (the ref
- * seeds to the initial `epic`, so the first comparison is always a no-op).
- */
+/** Flashes the card when a re-read changes one of its completed counts; not on first mount. */
 function useProgressFlash(epic: EpicSummary): boolean {
   const [flash, setFlash] = useState(false)
   const prevRef = useRef(epic)

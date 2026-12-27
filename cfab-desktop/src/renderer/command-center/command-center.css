@@ -1,16 +1,5 @@
-/*
- * Command Center (W2) styles (RD d15-command-center R1-R6). Side-effect
- * imported once from `CommandCenterApp.tsx` -- same one-import-per-domain
- * convention every sibling feature's own CSS file follows
- * (`shared/index.ts`, `terminal.css`, `agents.css`, `ambient.css`, ...).
- *
- * Theme tokens come from `tokens.css` and this window's appearance runtime,
- * like every other window; this file declares none of its own.
- */
+/* The Command Center window. Theme tokens come from tokens.css. */
 
-/* ------------------------------------------------------------------ */
-/* R1 -- CommandCenterApp (the plain-tree root; NOT a Dockview shell)   */
-/* ------------------------------------------------------------------ */
 .cfab-cc-app {
   display: flex;
   flex-direction: column;
@@ -25,9 +14,6 @@
   min-height: 0;
 }
 
-/* ------------------------------------------------------------------ */
-/* R2 -- CCHeader (aggregate counts + New-session menu)                 */
-/* ------------------------------------------------------------------ */
 .cfab-cc-header {
   display: flex;
   align-items: center;
@@ -76,9 +62,6 @@
   background: color-mix(in oklch, var(--cfab-primary) 15%, transparent);
 }
 
-/* ------------------------------------------------------------------ */
-/* R3 -- TileGrid (responsive fan-out)                                  */
-/* ------------------------------------------------------------------ */
 .cfab-cc-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
@@ -89,9 +72,7 @@
   align-content: start;
 }
 
-/* The IntersectionObserver's own wrapper div per tile (`TileGrid.tsx`) --
-   `display:flex` so its `SessionTile` child stretches to the grid cell's
-   full (row-uniform) height instead of just its own `min-height`. */
+/* Flex, so that the tile fills the row's height and not just its own `min-height`. */
 .cfab-cc-grid__cell {
   display: flex;
 }
@@ -100,9 +81,6 @@
   flex: 1;
 }
 
-/* ------------------------------------------------------------------ */
-/* R4 -- SessionTile (passive DOM mini-xterm + metadata region)         */
-/* ------------------------------------------------------------------ */
 .cfab-cc-tile {
   display: flex;
   flex-direction: column;
@@ -215,9 +193,7 @@
   color: var(--cfab-muted-foreground);
 }
 
-/* The footer's action cluster (Pop out, Kill, and Close once exited). Disabled
-   actions stay visible at reduced opacity so the affordance reads as
-   "unavailable for this session", not missing. */
+/* Disabled actions are dimmed rather than hidden. */
 .cfab-cc-tile__actions {
   display: flex;
   align-items: center;
@@ -257,9 +233,6 @@
   cursor: pointer;
 }
 
-/* ------------------------------------------------------------------ */
-/* R5 -- ZoomedSessionView (promote-to-interactive overlay)             */
-/* ------------------------------------------------------------------ */
 .cfab-cc-zoom-overlay {
   position: absolute;
   inset: 0;

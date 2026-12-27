@@ -1,19 +1,5 @@
-// The main-process WatcherService (RD d4-watcher-topics R1) -- the sole
-// owner of every chokidar watcher over the cfab-dir's raw JSON/markdown
-// content subtree. Classifies each raw fs event into the panel-catalog §6
-// topic model (topicMap.ts) and forwards the classified event onward; never
-// lets a raw chokidar event object, an absolute inode path outside the
-// store/source roots, or an fs error reach a renderer (handoff §3.1/§9;
-// D:2/D13 security posture).
-//
-// Built incrementally across the plan's steps: this file lands the chokidar
-// ownership + classification pipeline (step 2, R1). Debounce/burst
-// coalescing (step 3, R2), the subscription/IPC fan-out + on-demand
-// source-root watching (step 4, R4), the branch special case (step 6, R3),
-// the downstream-feed wiring (step 7, R7), the degraded-state machine (step
-// 8, R8), and the factory run-topic semantics (step 9, R9) are layered onto
-// this same class as those modules land -- see each requirement's own
-// commit for what was added here.
+// Watches the store's content folders, turns file events into topics, coalesces them and fans them out. No raw
+// chokidar event or fs error reaches a renderer.
 
 import chokidar, { type FSWatcher } from 'chokidar'
 import type { WebContents } from 'electron'
@@ -37,65 +23,30 @@ import type {
   WatcherStatus
 } from '../../shared/types/topics'
 
-/** The three content roots this feature watches (mirrors D:3's read scope; `manifest.json` is `branchWatcher.ts`'s alone, R3). */
+/** `manifest.json` is left to `branchWatcher.ts`. */
 const WATCHED_SUBDIRS = ['planning', 'knowledge', 'factory'] as const
 
-/**
- * Backoff (ms) before attempting to re-establish the main content watcher
- * after a chokidar `error` (R8: "watcher failure -> ... recoverable"). Not
- * load-bearing for correctness, just gives a flapping fs (e.g. a
- * transiently unavailable mount) room to settle before retrying.
- */
+/** A pause that lets a flapping filesystem, such as an unavailable mount, settle before the watch is retried. */
 const RECOVERY_BACKOFF_MS = 2000
 
 export type CoalescedEventHandler = (event: TopicEvent) => void
 
 export interface WatcherServiceDeps {
-  /**
-   * Resolves the current store root -- called fresh on every `start()` (RD
-   * R1: "honor the SettingsStore cfab-dir override"), mirroring
-   * `StoreReader`'s own `getCfabDir` convention so a live
-   * `SettingsStore.set({cfabDirOverride})` takes effect on the next
-   * `restart()`, no app restart needed.
-   */
+  /** Read on every (re)start, so a new cfab directory override applies without restarting the app. */
   getCfabDir: () => Promise<string>
-  /**
-   * Called once per topic, after debounce + burst coalescing (R2) --
-   * subscriptions/IPC fan-out (R4) attaches here.
-   */
+  /** Called once per topic, after debounce and burst coalescing. */
   onCoalescedEvent: CoalescedEventHandler
-  /**
-   * Called for a change under a never-classify basename or an otherwise
-   * unclassifiable path -- not an error, just "nothing subscribes to this."
-   * Surfaced as a seam for R8's malformed/unclassifiable-event accounting.
-   */
+  /** A path that maps to no topic. Not an error. */
   onUnclassified?: (relPath: string) => void
-  /** Called on a chokidar watcher error (R8's degraded-state trigger). */
   onWatchError?: (err: unknown) => void
-  /** Tunable debounce/burst-threshold constants (R2) -- never hard-wired into classification. */
   coalescerOptions?: CoalescerOptions
-  /** Called on `refresh()` (R8) -- the seam D:3's `StoreReader.invalidateAll()`/manifest recheck wires into (R7). */
+  /** Called before every `store:reloaded` broadcast: a manual refresh or a manifest reload. */
   onManualRefresh?: () => void
-  /**
-   * Called once per coalesced topic event (R7) -- the seam D:3's exposed
-   * `StoreReader.invalidate(topic)` cache-invalidation hook wires into.
-   * `store:reloaded`'s `invalidateAll()` goes through `onManualRefresh`
-   * instead (shared with R8's manual-refresh path via `broadcastReload`).
-   */
+  /** Called for each coalesced topic, so the store reader can drop what it cached. */
   onEntityInvalidate?: (topic: string) => void
-  /**
-   * Called once per coalesced topic event (R7) with the SessionRegistry
-   * correlation-input shape -- D:6 (not built by this feature) wires into
-   * this to correlate a watcher event under a session's attached entity.
-   */
+  /** Feeds the correlation of watcher events with sessions. */
   onCorrelationInput?: (input: ActivityCorrelationInput) => void
-  /**
-   * R-H1 (d16-desktop-punch-list): resolves the CLI-authoritative set of
-   * legitimate project source roots (`CliInvoker.listProjects`,
-   * `main/index.ts`) -- threaded through to `SourceWatcherManager`/
-   * `OpenFileWatcherManager`'s own `getProjectRoots` dep, tightening their
-   * `isAllowedRoot`/`isAllowedFile` allow-lists.
-   */
+  /** The project roots the CLI knows; source and file watches are allowed only inside them. */
   getProjectRoots: () => Promise<string[]>
   /** Resolves a root's git metadata dirs for the `git:{projectId}` watch; omitted, git topics never fire. */
   gitWatchDirs?: (root: string) => Promise<GitWatchDirs | null>
@@ -105,11 +56,8 @@ export interface WatcherServiceDeps {
 const GIT_TOPIC_PREFIX = 'git:'
 
 /**
- * Owns the always-on chokidar watch tree over `{cfabDir}/{planning,
- * knowledge, factory}`. Deliberately excludes `manifest.json` (watched
- * separately, R3) and the on-demand `source:{projectId}` roots (a distinct
- * per-root instance, `sourceWatcher.ts`, R1/R4) -- this class is the *store*
- * watcher only.
+ * The watch over `{cfabDir}/{planning,knowledge,factory}`. The manifest and the on-demand source, file and git
+ * watches are separate instances.
  */
 export class WatcherService {
   private readonly deps: WatcherServiceDeps
@@ -126,20 +74,13 @@ export class WatcherService {
   private reopenInFlight: Promise<void> | null = null
   private reopenRequested = false
   /**
-   * Last-known entityRef per pending topic, so the coalesced emission (which
-   * only carries a topic/count/reread, R2) can still carry a representative
-   * `entityRef` (R4's payload shape) -- last-write-wins across a coalesced
-   * batch is correct here: `entityRef` is a coarse hint for downstream
-   * correlation (R7), never a replay log.
+   * A coalesced emission carries no `entityRef`, so the last one seen for its topic is kept here. It is only a
+   * coarse hint, so last write wins.
    */
   private readonly pendingEntityRefs = new Map<string, EntityRef>()
-  /** R9: which runs have already reached a terminal status and had their run-scoped watch released. */
+  /** Runs that have finished and had their run-scoped subscription released. */
   private readonly factoryRunTracker = new FactoryRunReleaseTracker()
 
-  // R8's degraded-state machine seam -- populated in full once the rest of
-  // the pipeline exists (R1-R7); tracked here from the start since
-  // `handleWatchError`/chokidar's `error` event both need somewhere to
-  // report into.
   private health: WatcherHealth = 'ok'
   private statusMessage: string | undefined
   private statusSince = Date.now()
@@ -183,9 +124,7 @@ export class WatcherService {
       getCfabDir: this.deps.getCfabDir,
       getProjectRoots: this.deps.getProjectRoots,
       onChange: (absolutePath) => {
-        // No entityRef: a source file is not a store entity. The code-viewer's
-        // `file:{absolutePath}` subscription (RD R2) is the sole consumer;
-        // it carries its own frozen queryKey (useTopic's `queryKeys` option).
+        // No entityRef: a source file is not a store entity.
         this.coalescer.record(`file:${absolutePath}`)
       }
     })
@@ -214,8 +153,6 @@ export class WatcherService {
     this.cfabDir = await this.deps.getCfabDir()
     await this.openMainWatcher()
 
-    // R3: manifest.json is watched by a wholly separate instance, never
-    // folded into the tree above.
     await this.branchWatcher.start()
   }
 
@@ -256,12 +193,7 @@ export class WatcherService {
   }
 
   /**
-   * Creates the main content-tree chokidar instance against the
-   * already-resolved `this.cfabDir`. Split out of `start()` so recovery
-   * (R8) can re-establish just this one watcher without tearing down
-   * `sourceWatcher`'s independently-managed on-demand instances or
-   * `branchWatcher`'s own state -- a main-tree failure/restart must not
-   * silently drop an open `source:{projectId}` panel's watch.
+   * Separate from `start()` so that recovery rebuilds only this watcher and open source and file watches survive.
    */
   private async openMainWatcher(): Promise<void> {
     if (!this.cfabDir) return
@@ -269,12 +201,8 @@ export class WatcherService {
     const watchPaths = WATCHED_SUBDIRS.map((dir) => join(cfabDir, dir))
     this.treeIdentity = await snapshotTreeIdentity(cfabDir)
 
-    // R1: chokidar's only owner. `followSymlinks: false` is non-negotiable
-    // (RD "Chokidar Configuration & Branch-Detection Discipline") -- proven
-    // to see zero events on the atomic `~/.cfab` symlink swap (grail C6),
-    // so it must never be relied on for anything, including this always-on
-    // content tree. `ignoreInitial: true`: a (re)start after a cfab-dir
-    // change is not itself a burst of "writes" to classify/coalesce.
+    // Never rely on symlinks: chokidar sees nothing when the `~/.cfab` link is swapped atomically.
+    // `ignoreInitial` keeps a (re)start from looking like a burst of writes.
     this.watcher = chokidar.watch(watchPaths, {
       followSymlinks: false,
       ignoreInitial: true,
@@ -290,13 +218,6 @@ export class WatcherService {
     })
   }
 
-  /**
-   * R8: "watcher failure -> ... recoverable" -- after a real chokidar
-   * failure (not a one-off malformed-event hiccup, which never reaches
-   * here), retry establishing the main watcher after a backoff. Clears
-   * `degraded` back to `ok` the moment a fresh watcher is created
-   * successfully; keeps retrying (never gives up) on repeated failure.
-   */
   private scheduleRecovery(): void {
     if (this.recoveryTimer) return
     this.recoveryTimer = setTimeout(() => {
@@ -324,12 +245,6 @@ export class WatcherService {
     }
   }
 
-  // ---------------------------------------------------------------------
-  // Subscription surface (R4) -- backs the `watch.*` IPC handlers
-  // (`watchHandlers.ts`). `webContents` identifies the renderer to fan
-  // events to; `opts.root` only matters for `source:{projectId}` topics.
-  // ---------------------------------------------------------------------
-
   subscribe(topic: string, webContents: WebContents, opts?: { root?: string; holdAfterTerminal?: boolean }): string {
     return this.subscriptions.subscribe(topic, webContents, opts)
   }
@@ -343,14 +258,8 @@ export class WatcherService {
   }
 
   /**
-   * Manual-refresh affordance (R8): forces every renderer to clean-re-read,
-   * the same mechanism a branch switch uses, for when live updates are
-   * degraded and per-topic invalidation can't be trusted. Unlike a branch
-   * switch, a manual refresh flushes (delivers) whatever was already
-   * pending rather than discarding it -- there is no "switch" superseding
-   * it. Clears a `degraded` health (the user's explicit acknowledge-and-
-   * retry action) but never `manifest-absent` -- a refresh cannot fix a
-   * missing manifest file.
+   * Makes every renderer re-read, for when live updates are degraded. Pending events are delivered first, unlike
+   * at a branch switch. It clears `degraded`, not `manifest-absent`: a re-read cannot bring back a manifest.
    */
   refresh(): void {
     this.coalescer.flushAll()
@@ -363,7 +272,7 @@ export class WatcherService {
     return this.branchWatcher.recheck()
   }
 
-  /** Shared by `refresh()` (R8) and the branch special case (R3): drives the cache/manifest recheck and broadcasts the single global `store:reloaded` to every renderer regardless of subscription. A manual refresh (no `info`) is never a branch switch. */
+  /** Without `info` this is a manual refresh, which is never a branch switch. */
   private broadcastReload(info: { branchChanged: boolean } = { branchChanged: false }): void {
     this.deps.onManualRefresh?.()
     this.subscriptions.broadcastToAll('store:reloaded', info)
@@ -417,17 +326,12 @@ export class WatcherService {
         this.deps.onUnclassified?.(relPath)
         return
       }
-      // R2: route every ancestor topic through its own independent
-      // debounce/coalescing window -- a burst on the most-specific topic
-      // still bubbles a (separately coalesced) emission to each ancestor.
+      // Each ancestor topic has its own debounce window, so every level of subscriber is told.
       for (const topic of classified.topics) {
         if (classified.entityRef) this.pendingEntityRefs.set(topic, classified.entityRef)
         this.coalescer.record(topic)
       }
     } catch (err) {
-      // R8: a classification failure degrades (logged via onWatchError),
-      // never crashes main -- mirrors D:3's "malformed store file -> typed
-      // error, never a crash" discipline for the events side of the story.
       this.handleWatchError(err)
     }
   }
@@ -444,15 +348,10 @@ export class WatcherService {
     this.subscriptions.fanOut(emission.topic, event)
     if (emission.topic.startsWith(GIT_TOPIC_PREFIX)) return
 
-    // R7: drive the three downstream feeds from this one classified+
-    // coalesced stream -- StoreReader cache invalidation, the activity
-    // feed, and the SessionRegistry correlation-input shape.
     this.deps.onEntityInvalidate?.(event.topic)
     this.subscriptions.broadcastToAll('activity:entry', toActivityEntry(event))
     this.deps.onCorrelationInput?.(toCorrelationInput(event))
 
-    // R9: a run-scoped topic firing is the trigger to check whether that
-    // run just reached a terminal status -- if so, release its watch.
     const runId = runScopedTopicRunId(event.topic)
     if (runId && !this.factoryRunTracker.isReleased(runId)) {
       void this.checkFactoryRunRelease(runId, event.topic)
@@ -462,13 +361,8 @@ export class WatcherService {
   }
 
   /**
-   * R9: reads the run's current status (via D:3's `getRun` loader -- the
-   * on-disk file is always the truth, R2) and releases the run-scoped
-   * watch/subscription the moment it is first observed terminal, across
-   * the FULL terminal set (never the retired web app's `completed_with_
-   * findings`-omitting bug). A read failure here degrades silently (R8
-   * discipline) -- the next coalesced event for this run gets another
-   * chance to observe the release.
+   * Releases a run's subscription the first time its file on disk shows a finished status. A failed read is
+   * ignored: the run's next event tries again.
    */
   private async checkFactoryRunRelease(runId: string, topic: string): Promise<void> {
     if (!this.cfabDir) return
@@ -479,11 +373,10 @@ export class WatcherService {
         this.subscriptions.releaseTopic(topic)
       }
     } catch {
-      // Never crash main over a run-state read hiccup (R8).
+      // The next event for this run tries again.
     }
   }
 
-  /** Shared malformed-event/watch-error path (R8): logs out via the injected hook and flips the observable health to `degraded`, never throws. */
   private handleWatchError(err: unknown): void {
     this.setHealth('degraded', err instanceof Error ? err.message : String(err))
     this.deps.onWatchError?.(err)
@@ -496,20 +389,10 @@ export class WatcherService {
     this.statusSince = Date.now()
   }
 
-  /**
-   * R3: swallow incremental topic events during a branch-switch window (the
-   * switch fans a single `store:reloaded` instead) -- `branchWatcher.ts`
-   * calls this across the suppression window.
-   */
   setSuppressed(suppressed: boolean): void {
     this.coalescer.setSuppressed(suppressed)
-    // W3: the coalescer discards its un-flushed pending topic batches when
-    // suppression starts (`coalescer.setSuppressed(true)`), so those batches'
-    // never-to-be-emitted emissions never consume-and-delete their staged
-    // entityRefs here (see `handleCoalescedEmission`). Clearing the map in
-    // lockstep prevents a stale pre-switch entityRef surviving the branch
-    // switch and mis-attaching to the first post-switch coarse
-    // (entityRef-less) emission on the same topic.
+    // The coalescer drops pending batches when suppression starts, so drop their entityRefs too, or a stale one
+    // would attach to a later event on the same topic.
     if (suppressed) this.pendingEntityRefs.clear()
   }
 }

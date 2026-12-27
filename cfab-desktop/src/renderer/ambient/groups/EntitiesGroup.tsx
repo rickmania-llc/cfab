@@ -1,30 +1,5 @@
-// EntitiesGroup (RD d14-ambient-layer R2/R4, grail C4/C8; plan pin 3) -- the
-// palette's Entities section: keyword-mode-only `cli.query` (D:5), NEVER
-// semantic/hybrid on the typeahead path, debounced ~150-250ms. Each knowledge/
-// planning row's document-open target is resolved the same way the feed (R1)
-// and every D:10-D:13 panel already do -- `resolveEntityRef` (D:8) over the
-// result row's own store-relative `path` -- so this group never re-derives
-// its own entity-shape mapping from the raw `entity_type`/`epic`/`slug`
-// fields.
-//
-// Capability-gating note: D:5's `cli.capabilities()` probe only covers the
-// mutate-style verbs in `verbMap.ts` (no entry represents "the entity search
-// index/facet exists"). The live, honest signal for "D:1's entity index is
-// absent" is the search response's OWN `degraded`/`degraded_reason` fields
-// (`envelope.ts` parses these straight from the CLI's JSON) -- so this group
-// gates on the QUERY RESULT's degraded flag rather than a capability-map
-// entry that does not exist for this facet. Same graceful-degrade contract
-// either way: an "index unavailable" hint, never a broken row.
-//
-// R4 coverage closeout: a factory run is a navigator-openable entity
-// (D:12's `run-monitor`) that `cli.query`'s entity-type facet does not (and,
-// per `CliQueryEntityType`, structurally cannot today) cover, and
-// `resolveEntityRef` explicitly documents the bare `factory/runs/{run}/*`
-// bookkeeping path as un-invertible by a pure path resolver. Rather than
-// leave every run unreachable from the palette, this group ALSO matches the
-// query against `store.getRuns()` (D:3, already-executed, no D:1 dependency)
-// client-side and opens a match directly via the `run` `EntityRef` -- this
-// half of the group never depends on the entity-index degrade above.
+// The palette's Entities section: a debounced keyword search of the store, plus factory runs, which the entity index
+// does not cover and which are therefore matched here by run id or project name. A degraded search shows a hint.
 import { useEffect, useMemo, useState } from 'react'
 import { resolveEntityRef } from '../../../shared/resolveEntityRef'
 import type { EntityRef } from '../../../shared/entity'
@@ -49,8 +24,7 @@ export function EntitiesGroup({ query, activeRowId, onRowsChange, onOpenEntity }
   useEffect(() => {
     const trimmed = query.trim()
     if (!trimmed) {
-      // Reset-on-change (the query cleared), not state derived from props --
-      // same exception class as `CommandPalette.tsx`'s own picker-reset effects.
+      // Reset when the query is cleared.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSearchRows([])
       setRunRows([])
@@ -63,9 +37,6 @@ export function EntitiesGroup({ query, activeRowId, onRowsChange, onOpenEntity }
     const timer = window.setTimeout(() => {
       const needle = trimmed.toLowerCase()
 
-      // Runs: a plain client-side substring match over the already-read
-      // `store.getRuns()` list -- no CLI spawn, no D:1 dependency, never
-      // subject to the entity-index degrade below.
       void getRuns()
         .then(({ runs }) => {
           if (cancelled) return
@@ -85,10 +56,8 @@ export function EntitiesGroup({ query, activeRowId, onRowsChange, onOpenEntity }
           if (!cancelled) setRunRows([])
         })
 
-      // Hard-restricted to keyword mode -- `allowDeepSearch` is omitted, so
-      // `CliInvoker.query` FORCES `--mode keyword` regardless of any `mode`
-      // passed here (D:5 R6's structural typeahead gate). Never issue a
-      // semantic/hybrid query on this path.
+      // Without `allowDeepSearch` the query always runs in keyword mode. Keep it so: the other modes are too slow
+      // for typeahead.
       void window.cfab.cli
         .query(trimmed, { mode: 'keyword' })
         .then((result) => {
@@ -129,10 +98,7 @@ export function EntitiesGroup({ query, activeRowId, onRowsChange, onOpenEntity }
     }
   }, [query, onOpenEntity])
 
-  // Memoized -- a fresh `[...a, ...b]` literal every render would give
-  // `onRowsChange` a new array identity even when neither underlying state
-  // changed, re-triggering the parent's `setEntitiesRows` (and this
-  // component's own re-render) every tick: an unbounded render loop.
+  // Memoized: a new array on every render would make `onRowsChange` loop without end.
   const rows = useMemo(() => [...runRows, ...searchRows], [runRows, searchRows])
 
   useEffect(() => {

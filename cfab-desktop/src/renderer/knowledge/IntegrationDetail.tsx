@@ -1,22 +1,5 @@
-// IntegrationDetail PORT (RD d10-knowledge-panels R4; PORT of
-// `IntegrationsList`/`IntegrationCard`/`IntegrationDetail`, router-free).
-// `IntegrationCard` as the header summary + a `MarkdownViewer` body
-// (`IntegrationDetail extends Integration {content}` via `useIntegration`)
-// + an "Involved components" `EntityChip` row.
-//
-// Router-free (R7 severance): the verified `useNavigate` in the port's
-// `IntegrationCard`/`IntegrationDetail` is gone -- every cross-link opens via
-// the injected `onOpenEntity`, never `navigate('/knowledge/{projectId}')`.
-// The web `IntegrationsList` in-place master-detail (`selectedId` state) is
-// retired in favor of tab-open (this panel opens directly as a center tab,
-// reached from the navigator's Integrations section, R1).
-//
-// "Involved components" data-model note: `Integration` carries no explicit
-// component linkage -- rendered here as the union of both projects' own
-// `components[]` (via `useProject`), the closest available approximation.
-// `ComponentInfo` carries no `path` field, so these render as inert labeled
-// pills (never a fabricated EntityChip target) rather than force a
-// misleading click target -- a documented data-model gap, not an omission.
+// An integration's document tab. An integration names no components, so "Involved components" lists every component
+// of its projects, as plain pills because a component has no path to open.
 import { FileQuestion, Link2 } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import { EmptyState, MarkdownSkeleton, MarkdownViewer } from '../components/shared'

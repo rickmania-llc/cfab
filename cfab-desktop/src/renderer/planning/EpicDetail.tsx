@@ -1,20 +1,3 @@
-// EpicDetail (RD d11-planning-panels R4, component-catalog §5.4; PORT of
-// `EpicDetailPage` content -- the hub: it embeds QuestCard (Quests tab) and
-// FeatureCard (Features tab); web-parity rework). Header mirrors the web
-// `EpicDetailPage`: a "← Back to Planning" link (the epic page uses a back
-// link, not a breadcrumb) → the board panel; a 2xl-scale title row with
-// primary Mountain icon, emerald Create Quest / Create Feature actions
-// (staged `/cfab-planner` commands via `sessions.spawn`, epic-attached --
-// the severed form of the web's AgentPromptDialog launches), a filled-red
-// Delete (guarded -- disabled while sessions are attached, ConfirmDialog),
-// and the clickable StatusBadge (toggles active<->archived via
-// `cli.mutate`; unarchive capability-gated per the CLI Verb Audit); then a
-// meta row (quest/feature counts + related-project pills). Internal Tabs:
-// Overview / Quests (n) / Features (n) -- default FEATURES (web) -- with
-// the Active/Executed count toggle on the Features tab. Tab + view state
-// write through to Dockview params (stateless host, same convention as
-// quest/feature panels) so they restore on reopen. AttachedSessionsStrip
-// replaces the retired "Active Agents" AgentCard grid (severance item 2).
 import { useState } from 'react'
 import { ArrowLeft, Compass, FileQuestion, Lightbulb, Mountain, Trash2, Zap } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
@@ -53,7 +36,7 @@ export type EpicFeaturesView = 'active' | 'executed'
 
 export interface EpicDetailProps {
   epicSlug: string
-  /** `null` = no explicit choice yet -- the web default (Features) applies. */
+  /** `null` until the user picks a tab; Features is shown then. */
   tab: EpicDetailTab | null
   onTabChange: (tab: EpicDetailTab) => void
   featuresView: EpicFeaturesView | null

@@ -1,23 +1,6 @@
-// ProjectOverview PORT (RD d10-knowledge-panels R2; PORT of
-// `ProjectDetailPage`'s content; web-parity rework). The `project-overview`
-// center document, mirroring the web page: a page-scale header ("← Back to
-// Projects" → the knowledge board, 2xl title, "Run Systems Agent" staged
-// terminal action, Complete/Incomplete pill, description, and a meta row --
-// mono path with copy button, branch, system/file counts) + the
-// collapsible `StalenessPanel` strip + internal Tabs in the web's order:
-// Overview / Tech Stack / Code Map / Systems / Test Config.
-//
-// Tab + system drill-down state is LIFTED to the panel host and serialized
-// into Dockview params (stateless write-through, planning convention), so
-// a `system` EntityRef re-points an already-open overview via
-// `openDocument`'s `navigate` merge, and the view restores on reload.
-//
-// SCROLL FIX: the Tabs wrapper carries `__tabs` (flex:1 + min-height:0)
-// and every panel `__panel` (overflow-y:auto) -- previously the bare
-// `.cfab-tabs` defaults let tall content overflow the panel root with no
-// scrollbar anywhere (clipped by dockview's overflow:hidden group). The
-// Code Map panel uses `--flush`: `CodeMapViewer` owns its own two-pane
-// scrolling and needs the definite height the fixed chain now provides.
+// A project's page. The panel host holds the tab and the selected system and saves them in the panel params, so a
+// `system` ref can re-point an open page and the view is restored on reload.
+// The tabs need their `__tabs` and `__panel` classes: without them tall content is clipped with no scrollbar.
 import { useState } from 'react'
 import { CheckCircle, Copy, Cpu, FileText, Folder, FolderSearch, GitBranch, Layers, Map as MapIcon, Waypoints, XCircle } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
@@ -64,9 +47,6 @@ function toMessage(err: unknown): string {
 
 export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSystemSlugChange, onOpenEntity }: ProjectOverviewProps) {
   const { data: project, isLoading, refetch } = useProject(projectId)
-  // `Project` (the full-detail read) carries no `status`/`branch` summary
-  // fields consistently -- cross-referencing the already-live `useProjects`
-  // list (R6, no extra transport) is cheaper than a new StoreReader field.
   const { data: projectsResponse } = useProjects()
   const { data: staleness, isLoading: stalenessLoading } = useStaleness(projectId)
   const { sessions } = useTerminalSessions()
@@ -97,8 +77,6 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
 
   const summary = projectsResponse?.projects.find((entry) => entry.id === projectId)
   const isComplete = project.systems.length > 0 && project.components.length > 0
-  // Same busy predicate as ProjectRow's Re-index: any live knowledge
-  // session attached to this project.
   const isUpdating = sessions.some(
     (session) =>
       session.agentType === 'knowledge' &&
@@ -117,8 +95,7 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
     }
   }
 
-  // The override lives in the machine-local config, outside the store, so no
-  // watcher event follows it -- the manual refresh is what re-reads the page.
+  // The override lives outside the store, so no watcher event follows it: refresh by hand.
   async function handleLocate(): Promise<void> {
     setIsLocating(true)
     try {
@@ -175,9 +152,7 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
 
   return (
     <div className="cfab-project-overview">
-      {/* Web-parity page header (`.cfab-page-header*` -- the shared
-          vocabulary in planning.css; every panel's CSS is bundled app-wide
-          via panelRegistry's static imports, so cross-domain reuse is safe). */}
+      {/* `.cfab-page-header*` comes from planning.css, which is always in the bundle. */}
       <div className="cfab-page-header">
         <button type="button" className="cfab-back-link" onClick={() => openKnowledgeBoardPanel()}>
           ← Back to Projects

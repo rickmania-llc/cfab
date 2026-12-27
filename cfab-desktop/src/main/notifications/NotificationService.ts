@@ -15,11 +15,11 @@ import { shouldNotify } from './policy'
 import { attachmentToEntityRef } from './attachmentEntityRef'
 import type { WindowManager } from '../WindowManager'
 
-/** Bounded ring size (RD R3's "the NotificationRecord history is a bounded ring... unbounded growth is a memory-leak risk over a long-running desktop session"). */
+/** History is bounded so that a long-running app does not grow without limit. */
 const MAX_HISTORY = 50
 
 export interface NotificationServiceDeps {
-  /** Live settings lookup (mirrors every other main-process service's own `SettingsStore.get()` convention) -- a runtime policy change takes effect on the very next transition, no restart. */
+  /** Read on every event, so a policy change applies at once. */
   getSettings: () => Promise<Settings>
   windowManager: WindowManager
 }
@@ -51,7 +51,7 @@ export class NotificationService {
   private readonly deps: NotificationServiceDeps
   private readonly history: NotificationRecord[] = []
   private unseenCount = 0
-  /** De-dupes a run-lifecycle fire to once per run (RD: policy expansion, not a re-notify-forever loop) -- unbounded only in the sense that a run id is never removed, which is fine: a run's own id space is naturally bounded by how many runs this app ever launches in a session, nothing like the per-message growth the history ring itself guards against. */
+  /** Run ids already handled, so a finished run notifies at most once. */
   private readonly notifiedTerminalRuns = new Set<string>()
   /** Keyed by run and pause time, so each pause notifies once and a later pause of the same run still can. */
   private readonly notifiedPauses = new Set<string>()
@@ -61,24 +61,19 @@ export class NotificationService {
     this.deps = deps
   }
 
-  /** Wired once by `main/index.ts` to the `notification:fired` broadcast helper (`ipc/notificationHandlers.ts`) -- this class never reaches into a renderer/window registry itself, same discipline `CliInvoker`'s `onProgress` already follows. */
+  /** Set once by `main/index.ts`; this class does not reach into windows itself. */
   onRecordFired(listener: (record: NotificationRecord) => void): void {
     this.onFired = listener
   }
 
-  /**
-   * D:6's `session:state` transition handler (RD R3) -- called by
-   * `SessionRegistry`'s own `onSessionState` hook on EVERY transition; only
-   * `waiting-for-input` is ever a notification trigger (idle/running/exited
-   * are no-ops here). Never re-detects the transition itself.
-   */
+  /** Receives every state change; only `waiting-for-input` notifies. */
   async notifySessionState(session: SessionInfo, state: SessionState, meta?: SessionStateMeta): Promise<void> {
     if (state !== 'waiting-for-input') return
     const settings = await this.deps.getSettings()
     if (!shouldNotify(settings.notificationPolicy.mode, 'waiting')) return
 
     const attachmentLabel = session.attachment?.ref
-    // Sheet-4g payload shape: `"planner needs input — atlas-portal/checkout-v2"`.
+    // For example: `planner needs input — atlas-portal/checkout-v2`.
     const classification = `${session.agentType} needs input${attachmentLabel ? ` — ${attachmentLabel}` : ''}`
 
     const record: NotificationRecord = {
@@ -92,13 +87,7 @@ export class NotificationService {
       seen: false
     }
     this.pushRecord(record)
-    // `meta.promptExcerpt` (RD R3: "using the prompt excerpt D:6 carries in
-    // session:state.meta", plan pin 4) is the OS notification's own body
-    // detail -- the classification line is the title (sheet-4g's prominent
-    // "planner needs input — ..." text); the bell history's own line is the
-    // classification alone (the excerpt is a transient OS-toast detail, not
-    // part of the persisted record -- D:6 does not guarantee it survives
-    // longer than the transition itself).
+    // The prompt excerpt goes to the OS notification only; the history keeps the title line.
     this.fireOsNotification(classification, meta?.promptExcerpt, record)
   }
 
@@ -140,12 +129,11 @@ export class NotificationService {
     this.fireOsNotification(classification, undefined, record)
   }
 
-  /** `notifications.list()` -- the bounded history, most-recent-first. */
+  /** Most recent first. */
   list(): NotificationRecord[] {
     return [...this.history]
   }
 
-  /** `notifications.markSeen()` -- resets the unseen-count indicator. */
   markSeen(): void {
     this.unseenCount = 0
     for (const record of this.history) record.seen = true
@@ -162,19 +150,7 @@ export class NotificationService {
     this.onFired?.(record)
   }
 
-  /**
-   * Fires the Electron OS `Notification` (main-only -- the sandboxed
-   * renderer cannot). `title` is the sheet-4g classification line
-   * ("planner needs input — atlas-portal/checkout-v2"); `promptExcerpt`
-   * (present only for the waiting trigger, RD R3's "using the prompt
-   * excerpt D:6 carries in session:state.meta") becomes the notification's
-   * body detail when D:6 supplied one. The click-through (Coordination Pin
-   * A): a `'waiting'` record routes through `windows.openCommandCenter
-   * (sessionRef)`'s own pre-D:15 degradation; a `'run-lifecycle'` record has
-   * no session to hand that channel (Pin A is scoped to the
-   * waiting-for-input trigger), so it focuses the workbench and navigates
-   * straight to the run's `entityRef`.
-   */
+  /** A click on a `waiting` record opens the session in the Command Center; a run record opens in the workbench. */
   private fireOsNotification(title: string, promptExcerpt: string | undefined, record: NotificationRecord): void {
     if (!Notification.isSupported()) return
     const notification = new Notification({ title, body: promptExcerpt ?? title })

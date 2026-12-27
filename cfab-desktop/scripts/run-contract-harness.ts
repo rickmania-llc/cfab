@@ -1,14 +1,12 @@
 /**
- * Runnable entry for the CLI contract harness: a drift detector, run by hand or in CI, that exits non-zero
- * when the installed `cfab` binary diverges from the contract the desktop depends on. It prints every
- * check, the test-config, cleanup and executed-hold checks (C10-C13) and the roadmap read checks (C15-C21)
- * included. A CLI without the roadmap verbs reports C15-C21 as [SKIP], which does not fail the run.
+ * Checks that the installed `cfab` still answers the way the desktop depends on, and exits non-zero when it does
+ * not. A `cfab` without the roadmap verbs reports checks C15-C21 as [SKIP], which does not fail the run.
  *
  * Usage:
  *
  *   npx tsx scripts/run-contract-harness.ts [--cfab-dir <path>] [--cli <path>]
  *
- * `--cli` runs that executable (a frozen CLI, say) instead of the `cfab` on PATH.
+ * `--cli` runs that executable instead of the `cfab` on PATH.
  *
  * Defaults to `fixtures/store`. Its only write there is a reversible archive/unarchive round-trip on
  * `checkout-v2`; every other write goes to a temporary copy. NEVER point this at a real store.

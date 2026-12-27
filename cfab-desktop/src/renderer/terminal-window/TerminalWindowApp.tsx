@@ -1,10 +1,5 @@
-// TerminalWindowApp -- the pop-out OS window's React root: a minimal header
-// (agent icon + label + Kill) over one full-window `TerminalView`, the same
-// unchanged interactive surface the drawer and the zoom mount. Deliberately
-// absent: a document-level Escape listener (Escape belongs to the terminal
-// here, unlike the zoom overlay), Restart (that stays the drawer's), and an
-// in-page Close -- the OS chrome closes the window, which detaches but never
-// kills.
+// The pop-out window's root. It has no Escape listener, because Escape belongs to the terminal here.
+// Closing the window detaches from the session and never kills it.
 import { useEffect, useState } from 'react'
 import { Skull } from 'lucide-react'
 import { useTerminalSessions } from '../hooks/useTerminal'
@@ -29,15 +24,14 @@ function TerminalWindow({ sessionId }: { sessionId: string }) {
   const { requestKill, dialog: killDialog } = useKillSessionConfirm()
 
   const session = sessions.find((candidate) => candidate.id === sessionId)
-  // Bare id until the roster resolves, as the zoom header does.
   const label = session ? sessionLabel(session) : sessionId
 
-  // The BrowserWindow mirrors document.title, so this is the whole title mechanism -- main formats no label.
+  // The window title follows document.title, so main formats no label.
   useEffect(() => {
     document.title = label
   }, [label])
 
-  // Main closes this window on removal; going inert first guarantees no re-attach is ever attempted.
+  // Main closes this window on removal; unmounting the view first means no re-attach is attempted.
   useEffect(() => {
     return window.cfab.events.on('session:removed', (payload) => {
       if (payload.id === sessionId) setRemoved(true)

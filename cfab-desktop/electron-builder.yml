@@ -1,14 +1,5 @@
-# electron-builder 26.15.x root-level (v26) config shape (RD R6).
-#
-# v27 migration note: electron-builder 27 nests these two keys --
-# `asarUnpack` moves under `asar.unpack`, and `npmRebuild` moves under
-# `nativeModules.npmRebuild`. When bumping past v26, move both into that
-# nested shape; this file intentionally keeps the flat v26 shape for now.
-#
-# Resolved Decision 2: keep npmRebuild:true (electron-builder's own
-# default) as the ONE source of truth for the node-pty rebuild. Do NOT
-# add the electron-vite scaffold's `npmRebuild:false` +
-# `postinstall: electron-builder install-app-deps` to package.json.
+# electron-builder 27 moves `asarUnpack` to `asar.unpack` and `npmRebuild` to `nativeModules.npmRebuild`;
+# move both when upgrading past 26.
 
 appId: com.cfab.desktop
 productName: CFAB Desktop
@@ -19,18 +10,15 @@ files:
 
 asar: true
 
-# Unpack node-pty BY PACKAGE, never `**/*.node` alone -- a naive
-# `**/*.node` glob unpacks pty.node but silently leaves the extensionless
-# spawn-helper (and the Windows ConPTY .exe/.dll) inside the asar,
-# breaking PTY spawn on Linux/Windows even though pty.node itself looked
-# fine. This is the single most important packaging pin in this feature.
+# Unpack node-pty by package, not with `**/*.node`: it also has helper programs (macOS `spawn-helper`, the
+# Windows ConPTY .exe and .dll) that such a glob leaves inside the asar, where PTY spawn cannot run them.
 asarUnpack:
   - "**/node_modules/node-pty/**"
 
+# The default, and the one node-pty rebuild: do not add an `electron-builder install-app-deps` postinstall as well.
 npmRebuild: true
 
-# Fallback in case asar extraction drops the executable bit on node-pty's
-# native artifacts (pty.node, and critically spawn-helper).
+# Restores the executable bit on node-pty's native files in case packaging dropped it.
 afterPack: build/afterPack.js
 
 linux:
@@ -44,14 +32,7 @@ linux:
   category: Development
   maintainer: Rickmania LLC <38958668+rickmania-llc@users.noreply.github.com>
 
-# electron-builder's default `deb.depends` targets `libgtk-3-0`. Ubuntu
-# 24.04+/Debian trixie renamed it `libgtk-3-0t64`. Resolved Decision 3:
-# ship the default and validate against the actual clean-machine
-# acceptance host as a completion-checklist item; uncomment the `deb:`
-# block below only if the rename bites on that host.
-# deb:
-#   depends:
-#     - libgtk-3-0t64
+# The .deb that packaging/build-deb.sh builds takes its dependencies from electron-builder.deb.yml.
 
 win:
   target:
@@ -63,13 +44,11 @@ nsis:
   allowToChangeInstallationDirectory: true
 
 mac:
-  # Config-only in v1 -- never built (no macOS CI runner, Resolved
-  # Decision 3). Must not break the Linux/Windows pipeline.
+  # Configured but never built.
   target:
     - dmg
   identity: null
-  # Alternative to `identity: null` when building locally: set
-  # CSC_IDENTITY_AUTO_DISCOVERY=false in the environment.
+  # `identity: null` turns signing off; CSC_IDENTITY_AUTO_DISCOVERY=false in the environment does the same.
 
 dmg:
   sign: false

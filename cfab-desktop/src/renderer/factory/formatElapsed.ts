@@ -1,7 +1,4 @@
-// formatElapsed (RD d12-factory-panels R2 -- lifted verbatim from SOURCE
-// `RunDetailPane.tsx` L34-44, "Examples: '2m 30s', '1h 15m', '45s'").
-// Shared by RunRow/RunHeader/PhaseTimingTable/RunDetailPane rather than
-// duplicated per-file.
+/** Examples: "45s", "2m 30s", "1h 15m". */
 export function formatElapsed(ms: number): string {
   if (ms < 1000) return '<1s'
   const totalSeconds = Math.floor(ms / 1000)

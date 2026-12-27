@@ -1,14 +1,4 @@
-// Tabs / TabsList / Tab / TabPanel (RD d8-shared-primitives R1). Ported
-// verbatim from `components/ui/Tabs.tsx` (re-implemented, never imported) --
-// the same context-based compound (a private `TabsContext` + `useTabs()`
-// that throws outside `Tabs`), same prop names (`Tab`/`TabPanel`, not
-// `TabsTrigger`/`TabsContent`), already ARIA-accessible (`role="tablist"` /
-// `"tab"` / `"tabpanel"` + `aria-selected`).
-//
-// These are the **in-document** tabs (catalog 3.3) -- styled in
-// `shared.css` (`.cfab-tabs__*`) to read visually distinct from Dockview's
-// own panel-tab chrome (`dockviewTheme.css`'s `--dv-*` tab variables): no
-// shared class names, no shared CSS custom properties between the two.
+// Tabs inside a document, styled to read apart from Dockview's panel tabs.
 import { createContext, useContext, type ReactNode } from 'react'
 import { cx } from './classNames'
 

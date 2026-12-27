@@ -1,9 +1,4 @@
-// Planning-domain types (RD R1 -- d3-store-read-layer). Adopted verbatim
-// from the ui-port-inventory grail's Type Contract (cross-checked against
-// `cfab-ui/frontend/src/types/planning.ts`) -- no additive fields land
-// here (the two Wave-3 additions target knowledge.ts and factory.ts). Lives
-// in `src/shared/` so both the main-process loaders and the renderer's
-// future read hooks type-check against one source.
+// Planning-domain types, shared by the main-process loaders and the renderer.
 
 export interface EpicSummary {
   slug: string
@@ -25,7 +20,6 @@ export interface EpicListResponse {
   epics: EpicSummary[]
 }
 
-/** Optional filter for `store.getEpics` (RD API Surface table). */
 export interface EpicsFilter {
   status?: EpicSummary['status']
 }
@@ -244,9 +238,5 @@ export interface DocumentContent {
   exists: boolean
 }
 
-/**
- * `store.getReport`'s report-kind facet (RD "Ref shapes" note):
- * `reportType ∈ {qc-report, triage-report, e2e}` (+ `diff`, returned as
- * uninterpreted text for D:13's diff-viewer).
- */
+/** `diff` is returned as uninterpreted text, for the diff viewer. */
 export type ReportType = 'qc-report' | 'triage-report' | 'e2e' | 'diff'

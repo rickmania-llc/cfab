@@ -1,14 +1,4 @@
-// MarkdownSkeleton + CardSkeleton (RD d8-shared-primitives R1). Both are
-// extractions, not ports of a standalone source component:
-//
-// - `MarkdownSkeleton` was defined INLINE inside
-//   `components/knowledge/MarkdownViewer.tsx` (~L221-234) -- pulled out here
-//   as its own standalone loading-state component (catalog 3.5) rather than
-//   buried in the viewer.
-// - `CardSkeleton` is lifted from the inline `EpicListSkeleton` in
-//   `components/planning/EpicList.tsx` (~L64-88) -- generalized away the
-//   hardcoded "6 cards in a 3-col grid" (a fixed `count` prop + a responsive
-//   auto-fill grid) so any consumer's loading grid can size itself.
+// Loading placeholders.
 import { cx } from './classNames'
 
 interface SkeletonBar {
@@ -17,8 +7,6 @@ interface SkeletonBar {
   marginTop?: number
 }
 
-// Mirrors the port's exact bar sequence (h-8 w-3/4; h-4 w-full; h-4 w-5/6;
-// h-4 w-4/5; h-6 w-1/2 mt-6; h-4 w-full; h-4 w-3/4; h-32 w-full mt-4).
 const MARKDOWN_SKELETON_BARS: readonly SkeletonBar[] = [
   { width: '75%', height: 32 },
   { width: '100%', height: 16 },
@@ -45,7 +33,6 @@ export function MarkdownSkeleton() {
 }
 
 export interface CardSkeletonProps {
-  /** How many placeholder cards to render (port hardcoded 6; generalized here). */
   count?: number
   className?: string
 }

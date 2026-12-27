@@ -1,7 +1,6 @@
-// useFactoryWebSocket keeps one run's factoryStore entry current over its watcher topic. The topic
-// carries no payload, so every coalesced event re-reads the whole snapshot and diffs it against the
-// last one, dispatching the store's named actions for whatever changed. The subscription is held past
-// a terminal status, so an open monitor keeps showing reruns, evidence and sign-offs as they land.
+// Keeps one run's factoryStore entry current. The watcher topic carries no payload, so every event re-reads the
+// snapshot and diffs it against the last. The subscription is held past a terminal status, so an open monitor
+// still shows reruns, evidence and sign-offs as they land.
 import { useEffect, useRef } from 'react'
 import { createTopicSubscription } from '../hooks/topicSubscription'
 import type { QueryInvalidationClient } from '../hooks/queryInvalidationClient'
@@ -34,8 +33,7 @@ export interface UseFactoryWebSocketResult {
 
 export function useFactoryWebSocket(runId: string | null): UseFactoryWebSocketResult {
   const isConnected = useFactoryStore((state) => (runId ? state.runs[runId]?.ws_connected ?? false : false))
-  // The last-known snapshot, for diffing (not itself rendered -- a plain ref,
-  // never a re-render trigger of its own).
+  // The last snapshot, kept only to diff against.
   const lastSnapshotRef = useRef<RunStateSnapshot | null>(null)
 
   // A failed cancel is toasted like a failed cleanup, not only logged.
@@ -48,10 +46,7 @@ export function useFactoryWebSocket(runId: string | null): UseFactoryWebSocketRe
 
   useEffect(() => {
     if (!runId) return undefined
-    // Captured non-null for use in the nested `reconcile` closure below --
-    // mirrors the port SOURCE's own identical fix ("Capture runId as
-    // non-null for use in nested closures"); TS control-flow narrowing does
-    // not persist a hook-parameter's null-check into a nested function.
+    // The null check on `runId` does not carry into the nested function below.
     const currentRunId: string = runId
 
     lastSnapshotRef.current = null
@@ -104,11 +99,7 @@ export function useFactoryWebSocket(runId: string | null): UseFactoryWebSocketRe
         if (previous.status !== snapshot.status && isTerminal(snapshot.status)) {
           store.onRunCompleted(currentRunId, snapshot)
         } else {
-          // A non-terminal-transition re-read still needs the rest of the
-          // snapshot's fields (cost/elapsed/has_*/qc_status/phase_timings/
-          // source/...) refreshed absolute -- `onRunConnected` does exactly
-          // that full absolute-set, but would wrongly wipe `log`/`error` if
-          // called again here, so merge the snapshot fields directly.
+          // Merge the other fields (cost, elapsed, QC status): `onRunConnected` would wipe `log` and `error`.
           useFactoryStore.setState((state) => {
             const run = state.runs[currentRunId]
             if (!run) return state

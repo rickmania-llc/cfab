@@ -1,16 +1,8 @@
-// paletteStore -- the Zustand client-state store backing the CommandPalette
-// (RD d14-ambient-layer R2/R4; handoff §3.3 "Zustand for client state").
-// Owns exactly what the RD names: `isOpen`, the query string, the active
-// row id (keyboard-traversal cursor across every visible row, flattened
-// across groups), a recent-items history, and the chained-picker stack.
-//
-// The palette is chrome, not a panel (Decision 6) -- this store has no
-// Dockview registry entry, no perspective serialization, and nothing here
-// is ever persisted to disk.
+// State of the command palette. Nothing here is saved to disk.
 import { create } from 'zustand'
 import type { EntityRef } from '../../shared/entity'
 
-/** A single step in the chained-picker stack (RD R2's "switch-branch → the branch list"). Generic over WHAT is being picked (branch/epic/feature/run) -- every concrete chain (`actionRegistry.ts`) supplies its own `items`/`onSelect`/`onSubmit`, so this store owns only the traversal mechanics, never a domain-specific picker shape. */
+/** One step of a chain, such as "switch branch" and then the branch list. */
 export type ChainedPicker =
   | {
       kind: 'list'
@@ -37,7 +29,7 @@ export interface RecentEntityItem {
 export interface RecentActionItem {
   kind: 'action'
   id: string
-  /** The `actionRegistry.ts` action id -- re-activating a recent action jumps back into that action's own flow fresh, it never replays the exact prior target/mutation verbatim. */
+  /** Picking a recent action starts its flow again; it does not repeat the old target. */
   actionId: string
   label: string
   timestamp: number
@@ -59,9 +51,9 @@ interface PaletteState {
   setQuery: (query: string) => void
   setActiveRowId: (id: string | null) => void
   pushPicker: (picker: ChainedPicker) => void
-  /** Pops one level (Esc's "back out of a chained picker one level", R2). */
+  /** Goes back one level of a chained picker. */
   popPicker: () => void
-  /** Clears the whole stack -- used once a chain's terminal step (a selection, a submit) has fired. */
+  /** Drops every level, once the chain has finished. */
   clearPickers: () => void
   addRecentEntity: (ref: EntityRef, label: string) => void
   addRecentAction: (actionId: string, label: string) => void

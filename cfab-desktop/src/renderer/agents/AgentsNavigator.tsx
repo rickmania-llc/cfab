@@ -1,11 +1,4 @@
-// AgentsNavigator (RD d9-terminal-dock R6, panel-catalog §4.4, component-
-// catalog §7.1; MOD from the web AgentsPage). The left-dock `agents-navigator`
-// panel (opened by activity rail A, D:7 R7): the sorted SessionRow list, the
-// QuickActionButton spawn group, and the empty state -- sourced from
-// `sessions.list()` + `session:state` push (`useTerminalSessions`, no poll).
-// It is the GLOBAL session manager (every session, any attachment); the
-// epic-scoped AttachedSessionsStrip is D:11, re-sourced from the same
-// `sessions.list()` (Resolved & Carried Decisions §9).
+// Every live session, whatever it is attached to, with buttons to start a new one.
 import { useEffect, useState } from 'react'
 import { Bot } from 'lucide-react'
 import { EmptyState } from '../components/shared'
@@ -18,18 +11,8 @@ import { QuickActionButton } from './QuickActionButton'
 import './agents.css'
 
 /**
- * Tracks the `Date.now()` of each session's last observed `session:state`
- * transition (R6's "idle duration") -- a lightweight LOCAL map, not a D:6
- * field (D:6 does not carry a "since" timestamp on `SessionInfo`). Relies
- * entirely on the `session:state` push, never a seeding effect keyed off
- * the session list: a session only ever NEEDS a duration once it reaches
- * `idle`/`waiting-for-input`, and reaching either of those FROM its initial
- * `running` state always fires a `session:state` transition first
- * (`stateDetect.ts`'s own `transitionTo` guard only calls back on an actual
- * change) -- so this map is always populated by the time a duration would
- * render. A session already sitting in `idle`/`waiting-for-input` before
- * this navigator ever mounted degrades gracefully (no duration suffix
- * until its NEXT transition) rather than needing a second data source.
+ * When each session last changed state, since `SessionInfo` carries no such time. A session already idle or waiting
+ * when the navigator mounts shows no duration until its next change.
  */
 function useStateSince(): Record<string, number> {
   const [since, setSince] = useState<Record<string, number>>({})
@@ -50,10 +33,7 @@ export function AgentsNavigator() {
   const resumeTerminal = useResumeTerminal()
   const { requestKill, dialog } = useKillSessionConfirm()
 
-  // The global navigator lists every LIVE session; an exited one is no
-  // longer a running/waiting/idle agent to act on (it stays in the roster
-  // until removed, so this filter hides it here) -- the terminal drawer is
-  // where its "process exited" bar still shows.
+  // Exited sessions stay in the roster until removed, but there is nothing left to do with them here.
   const liveSessions = sessions.filter((session) => session.state !== 'exited')
   const stateSince = useStateSince()
 

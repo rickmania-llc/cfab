@@ -1,10 +1,3 @@
-/*
- * The code-domain panel styles (RD d13-code-panels). Plain CSS classes (no
- * Tailwind in this scaffold, D:8 pre-flight finding) -- side-effect imported
- * once per consuming component, same convention as `knowledge.css`/
- * `terminal.css`/`runMonitor.css`.
- */
-
 .cfab-code-viewer {
   display: flex;
   flex-direction: column;
@@ -90,8 +83,6 @@
     opacity: 0;
   }
 }
-
-/* -- code-navigator (R1): RootPicker + FileTree -- */
 
 .cfab-code-navigator {
   display: flex;
@@ -328,8 +319,6 @@
 .cfab-file-tree__loading--root {
   padding: 12px;
 }
-
-/* -- diff-viewer (R3): DiffHeader + Monaco diff editor -- */
 
 .cfab-diff-viewer {
   display: flex;

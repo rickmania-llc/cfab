@@ -1,13 +1,3 @@
-// ShardList (RD d11-planning-panels R5 -- PORT, component-catalog §5.7;
-// web-parity containment rework). Mirrors the web `ShardList`: whole-row
-// toggle buttons (click selects, click-again deselects), a status icon per
-// shard (Circle / spinning Loader2 / CheckCircle), the question at two-line
-// clamp with a priority/depends-on meta row, and the "(x/y complete)" list
-// header. Sorts by `priority` (port behavior, preserved). Selection stays
-// LIFTED to the `quest-detail` panel host (serialized into Dockview params,
-// OQ9 Decision 1) -- but this component no longer opens anything itself:
-// the selected shard renders in quest-detail's own split pane, never a
-// separate Dockview tab.
 import { CheckCircle, Circle, FileSearch, Loader2 } from 'lucide-react'
 import type { ShardSummary } from '../../shared/types/planning'
 import { EmptyState } from '../components/shared'

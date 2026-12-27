@@ -1,10 +1,3 @@
-// useTerminalSessions / useKillTerminalSession (RD d9-terminal-dock R6; the
-// frozen hook re-backed onto `sessions.*`). Re-implements
-// `hooks/useTerminal.ts`'s exported hook NAMES
-// (`cfab-ui/frontend/src/hooks/useTerminal.ts`, re-implemented, never
-// imported -- Port-Source Facts) against `sessions.list()` + `session:state`
-// push instead of the port's `useQuery(..., refetchInterval: 5000)` --
-// **the 5s poll is dropped** (ui-port-inventory grail's own callout).
 import { useCallback, useEffect, useState } from 'react'
 import type { SessionInfo } from '../../shared/ipc'
 
@@ -19,14 +12,8 @@ function toError(err: unknown): Error {
 }
 
 /**
- * `useTerminalSessions()` -- every known session (`sessions.list()`),
- * re-fetched on every `session:state` and `session:removed` push (no
- * poll). Sorted stably:
- * waiting-for-input first (component-catalog §7.1 / ui-port Rec 2), then
- * by spawn time -- a FIXED field, never uptime/last-activity itself, so
- * rows don't jitter on every tick the way sorting by a continuously
- * changing duration would (RD R6 Notes: "so rows don't jitter on every
- * `session:state` tick").
+ * Every session, re-read on each session push. Those waiting for input come first, then by spawn time: a fixed value,
+ * so rows do not jitter.
  */
 export function useTerminalSessions(): TerminalSessionsResult {
   const [sessions, setSessions] = useState<SessionInfo[]>([])
@@ -79,7 +66,7 @@ export interface KillTerminalSessionResult {
   error: Error | null
 }
 
-/** `useKillTerminalSession()` -- `sessions.kill(id)` (behind the caller's own ConfirmDialog). No cache to invalidate here: main removes the record as part of the kill and `useTerminalSessions` drops the id on the resulting `session:removed` push. */
+/** Main removes the record as part of the kill, and `useTerminalSessions` drops it on `session:removed`. */
 export function useKillTerminalSession(): KillTerminalSessionResult {
   const [isPending, setIsPending] = useState(false)
   const [error, setError] = useState<Error | null>(null)

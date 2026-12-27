@@ -22,7 +22,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true,
-    /* D:7 R6: LayoutStore's shipped default imports the Planning perspective JSON directly. */
+    /* The default layout is imported as JSON. */
     "resolveJsonModule": true,
 
     /* Path aliases -- main + preload processes (node runtime) */

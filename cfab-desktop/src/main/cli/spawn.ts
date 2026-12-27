@@ -1,23 +1,12 @@
-// The low-level `cfab` spawn primitive (RD d5-cli-invoker R1) -- the
-// SINGLE `child_process` call site in the app. Every later step (envelope
-// parser, queue, verb map, CliInvoker, contract harness) spawns through
-// `spawnCfab` exclusively; no other main-process module ever imports
-// `node:child_process` to run the `cfab` binary (the "sole gateway"
-// acceptance criterion). Mirrors `pathResolver.ts`'s `defaultCliPathRunner`
-// leak-guard shape (single-settle race between `close`/`error`/a timeout)
-// but is the general-purpose, typed-args-only replacement that primitive's
-// own comment earmarks this feature to own.
-
 import { spawn } from 'node:child_process'
 import { getCliExecutable } from './cliPath'
 
-/** `shell:false` argv-array spawn options -- typed args only, no shell string interpolation (handoff §9). */
 export interface SpawnCliOptions {
-  /** Sets `CFAB_DIR` for this invocation -- the same SettingsStore-resolved override D:3/D:4 honor, so the invoker always targets the same store. */
+  /** Sets `CFAB_DIR`, so the CLI works on the same store the app reads. */
   cfabDir?: string
-  /** Upper bound (ms) before the child is reaped and the promise settles to a typed timeout result -- the anti-wedge guarantee R4's queue relies on (a hung spawn always eventually resolves, never hangs the caller forever). */
+  /** Milliseconds until the child is killed and the call times out, so a hang cannot block the mutation queue. */
   timeoutMs?: number
-  /** Written to the child's stdin then the stream is closed -- only `testconfig set --config-file -` needs this today. */
+  /** Written to the child's stdin, which is then closed. */
   stdin?: string
   /** Merged over the inherited environment after `CFAB_DIR`; an `undefined` value removes the key. */
   env?: Record<string, string | undefined>
@@ -28,20 +17,19 @@ export interface SpawnCliOptions {
 export interface SpawnResult {
   stdout: string
   stderr: string
-  /** `-1` is this invoker's own sentinel for "the child never exited cleanly" (spawn error or timeout-reaped) -- never a real CLI exit code (0-5, see `envelope.py`). */
+  /** `-1` when the child did not exit by itself: a spawn error, a signal or the timeout. */
   exitCode: number
-  /** `true` only when the timeout fired and the child was killed -- lets callers classify a hang distinctly from a genuine spawn failure. */
+  /** The timeout fired and the child was killed; tells a hang from a spawn failure. */
   timedOut?: boolean
 }
 
-/**
- * Generous default: well above the ~140-180ms warm-mutation profile and the
- * ~3.6s semantic/hybrid deep-search worst case (RD R6 latency profile), so
- * it only ever fires on a genuine hang, never a legitimately slow op.
- */
+/** Well above the slowest normal call (a deep search takes a few seconds), so it only fires on a hang. */
 export const DEFAULT_SPAWN_TIMEOUT_MS = 10_000
 
-/** The one seam every `cfab` call passes through: an argv array with no shell, and it never rejects, so a spawn failure, a bad exit or a hang becomes a typed result. */
+/**
+ * The one place the app runs `cfab`: an argv array with no shell. It never rejects: a spawn failure,
+ * a bad exit or a hang becomes a typed result.
+ */
 export function spawnCfab(argv: string[], options: SpawnCliOptions = {}): Promise<SpawnResult> {
   return new Promise((resolve) => {
     const env: NodeJS.ProcessEnv = { ...process.env }
@@ -90,12 +78,7 @@ export function spawnCfab(argv: string[], options: SpawnCliOptions = {}): Promis
     child.on('error', (err) => finish({ stdout, stderr: err.message, exitCode: -1 }))
     child.on('close', (code) => finish({ stdout, stderr, exitCode: code ?? -1 }))
 
-    // I1: harden the stdin path (only `testconfig set --config-file -` uses
-    // it today). If the child exits before consuming stdin, the `write`/`end`
-    // below can surface an EPIPE as an unhandled `error` event on the stdin
-    // stream. A no-op listener keeps that from becoming an unhandled
-    // exception; the spawn still settles via the `close`/`error`/timeout
-    // handlers as usual.
+    // A child that exits before reading stdin raises EPIPE here; without a listener it is an uncaught exception.
     child.stdin?.on('error', () => {})
     if (options.stdin !== undefined) {
       child.stdin?.write(options.stdin)

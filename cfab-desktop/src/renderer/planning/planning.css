@@ -1,13 +1,3 @@
-/*
- * The planning-domain panel styles (RD d11-planning-panels). Plain CSS
- * classes (this scaffold has no Tailwind, D:8 pre-flight finding) -- side-
- * effect imported once per consuming component, same convention as
- * `knowledge.css`/`agents.css`/`terminal.css`. The tree-row vocabulary
- * mirrors `knowledge.css`'s `.cfab-project-row__*` classes (same visual
- * language across every navigator), extended with a THIRD nesting level
- * (epic -> quest/feature) `knowledge`'s two-level tree never needed.
- */
-
 .cfab-planning-navigator {
   display: flex;
   flex-direction: column;
@@ -156,14 +146,7 @@
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Web-parity containment vocabulary -- shared by quest-detail's       */
-/* Shards tab and feature-detail's RDs/Plans/Reports tabs. Mirrors the */
-/* web app's master-detail idiom (fixed 320px list w/ right border,    */
-/* doc pane right; `w-80 border-r` + `flex-1 p-6` in the retired       */
-/* Tailwind) and its list-row language (whole-row toggle buttons,      */
-/* status icon, chips row -- `.cfab-select-list`).                   */
-/* ------------------------------------------------------------------ */
+/* The master-detail split and its list rows, shared by the quest and feature detail tabs. */
 
 .cfab-detail-split {
   display: flex;
@@ -186,8 +169,7 @@
   padding: 16px 20px;
 }
 
-/* Stacked variant -- a pinned bar (plan path / report type) above a
-   scrolling body; the pane itself stops scrolling, `__doc-scroll` does. */
+/* A pinned bar over a scrolling body: `__doc-scroll` scrolls, not the pane. */
 .cfab-detail-split__doc--stack {
   display: flex;
   flex-direction: column;
@@ -286,14 +268,11 @@
   background: var(--cfab-muted);
 }
 
-/* Active type = the web's filled `bg-primary text-primary-foreground`. */
 .cfab-detail-split__type-bar button.cfab-detail-split__type-bar-button--active {
   border-color: var(--cfab-primary);
   background: var(--cfab-primary);
   color: var(--cfab-primary-foreground);
 }
-
-/* Selectable list rows (shards / RDs / plans) -- the web row idiom. */
 
 .cfab-select-list {
   display: flex;
@@ -369,7 +348,6 @@
   white-space: nowrap;
 }
 
-/* The shard question wraps to two lines (web `line-clamp-2`). */
 .cfab-select-list__title--clamp {
   white-space: normal;
   display: -webkit-box;
@@ -406,8 +384,7 @@
   background: var(--cfab-status-active-bg);
 }
 
-/* The web's purple layer chip -- no purple status token exists, so it
-   borrows the websocket edge hue, the theme's one purple. */
+/* There is no purple status token, so this borrows the websocket edge colour. */
 .cfab-select-list__chip--layer {
   color: var(--cfab-edge-websocket);
   background: color-mix(in oklch, var(--cfab-edge-websocket) 20%, transparent);
@@ -428,12 +405,7 @@
   color: var(--cfab-muted-foreground);
 }
 
-/* ------------------------------------------------------------------ */
-/* Web-parity page-header vocabulary -- the web detail pages' header    */
-/* block (breadcrumb / back link, 2xl title row with saturated action   */
-/* buttons, summary paragraph, meta row of ProgressBadges + pills),     */
-/* shared by epic-detail, quest-detail, and feature-detail.             */
-/* ------------------------------------------------------------------ */
+/* The page header shared by the detail panels and the project overview. */
 
 .cfab-page-header {
   padding: 16px 20px;
@@ -472,8 +444,6 @@
   white-space: nowrap;
 }
 
-/* The epic page's "← Back to Planning" (web uses a back link there, not a
-   breadcrumb). */
 .cfab-back-link {
   display: inline-flex;
   align-items: center;
@@ -554,11 +524,7 @@
   color: var(--cfab-muted-foreground);
 }
 
-/* Saturated action buttons -- the web's colored agent/action buttons
-   (purple Run Shards, amber Synthesize/Factory, emerald Create, red
-   Delete). Each darkens its theme hue toward the shadow color to about the
-   retired Tailwind 600-shade lightness, so the light label stays legible
-   in every theme. */
+/* Each hue is darkened toward the shadow colour so the light label stays legible in every theme. */
 .cfab-action-button {
   display: inline-flex;
   align-items: center;
@@ -609,8 +575,6 @@
   background: var(--cfab-status-planning-bg);
 }
 
-/* Plain meta pills (web `bg-muted rounded-full` project pills etc.) --
-   non-clickable, unlike EntityChip. */
 .cfab-planning-pill {
   display: inline-flex;
   align-items: center;
@@ -642,8 +606,6 @@
   padding-left: 0;
 }
 
-/* The chevron's own hit target inside an epic row -- toggles expansion
-   without opening (the row itself opens, web-consistent single-click). */
 .cfab-planning-row__chevron-hit {
   display: inline-flex;
   align-items: center;
@@ -657,15 +619,13 @@
   background: color-mix(in oklch, var(--cfab-muted) 70%, transparent);
 }
 
-/* The decorative footer "View →" on whole-card-clickable cards (web: a
-   span, not a button -- the card itself is the hit target). */
+/* Only a label: the whole card is the click target. */
 .cfab-card-view {
   font-size: 0.75rem;
   color: var(--cfab-primary);
   white-space: nowrap;
 }
 
-/* The reports run-row's truncated mono run id (web: first 8 chars). */
 .cfab-run-id {
   font-family: var(--cfab-font-mono);
   font-size: 0.625rem;

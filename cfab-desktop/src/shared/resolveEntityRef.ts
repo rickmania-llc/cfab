@@ -1,7 +1,5 @@
-// Classifies a cfab-dir-relative store path into a typed `EntityRef`, or `null` for anything it does not
-// recognise: a pure function with no I/O, shared by EntityChip and MarkdownViewer's store links. It is the
-// inverse of the main process's path builders. Index and listing JSON files are not single documents and
-// stay unresolved; every file of a run, in its run dir or a feature's mirror, resolves to a run artifact.
+// Turns a path relative to the cfab dir into a typed `EntityRef`, the reverse of the main process's path builders.
+// Index and listing JSON files are not single documents and stay unresolved.
 import {
   CODE_MAP_INDEX_FILENAME,
   CODE_MAP_SEGMENT,
@@ -32,7 +30,7 @@ import {
 import type { EntityRef } from './entity'
 import { isDocName } from './roadmap/roadmapIds'
 
-/** Strips a leading slash and rejects any `..` traversal segment (mirrors the defensive discipline of D:3's `projectDocRelativePath`) -- returns `null` for a path this resolver must never classify. */
+/** Null for an empty path or one with `.` or `..` segments. */
 function normalize(path: string): string[] | null {
   const stripped = path.replace(/^\/+/, '').trim()
   if (!stripped) return null
@@ -46,12 +44,10 @@ function stripMd(filename: string): string {
 }
 
 function resolvePlanning(segments: readonly string[]): EntityRef | null {
-  // segments[0] === PLANNING_DIRNAME, segments[1] === 'epics'
   if (segments[1] !== 'epics' || segments.length < 3) return null
   const epic = segments[2]
 
   if (segments.length === 3) {
-    // "or the epic root" (R4 table).
     return { entityType: 'epic', ref: { epic } }
   }
 
@@ -126,12 +122,7 @@ function resolvePlanning(segments: readonly string[]): EntityRef | null {
   return null
 }
 
-/**
- * `knowledge/projects/{project}/code-map/{...}/index.md` (or a directly-
- * named `{...}.md` node doc) -> the code-map-node's own `path` (the segment
- * chain between `code-map/` and the terminal filename; `''` for the
- * project's own code-map root, e.g. `code-map/index.md`).
- */
+/** `subSegments` follow `code-map/`. The node path drops a final `index.md`, so the root node is `''`. */
 function resolveCodeMapNode(project: string, subSegments: readonly string[]): EntityRef | null {
   if (subSegments.length === 0) return null
   const last = subSegments[subSegments.length - 1]
@@ -146,7 +137,6 @@ function resolveCodeMapNode(project: string, subSegments: readonly string[]): En
 }
 
 function resolveKnowledge(segments: readonly string[]): EntityRef | null {
-  // segments[0] === KNOWLEDGE_DIRNAME
   if (segments[1] === INTEGRATIONS_SEGMENT && segments.length === 3) {
     const filename = segments[2]
     if (filename === 'index.json' || !filename.endsWith('.md')) return null
@@ -189,16 +179,12 @@ function runArtifactName(rest: readonly string[]): string | null {
 }
 
 function resolveFactory(segments: readonly string[]): EntityRef | null {
-  // segments[0] === 'factory'
   if (segments[1] !== 'runs' || segments.length < 4 || !segments[2]) return null
   const name = runArtifactName(segments.slice(3))
   return name ? { entityType: 'run-artifact', ref: { run: segments[2], name } } : null
 }
 
-/**
- * Maps a cfab-dir-relative artifact path to a typed `EntityRef`, or `null`
- * for anything unrecognized -- never throws, never touches the filesystem.
- */
+/** Null for anything unrecognized; never throws or touches the filesystem. */
 export function resolveEntityRef(path: string): EntityRef | null {
   const segments = normalize(path)
   if (!segments || segments.length === 0) return null

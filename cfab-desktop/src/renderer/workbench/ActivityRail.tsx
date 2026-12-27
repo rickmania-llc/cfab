@@ -1,10 +1,3 @@
-// The ActivityRail (RD d7-workbench-shell R7, component-catalog 2.1;
-// panel-catalog §3; handoff D9). A ~48px vertical icon strip, far-left,
-// full height. Top group: Knowledge/Planning/Factory/Agents/Code -- icon
-// buttons with tooltip labels (Lucide icon set, per the RD). Bottom group:
-// Command Center launcher + Settings. Markup-self-sufficient (plain chrome
-// elements) -- no D:8 primitive; the badge is a plain dot per the RD's own
-// "ship the badge as a plain dot in v1" note.
 import { useEffect, useState, type CSSProperties, type FC } from 'react'
 import { BookOpen, Bot, ClipboardList, Code2, Factory, MonitorPlay, Settings } from 'lucide-react'
 import { useWorkbenchStore, type UniverseKey } from './workbenchStore'
@@ -19,15 +12,7 @@ const RAIL_TOP_ITEMS: ReadonlyArray<{ key: UniverseKey; label: string; Icon: typ
   { key: 'code', label: 'Code', Icon: Code2 }
 ]
 
-/**
- * The Agents badge-overlay count (R7): sessions in `waiting-for-input`,
- * derived from D:6's `sessions.list()` + `session:state`. Degrades
- * gracefully -- `null` (renders no badge) whenever D:6 is absent/the call
- * rejects, never a crash. Re-fetches the full list on every `session:state`
- * and `session:removed` event rather than tracking individual transitions
- * itself (D:6's own session counts are typically small; simplicity over a
- * hand-rolled diff).
- */
+/** Sessions waiting for input, for the Agents badge; null (no badge) if the list call fails. */
 function useWaitingSessionCount(): number | null {
   const [count, setCount] = useState<number | null>(null)
 
@@ -85,11 +70,7 @@ export const ActivityRail: FC = () => {
     if (!api) return
 
     if (activeUniverse === key) {
-      // Already-active icon click collapses/expands the left dock
-      // (component-catalog 2.1; panel-catalog §3 -- the JetBrains
-      // behavior), wired to R3's edge-group collapse API. D:17 keeps this
-      // affordance (it is NOT on the retirement list) because the plan pins
-      // the left dock as a dockview edge group.
+      // Clicking the active icon collapses or expands the left dock.
       const leftGroup = api.getEdgeGroup('left')
       if (!leftGroup) return
       if (leftGroup.isCollapsed()) leftGroup.expand()
@@ -97,9 +78,7 @@ export const ActivityRail: FC = () => {
       return
     }
 
-    // D:17 R1: a rail click is a UNIVERSE switch, not merely a navigator
-    // swap -- R2 grows the same entry point into the center tab set's
-    // capture -> close -> recreate.
+    // A universe switch swaps the center tabs too, not just the navigator.
     switchUniverse(api, key)
   }
 
@@ -175,7 +154,7 @@ export const ActivityRail: FC = () => {
           <Settings size={18} />
         </button>
       </div>
-      {/* Mounted only while open: a cancelled edit must not outlive the session that made it. */}
+      {/* Mounted only while open, so a cancelled edit does not survive closing. */}
       {settingsOpen && (
         // Keyed by the request, so asking for a section always mounts the dialog at it.
         <SettingsDialog key={settingsRequest} isOpen initialSection={settingsSection} onClose={closeSettings} />

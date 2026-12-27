@@ -1,23 +1,6 @@
-/*
- * The single custom Dockview theme (RD d7-workbench-shell R1) -- maps every
- * color-scheme-relevant `--dv-*` variable dockview-react@7.0.2 ships onto
- * this app's `--cfab-*` theme tokens, so the dock follows the active
- * theme: card-surface + 1px-border + rounded-lg components. Only `--dv-*`
- * variables are declared here; a `--cfab-*` declaration on this class
- * would shadow the runtime theme inside the whole dock.
- *
- * ONE source of truth -- do not add per-panel Dockview overrides anywhere
- * else; every panel body (D:9-D:13) inherits this class via the shared
- * `<DockviewReact theme={cfabDockviewTheme}>` prop (dockviewTheme.ts).
- *
- * Variable set + values cross-checked against the shipped
- * `dockview-react@7.0.2` -> `dockview` -> `dockview-core@7.0.2` built-in
- * `.dockview-theme-dark`/`.dockview-theme-abyss` classes
- * (`node_modules/dockview-react/dist/styles/dockview.css`) so nothing here
- * silently drifts from a real supported variable name.
- */
+/* The one Dockview theme: `--dv-*` variables mapped onto `--cfab-*` tokens. Declaring a `--cfab-*` variable here
+   would shadow the runtime theme inside the whole dock. */
 .dockview-theme-cfab {
-  /* -- structural surfaces -- */
   --dv-group-view-background-color: var(--cfab-background);
   --dv-tabs-and-actions-container-background-color: var(--cfab-card);
   --dv-activegroup-visiblepanel-tab-background-color: var(--cfab-background);
@@ -28,13 +11,11 @@
   --dv-separator-border: var(--cfab-border);
   --dv-paneview-header-border-color: var(--cfab-border);
 
-  /* -- tab foreground states -- */
   --dv-activegroup-visiblepanel-tab-color: var(--cfab-foreground);
   --dv-activegroup-hiddenpanel-tab-color: var(--cfab-muted-foreground);
   --dv-inactivegroup-visiblepanel-tab-color: color-mix(in oklch, var(--cfab-muted-foreground) 80%, var(--cfab-background));
   --dv-inactivegroup-hiddenpanel-tab-color: color-mix(in oklch, var(--cfab-muted-foreground) 54%, var(--cfab-background));
 
-  /* -- accent / interaction -- */
   --dv-paneview-active-outline-color: var(--cfab-primary);
   --dv-active-sash-color: var(--cfab-primary);
   --dv-drag-over-background-color: color-mix(in oklch, var(--cfab-primary) 20%, transparent);
@@ -42,17 +23,11 @@
   --dv-icon-hover-background-color: color-mix(in oklch, var(--cfab-foreground) 8%, transparent);
   --dv-tabs-container-scrollbar-color: var(--cfab-scrollbar-thumb-hover);
 
-  /* -- geometry: card surfaces + 1px borders + rounded-lg -- */
   --dv-border-radius: 8px;
   --dv-tab-border-radius: 8px;
   --dv-sash-border-radius: 8px;
   --dv-dropdown-border-radius: 8px;
-  /* Tab-strip height for EVERY group, including the center document tab bar.
-     This was once required to equal `EDGE_GROUP_COLLAPSED_SIZE` (the tab strip
-     doubled as a collapsed edge group's restore strip), but D:17 R1 hides the
-     left dock's header and R4/R5 retired the right/bottom docks, so that size
-     is now 0 and the two are intentionally decoupled -- do NOT zero this one
-     to match it. */
+  /* Every group's tab strip, including the center one, so it does not follow the collapsed edge size of 0. */
   --dv-tabs-and-actions-container-height: 35px;
   /* Stays px, not rem: it must fit the fixed 35px strip above at every UI font size. */
   --dv-tabs-and-actions-container-font-size: 13px;
@@ -61,7 +36,6 @@
      dropdown's inline `z-index: var(--dv-overlay-z-index)` resolves to `auto` and opens behind the panels. */
   --dv-overlay-z-index: 999;
 
-  /* -- floating groups (in-window only, R10) -- */
   --dv-floating-box-shadow:
     0 8px 32px color-mix(in srgb, var(--cfab-shadow) 50%, transparent),
     0 2px 8px color-mix(in srgb, var(--cfab-shadow) 30%, transparent);
@@ -72,38 +46,14 @@
   --dv-floating-group-border: var(--dv-floating-border);
 }
 
-/*
- * A hidden `renderer:'always'` overlay panel must not PAINT. Dockview hides
- * an inactive always-render panel by setting `visibility: hidden` on its
- * (per-panel) `.dv-render-overlay`; that is inherited, but content which
- * re-asserts `visibility: visible` on its own descendants defeats the
- * inheritance -- @xyflow/react does exactly this on every `.react-flow__node`
- * after it measures them, so an inactive planning-/knowledge-graph tab bleeds
- * its nodes through whatever center document IS active (found via D:11 e2e:
- * the graph ghosting over epic-detail). `display: none` cannot be overridden
- * by a descendant, so collapse the hidden overlay outright; dockview drops the
- * inline `visibility: hidden` when the panel reactivates, restoring `display`.
- * The overlay is per-panel, so the visible terminal (D:9) / Monaco (D:13)
- * overlays -- which never carry this inline style while active -- are untouched.
- */
+/* A hidden `renderer:'always'` overlay uses `visibility`, which a descendant can override: @xyflow does on every node,
+   so an inactive graph paints over the active document. `display: none` cannot be overridden. */
 .dockview-theme-cfab .dv-render-overlay[style*='visibility: hidden'] {
   display: none;
 }
 
-/*
- * Dockview's own `.dv-groupview > .dv-content-container` rule sets
- * `flex-grow: 1; min-height: 0` -- the shrink guard for its default
- * COLUMN orientation only. The edge docks render `header-left`/
- * `header-right` (a flex ROW: vertical tab strip + content), where the
- * missing `min-width: 0` lets the content container refuse to shrink
- * below its content's min-content width (e.g. a filter input's intrinsic
- * size). The group has `overflow: hidden`, so instead of reflowing, the
- * container's right side -- exactly where the navigator headers anchor
- * their toolbar icons -- gets clipped as the dock narrows. Mirror the
- * guard on the row axis so panel content always tracks the real group
- * width and interior layouts (title truncation, row ellipses) can do
- * their jobs.
- */
+/* Dockview guards shrinking only for its column layout. The edge dock is a row, so without this the content will not
+   shrink below its min-content width and the toolbar icons get clipped. */
 .dockview-theme-cfab .dv-groupview > .dv-content-container {
   min-width: 0;
 }

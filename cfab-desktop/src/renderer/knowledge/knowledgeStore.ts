@@ -25,7 +25,7 @@ export function getCodeMapTree(projectId: string): Promise<CodeMapTreeResponse |
   return window.cfab.store.getCodeMapTree(projectId)
 }
 
-/** Preserves the port's hardcoded relative-path convention (`'overview.md'`/`'tech-stack.md'`/`'code-map'`) and the `exists:false` gate verbatim (RD R6/R2 Notes) -- `docPath` is passed straight through, never transformed here. */
+/** A missing document comes back as `exists: false`. */
 export function getDocument(projectId: string, docPath: string): Promise<DocumentResponse> {
   return window.cfab.store.getDocument(projectId, docPath)
 }
@@ -42,13 +42,7 @@ export function getIntegration(integrationId: string): Promise<IntegrationDetail
   return window.cfab.store.getIntegration(integrationId)
 }
 
-/**
- * The port's `getProjectStaleness` -- re-backed onto `store.getStaleness`
- * (a plain store read, D:10 finding: no CLI staleness verb exists, see
- * `StoreReader.getStaleness`'s doc comment) rather than the RD's originally
- * envisioned "CLI staleness query". Same `StalenessResponse` shape either
- * way; `useStaleness` (below) is what drops the 30s poll, not this call.
- */
+/** Main answers this with two CLI reads, which is too slow to poll. */
 export function getProjectStaleness(projectId: string): Promise<StalenessResponse | null> {
   return window.cfab.store.getStaleness(projectId)
 }

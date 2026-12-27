@@ -1,7 +1,3 @@
-// SummaryGrid (RD d12-factory-panels R2 -- lifted from SOURCE
-// `RunDetailPane.tsx` L330-362). Stat cards: Status / Duration / Total Cost /
-// Requirements Completed x/y (D:8 `ProgressBadge`, from the ABSOLUTE
-// `requirements_completed`/`requirements_total`, R3).
 import { Clock, DollarSign } from 'lucide-react'
 import { ProgressBadge, StatusBadge } from '../components/shared'
 import './runMonitor.css'

@@ -2,7 +2,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { isSafeRelativePath } from './store/readScope'
 
-/** Store evidence images ride the bundle host, so the unchanged `img-src 'self'` admits them. */
+/** Evidence images are served from the app's own host, so `img-src 'self'` admits them. */
 export const STORE_PREFIX = '/__store/'
 
 const EVIDENCE_PATTERNS: readonly RegExp[] = [

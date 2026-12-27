@@ -1,8 +1,3 @@
-// EpicList (RD d11-planning-panels R2 -- PORT, the board's card container).
-// Builds `runningCountByEpic` from `sessions.list()` (severance item 2,
-// re-sourced from the retired `useAgentSessions`), sorts via the ported
-// `sortEpics` (injected-param seam stays pure), and renders the responsive
-// 1-3 column grid. No router.
 import type { EpicSummary } from '../../shared/types/planning'
 import type { EntityRef } from '../../shared/entity'
 import type { SessionInfo } from '../../shared/ipc'

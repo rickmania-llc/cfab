@@ -1,5 +1,5 @@
 // The run's pipeline as steps: Init, Stub author, Execute, QC, Triage and Testing, with skips and their reasons.
-// Runs from before the stub author and testing phases keep the original four steps.
+// Runs recorded without the stub author and testing phases show four steps.
 import {
   AlertTriangle,
   Ban,
@@ -140,7 +140,6 @@ function isKnownPhase(phase: string): boolean {
   return KNOWN_PHASES.has(phase)
 }
 
-// The first pipeline's runs keep the four steps and their exact states.
 function legacySteps(run: RunState, keys: readonly StepKey[]): TimelineStep[] {
   const position = phasePosition(run, keys) ?? 0
   const doneTone: Tone = run.status === 'completed_with_findings' ? 'warning' : 'success'

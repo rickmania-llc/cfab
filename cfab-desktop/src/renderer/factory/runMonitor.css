@@ -1,10 +1,3 @@
-/*
- * The run-monitor document styles (RD d12-factory-panels R2). Plain CSS
- * classes (this scaffold has no Tailwind, D:8 pre-flight finding) --
- * side-effect imported once per consuming component, same convention as
- * `factory.css`/`featureDetail.css`.
- */
-
 .cfab-run-detail-pane {
   display: flex;
   flex-direction: column;
@@ -46,10 +39,7 @@
 
 .cfab-run-detail-pane__panel--scroll {
   overflow-y: auto;
-  /* This panel scrolls VERTICALLY only. Its children (phase timeline, grids,
-     timing table) fit/wrap to width; the PhaseTimeline's end-labels bleed a
-     few px past their circles (within this panel's 16px padding), which was
-     triggering a spurious horizontal scrollbar at narrow center widths. */
+  /* The phase timeline's end labels bleed a few px past their circles, which would add a horizontal scrollbar. */
   overflow-x: hidden;
   padding: 16px;
   display: flex;
@@ -63,10 +53,6 @@
   display: flex;
   flex-direction: column;
 }
-
-/* ------------------------------------------------------------------ */
-/* RunHeader                                                           */
-/* ------------------------------------------------------------------ */
 
 .cfab-run-header {
   padding: 12px 14px;
@@ -212,10 +198,6 @@
   border-color: var(--cfab-status-error);
 }
 
-/* ------------------------------------------------------------------ */
-/* ArtifactLinksRow                                                    */
-/* ------------------------------------------------------------------ */
-
 .cfab-artifact-links-row {
   display: flex;
   flex-wrap: wrap;
@@ -243,10 +225,6 @@
   background: var(--cfab-muted);
   color: var(--cfab-foreground);
 }
-
-/* ------------------------------------------------------------------ */
-/* PhaseTimeline                                                       */
-/* ------------------------------------------------------------------ */
 
 .cfab-phase-timeline {
   display: flex;
@@ -418,10 +396,6 @@
   background: var(--cfab-status-warning);
 }
 
-/* ------------------------------------------------------------------ */
-/* RequirementGrid / StoryGrid                                         */
-/* ------------------------------------------------------------------ */
-
 .cfab-requirement-grid__empty {
   display: flex;
   align-items: center;
@@ -545,10 +519,6 @@
   color: var(--cfab-status-error);
   background: var(--cfab-status-error-bg);
 }
-
-/* ------------------------------------------------------------------ */
-/* LiveLogPanel                                                        */
-/* ------------------------------------------------------------------ */
 
 .cfab-live-log {
   height: 100%;
@@ -678,15 +648,9 @@
   word-break: break-all;
 }
 
-/* ------------------------------------------------------------------ */
-/* SummaryGrid                                                         */
-/* ------------------------------------------------------------------ */
-
 .cfab-summary-grid {
   display: grid;
-  /* `minmax(0, 1fr)` (not bare `1fr`) so a long unbroken value can never
-     inflate its track past half the pane -- same grid-item-minimum trap
-     the planning card grids hit. */
+  /* `minmax(0, 1fr)`: a long unbroken value must not widen its track past half the pane. */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
@@ -717,10 +681,6 @@
 .cfab-summary-grid__value-icon {
   color: var(--cfab-muted-foreground);
 }
-
-/* ------------------------------------------------------------------ */
-/* PhaseTimingTable                                                    */
-/* ------------------------------------------------------------------ */
 
 .cfab-phase-timing-table {
   border: 1px solid var(--cfab-border);
@@ -787,8 +747,6 @@
   margin: 0;
   font-size: 0.75rem;
 }
-
-/* Paused runs */
 
 .cfab-run-header__paused {
   font-size: 0.75rem;
@@ -893,8 +851,6 @@
   color: var(--cfab-muted-foreground);
 }
 
-/* Testing progress and track */
-
 .cfab-run-header__pipeline {
   font-size: 0.625rem;
   font-family: var(--cfab-font-mono);
@@ -937,8 +893,6 @@
   font-family: var(--cfab-font-mono);
   overflow-wrap: anywhere;
 }
-
-/* Cleanup confirmation details */
 
 .cfab-cleanup-body p {
   margin: 0 0 8px;

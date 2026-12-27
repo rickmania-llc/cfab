@@ -40,10 +40,6 @@ import {
   projectsJsonPath
 } from '../pathResolver'
 
-// ---------------------------------------------------------------------
-// Raw on-disk shapes (knowledge_service.py field-by-field reference).
-// ---------------------------------------------------------------------
-
 interface RawProjectSummaryEntry {
   id: string
   display_name: string
@@ -101,20 +97,12 @@ interface RawIntegrationsIndex {
   integrations?: RawIntegrationEntry[]
 }
 
-// ---------------------------------------------------------------------
-// Projects
-// ---------------------------------------------------------------------
-
 export async function getProjects(cfabDir: string): Promise<ProjectListResponse> {
   const registry = await readJsonFile<RawProjectsJson>(projectsJsonPath(cfabDir))
   if (!registry) return { projects: [] }
 
   const projects: ProjectSummary[] = []
   for (const entry of registry.projects ?? []) {
-    // Additive field (D:10): count `index.json` `components[]`. `0`/absent
-    // is a valid value (the uniform-node-size fallback is D:10's concern);
-    // this loader must map it explicitly, never let it silently default
-    // (contract pin-7 discipline, extended -- see the RD's Wave 3 note).
     const index = await readJsonFile<RawProjectIndex>(projectIndexJsonPath(cfabDir, entry.id))
     const componentCount = index?.components?.length ?? 0
 
@@ -159,10 +147,8 @@ export function projectPathFields(resolution: ProjectPathResolution): ProjectPat
 }
 
 /**
- * Full project detail. Where the source lives comes only from the CLI
- * resolver (`resolvePath`) -- the store's own `path` values are folder
- * names or stale machine paths. Internal callers that never show a path
- * omit `resolvePath` and skip the CLI spawn.
+ * Where the source lives comes only from the CLI resolver (`resolvePath`): the store's own `path` values are folder
+ * names or stale machine paths. Callers that never show a path omit it and skip the CLI spawn.
  */
 export async function getProject(
   cfabDir: string,
@@ -207,8 +193,7 @@ async function readProjectDetail(cfabDir: string, projectId: string): Promise<Pr
     }
   }
 
-  // Fallback: project registered in projects.json but not yet indexed
-  // (mirrors knowledge_service.py's degrade-to-minimal-project path).
+  // A project that is registered but not yet indexed still gets a minimal record.
   const { projects } = await getProjects(cfabDir)
   const summary = projects.find((p) => p.id === projectId)
   if (!summary) return null
@@ -229,10 +214,7 @@ async function readProjectDetail(cfabDir: string, projectId: string): Promise<Pr
   }
 }
 
-// ---------------------------------------------------------------------
-// Code-map tree (recursive directory walk; directories only, mirrors
-// knowledge_service.py's _build_code_map_tree)
-// ---------------------------------------------------------------------
+// Directories only.
 
 async function buildCodeMapNode(baseDir: string, relativePath: string): Promise<CodeMapNode> {
   const currentPath = relativePath ? join(baseDir, relativePath) : baseDir
@@ -272,10 +254,6 @@ export async function getCodeMapTree(
   return { project_id: projectId, tree }
 }
 
-// ---------------------------------------------------------------------
-// Documents / systems
-// ---------------------------------------------------------------------
-
 export async function getDocument(
   cfabDir: string,
   projectId: string,
@@ -310,10 +288,6 @@ export async function getSystemDocument(
   }
 }
 
-// ---------------------------------------------------------------------
-// Integrations
-// ---------------------------------------------------------------------
-
 export async function getIntegrations(cfabDir: string): Promise<IntegrationListResponse> {
   const index = await readJsonFile<RawIntegrationsIndex>(integrationsIndexJsonPath(cfabDir))
   if (!index) return { integrations: [] }
@@ -343,10 +317,6 @@ export async function getIntegration(
   return { ...info, content: result.content }
 }
 
-// ---------------------------------------------------------------------
-// Test configuration
-// ---------------------------------------------------------------------
-
 const DEFAULT_TEST_CONFIG: TestConfig = {
   version: 1,
   lint: { enabled: true, instructions: '' },
@@ -365,21 +335,7 @@ export async function getTestConfig(cfabDir: string, projectId: string): Promise
   return config ?? { ...DEFAULT_TEST_CONFIG }
 }
 
-// ---------------------------------------------------------------------
-// Staleness (D:10 finding, backed by a real CLI call as of R-C1,
-// d16-desktop-punch-list -- see StoreReader.getStaleness's doc comment for
-// the pre-R-C1 history). `context status` computes per-project
-// commits-behind server-side (`views/freshness.py`); `context overview
-// --with-staleness` computes per-SYSTEM entry-points-scoped git staleness.
-// Two separate CLI spawns (no single verb returns both) -- acceptable for
-// a project-overview-open read, never a poll (R6's `useStaleness` wires
-// this onto a `useTopic` subscription, not an interval). Degrades to
-// `status:'unknown'` + a populated `error` on ANY CLI failure (spawn
-// error, timeout, parse error, unavailable verb) -- never a throw, same
-// discipline as every other knowledge loader's "not found"/degraded shape.
-// ---------------------------------------------------------------------
-
-/** Maps the CLI's hyphenated per-project status onto the app's frozen `StalenessStatus` vocabulary (`up_to_date`/`stale`/`broken`/`unknown`). `behind` -> `stale` (the RD's own framing: "a lagging project surfaces `stale`"); `missing-repo`/`no-commit`/`error` -> `broken` (the source repo itself is unreachable/broken, distinct from merely being behind); anything unrecognized -> `unknown`. */
+/** A missing repository or commit is `broken`, which is worse than merely `behind` (`stale`). */
 function mapProjectStatus(status: CliFreshnessResult['status']): StalenessStatus {
   switch (status) {
     case 'up-to-date':
@@ -397,7 +353,7 @@ function mapProjectStatus(status: CliFreshnessResult['status']): StalenessStatus
   }
 }
 
-/** Same status vocabulary mapping, for a per-system `staleness.status` (`fresh`/`stale`/`unknown` -- the CLI's system-level enum has no `broken`, unlike the project-level one above). */
+/** The CLI's per-system status has no `broken`. */
 function mapSystemStatus(status: 'fresh' | 'stale' | 'unknown'): StalenessStatus {
   return status === 'fresh' ? 'up_to_date' : status
 }
@@ -431,12 +387,16 @@ export async function getTestConfigView(projectId: string, source?: TestConfigVi
   }
 }
 
-/** Narrow structural seam `getStaleness` calls through -- satisfied by `CliInvoker` itself (`getContextStatus`/`getContextOverviewStaleness`), never imported directly (mirrors this whole loader module's `cfabDir`-per-call convention, no class import). */
+/** The CLI reads behind `getStaleness`; `CliInvoker` satisfies it. */
 export interface ContextStalenessSource {
   getContextStatus(): Promise<DataResult<ContextStatusData>>
   getContextOverviewStaleness(): Promise<DataResult<ContextOverviewData>>
 }
 
+/**
+ * Takes two CLI spawns, as no single verb returns both: fine for a read on demand, too slow for a poll. A CLI
+ * failure reads as 'unknown' with an `error`, never a throw.
+ */
 export async function getStaleness(
   cfabDir: string,
   projectId: string,
@@ -493,16 +453,11 @@ export async function getStaleness(
 
   const freshness = statusResult.data.knowledge.projects.find((entry) => entry.project_id === projectId)
   if (!freshness) {
-    // A project this app knows about (getProject succeeded) but the CLI's
-    // own registry has no freshness entry for it (e.g. the project's
-    // source root no longer resolves) -- degrade honestly rather than
-    // fabricate a status.
+    // The CLI lists no freshness for a project it cannot place, for example when its source root no longer resolves.
     return degraded(`context status returned no freshness entry for project '${projectId}'`)
   }
 
-  // Per-system enrichment is best-effort (a SEPARATE spawn, R-C1 Notes
-  // above) -- a failure here never blocks the project-level status
-  // `StalenessBadge` actually renders; it only means `systems: []`.
+  // Per-system detail is best effort: its failure never hides the project status.
   const systems: SystemStaleness[] =
     overviewResult.ok && overviewResult.data
       ? overviewResult.data.systems
@@ -514,11 +469,7 @@ export async function getStaleness(
               name: system.name,
               status: mapSystemStatus(s.status),
               indexed_commit: s.indexed,
-              // The CLI's per-system staleness carries only a `changed_files`
-              // COUNT, never a path list (contextTypes.ts's own doc
-              // comment) -- `commits_behind` likewise has no system-level
-              // equivalent. Both stay `null`/`[]`; only the project-level
-              // fields below are commits-behind-precise.
+              // The CLI gives only a count of changed files per system: no paths and no commits-behind.
               commits_behind: null,
               changed_entry_points: []
             }

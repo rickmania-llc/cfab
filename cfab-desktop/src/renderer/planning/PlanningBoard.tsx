@@ -1,6 +1,4 @@
-// The survey-everything view: the header carries the filtered epic count, the status filter, a Cards/Graph
-// toggle persisted like the web's, and the New Epic and Import... actions; `epicFilter` narrows the card list
-// to one epic (the graph view fetches its own, unfiltered).
+// `epicFilter` narrows the cards to one epic. The graph reads its own epics and follows neither filter.
 import { useState } from 'react'
 import { Download, Mountain, Plus } from 'lucide-react'
 import type { DockviewPanelApi } from 'dockview-react'
@@ -70,11 +68,6 @@ export function PlanningBoard({ epicFilter, panelApi, onOpenEntity }: PlanningBo
     }
   }
 
-  // R-F1: stages a `/cfab-planner` "create epic" session -- same
-  // staged-command pattern `EpicDetail.tsx`'s New Quest/New Feature
-  // buttons use, minus an `attachment` (a NEW epic has nothing to attach
-  // to yet). Board header's own copy of the same affordance
-  // `NavigatorHeader.tsx` carries in the navigator toolbar.
   function handleNewEpic(): void {
     void openTerminal({
       agentType: 'planner',

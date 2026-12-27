@@ -42,34 +42,15 @@ import type { WorkbenchSessionState } from '../shared/ipc'
 import { THEMES } from '../shared/themes'
 import standardLayoutJson from '../renderer/workbench/standardLayout.json'
 
-// LayoutStore's shipped emergency default (RD d7-workbench-shell R5) --
-// used only when a stored blob is missing/corrupt/version-mismatched. The
-// very same JSON file the renderer applies as its one standard workbench
-// state (`src/renderer/workbench/standardLayout.ts`), imported directly
-// rather than duplicated. A pure JSON import has no module-eval side
-// effects, so it is safe for a plain-Node main process to import from
-// anywhere in the source tree.
-//
-// D:17 R6 widened that file from a bare dock blob to the whole v3
-// `WorkbenchSessionState` (dock + every universe's records + the active
-// universe + the plain-chrome rail/drawer geometry). Both processes keep
-// reading the SAME file, so the shipped default cannot drift between them.
-//
-// `standardLayoutJson`'s `dock.grid.orientation` is a plain string in the
-// `.json` file; cast once here rather than fighting field-by-field
-// literal-widening (mirrors `standardLayout.ts`'s own cast, kept
-// independent here since main does not import renderer-only modules).
+// The shipped layout, used when the stored one is missing or unreadable. The renderer imports the same JSON file,
+// so the two cannot drift. The cast is needed because a JSON import types `orientation` as a plain string.
 const FALLBACK_LAYOUT = standardLayoutJson as unknown as WorkbenchSessionState
 
-// D13 belt-and-braces (RD R2): explicit, in addition to every
-// BrowserWindow's own `sandbox:true` webPreferences (WindowManager). MUST
-// run before `app.whenReady()`. Never enable `@electron/remote` /
-// `enableRemoteModule`; never call `app.disableHardwareAcceleration()`
-// (would break xterm's later WebGL, D:13).
+// Explicit, on top of each window's `sandbox: true`; must run before `app.whenReady()`.
+// Never call `app.disableHardwareAcceleration()`: it would break the terminal's WebGL renderer.
 app.enableSandbox()
 
-// Privileged-scheme registration must also happen before `whenReady()`
-// (RD R3).
+// Must also run before `whenReady()`.
 registerAppProtocolAsPrivileged()
 
 // Before any service is built, so every `cfab` the app starts is the one resolved here.
@@ -97,66 +78,29 @@ const windowManager = new WindowManager({
     return { revision: settings.settingsRevision, appearance: settings.appearance }
   }
 })
-// CliInvoker (D:5) -- constructed before StoreReader below so R-C1's
-// `getStaleness` can wire it in as `contextStalenessSource` at construction
-// time (StoreReader has no setter for this, only a constructor dep). Same
-// live-settings convention as every other service here: same live
-// cfab-dir override convention as StoreReader/WatcherService. The sole
-// main-process gateway that spawns `cfab <verb> ...`; completes a
-// mutation and stops (locked D4) -- the visible update is always the
-// watcher's own `topic:<name>`/`store:reloaded` event, never something
-// this invoker triggers itself. `onProgress` (R9) broadcasts to every live
-// renderer via cliHandlers.ts's own tiny broadcast helper -- CliInvoker
-// never reaches into D:4's SubscriptionRegistry directly.
+// Built before StoreReader, which takes it in its constructor. A mutation does not update the UI from here:
+// the watcher's events do that.
 const cliInvoker = new CliInvoker({
   getCfabDir: async () => resolveCfabDir(await settingsStore.get()),
   onProgress: (payload) => broadcastCliProgress(payload),
   onBranchSwitched: () => watcherService.recheckBranch()
 })
-// StoreReader (D:3) -- `getCfabDir` always re-reads through
-// SettingsStore.get() (its own cache is source-of-truth) so a runtime
-// cfab-dir override takes effect on the very next read, no restart.
-// `contextStalenessSource: cliInvoker` (R-C1, d16-desktop-punch-list) --
-// `getStaleness` routes through it for the real `context status`/`context
-// overview --with-staleness` calls.
+// `getCfabDir` reads the settings each time, so a cfab-dir override applies without a restart.
 const storeReader = new StoreReader({
   getCfabDir: async () => resolveCfabDir(await settingsStore.get()),
   contextStalenessSource: cliInvoker,
   testConfigViewSource: cliInvoker,
   roadmapViewSource: cliInvoker
 })
-// NotificationService (D:14) -- constructed before SessionRegistry below so
-// its `notifySessionState` method can be wired as SessionRegistry's own
-// `onSessionState` hook (same "construct the consumer first, wire the
-// producer's hook to it" ordering `sessionRegistry`/`watcherService`
-// already establish for `onCorrelationInput`). Only depends on
-// `settingsStore`/`windowManager`, both already constructed above.
+// Built before SessionRegistry and WatcherService, whose hooks call it.
 const notificationService = new NotificationService({
   getSettings: () => settingsStore.get(),
   windowManager
 })
 notificationService.onRecordFired((record) => broadcastNotificationFired(record))
 
-// SessionRegistry (D:6) -- constructed before WatcherService below so its
-// `correlateActivity` method can be wired as `onCorrelationInput`. Same
-// live-settings convention as every other service here: `getSettings`
-// always re-reads through `SettingsStore.get()`, so a runtime
-// `scrollback-ring-size`/`waiting-detection-thresholds` change takes
-// effect for the next spawn / the next poll tick, no restart.
-// `onSessionState` (D:14) feeds NotificationService's waiting-for-input
-// trigger -- lazy/optional by construction on this feature's side, so this
-// wiring is safe even before any session is ever spawned.
-//
-// D:17 triage (QC C-1): the same hook is now also the delivery-completion
-// seam for renderer status surfaces. `SessionSinkManager.broadcastState` is
-// per-session and attach-gated, and after D:17 pulled the terminal out of
-// the bottom dock the workbench mounts at most ONE `TerminalView` (the
-// drawer's) and none while minimized -- so the rail dots, the Agents badge,
-// `AgentsNavigator` and the StatusBar session count received no
-// `session:state` at all. `broadcastSessionStateToUnattachedViews` fills
-// exactly the gap the sink leaves, skipping attached views so delivery
-// stays exactly-once. This is the existing D:6 channel, not a new one, and
-// `src/main/sessions/` stays untouched (RD d17 R5).
+// `onSessionState` also reaches the windows with no view attached to the session (status dots and counts).
+// Attached ones are skipped: the session's own sink already serves them.
 const sessionRegistry = new SessionRegistry({
   getSettings: () => settingsStore.get(),
   onSessionState: (session, state, meta) => {
@@ -214,23 +158,9 @@ const gitService = new GitService({
       projectRoots: gitProjectRoots
     })
 })
-// WatcherService (D:4) -- same live cfab-dir override convention as
-// StoreReader. `onManualRefresh` drives the exact same clean-reload
-// StoreReader already exposes for a branch switch (R6's
-// `handleStoreReloaded`, R8's manual-refresh affordance). `onEntityInvalidate`
-// is R7's per-event half of the same story -- D:3's exposed
-// `invalidate(topic)` cache hook, called once per coalesced topic event
-// (currently a no-op in practice, since StoreReader's reads are interim
-// read-through/no-cache -- see cache.ts -- but the binding is real and
-// exercised regardless of when a real cache lands behind it).
-// `onCorrelationInput` now feeds SessionRegistry's last-activity
-// correlation tap (D:6 R6) -- lazy/optional by construction on D:6's side,
-// so this wiring is safe even before any session is ever spawned.
+// `onCorrelationInput` feeds each session's last-activity line.
 const watcherService = new WatcherService({
   getCfabDir: async () => resolveCfabDir(await settingsStore.get()),
-  // R-H1 (d16-desktop-punch-list): the CLI-resolved project-root allow-list
-  // source for `SourceWatcherManager`/`OpenFileWatcherManager` -- degrades
-  // to an empty list (never widens to "allow everything") on a CLI failure.
   getProjectRoots,
   gitWatchDirs: (root) => gitService.watchDirs(root),
   onCoalescedEvent: (event) => {
@@ -309,24 +239,10 @@ const setupService = new SetupService({
         parseCliVersion((await spawnCfab(['--version'], { executable: path, timeoutMs })).stdout)
     })
 })
-// LayoutStore (D:7) -- persists Dockview layout blobs (just the reserved
-// current-session auto-save slot now that the perspective system is gone)
-// to a `layouts/` subdirectory of `userData`, separate from
-// SettingsStore's/WindowManager's own files. `FALLBACK_LAYOUT` above is
-// the shipped standard layout.
 const layoutStore = new LayoutStore({ shippedDefault: FALLBACK_LAYOUT })
-// SourceRootReader (D:13 R1 seam) -- the thin resolved-root-scoped fs
-// mechanism the code-navigator/code-viewer call through `source.*`. Same
-// live-settings convention as every other service above: a runtime
-// cfab-dir override takes effect on the very next call.
 const sourceRootReader = new SourceRootReader({
   getCfabDir: async () => resolveCfabDir(await settingsStore.get())
 })
-// diffArtifactLoader (D:13 R4) -- a plain function (mirrors the
-// `main/store/loaders/*.ts` convention: `cfabDir` passed per call, not
-// captured by a class), wrapped in the thin structural service shape
-// `codeHandlers.ts` expects. Same live-settings convention as every reader
-// above.
 const diffArtifactLoaderService: DiffLoaderService = {
   loadArtifact: async (diffArtifactPath, runRef) =>
     loadDiffArtifact(resolveCfabDir(await settingsStore.get()), diffArtifactPath, runRef),
@@ -335,29 +251,14 @@ const diffArtifactLoaderService: DiffLoaderService = {
 }
 
 app.whenReady().then(async () => {
-  // No application menu: the stock File/Edit/View/Window bar is chrome the
-  // workbench doesn't use (all app affordances live in its own UI). Dev
-  // keeps the menu's reload/devtools accelerators via WindowManager's
-  // dev-only `before-input-event` shortcuts.
+  // No application menu: the app has its own UI for everything. WindowManager adds reload and devtools keys in dev.
   Menu.setApplicationMenu(null)
 
-  // Startup-timing affordance (R8): measured from `app` ready. No
-  // synchronous heavy work runs on this boot path, and node-pty (a
-  // declared-but-unloaded dependency until D:6, see R6) is never
-  // `require`d here -- both are structural preconditions for the <3s
-  // empty-shell budget, not something this timer enforces itself.
   const readyAt = Date.now()
 
-  // Install the `app://` handler before any window is created/loaded --
-  // ordering matters for the startup budget (R8) and R3's origin
-  // plumbing (the renderer must never see anything but the app://
-  // origin).
+  // Before any window loads, or its first `app://` request has no handler.
   registerAppProtocolHandler(rendererDir, async () => resolveCfabDir(await settingsStore.get()))
 
-  // Wires the settings.* (R5), windows.* (R4), store.* (D:3), watch.*
-  // (D:4), cli.* (D:5), sessions.*/session:ack (D:6), layout.* (D:7), and
-  // notifications.* (D:14) handlers seeded by R2's registerHandlers.ts --
-  // the single-sourced bridge is now fully live.
   registerIpcHandlers({
     settingsService: settingsStore,
     windowService: windowManager,
@@ -374,12 +275,7 @@ app.whenReady().then(async () => {
     systemService: setupService
   })
 
-  // R5: the startup half of the manifest version-gate check (the other
-  // half -- re-checking after `store:reloaded` -- is `StoreReader.
-  // handleStoreReloaded`, called by D:4's `onManualRefresh` above and, once
-  // it lands, by the branch-switch special case too). Never blocks window
-  // creation and never throws -- `checkManifest` degrades to `absent` on
-  // any failure.
+  // Not awaited, so it cannot delay the window; it never throws.
   void storeReader.checkManifest().then((result) => {
     if (result.state !== 'supported') {
       // eslint-disable-next-line no-console
@@ -387,9 +283,7 @@ app.whenReady().then(async () => {
     }
   })
 
-  // D:4 R1: start the always-on watch tree. Never blocks window creation --
-  // a failure to start surfaces via `onWatchError` (degraded status),
-  // never a thrown/rejected boot sequence.
+  // Not awaited either: a watcher that is slow or fails to start does not hold up the window.
   void watcherService.start().catch((err: unknown) => {
     // eslint-disable-next-line no-console
     console.error('[watch] failed to start:', err)
@@ -417,37 +311,19 @@ app.on('window-all-closed', () => {
   }
 })
 
-// D:6 R10 (locked D7), wired to the real UI by R-A1
-// (d16-desktop-punch-list): live sessions do NOT survive app quit, and
-// quitting with a live session prompts the user via the D:8 `ConfirmDialog`.
-// `preventDefault()` defers the quit for as long as any session is
-// non-`exited`; instead of the old dev-console stand-in, this now pushes
-// `quit:requested` to the workbench renderer, which renders `ConfirmDialog`
-// (`QuitConfirmDialog.tsx`). On confirm the renderer calls
-// `app.confirmQuit()` (`appHandlers.ts`), which kills every session then
-// re-issues `app.quit()` -- by then `hasAliveSessions()` is false, so this
-// handler lets the second quit proceed. On cancel, nothing further happens
-// and the app stays running.
+// Sessions do not survive quitting, so while one is alive the quit is held and the workbench asks the user.
+// On confirm, `app.confirmQuit` (appHandlers.ts) kills them and quits again.
 app.on('before-quit', (event) => {
   if (!sessionRegistry.hasAliveSessions()) return
   const workbench = windowManager.getWindow('workbench')
   if (workbench && !workbench.isDestroyed() && !workbench.webContents.isDestroyed()) {
-    // A live workbench renderer can host the ConfirmDialog -- defer the quit
-    // and prompt (R-A1 happy path).
     event.preventDefault()
     workbench.webContents.send('quit:requested', {
       aliveSessionCount: sessionRegistry.aliveSessionCount()
     })
     return
   }
-  // R-A1 destroyed-window guard (d16-desktop-punch-list triage): there is no
-  // live workbench renderer to host the dialog. Calling `preventDefault()`
-  // here would trap the app in an un-quittable state -- the exact
-  // never-quittable class R-A1 exists to close -- reachable only in an
-  // unusual window-lifecycle race (sessions still alive but the workbench
-  // window already gone). Instead honor R-A1's "live sessions do NOT survive
-  // app quit" invariant directly: best-effort kill every session
-  // (`pty.kill()` dispatches its signal synchronously) and let this quit
-  // proceed without preventing it.
+  // With no workbench window to show the dialog, holding the quit would leave an app that cannot be closed,
+  // so the sessions are killed and the quit goes on.
   void sessionRegistry.killAll()
 })

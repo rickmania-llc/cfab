@@ -1,13 +1,4 @@
-// ViewToggle (RD d8-shared-primitives R1). Ports the `cards|graph`
-// segmented base from `components/knowledge/ViewToggle.tsx` (re-
-// implemented, never imported), then MODs it per catalog 3.9: the source
-// renders NO counts and is fixed to `cards|graph` (source-verified
-// correction to the FRD/catalog) -- this generalizes the two options into a
-// caller-supplied `options` list (each with an optional `count`) so the
-// same primitive also serves the `active|executed` axis
-// (`Active (4) | Executed (7)`), while keeping the `{value, onChange}`
-// shape and the exact `cards|graph`-with-no-counts default behavior when a
-// consumer passes no `options` at all.
+// A segmented toggle, by default between the card and graph views.
 import { GitFork, LayoutGrid, type LucideIcon } from 'lucide-react'
 import { cx } from './classNames'
 
@@ -17,7 +8,7 @@ export interface ViewToggleOption {
   value: string
   label: string
   icon?: LucideIcon
-  /** Catalog 3.9's optional per-option count -- omitted entirely (not `"(0)"`) when `undefined`, matching the ported `cards|graph` axis's no-count look. */
+  /** Shown as `(n)` after the label when given. */
   count?: number
 }
 
@@ -29,7 +20,7 @@ const DEFAULT_OPTIONS: readonly ViewToggleOption[] = [
 export interface ViewToggleProps {
   value: string
   onChange: (value: string) => void
-  /** Defaults to the ported `cards|graph` pair. Pass the `active|executed` pair (with `count`s) or any other two-option axis a consumer needs. */
+  /** Defaults to Cards and Graph. */
   options?: readonly ViewToggleOption[]
 }
 

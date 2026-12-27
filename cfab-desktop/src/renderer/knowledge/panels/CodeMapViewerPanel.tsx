@@ -1,11 +1,4 @@
-// CodeMapViewerPanel (RD d10-knowledge-panels R7) -- the Dockview panel-host
-// wrapper registered at `code-map-viewer`. `params.projectId` is identity-
-// only; `params.selectedPath` is the panel-local selection, and the Dockview
-// params ARE its single source of truth (stateless write-through via
-// `api.updateParameters`, the planning-panel convention) -- so a
-// `code-map-node` EntityRef re-points an already-open viewer via
-// `openDocument`'s `navigate` merge, and the selection restores on
-// reopen/perspective-restore.
+// The selection lives in the Dockview params, so a `code-map-node` ref re-points an open viewer and restore keeps it.
 import type { IDockviewPanelProps } from 'dockview-react'
 import type { CodeMapViewerPanelParams } from '../../workbench/openEntity'
 import { openEntity } from '../../workbench/openEntity'

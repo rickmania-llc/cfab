@@ -1,10 +1,4 @@
-// EpicNode (RD d11-planning-panels R3 -- PORT of `PlanningGraph.tsx`'s
-// inline `EpicNode`, ported near-verbatim then generalized to render all
-// three node KINDS the upgraded hierarchy needs, `graphSync.ts`'s
-// `PlanningNodeData.kind`): Mountain=epic, Compass=quest, Lightbulb=feature
-// (the shared icon vocabulary). Status-colored dot (`statusConfig`); the
-// transient entrance highlight (R3's NEW re-sync behavior) is a pure CSS
-// animation keyed off `data.entering`, mirroring `knowledge/ProjectNode.tsx`.
+// Draws all three node kinds (epic, quest and feature), not only epics.
 import type { NodeProps } from '@xyflow/react'
 import { Handle, Position } from '@xyflow/react'
 import { Compass, Lightbulb, Mountain, type LucideIcon } from 'lucide-react'

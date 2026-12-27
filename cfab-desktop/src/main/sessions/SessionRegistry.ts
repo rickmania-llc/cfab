@@ -1,22 +1,5 @@
-// The facade + sole owner of every `node-pty` session (RD d6-session-core
-// R1, locked D7). Main-process only -- the sandboxed renderer never
-// imports `node-pty`/`child_process` and reaches sessions exclusively
-// through `window.cfab.sessions.*` (R9's IPC handlers, wired last). No
-// other main-process module holds a PTY handle; `spawn.ts` is this file's
-// only `node-pty` call site.
-//
-// Built incrementally across the plan's steps, same convention as D:4's
-// `WatcherService.ts`: this file lands the session map + spawn/kill
-// lifecycle (step 2, R1), the scrollback ring wiring (step 3, R2 ring
-// portion / R10), the sink fan-out + attach/detach (step 4, R2 sink
-// portion / R9 transport), ACK backpressure wiring (step 5, R3), the
-// four-state detector wiring (step 6, R5), the D:4 last-activity
-// correlation tap (step 7, R6; the epic-slug derivation itself landed
-// already in step 2 alongside the typed record), and the staged-command
-// write + the D10 write/resize gate + the quit-lifecycle signal (step 8,
-// R8/R9/R10). The `ipcMain.handle`/preload/registrar wiring for the
-// `sessions.*` surface this class now fully backs lives in
-// `src/main/ipc/sessionHandlers.ts` (also step 8).
+// Owns every `node-pty` session in the main process. The renderer reaches them only through the `sessions.*`
+// IPC handlers (`ipc/sessionHandlers.ts`).
 
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
@@ -42,15 +25,7 @@ import { SessionStateDetector } from './stateDetect'
 import { initialLaunchStartup, reduceLaunchStartup } from './launchStartupState'
 import { deriveEpicSlug, matchesAttachment } from './attachmentMatch'
 
-/**
- * Subscribes to a pty's data stream as `Buffer` chunks. node-pty's own
- * typings hard-code `onData: IEvent<string>` regardless of the `encoding`
- * option; with `encoding:null` (set in `spawn.ts`) the runtime value is
- * actually a `Buffer` (RD R1/R2 -- bytes stay bytes, `pty.onData` yields a
- * `Buffer`, never a decoded string). This cast is the one place that
- * .d.ts/runtime mismatch is bridged -- every consumer downstream of this
- * function only ever sees a real `Buffer`.
- */
+/** node-pty types `onData` as strings, but with `encoding: null` it yields `Buffer`s; this is the one cast. */
 function onPtyDataBuffer(pty: IPty, listener: (chunk: Buffer) => void): void {
   ;(pty.onData as unknown as (cb: (chunk: Buffer) => void) => void)(listener)
 }
@@ -58,33 +33,27 @@ function onPtyDataBuffer(pty: IPty, listener: (chunk: Buffer) => void): void {
 /** One conservative observation window; it never triggers a PTY write. */
 const LAUNCH_OBSERVATION_MS = 30_000
 
-/** The zombie fallback's bound: how long a signal gets to produce an exit before the wait lapses and the caller proceeds regardless. */
+/** How long a signal gets to produce an exit before the wait gives up, so that quit cannot hang. */
 const PTY_EXIT_GRACE_MS = 2000
 
 /**
- * How long `kill` lets SIGHUP work before escalating -- deliberately longer than the zombie fallback, because the two
- * bounds do different jobs. That one exists so quit can never hang; this one is a clean-shutdown deadline for a
- * foreground kill the user is watching a spinner for, and `spawn.ts` execs the agent CLI directly, so the pty leader
- * IS the process that needs those seconds to flush and tear its children down.
+ * Longer than the above: a kill the user asked for gives the agent CLI, which leads the pty, time to flush
+ * and stop its children before SIGKILL.
  */
 const KILL_SIGHUP_GRACE_MS = 5000
 
-/** Internal per-session bookkeeping -- not an IPC shape (that's `SessionInfo`, `list()`'s return type). */
 interface SessionRecord {
   info: SessionInfo
   pty: IPty
-  /** `Date.now()` of the most recent `onData` chunk -- the base signal for R6's last-activity derivation (recent output -> active). */
+  /** When the pty last produced output. */
   lastOutputAt: number
-  /** Set when a D:4 correlation event fires under this session's attachment (RD R6) -- `computeLastActivity` prefers this line over the recency fallback only while it is at least as fresh as `lastOutputAt`; newer raw output always eventually supersedes a stale correlation. */
+  /** The last watcher event under the session's attachment; shown only while no newer output has arrived. */
   lastCorrelatedAt?: number
   lastCorrelatedLine?: string
-  /** The bounded scrollback ring (RD R2/R10) -- appended to on every `onData` chunk, read back by `getScrollback`/the sink manager's replay-then-live delivery. */
   ring: ScrollbackRing
-  /** Per-session fan-out to every attached view (RD R2/R9) -- the abstracted sink, `webContents.send` baseline backing. */
   sinkManager: SessionSinkManager
-  /** Per-interactive-view ACK backpressure (RD R3) -- `pty.pause()`/`resume()` at the VS Code watermarks. */
+  /** Pauses the pty when an interactive view falls behind. */
   backpressure: InteractiveBackpressureTracker
-  /** The four-state machine + waiting-for-input heuristic (RD R5). */
   stateDetector: SessionStateDetector
   launchTimer?: NodeJS.Timeout
 }
@@ -97,38 +66,16 @@ interface InternalSessionSpawnArgs extends SessionSpawnArgs {
 }
 
 export interface SessionRegistryDeps {
-  /**
-   * Live settings lookup (mirrors `WatcherService`'s `getCfabDir`
-   * convention). Read once per `spawn()` call to size that session's
-   * scrollback ring (RD R10: `scrollback-ring-size` is a SettingsStore
-   * value) -- a `SettingsStore.set(...)` change takes effect for every
-   * session spawned from that point on, not retroactively for an
-   * already-running session's ring (resizing a live ring is not something
-   * any acceptance criterion asks for; each session's bound is fixed at
-   * spawn time, which is also when `ScrollbackRing.setMaxBytes` would need
-   * a caller to justify running it).
-   */
+  /** Read at each spawn, so a new scrollback size applies to later sessions, not to running ones. */
   getSettings: () => Promise<Settings>
-  /**
-   * Cross-feature integration hook (RD d14-ambient-layer R3), mirroring
-   * this same interface's `onCorrelationInput`-precedent shape (D:4's own
-   * "wired... in a later commit" pattern in `main/index.ts`): called on
-   * EVERY `session:state` transition, alongside (never instead of) the
-   * `sinkManager.broadcastState` push to attached renderer views, so
-   * `NotificationService` (main-process-only, cannot itself listen on a
-   * renderer-bound `webContents.send`) can react to a session reaching
-   * `waiting-for-input` without this feature re-detecting the transition
-   * itself. Optional/lazy by construction -- absent, every session's
-   * lifecycle behaves exactly as before this hook existed.
-   */
+  /** Called on every state change, so the main process can react (notifications) without a view. */
   onSessionState?: (session: SessionInfo, state: SessionState, meta?: SessionStateMeta) => void
-  /** Fires once per `remove`, after every attached view is detached and the record dropped -- `main/index.ts` closes the session's pop-out window and broadcasts `session:removed` from here. */
+  /** Fires after every view is detached and the record dropped. */
   onSessionRemoved?: (id: string) => void
   /** Main-owned startup projection broadcast; never derived by a renderer. */
   onLaunchState?: (id: string, launchStartup: AgentLaunchStartupState | undefined) => void
 }
 
-/** The pure PTY-output-recency fallback (RD R6). */
 function describeRecency(lastOutputAt: number): string {
   const deltaMs = Date.now() - lastOutputAt
   if (deltaMs < 2000) return 'active'
@@ -138,17 +85,7 @@ function describeRecency(lastOutputAt: number): string {
   return `last output ${deltaMin}m ago`
 }
 
-/**
- * RD R6's last-activity derivation: PTY-output recency is the base
- * signal, enriched by a D:4 correlation line ("writing RDs", "writing
- * grail" per handoff §6) ONLY while that correlation is at least as fresh
- * as the last raw output -- so a session that starts producing output
- * again always eventually falls back to recency on its own, without this
- * function (or `correlateActivity`) needing to explicitly "clear" a stale
- * correlation. Computed lazily (at `list()`/`spawn()`-return time) rather
- * than cached on write, so the recency text is never staler than the
- * caller's own read.
- */
+/** The watcher's line while it is at least as new as the last output, else recency; computed at read time. */
 function computeLastActivity(record: SessionRecord): string {
   if (
     record.lastCorrelatedLine !== undefined &&
@@ -160,17 +97,7 @@ function computeLastActivity(record: SessionRecord): string {
   return describeRecency(record.lastOutputAt)
 }
 
-/**
- * A human-readable last-activity line from a D:4 correlation event (RD
- * R6; handoff §6's "writing RDs"/"writing grail" examples). D:4's
- * coalesced `ActivityCorrelationInput` is coarser than those per-artifact
- * examples (a feature's topic covers its whole rds/plans/grail subtree,
- * not which file specifically changed within it) -- this renders the best
- * available description at that granularity. Deliberately does NOT import
- * D:4's own `activityClassifier.ts` `classify()` helper (main-process
- * internal to that feature) -- D:6 consumes only the correlation-input
- * SHAPE (`src/shared/types/topics.ts`), never D:4 internals.
- */
+/** A watcher event names an entity, not a file, so the line is no finer than that. */
 function describeCorrelation(input: ActivityCorrelationInput): string {
   const ref = input.entityRef
   if (!ref) return 'activity detected'
@@ -206,15 +133,6 @@ export class SessionRegistry {
     this.deps = deps
   }
 
-  /**
-   * Creates a session: resolves `cwd`, sizes its scrollback ring from the
-   * live SettingsStore value (R10), spawns the pty (`encoding:null`,
-   * `xterm-256color`, R1), and wires the exit listener so "dies cleanly"
-   * holds from the very first session onward -- kill and process-exit both
-   * flip the record to `exited` with no fan-out/backpressure/state-heuristic
-   * machinery required to exist yet (those land in later steps and layer
-   * on top of this same `onData`/`onExit` wiring).
-   */
   async spawn(args: SessionSpawnArgs): Promise<SessionInfo> {
     return this.spawnRecord(args)
   }
@@ -242,16 +160,11 @@ export class SessionRegistry {
 
   private async spawnRecord(args: InternalSessionSpawnArgs): Promise<SessionInfo> {
     const id = randomUUID()
-    // Settings read BEFORE spawning the pty (not raced against it) --
-    // the ring must exist and be sized before the single `onData`
-    // subscription below can ever fire, so no early output is ever
-    // appended to a not-yet-sized ring.
+    // Read first: the ring must be sized before `onData` is subscribed.
     const settings = await this.deps.getSettings()
     const cwd = args.cwd ?? (await resolveDefaultCwd(settings.defaultCwd)) ?? homedir()
     const ring = new ScrollbackRing(settings.scrollbackRingSize)
-    // Real OS-pty socket backpressure (RD R3) -- only ever driven by an
-    // interactive view's flushed bytes/acks (wired via `onInteractiveFlush`
-    // below); a passive tile's activity never reaches this tracker at all.
+    // Only interactive views' bytes and acks reach this (see backpressure.ts).
     const backpressure = new InteractiveBackpressureTracker({
       onPause: () => pty.pause(),
       onResume: () => pty.resume()
@@ -259,9 +172,7 @@ export class SessionRegistry {
     const sinkManager = new SessionSinkManager(id, {
       onInteractiveFlush: (viewId, byteLength) => backpressure.recordSent(viewId, byteLength),
       onDetach: (viewId) => backpressure.detachView(viewId),
-      // Lets a view freeze its replay boundary at attach() time (RD R2, QC
-      // W-1) -- the ring lives on this record, so the sink reaches it via
-      // this callback rather than holding a ring reference directly.
+      // Each view takes its replay snapshot when it attaches (see sinks.ts).
       snapshotRing: () => ring.snapshot()
     })
 
@@ -279,27 +190,17 @@ export class SessionRegistry {
       launchStartup: args.launchMetadata ? initialLaunchStartup(args.launchMetadata, Date.now()) : undefined
     }
 
-    // The four-state machine (RD R5) -- reads raw recency off the same
-    // single onData read the ring/sinks below consume (pre-fan-out, never
-    // a view's own coalescing cadence). onTransition is the ONE place
-    // info.state is written and session:state is broadcast -- including
-    // the terminal 'exited' transition (pty.onExit below), which now goes
-    // through this same path instead of its own inline bookkeeping.
+    // `onTransition` is the one place where `info.state` is written and broadcast, exit included.
     const stateDetector = new SessionStateDetector({
       getThresholds: async () => (await this.deps.getSettings()).waitingDetectionThresholds,
       onTransition: (state, meta) => {
         info.state = state
         sinkManager.broadcastState({ id, state, meta })
-        // D:14 integration hook (see `SessionRegistryDeps.onSessionState`'s
-        // own doc comment) -- fires alongside the renderer broadcast above,
-        // never instead of it.
         this.deps.onSessionState?.(info, state, meta)
       }
     })
 
-    // The coordinator uses this seam to revalidate cwd and Restart source
-    // after every other awaited preflight operation. spawnSessionPty is the
-    // very next operation, closing the prior TOCTOU window.
+    // `beforeSpawn` rechecks cwd and the Restart source. The spawn must follow it directly, so nothing changes between.
     const pty = await (async () => {
       try {
         await args.beforeSpawn?.()
@@ -337,13 +238,7 @@ export class SessionRegistry {
         }, LAUNCH_OBSERVATION_MS)
       }
 
-    // The single `pty.onData` subscription (R2's "exactly one reader per
-    // pty", enforced by construction, never a second subscription added by
-    // a later step): feeds the
-    // state detector (R5), tracks the last-activity recency signal (R6 --
-    // `lastActivity` itself is computed lazily at read time by
-    // `computeLastActivity`, never cached here), appends to the ring
-    // (R2/R10), and fans out to every attached view (R2/R9).
+      // Keep this the only `onData` subscription on the pty; new consumers go inside it.
       onPtyDataBuffer(pty, (chunk) => {
         stateDetector.recordChunk(chunk)
         record.lastOutputAt = Date.now()
@@ -373,16 +268,8 @@ export class SessionRegistry {
   }
 
   /**
-   * Kill is terminate-then-remove: the roster drops the id on the resulting `session:removed` push. `terminate` returns
-   * at once for an already-exited record, so killing one just removes it -- surfaces converge on "gone" even when the
-   * process exits while a confirm dialog is open. A no-op for an unknown id.
-   *
-   * The SIGKILL escalation is load-bearing, not belt-and-braces: the wait resolves after its bound whether or not the
-   * process died, and `remove` refuses a non-exited record, so anything that outlives SIGHUP (a TUI that traps the
-   * signal) would otherwise reject this invoke with `remove`'s message, naming the wrong operation. It reaches the pty's
-   * session leader only -- node-pty signals one pid, never the group -- so a child that has left the foreground process
-   * group can still outlive it. Windows has no signals (node-pty's `kill(signal)` throws there), so it keeps the
-   * SIGHUP-only path and reports the failure instead.
+   * Terminates, then removes. SIGKILL follows because `remove` refuses a live record and a TUI may trap SIGHUP.
+   * Only the pty's leader is signalled, so a child outside its process group can outlive it. Windows has no signals.
    */
   async kill(id: string): Promise<void> {
     await this.terminate(id, KILL_SIGHUP_GRACE_MS)
@@ -398,9 +285,8 @@ export class SessionRegistry {
   }
 
   /**
-   * Order is load-bearing: detach every view first (so no `session:data`/`session:state` for this id can follow), then
-   * drop the record, then announce. Throws for a non-exited record (a rejected invoke); a silent no-op for an unknown
-   * id, so a second window's stale Close after removal never errors.
+   * Views are detached before the record goes, so none hears of a session that is gone.
+   * An unknown id is no error: a second window may close it too.
    */
   remove(id: string): void {
     const record = this.sessions.get(id)
@@ -413,9 +299,8 @@ export class SessionRegistry {
   }
 
   /**
-   * Terminates the pty without removing its record; `kill` layers the removal on top, `killAll` deliberately does not.
-   * Resolves once the record has actually flipped to `exited` (or the zombie fallback lapses), not when the signal is
-   * dispatched: confirmQuit does `await killAll(); app.quit()`, and a still-alive record there would re-show the prompt.
+   * Keeps the record. Resolves when it is `exited` (or the wait gives up), not when the signal is sent: quit runs
+   * `killAll()` then `app.quit()`, which would prompt again for a record still alive.
    */
   private async terminate(id: string, graceMs = PTY_EXIT_GRACE_MS): Promise<void> {
     const record = this.sessions.get(id)
@@ -425,11 +310,8 @@ export class SessionRegistry {
   }
 
   /**
-   * Sends one termination signal and waits, bounded, for the record's exit transition. Resolving is NOT proof the
-   * process died: the zombie fallback deliberately lapses after `graceMs` so a pty that never delivers its exit event
-   * cannot wedge quit forever (an un-quittable hang is strictly worse than a marginally-early quit), so a caller that
-   * needs the process actually gone must re-check `record.info.state` afterwards. Omitting `signal` keeps node-pty's
-   * default SIGHUP AND its cross-platform path -- `kill(signal)` throws on Windows.
+   * Resolving does not prove that the process died, as the wait gives up after `graceMs`; check the state.
+   * Without `signal`, node-pty sends its default, the only form that works on Windows.
    */
   private async signalAndAwaitExit(
     record: SessionRecord,
@@ -453,15 +335,7 @@ export class SessionRegistry {
     })
   }
 
-  /**
-   * Forwards input to the pty (RD R9), gated to interactive views ONLY
-   * (locked D10) -- enforced HERE, at the registry, regardless of whether
-   * a passive renderer honors `disableStdin`. Rejects (throws, which
-   * `ipcMain.handle` turns into a rejected `invoke` promise) rather than
-   * silently dropping the write, so a misbehaving passive caller gets an
-   * observable error instead of silent keystroke loss. A no-op for an
-   * unknown session id.
-   */
+  /** Interactive views only, enforced here. It throws so that a passive caller does not lose keystrokes silently. */
   write(id: string, webContents: WebContents, data: string): void {
     const record = this.sessions.get(id)
     if (!record) return
@@ -469,13 +343,7 @@ export class SessionRegistry {
     record.pty.write(data)
   }
 
-  /**
-   * Resizes the pty (RD R9) -- ⚠ arg order pinned `(cols, rows)`; the
-   * `{rows, cols}` -> `(cols, rows)` flip is the renderer adapter's job
-   * (upstream of this call, not built by this UI-less feature), never
-   * re-flipped here. Interactive/zoomed-view-only (locked D10), same
-   * rejection discipline as `write`. A no-op for an unknown session id.
-   */
+  /** Takes (cols, rows), in that order. Interactive views only, like `write`. */
   resize(id: string, webContents: WebContents, cols: number, rows: number): void {
     const record = this.sessions.get(id)
     if (!record) return
@@ -489,7 +357,7 @@ export class SessionRegistry {
     }
   }
 
-  /** RD R10's "sessions alive?" signal -- any non-`exited` session. `main/index.ts`'s `before-quit` handler queries this directly (no IPC round-trip needed from main itself). */
+  /** Whether any session is not yet `exited`; `before-quit` asks this. */
   hasAliveSessions(): boolean {
     for (const record of this.sessions.values()) {
       if (record.info.state !== 'exited') return true
@@ -497,7 +365,6 @@ export class SessionRegistry {
     return false
   }
 
-  /** R-A1: the count backing `hasAliveSessions()`'s boolean -- how many non-`exited` sessions are live right now, for the quit-confirm dialog's "N sessions running" message. */
   aliveSessionCount(): number {
     let count = 0
     for (const record of this.sessions.values()) {
@@ -506,16 +373,12 @@ export class SessionRegistry {
     return count
   }
 
-  /**
-   * The quit path: terminates every pty WITHOUT removing any record. It routes through `terminate`, never the public
-   * `kill`, so quitting produces no removal cascade -- no pop-out closes and no `session:removed` broadcasts into windows
-   * that are being torn down.
-   */
+  /** The quit path: terminates without removing, so no window being torn down is closed or told of a removal. */
   async killAll(): Promise<void> {
     await Promise.all(Array.from(this.sessions.keys()).map((id) => this.terminate(id)))
   }
 
-  /** Enumerates every known session, most-recently-spawned last (Map insertion order == spawn order). A killed session is removed by `kill` itself; one that exited on its own stays listed (with `state:'exited'`) until `remove`/`kill` drops it. */
+  /** In spawn order. A session that exited by itself stays listed until it is removed. */
   async list(): Promise<SessionInfo[]> {
     return Array.from(this.sessions.values()).map((record) => ({
       ...record.info,
@@ -523,16 +386,7 @@ export class SessionRegistry {
     }))
   }
 
-  /**
-   * Correlates a D:4 watcher event into a session's last-activity line
-   * when it fires under that session's attached entity (RD R6). Wired
-   * (by `main/index.ts`, in a later commit) as `WatcherService`'s
-   * `onCorrelationInput` callback -- optional/lazy by construction: if
-   * nothing ever calls this (D:4 hasn't registered, or simply hasn't
-   * fired yet), every session's last-activity just stays on the pure
-   * PTY-recency fallback, never a crash, never a blocked spawn. A no-op
-   * when no session's attachment matches the event's resolved entity.
-   */
+  /** Records a watcher event on each session attached to the same entity. */
   correlateActivity(input: ActivityCorrelationInput): void {
     const now = Date.now()
     for (const record of this.sessions.values()) {
@@ -543,16 +397,8 @@ export class SessionRegistry {
   }
 
   /**
-   * The bounded scrollback ring's current contents for a session (RD
-   * R2/R10) -- `sessions.getScrollback`'s backing (IPC wiring lands in a
-   * later step). Empty array for an unknown id, never a throw. When
-   * `webContents` is supplied (the IPC handler always passes `event.
-   * sender`) and that view is mid-join, returns the ring snapshot frozen at
-   * ITS `attach()` moment and flushes everything buffered since -- the
-   * `attach()` -> `getScrollback()` sequence together is what makes
-   * replay-then-live ordered and non-tearing (RD R2, QC W-1). A read
-   * without a mid-join view (no `webContents`, an unattached sender, or a
-   * replay already consumed) falls back to a fresh full-ring snapshot.
+   * For a view that is joining, returns the snapshot taken at its `attach()`, so that replay and live output meet
+   * without a gap or an overlap. Otherwise the ring as it is now; empty for an unknown id.
    */
   getScrollback(id: string, webContents?: WebContents): Uint8Array {
     const record = this.sessions.get(id)
@@ -564,28 +410,22 @@ export class SessionRegistry {
     return record.ring.snapshot()
   }
 
-  /** Registers a view against a session for `session:data`/`session:state` fan-out (RD R2; additive IPC channel -- see `SessionsApi.attach`'s doc comment). A no-op for an unknown session id (never a throw). */
+  /** Registers a view for `session:data` and `session:state`. */
   attachView(id: string, webContents: WebContents, role: SessionViewRole): void {
     this.sessions.get(id)?.sinkManager.attach(webContents, role)
   }
 
-  /** Explicit view teardown (RD R2; additive -- `SessionsApi.detach`), in addition to the automatic cleanup `sinks.ts` wires on `webContents`'s own `'destroyed'` event. */
+  /** A view is also detached when its webContents is destroyed (`sinks.ts`). */
   detachView(id: string, webContents: WebContents): void {
     this.sessions.get(id)?.sinkManager.detach(webContents.id)
   }
 
-  /** The D10 gate's data source: is this webContents attached to this session, and with which role? `undefined` (never authorized) for an unattached or unknown-session webContents. */
+  /** `undefined` if this webContents is not attached to the session. */
   getViewRole(id: string, webContents: WebContents): SessionViewRole | undefined {
     return this.sessions.get(id)?.sinkManager.getRole(webContents.id)
   }
 
-  /**
-   * Renderer -> main backpressure ack (RD R3) -- `session:ack(id, n)`. A
-   * no-op for an unknown session or a webContents this tracker isn't
-   * already accounting for (e.g. a passive view's ack, or a stale ack
-   * after detach) -- `InteractiveBackpressureTracker.recordAck` itself
-   * guards on that.
-   */
+  /** Acks from a view that is not tracked (passive or detached) are ignored. */
   recordAck(id: string, webContents: WebContents, n: number): void {
     this.sessions.get(id)?.backpressure.recordAck(webContents.id, n)
   }

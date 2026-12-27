@@ -1,28 +1,5 @@
-// MarkdownViewer MOD (RD d8-shared-primitives R5, catalog 3.4) -- the
-// single largest piece in this feature, sequenced last because it consumes
-// nearly everything built above: the R4 resolver (store-link resolution),
-// the R3 EntityChip (chip rendering for resolved links), and D:4's
-// `useTopic`/`createTopicSubscription` (the LiveReloadBar's `file:{path}`
-// subscription).
-//
-// Ports `components/knowledge/MarkdownViewer.tsx` (re-implemented, never
-// imported), keeping the `ReactMarkdown` + `remarkGfm` + `rehypeHighlight`
-// pipeline, the headings/code/tables/monospace rendering, the
-// `nodeToText()`/`findCodeChild()` helpers, the external-http-link handling,
-// and the ```diff -> `DiffBlock` delegation -- then MODs it with four parts:
-//
-//   (a) A `path`/`entityRef` prop (today: `{content, className}` only, and
-//       cannot know which file it renders) + an optional `onOpenEntity(ref)`
-//       prop (the same injected pattern as R3).
-//   (b) Store-link resolution: an internal link normalizes against `path`
-//       (R4's resolver), then renders as an `EntityChip` whose click invokes
-//       `onOpenEntity`. Unresolvable links render inert, never a broken
-//       navigation target (this scaffold has no router at all -- handoff D9).
-//   (c) A LiveReloadBar riding the open file's `file:{path}` topic (D:4).
-//   (d) FULL react-router severance (grail Severance item 4) -- there is no
-//       `react-router` import, no `useNavigate`/`useLocation`, and no
-//       `QUEST_ARTIFACT_RE`/`EPIC_FROM_PATH_RE` anywhere in this file (grep-
-//       clean, per the RD's own verification step).
+// Renders store markdown. Links into the store become entity chips, source citations and evidence paths become links,
+// ```diff blocks become `DiffBlock`, and a document with a `path` reloads when its file changes.
 import { Children, isValidElement, useEffect, useMemo, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -48,10 +25,7 @@ import {
   type SourceCitation
 } from './sourceCitations'
 
-// Recursively flattens a rendered node tree back to its plain text. After
-// rehype-highlight runs, a code block's children are <span> elements, so
-// this rebuilds the original source by concatenating every text node in
-// order (unchanged from the port -- no router coupling here).
+// The plain text of a rendered tree; after rehype-highlight a code block is nested spans.
 function nodeToText(node: ReactNode): string {
   if (node == null || typeof node === 'boolean') return ''
   if (typeof node === 'string') return node
@@ -63,7 +37,6 @@ function nodeToText(node: ReactNode): string {
   return ''
 }
 
-// The <pre> element wraps a single <code> child; return it (or null).
 function findCodeChild(children: ReactNode) {
   for (const child of Children.toArray(children)) {
     if (isValidElement(child)) return child
@@ -71,14 +44,7 @@ function findCodeChild(children: ReactNode) {
   return null
 }
 
-/**
- * Resolves `href` (a relative link found inside the markdown body) against
- * `basePath` (the viewer's own cfab-dir-relative `path` prop) into a
- * cfab-dir-relative path -- the same way a browser resolves a relative
- * URL against the current document's location, but over plain `/`-joined
- * store-path segments (R5b). Collapses `.`/`..` segments; never touches the
- * filesystem.
- */
+/** Resolves a relative link against the document's store path, as a browser does with a URL. */
 function resolveRelativePath(href: string, basePath: string): string {
   const baseDir = basePath.split('/').slice(0, -1)
   const combined = [...baseDir, ...href.split('/')]
@@ -127,39 +93,21 @@ function citationLabel(citation: SourceCitation): string {
 export interface MarkdownViewerProps {
   content: string
   className?: string
-  /**
-   * The viewer's own entity context (R5a) -- a cfab-dir-relative store
-   * path. Load-bearing for both the LiveReloadBar (c) and internal store-
-   * link resolution (b), which normalizes a relative `href` against it.
-   * Omitted entirely -> static render, no LiveReloadBar, internal links
-   * resolve only if already store-root-relative (degrade gracefully).
-   */
+  /** The document's store-relative path: relative links resolve against it, and it is watched for changes. */
   path?: string
-  /** An already-resolved ref for this same document, if the caller has one (R5a) -- this component doesn't require it (`path` alone is enough for link resolution + LiveReload), but a consumer may want it for a header/breadcrumb of its own. */
+  /** Not used by this component. */
   entityRef?: EntityRef
-  /** Invoked when a resolved internal link's EntityChip is activated (R5b) -- the same injected `onOpenEntity` pattern as R3; the panel binds it to `openTab(entityRef)`. Omitted -> resolved chips render but do nothing on click (never a router fallback). */
+  /** Called when an entity chip is clicked; without it the click does nothing. */
   onOpenEntity?: (ref: EntityRef) => void
 }
 
-/**
- * The LiveReloadBar's data (R5c). Rides `file:{path}` directly through D:4's
- * `createTopicSubscription` (the same framework-free core `useTopic` itself
- * wraps) with a purpose-built invalidation client whose `invalidateQueries`
- * re-reads the file -- `useTopic`'s own React-hook form has no callback
- * surface (it only integrates with an app-wide query-cache client, which no
- * panel FRD has installed yet); this is D:8's "own the subscribe-and-reflow"
- * half of the R5c split with D:4 ("owns the watcher + topic plumbing").
- */
+/** The content, re-read when `file:{path}` changes. Uses `createTopicSubscription` as `useTopic` takes no callback. */
 function useLiveReload(path: string | undefined, initialContent: string) {
   const [content, setContent] = useState(initialContent)
   const [flash, setFlash] = useState(false)
   const [updatedLabel, setUpdatedLabel] = useState<string | null>(null)
 
-  // A genuinely different document (new path/content pair, e.g. the
-  // consumer re-used this component instance for a different open tab)
-  // resets the local reload state. This is a recognized derived-state reset:
-  // functionally correct (costs one extra render). Suppressed per QC triage
-  // guidance rather than restructuring the hook.
+  // Another document in the same instance starts fresh.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     setContent(initialContent)
@@ -180,8 +128,7 @@ function useLiveReload(path: string | undefined, initialContent: string) {
         setFlash(true)
         window.setTimeout(() => setFlash(false), 1200)
       } catch {
-        // Degrade gracefully -- a failed re-read leaves the last-known
-        // content on screen, never a crash.
+        // A failed re-read keeps the last content.
       }
     }
 
@@ -199,8 +146,6 @@ function useLiveReload(path: string | undefined, initialContent: string) {
     return () => subscription.dispose()
   }, [path])
 
-  // No path, or the D:4 feed never actually fired -> `updatedLabel` stays
-  // `null` forever, so the bar never renders (degrade gracefully, R5c).
   return { content, showBar: updatedLabel !== null, flash, updatedLabel }
 }
 
@@ -270,10 +215,7 @@ export function MarkdownViewer({ content, className = '', path, onOpenEntity }: 
       )
     }
 
-    // Internal link -- normalize against the viewer's own `path`, then
-    // resolve through R4. Unresolvable (or no `path` to normalize against
-    // and the raw href isn't itself store-root-relative) -> inert, never a
-    // route (there is no router in this scaffold, handoff D9).
+    // A store link becomes a chip; one that resolves to nothing is inert, as there is no router to follow it.
     const normalized = path ? resolveRelativePath(href, path) : href.replace(/^\.\//, '')
     const entityRef = resolveEntityRef(normalized)
     if (entityRef) {
@@ -338,8 +280,7 @@ export function MarkdownViewer({ content, className = '', path, onOpenEntity }: 
         const citation = wholeCitation(nodeToText(children), projectIds)
         return citation ? renderCitation(citation, inlineCode) : inlineCode
       }
-      // Block code -- rehype-highlight has already tokenized this; the `pre`
-      // override below decides diff vs. regular code block.
+      // Block code: `pre` below decides between a diff and plain code.
       return (
         <code className={codeClassName} {...props}>
           {children}

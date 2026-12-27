@@ -100,7 +100,7 @@ export function decorationFor(index: ChangeIndex, path: string, isDirectory: boo
   return null
 }
 
-// A deleted file (and a folder emptied by deletions) is gone from the listing, so it is added back to be drawn struck through.
+// Deleted files, and folders emptied by deletions, are gone from the listing; add them back to be drawn struck through.
 export function withGhosts(entries: readonly SourceEntry[], dirPath: string, index: ChangeIndex | undefined): SourceEntry[] {
   const ghosts = index?.ghosts.get(dirPath)
   if (!ghosts) return [...entries]

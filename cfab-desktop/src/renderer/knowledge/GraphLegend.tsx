@@ -1,6 +1,3 @@
-// GraphLegend (RD d10-knowledge-panels R5, overlay bottom-left, PORT). A
-// node-status key plus one row per integration type present in the graph,
-// drawn from the same color/label source as the edges (`integrationTypes.ts`).
 import { statusConfig } from '../components/shared/StatusBadge'
 import { integrationTypeMeta, MIXED_EDGE_COLOR } from './integrationTypes'
 import './knowledgeGraph.css'
@@ -9,7 +6,7 @@ const LEGEND_STATUSES = ['complete', 'indexing', 'pending', 'failed'] as const
 
 export interface GraphLegendProps {
   edgeTypes: readonly string[]
-  /** True when at least one drawn edge bundles integrations of different types -- the "Mixed types" row appears only when it can actually be seen. */
+  /** True when a drawn edge bundles different types; only then is the "Mixed types" row shown. */
   hasMixedEdges: boolean
 }
 

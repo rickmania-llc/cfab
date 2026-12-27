@@ -1,19 +1,5 @@
-/*
- * D:8 shared-primitives component styles (RD d8-shared-primitives). Plain
- * CSS classes for the pseudo-class/animation states an inline `style` object
- * can't express (`:hover`, `:focus-visible`, keyframes) -- co-located with
- * the module the same way `dockviewTheme.css`/`chrome.css` are co-located
- * with `workbench/` (pre-flight finding: this scaffold has no Tailwind).
- * Every color value below is a `var(--cfab-*)` reference into
- * `tokens.css` (+ D:7's base five) -- never an ad-hoc hex/rgb literal.
- *
- * Grows one section per requirement, each section header naming the RD
- * requirement it backs.
- */
+/* Shared component styles: the states and animations that inline styles cannot express. */
 
-/* ------------------------------------------------------------------ */
-/* R1 -- StatusBadge / ProgressBadge                                    */
-/* ------------------------------------------------------------------ */
 .cfab-badge {
   display: inline-flex;
   align-items: center;
@@ -80,9 +66,6 @@
   color: var(--cfab-muted-foreground);
 }
 
-/* ------------------------------------------------------------------ */
-/* R1 -- StatusFilter / ViewToggle (the shared segmented-toggle base)   */
-/* ------------------------------------------------------------------ */
 .cfab-segmented {
   display: inline-flex;
   align-items: center;
@@ -126,9 +109,6 @@
   outline-offset: 2px;
 }
 
-/* ------------------------------------------------------------------ */
-/* R1 -- Tabs (in-document -- must read distinct from Dockview tabs)   */
-/* ------------------------------------------------------------------ */
 .cfab-tabs {
   display: flex;
   flex-direction: column;
@@ -181,9 +161,6 @@
   min-height: 0;
 }
 
-/* ------------------------------------------------------------------ */
-/* R1 -- Skeletons (MarkdownSkeleton / CardSkeleton) + EmptyState       */
-/* ------------------------------------------------------------------ */
 @keyframes cfab-pulse {
   0%,
   100% {
@@ -273,14 +250,10 @@
   margin: 0;
 }
 
-/* R-I5 (d16-desktop-punch-list) -- the optional action slot (e.g. "+ New session"). */
 .cfab-empty-state__action {
   margin-top: 8px;
 }
 
-/* ------------------------------------------------------------------ */
-/* R3 -- EntityChip                                                     */
-/* ------------------------------------------------------------------ */
 .cfab-chip {
   position: relative;
   display: inline-flex;
@@ -353,9 +326,6 @@
   font-weight: 500;
 }
 
-/* ------------------------------------------------------------------ */
-/* R6 -- ContextMenu                                                    */
-/* ------------------------------------------------------------------ */
 .cfab-context-menu {
   position: fixed;
   z-index: 1000;
@@ -410,9 +380,6 @@
   background: var(--cfab-border);
 }
 
-/* ------------------------------------------------------------------ */
-/* R7 -- ConfirmDialog                                                  */
-/* ------------------------------------------------------------------ */
 .cfab-dialog-overlay {
   position: fixed;
   inset: 0;
@@ -564,9 +531,6 @@
   outline-offset: 2px;
 }
 
-/* ------------------------------------------------------------------ */
-/* R8 -- ToastLayer                                                     */
-/* ------------------------------------------------------------------ */
 .cfab-toast-stack {
   position: fixed;
   bottom: 16px;
@@ -694,9 +658,6 @@
   outline-offset: 2px;
 }
 
-/* ------------------------------------------------------------------ */
-/* R9 -- SearchField                                                    */
-/* ------------------------------------------------------------------ */
 .cfab-search {
   display: flex;
   align-items: center;
@@ -750,9 +711,6 @@
   color: var(--cfab-foreground);
 }
 
-/* ------------------------------------------------------------------ */
-/* R5 -- DiffBlock                                                      */
-/* ------------------------------------------------------------------ */
 .cfab-diff {
   margin-bottom: 16px;
   overflow-x: auto;
@@ -871,9 +829,6 @@
   color: var(--cfab-status-error);
 }
 
-/* ------------------------------------------------------------------ */
-/* R5 -- MarkdownViewer + LiveReloadBar                                 */
-/* ------------------------------------------------------------------ */
 .cfab-markdown {
   color: color-mix(in oklch, var(--cfab-foreground) 90%, transparent);
   font-size: 0.875rem;
@@ -1109,9 +1064,7 @@
   animation: cfab-livereload-flash 1.2s ease-out;
 }
 
-/* Minimal rehype-highlight token palette -- the retired app's own two named
-   tokens (keyword/string) ported verbatim; the remaining common categories
-   reuse existing status tokens rather than a full syntax theme. */
+/* A few token colours from the status tokens, not a full syntax theme. */
 .hljs {
   color: color-mix(in oklch, var(--cfab-foreground) 90%, transparent);
 }
@@ -1147,8 +1100,6 @@
 .hljs-type {
   color: var(--cfab-status-dev-frd);
 }
-
-/* Mini badges and VerdictBadge */
 
 .cfab-mini-badge {
   display: inline-flex;

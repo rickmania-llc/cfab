@@ -1,23 +1,5 @@
-// The envelope parser + error-taxonomy classifier (RD d5-cli-invoker
-// R2/R3/R7) -- the single place a raw `{stdout, stderr, exitCode}`
-// (spawn.ts) becomes a typed `CliResult`/`QueryResult`/`ValidateResult`.
-// This is the heart of the feature (the RD's own framing): every later step
-// (queue, verb map, IPC handlers, contract harness) consumes what this
-// module produces.
-//
-// Discriminates the four confirmed envelope payload shapes by PAYLOAD
-// STRUCTURE, never whitespace (`post_cascade` / `data` / top-level
-// `results[]` / `result`, in that order, under the shared `{ok,verb}`
-// preamble) -- matching `envelope.py`'s exact emitted shapes. The error
-// signal is read from STDOUT as `ok:false` + nonzero exit, never from
-// stderr; classification keys off `error.code`/`error.details` (the real
-// class), never raw exit code -- exit 2 is an overloaded catch-all until
-// D:1 splits it (and, empirically against the installed binary in this
-// dev sandbox, D:1's C2 split has ALREADY landed: exit 2 is IO-only today,
-// with a structured `USAGE_ERROR` JSON envelope + dedicated exit 5 for a
-// Click usage/parse error -- see the R3 Notes below). This read logic
-// works unmodified against EITHER binary because it never depends on the
-// raw exit code as the primary signal.
+// Turns raw `cfab` output into typed results. Errors are read from stdout and classified by `error.code`,
+// not by the exit code, which differs between CLI versions.
 
 import type { SpawnResult } from './spawn'
 import type {
@@ -29,10 +11,6 @@ import type {
   QueryResultItem,
   ValidateResult
 } from '../../shared/types/cli'
-
-// ---------------------------------------------------------------------
-// Shape discrimination (RD R2)
-// ---------------------------------------------------------------------
 
 interface ParsedPostCascade {
   kind: 'post_cascade'
@@ -75,7 +53,7 @@ interface ParsedError {
   details?: CliErrorDetails
 }
 
-/** Non-JSON stdout where JSON was expected, or JSON that matched none of the four known shapes and carried no `error` key either -- a handled class, never an unhandled throw (R2/R3). */
+/** Output that is not JSON, or JSON that is none of the known envelopes. */
 interface ParsedFailure {
   kind: 'parse_error'
   verb: string
@@ -89,14 +67,7 @@ export type ParsedEnvelope =
   | ParsedError
   | ParsedFailure
 
-/**
- * Parses a raw stdout body into one of the four confirmed payload shapes,
- * the error envelope, or a handled parse-error class (R2/R3). Discriminates
- * by presence of `post_cascade` / `data` / top-level `results[]` / `result`
- * keys, in that order, before falling back to the `error` key -- never by
- * whitespace/formatting (`search`'s shape is compact single-line; the rest
- * are indented, and this function does not care either way).
- */
+/** Tells the envelope shapes apart by their keys, in this order, not by formatting (only `search` is one line). */
 export function parseCliOutput(stdout: string, fallbackVerb: string): ParsedEnvelope {
   const trimmed = stdout.trim()
   if (!trimmed) return { kind: 'parse_error', verb: fallbackVerb }
@@ -163,26 +134,13 @@ export function parseCliOutput(stdout: string, fallbackVerb: string): ParsedEnve
     }
   }
 
-  // Valid JSON, but none of the four known shapes and no `error` key --
-  // an unrecognized contract shift. Never guess; hand it to the same
-  // handled parse-error class as non-JSON stdout.
+  // An unknown shape is a parse error, not a guess.
   return { kind: 'parse_error', verb }
 }
 
-// ---------------------------------------------------------------------
-// Error classification (RD R3)
-// ---------------------------------------------------------------------
-
 /**
- * The non-JSON-stdout fallback (RD R3 Notes): "nonzero exit + non-JSON/
- * empty stdout + text on stderr" is the distinct `USAGE_ERROR` mode for an
- * OLDER binary that hasn't structured its Click usage errors as JSON yet.
- * Against the binary installed in this dev sandbox, a Click usage error is
- * ALREADY a structured JSON envelope on stdout (`error.code:'USAGE_ERROR'`,
- * exit 5) -- that case never reaches this function at all, it flows
- * through the normal `kind:'error'` branch above. This fallback exists so
- * the read logic works against BOTH binaries, per the RD's explicit
- * robustness requirement (Resolved Decisions OQ1/OQ2).
+ * For output with no envelope. A nonzero exit with text on stderr is `USAGE_ERROR`:
+ * older binaries print usage errors as plain text.
  */
 function classifyNonJson(raw: SpawnResult, verb: string): { code: CliErrorCode; message: string; details?: CliErrorDetails } {
   if (raw.timedOut) {
@@ -240,17 +198,12 @@ export function toCliResult(
     return { ok: false, verb: parsed.verb, ...failure }
   }
 
-  // `data`/`results`/`result` reaching a mutate call is a contract surprise
-  // (this verb wasn't the write shape the caller expected) -- degrade to a
-  // safe parse-error class rather than silently reporting success.
+  // Any other shape means the verb is not the write the caller expected: report failure, not success.
   const failure = classifyNonJson(raw, parsed.verb)
   return { ok: false, verb: parsed.verb, ...failure }
 }
 
-/**
- * Maps a raw spawn result to the typed `QueryResult` a `cli.query` call
- * resolves (RD R2). Mirrors `toCliResult`'s never-throw discipline.
- */
+/** `toCliResult` for a `cli.query` call; it never throws either. */
 export function toQueryResult(raw: SpawnResult, expectedVerb: string): QueryResult {
   const parsed = parseCliOutput(raw.stdout, expectedVerb)
 
@@ -281,8 +234,6 @@ export function toQueryResult(raw: SpawnResult, expectedVerb: string): QueryResu
     }
   }
 
-  // `data`/`post_cascade` reaching a query call is likewise a contract
-  // surprise -- same safe-degradation discipline as `toCliResult` above.
   const failure = classifyNonJson(raw, parsed.verb)
   return {
     ok: false,
@@ -295,20 +246,7 @@ export function toQueryResult(raw: SpawnResult, expectedVerb: string): QueryResu
   }
 }
 
-// ---------------------------------------------------------------------
-// Validate-diff-not-gate (RD R7) -- `validate`'s `result{issues[]}` parse,
-// kept distinct from `toCliResult` so a mutation's own write-success
-// classification (above) can NEVER be confused with a subsequent
-// `validate` call's drift report. A CLI mutation returning `ok:true`/exit 0
-// has already fsync-durably synced its write (C7); `validate` around it is
-// an optional drift ADVISORY, never a write-success gate.
-// ---------------------------------------------------------------------
-
-/**
- * Maps a raw `validate` spawn result to the typed `ValidateResult` (RD R2
- * shape, R7 usage). Never a throw, same discipline as `toCliResult`/
- * `toQueryResult`.
- */
+/** Separate from `toCliResult`: drift that `validate` reports says nothing about whether a write succeeded. */
 export function toValidateResult(raw: SpawnResult, expectedVerb: string): ValidateResult {
   const parsed = parseCliOutput(raw.stdout, expectedVerb)
 
@@ -331,17 +269,7 @@ export function toValidateResult(raw: SpawnResult, expectedVerb: string): Valida
   return { ok: false, verb: parsed.verb, clean: false, issues: [], code: failure.code, message: failure.message }
 }
 
-// ---------------------------------------------------------------------
-// Generic `data`-shape parse (R-C1/R-H1, d16-desktop-punch-list) -- for
-// read-only verbs that emit `{ok,verb,data:{...}}` (`context status`,
-// `context overview`, `project path`, `list projects`) but have no
-// dedicated `to*Result` mapper of their own. This module has no
-// verb-specific schema knowledge -- callers type `T` themselves and treat
-// `data` as CLI-field-name-verbatim (never pre-mapped into an app-side
-// shape here); that mapping is each caller's own job (mirrors
-// `toCliResult`'s `statuses`/`filesTouched` being passed through raw too).
-// ---------------------------------------------------------------------
-
+/** For read verbs that answer `{ok,verb,data}`. `data` keeps the CLI's field names; each caller types and maps it. */
 export interface DataResult<T> {
   ok: boolean
   verb: string
@@ -351,10 +279,6 @@ export interface DataResult<T> {
   details?: CliErrorDetails
 }
 
-/**
- * Maps a raw spawn result to a typed `DataResult<T>` (R-C1/R-H1). Never a
- * throw, same discipline as every other `to*Result` in this module.
- */
 export function toDataResult<T>(raw: SpawnResult, expectedVerb: string): DataResult<T> {
   const parsed = parseCliOutput(raw.stdout, expectedVerb)
 
@@ -378,17 +302,7 @@ export function toRoadmapDataResult<T>(raw: SpawnResult, expectedVerb: string): 
   return { ...result, code: 'IO_ERROR', details: { stderr: raw.stderr, exitCode: raw.exitCode } }
 }
 
-/**
- * Diffs a before/after `validate` pair and returns only the NEW issues
- * introduced between them (RD R7: "diff `result.issues[]` before vs after
- * the write and attribute only the delta to the write"). `validate` returns
- * `ok:false`/exit 1 for ANY drift, including pre-existing drift the app did
- * not cause -- callers MUST use this delta, never `after.ok`/`after.clean`
- * alone, to decide whether the write itself introduced new drift. This is
- * an advisory computation only; it never feeds into a mutation's own
- * `CliResult.ok` (that is `toCliResult`'s job, entirely independent of any
- * validate call).
- */
+/** The issues new in `after`. `validate` fails on old drift too, so only these are what a write introduced. */
 export function diffValidateIssues(before: ValidateResult, after: ValidateResult): string[] {
   const beforeIssues = new Set(before.issues)
   return after.issues.filter((issue) => !beforeIssues.has(issue))

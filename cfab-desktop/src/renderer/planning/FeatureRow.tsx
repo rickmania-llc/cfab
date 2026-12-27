@@ -1,12 +1,3 @@
-// FeatureRow (RD d11-planning-panels R1, component-catalog §5.1 -- Level 2
-// of the PlanningTree). Lightbulb icon + feature name + status dot + a
-// `dev_frd` tag when `feature.type === 'dev_frd'`. Opens `feature-detail`
-// via `onOpenEntity` (R8); the right-click context menu offers Open /
-// Create RDs / Create Plans (staged `/cfab-planner` commands via
-// `sessions.spawn` -- the PORT of `FeatureCard`'s `+RDs`/`+Plans`
-// `useOpenTerminal` quick actions, already on the survivor pattern, R1
-// Notes) / Archive (capability-gated -- `archive-feature` is a D:1 item,
-// CLI Verb Audit).
 import { useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { Archive, Lightbulb } from 'lucide-react'
 import type { FeatureSummary } from '../../shared/types/planning'
@@ -75,10 +66,7 @@ export function FeatureRow({ epicSlug, feature, capabilities, onOpenEntity }: Fe
       destructive: true,
       disabled: !archiveAvailable,
       tooltip: archiveAvailable ? undefined : 'Archive — CLI verb not yet available',
-      // Unreachable today (D:1-gated); once D:1 ships `archive-feature` this
-      // wires to `cli.mutate('archive-feature', { epicSlug, featureSlug })`
-      // (D:5's `VERB_MAP` already carries the matching `CliMutateArgsMap`
-      // entry -- see `verbMap.ts`).
+      // Does nothing yet: no mutation is wired, although the entry is enabled when the CLI has `archive-feature`.
       action: () => {}
     }
   ]

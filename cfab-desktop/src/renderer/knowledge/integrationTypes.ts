@@ -1,7 +1,5 @@
-// Per-integration-type presentation shared by the graph's edges, legend,
-// toolbar filter, and edge picker, so a type reads the same color/label/
-// glyph wherever it appears. The type vocabulary is the CLI's
-// `integration add --type` enum; anything outside it falls to `custom`.
+// One label, colour and icon per integration type, for the knowledge graph's edges, legend, filter and edge picker.
+// The types are those of `integration add --type`; any other shows as `custom` under its own name.
 import {
   Braces,
   Cable,

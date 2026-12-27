@@ -1,11 +1,4 @@
-// TechStackTab PORT, SHIPPED AS THE MARKDOWN PORT (RD d10-knowledge-panels
-// R2; grail Rec #3 / Decision 1). A `useDocument(projectId, 'tech-stack.md')`
-// -> `MarkdownViewer`, same `exists:false` gate as `OverviewTab`. The
-// component-catalog §4.2 grouped stack-card grid (language/framework/infra)
-// is explicitly OUT OF SCOPE -- it needs a NEW structured StoreReader field
-// (D:3) this feature does not invent (`Project.tech_stack` is a plain
-// string, Decision 1). Do not silently expand this into structured-data
-// work.
+// Shows the tech stack as markdown: the store has no structured list of technologies (`tech_stack` is one string).
 import { FileQuestion } from 'lucide-react'
 import type { EntityRef } from '../../../shared/entity'
 import { PROJECT_DOCUMENT_HINT } from '../../../shared/projectIndexState'

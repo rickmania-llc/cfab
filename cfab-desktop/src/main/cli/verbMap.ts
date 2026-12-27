@@ -1,29 +1,4 @@
-// The normative verb map + capability probe (RD d5-cli-invoker R5, part 1 --
-// data + probe). Binds every frozen `[MUT]` hook (ui-port-inventory grail)
-// to a concrete `cfab` verb, states its per-verb D:1 dependency, and
-// implements the `UNKNOWN_VERB`/`unavailable` graceful-degradation probe.
-// This resolves ui-port Open Question 6. Pure data/logic over the typed
-// results (envelope.ts) -- no IPC wiring here (that's step 7,
-// `cliHandlers.ts`).
-//
-// IMPORTANT: the RD's own table conceptually names verbs in a two-word
-// `epic archive <slug>` style. The REAL installed binary's argv (verified
-// empirically against the installed `cfab` binary -- `cfab --help` and
-// per-verb `--help`) uses different concrete tokens for several entries
-// (e.g. `archive-epic <slug>`, not `epic archive <slug>`). This module's
-// `verb` field keeps the RD's conceptual/display name (so the map reads
-// against the RD's own table); `argvBase` carries the REAL argv tokens the
-// installed binary actually resolves. The "Ships today?" column is
-// authoring-time expectation ONLY -- `probeCapabilities()` (the live
-// `--help` probe against the installed binary) is the runtime source of
-// truth; verb presence is NEVER hard-coded.
-//
-// Capability probing never causes a side effect: Click resolves (or
-// rejects, via `GatewayGroup.resolve_command`) a command name before
-// `--help` is even parsed, so `<verbTokens> --help` is a safe, read-only
-// way to ask "is this verb registered?" without invoking it -- exit 3 +
-// `error.code:'UNKNOWN_VERB'` means unregistered; anything else (normally
-// exit 0 + Click's help text) means it is present.
+// The verbs the app sends to `cfab`: how their argv is built, and which of them the installed binary has.
 
 import { spawnCfab } from './spawn'
 import { parseCliOutput } from './envelope'
@@ -49,23 +24,17 @@ import type {
 import type { ExportArgs, ImportApplyArgs, ImportPreviewArgs } from '../../shared/types/bundle'
 
 interface VerbMapEntry {
-  /** The `[MUT]` hook (ui-port frozen surface) or read hook this entry backs -- documentation only. */
+  /** The UI action that uses the verb; a label only. */
   hook: string
-  /** RD-conceptual display verb name -- matches `CliMutateVerb`'s literal union for mutate entries, or a descriptive read-verb name otherwise. */
+  /** The verb's name; for mutate entries, a `CliMutateVerb`. */
   verb: string
-  /** REAL argv tokens for the installed binary (probe base; mutate entries append their own args on top in `buildMutateArgv`). */
+  /** The command tokens the probe runs with `--help`; not always the name (`import preview` is `import`). */
   argvBase: readonly string[]
   kind: 'mutate' | 'read'
-  /** Authoring-time D:1 dependency note (RD R5) -- never the runtime source of truth. */
+  /** A note on the CLI work the verb depends on; availability comes from the probe, not from this. */
   d1Dependency: string
 }
 
-/**
- * The normative verb map (RD R5's "coordination artifact between D:5
- * (caller) and D:1 (builder)"), reproducing the RD's table verbatim in
- * data form, cross-checked argv-token-for-token against the installed
- * binary.
- */
 export const VERB_MAP: readonly VerbMapEntry[] = [
   {
     hook: 'useUpdateEpicStatus (archive)',
@@ -245,7 +214,7 @@ export const LONG_RUNNING_VERBS: ReadonlySet<CliMutateVerb> = new Set<CliMutateV
 /** Mutate verbs whose success is a `data` envelope rather than `post_cascade`. */
 export const DATA_RESULT_VERBS: ReadonlySet<CliMutateVerb> = new Set<CliMutateVerb>(['export', 'import preview'])
 
-/** Builds the real argv tokens for a `cli.mutate` verb from its typed args, never a shell string; the base tokens come from `VERB_MAP`. */
+/** Builds the argv of a `cli.mutate` call from its typed args: always an array, never a shell string. */
 export function buildMutateArgv<V extends CliMutateVerb>(verb: V, args: CliMutateArgsMap[V]): string[] {
   switch (verb) {
     case 'archive-epic':
@@ -304,9 +273,7 @@ export function buildMutateArgv<V extends CliMutateVerb>(verb: V, args: CliMutat
     }
     case 'testconfig set': {
       const a = args as TestConfigSetArgs
-      // The config body is written to stdin (`buildMutateStdin`) via
-      // `--config-file -`, the CLI's documented stdin convention -- never
-      // interpolated into argv (typed-args-only, R1).
+      // The config goes to stdin (`buildMutateStdin`), never into argv.
       const argv = ['testconfig', 'set', a.projectId, '--config-file', '-']
       if (a.baseToken !== undefined) argv.push('--base-token', a.baseToken)
       return argv
@@ -349,8 +316,7 @@ export function buildMutateArgv<V extends CliMutateVerb>(verb: V, args: CliMutat
       return ['import', ...mode, '--', a.file]
     }
     default: {
-      // Exhaustiveness guard: a new CliMutateVerb added to cli.ts without a
-      // matching case here is a build-time error, never a silent runtime gap.
+      // A new `CliMutateVerb` without a case here fails the type check.
       const exhaustive: never = verb
       throw new Error(`buildMutateArgv: unhandled verb ${String(exhaustive)}`)
     }
@@ -370,9 +336,8 @@ export function buildMutateStdin<V extends CliMutateVerb>(verb: V, args: CliMuta
 }
 
 /**
- * The per-call environment for verbs that need one: the import verbs pass the bundle password here and
- * nowhere else. An `undefined` value deletes the key, so a password inherited from the launching shell
- * can never reach an import that was not given one.
+ * The bundle password travels in the environment only. An `undefined` value removes the key, so a password
+ * set in the launching shell does not reach an import that was not given one.
  */
 export function buildMutateEnv<V extends CliMutateVerb>(
   verb: V,
@@ -384,18 +349,9 @@ export function buildMutateEnv<V extends CliMutateVerb>(
   return undefined
 }
 
-// ---------------------------------------------------------------------
-// Capability probe (RD R5) -- side-effect-free `--help` probing.
-// ---------------------------------------------------------------------
-
 /**
- * Probes whether `argvTokens` names a verb registered on the installed
- * gateway, WITHOUT causing any side effect: `<argvTokens> --help` is
- * resolved by Click's command-resolution step before any argument/option
- * parsing happens, so an unregistered (sub)command still short-circuits to
- * the `UNKNOWN_VERB` envelope (stdout, exit 3) exactly as a real invocation
- * would, while a registered command just prints its (non-JSON) help text
- * and exits 0 -- never actually running the mutation.
+ * Asks whether the binary has a command, without running it: Click resolves the name before it reads `--help`,
+ * so an unknown one exits 3 with `UNKNOWN_VERB` and a known one only prints help. Any other outcome counts as present.
  */
 export async function probeVerb(argvTokens: readonly string[], cfabDir?: string): Promise<boolean> {
   const raw = await spawnCfab([...argvTokens, '--help'], { cfabDir })
@@ -406,12 +362,7 @@ export async function probeVerb(argvTokens: readonly string[], cfabDir?: string)
   return true
 }
 
-/**
- * Probes every mapped verb concurrently (all read-only `--help` calls) and
- * returns the full capability map (RD R5) -- `cli.capabilities()`'s
- * backing implementation. Never hard-codes presence; a verb's `available`
- * flag is always this call's live result against the installed binary.
- */
+/** Probes every mapped verb at once; this backs `cli.capabilities()`. */
 export async function probeCapabilities(cfabDir?: string): Promise<VerbCapabilityMap> {
   const map: VerbCapabilityMap = {}
   await Promise.all(
@@ -422,10 +373,6 @@ export async function probeCapabilities(cfabDir?: string): Promise<VerbCapabilit
   )
   return map
 }
-
-// ---------------------------------------------------------------------
-// cli.listBranches() backing implementation (RD R5)
-// ---------------------------------------------------------------------
 
 /** `branch list` emits its branches as a flat `data` array; a missing or failing verb degrades to `[]`, never a throw. */
 export async function fetchBranches(cfabDir?: string): Promise<BranchInfo[]> {

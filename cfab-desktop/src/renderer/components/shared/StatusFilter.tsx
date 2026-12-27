@@ -1,9 +1,4 @@
-// StatusFilter (RD d8-shared-primitives R1). Relocated from
-// `components/planning/StatusFilter.tsx` (re-implemented, never imported).
-// **Source-verified correction to the FRD**: this is the real two-mode
-// `active|archived` segmented toggle -- there is no `all`/`complete` mode.
-// Ported verbatim (a pure relocation, behavior-preserving); the D:10
-// planning navigator / board header is this primitive's consumer.
+// The Active/Archived toggle of the planning navigator and board.
 import { Archive, Circle } from 'lucide-react'
 import { cx } from './classNames'
 

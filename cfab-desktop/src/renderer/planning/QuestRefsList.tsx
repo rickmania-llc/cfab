@@ -1,13 +1,3 @@
-// QuestRefsList (RD d11-planning-panels R6 -- PORT, component-catalog
-// §5.8; web-parity containment rework). Mirrors the web `QuestRefsList`:
-// a card GRID (green-tinted once the quest is complete), each card a status
-// icon + quest slug + "Provides:" line, with two explicit affordances --
-// the ExternalLink button opens the quest's OWN Dockview tab (quest stays
-// the lowest tab-level entity; the card body itself is not clickable, per
-// the web), and "View Grail" (complete quests with a grail) deep-links into
-// that quest tab's Grail view via the grail EntityRef, which `openEntity`
-// resolves by re-parameterizing the quest panel -- the web `?tab=grail`
-// equivalent.
 import { Award, CheckCircle, Circle, Compass, ExternalLink, Loader2 } from 'lucide-react'
 import type { QuestRef } from '../../shared/types/planning'
 import type { EntityRef } from '../../shared/entity'

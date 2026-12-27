@@ -1,12 +1,4 @@
-// RequirementGrid / StoryGrid (RD d12-factory-panels R2 -- PORT + tile->plan
-// cross-link, SOURCE `cfab-ui/frontend/src/components/factory/
-// RequirementGrid.tsx`, 147 lines). Status tiles (id, title, status color,
-// current-requirement pulse) ported; the SOURCE has no `onClick` -- this is
-// the one NEW addition (panel-catalog §4.3 story->plan cross-link), wired
-// via `openEntity` against a best-effort `plan` `EntityRef` parsed from the
-// run's own `plan_path` (`factoryDocPath.ts`'s `parsePlanPathSuffix` +
-// `resolveEntityRef`). Degrades gracefully -- no cross-link at all when the
-// plan path can't be resolved, never a crash or a fabricated ref.
+// One status tile per requirement. A tile opens the run's plan, and is disabled when no plan path resolves.
 import { CheckCircle, Circle, Loader2, XCircle } from 'lucide-react'
 import { useFactoryStore } from './factoryStore'
 import { resolveEntityRef } from '../../shared/resolveEntityRef'

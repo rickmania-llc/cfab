@@ -1,7 +1,4 @@
-// FeedHeader (RD d14-ambient-layer R1, component-catalog §9.1) -- "Activity"
-// title + the Knowledge/Planning/Factory/Branch domain filter chips (a
-// client-side view over the already-subscribed buffer, never a re-subscribe)
-// + the FollowMode toggle + the pause control.
+// The domain chips filter what is already buffered; they never re-subscribe.
 import { Compass, Factory as FactoryIcon, GitBranch, Layers, Pause, Play } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ALL_FEED_DOMAINS, type FeedDomain } from './feedStore'

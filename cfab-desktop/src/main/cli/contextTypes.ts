@@ -1,13 +1,7 @@
-// Raw `context status` / `context overview --with-staleness` payload
-// shapes (R-C1, d16-desktop-punch-list) -- field names verbatim against the
-// installed `cfab` CLI (`cfab_cli/views/context_views/cmd.py`,
-// `views/freshness.py`'s `FreshnessResult`), NOT the app-side
-// `StalenessResponse` contract (`shared/types/knowledge.ts`) -- mapping
-// between the two lives in `loaders/knowledge.ts`'s `getStaleness`. Kept
-// main-only (never sent to the renderer as-is) since these are a raw CLI
-// wire shape, not a cross-boundary IPC contract.
+// Raw payloads of `context status` and `context overview --with-staleness`, with the CLI's own field names.
+// `loaders/knowledge.ts` maps them to the app's types; they do not cross to the renderer as they are.
 
-/** `context status`'s `data.knowledge.projects[]` entry -- `views/freshness.py`'s `FreshnessResult`, project-level only. */
+/** One entry of `context status`'s `data.knowledge.projects[]`: freshness per project. */
 export interface CliFreshnessResult {
   project_id: string
   path: string
@@ -26,7 +20,7 @@ export interface ContextStatusData {
   }
 }
 
-/** `context overview --with-staleness`'s per-system `staleness` object -- verified against a live `cfab context overview --with-staleness` run: `entry_points` lives INSIDE `staleness` (not on the parent system entry); there is no `commits_behind`, no changed-file PATH list (only a `changed_files` count). */
+/** `entry_points` sits in this object, not on the system entry; changed files come only as a count, not as paths. */
 export interface CliSystemStaleness {
   project_id: string
   slug: string

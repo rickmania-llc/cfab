@@ -1,21 +1,5 @@
-// The frozen planning hook surface (RD d11-planning-panels R7 -- ui-port
-// grail "Planning -> D:10" rows). Re-backs `cfab-ui/frontend/src/hooks/
-// usePlanning.ts`'s exported hook NAMES (re-implemented, never imported --
-// Port-Source Facts) onto `planningStore.ts` (D:3 `store.*` / D:5
-// `cli.mutate`) + `useTopic` (D:4) per the queryKey<->topic binding table
-// (`src/shared/topicBindings.ts`, the D11 rows already transcribed there) --
-// every hook keeps its exact `queryKey` + return shape; only the transport
-// underneath changes (no 5-min `staleTime` poll, no manual `useQueryClient`,
-// no axios).
-//
-// Mirrors D:10's `knowledge/hooks/useKnowledge.ts` construction verbatim:
-// no query-cache library exists in this scaffold's `package.json`, so
-// `usePlanningQuery` below is the same small hand-rolled fetch+state+
-// registration hook, wired to the SHARED `hooks/queryRegistry.ts` pub-sub
-// client (promoted out of `knowledge/` this same commit, R7) so `useTopic`'s
-// (and `useStoreReloaded`'s) invalidations become real refetches -- shared,
-// not a second competing registry (see `queryRegistry.ts`'s own header for
-// why a per-domain copy would be a bug, not just duplication).
+// The planning read and write hooks. There is no query-cache library: each read registers its refetch under a query
+// key, and `useTopic` invalidations from the store watch run it (bindings in `shared/topicBindings.ts`).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTopic } from '../../hooks/useTopic'
 import { registerQuery } from '../../hooks/queryRegistry'
@@ -50,7 +34,6 @@ export interface PlanningQueryResult<T> {
   data: T | undefined
   isLoading: boolean
   error: Error | null
-  /** Not part of the port's own return shape -- an additive convenience (mirrors `useKnowledge.ts`'s own `refetch`), harmless for a consumer that never calls it. */
   refetch: () => void
 }
 
@@ -58,7 +41,6 @@ function toError(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err))
 }
 
-/** The shared fetch+state+registration core every read hook below is built on -- verbatim structure to `knowledge/hooks/useKnowledge.ts`'s own `useKnowledgeQuery`. */
 function usePlanningQuery<T>(
   queryKey: QueryKey,
   fetcher: () => Promise<T>,
@@ -124,11 +106,6 @@ function usePlanningReads<T, R>(
   return { data, isLoading, error, refetch }
 }
 
-// ---------------------------------------------------------------------
-// Read hooks -- one per binding-table row (`src/shared/topicBindings.ts`'s
-// D11 rows).
-// ---------------------------------------------------------------------
-
 export interface RoadmapQueryResult<T> {
   /** The latest read, `undefined` until the first one answers. */
   read: RoadmapRead<T> | undefined
@@ -157,7 +134,7 @@ function nextRoadmapState<T>(
   return { key, read, data: undefined, refreshError: null }
 }
 
-// Built on the shared query core; the last-good state is carried across the reads of one key.
+// The last good value is carried across the reads of one key.
 function useRoadmapQuery<T>(
   queryKey: QueryKey,
   fetcher: () => Promise<RoadmapRead<T>>,
@@ -247,10 +224,7 @@ export function useEpics(filter?: EpicsFilter): PlanningQueryResult<EpicListResp
 export function useEpic(slug: string): PlanningQueryResult<Epic | null> {
   const enabled = Boolean(slug)
   const result = usePlanningQuery(['epic', slug], () => planningStore.getEpic(slug), { enabled })
-  // Binding table: `['epic', slug]` <- `planning/{epic}` (+ ancestor
-  // bubbling from a child quest/feature write that denormalizes into
-  // `epic.json` -- WatcherService already fires this bare topic on that
-  // write, R1's fan-out; this hook never needs to walk ancestors itself).
+  // A child quest or feature write also fires the bare epic topic, so no ancestor walk is needed here.
   useTopic(`planning/${slug}`, { enabled })
   return result
 }
@@ -384,12 +358,7 @@ export function useReport(
   return result
 }
 
-// ---------------------------------------------------------------------
-// Mutation hooks -- re-back onto `cli.mutate`; `isPending` drives the
-// caller's `ConfirmDialog` (D:8 R7 pattern). No manual invalidation call
-// here (severance item 8) -- the CLI write fires a watcher event, and every
-// subscriber's own `useTopic` binding re-reads.
-// ---------------------------------------------------------------------
+// No mutation invalidates by hand: the CLI write fires a watcher event and each reader's topic re-reads.
 
 export interface UseUpdateEpicStatusResult {
   updateEpicStatus: (slug: string, status: 'active' | 'archived') => Promise<void>

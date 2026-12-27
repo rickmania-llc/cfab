@@ -14,7 +14,6 @@
   background: color-mix(in oklch, var(--cfab-muted) 20%, transparent);
 }
 
-/* The web's "Code Map" sidebar sub-header -- fixed above the scrolling tree. */
 .cfab-code-map-viewer__tree-header {
   display: flex;
   align-items: center;
@@ -120,8 +119,6 @@
   white-space: nowrap;
 }
 
-/* Web accents: yellow folders, blue leaf docs, "doc" badge on folders
-   carrying their own index.md. */
 .cfab-code-map-tree__icon--folder {
   flex-shrink: 0;
   color: var(--cfab-status-warning);

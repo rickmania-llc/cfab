@@ -1,20 +1,5 @@
-// attachmentToEntityRef (RD d9-terminal-dock R5) -- maps D:6's
-// `SessionInfo.attachment` (`{type, ref}`, a compact slug-path shape) onto
-// D:8's `EntityRef` discriminated union, so `TerminalStatusRow`'s EntityChip
-// can consume it. Resolves the pre-flight "SessionInfo.attachment vs. D:8
-// EntityRef shape agreement" item (RD Notes / R5 Notes / Resolved & Carried
-// Decisions §6): verified against the executed D:6/D:8 scaffolds that
-// `SessionAttachment` is neither an already-resolved `EntityRef` NOR a raw
-// cfab-dir-relative store path (`resolveEntityRef`'s own input shape) --
-// it's a third, more compact `{type, ref: 'epicSlug/childSlug'}` form, so
-// this feature owns a small dedicated mapper rather than reusing
-// `resolveEntityRef` (which would require reconstructing a full store path
-// first, information this shape doesn't carry: which document filename,
-// `.md` vs `.json`, etc.).
-//
-// Returns `null` for anything unrecognized/malformed -- an unresolvable
-// attachment must degrade to cwd + uptime only, never a broken chip (R5
-// acceptance).
+// A session attachment is a compact `{type, ref: 'epic/child'}`, neither an EntityRef nor a store path. A malformed
+// one gives null, so no chip is shown.
 import type { EntityRef } from '../../shared/entity'
 import type { SessionAttachment } from '../../shared/ipc'
 

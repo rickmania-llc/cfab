@@ -13,10 +13,6 @@ import type {
   VerbCapabilityMap
 } from '../../shared/types/cli'
 
-// Structural interface (mirrors D:2's `registerHandlers.ts` / D:3's
-// `storeHandlers.ts` / D:4's `watchHandlers.ts` pattern) rather than a
-// concrete `CliInvoker` import -- this module only ever reaches for the
-// four methods the `cli.*` channels back.
 export interface CliService {
   mutate<V extends CliMutateVerb>(verb: V, args: CliMutateArgsMap[V]): Promise<CliResult>
   query(q: string, opts?: CliQueryOpts): Promise<QueryResult>
@@ -31,17 +27,7 @@ export interface RegisterCliIpcHandlersDeps {
   cliService: CliService
 }
 
-/**
- * Registers `ipcMain.handle` for the four `cli.*` channels (RD R5), typed
- * against the single-sourced `src/shared/ipc.ts` schema. Called from
- * `registerIpcHandlers` (`registerHandlers.ts`), alongside `settings.*`/
- * `windows.*`/`store.*`/`watch.*`. This is where the unidirectional-loop
- * discipline (locked D4) is enforced structurally: a handler resolves the
- * service's typed result and stops -- it never reaches into renderer or
- * store-derived state itself; the visible update after a successful
- * mutation is always D:4's watcher event, never something this handler
- * triggers.
- */
+/** A handler only returns the service's result: the UI updates after a write through the watcher's events. */
 export function registerCliIpcHandlers(deps: RegisterCliIpcHandlersDeps): void {
   const { cliService } = deps
 
@@ -94,21 +80,14 @@ export function registerCliIpcHandlers(deps: RegisterCliIpcHandlersDeps): void {
   )
 }
 
-/**
- * Broadcasts a `cli:progress` event to every live renderer (RD R9). Mirrors
- * `SubscriptionRegistry.broadcastToAll`'s pattern (D:4's `subscriptions.
- * ts`) independently rather than reaching into D:4's private registry --
- * each feature owns its own tiny broadcast, both converging on the same
- * `webContents.send` primitive. `main/index.ts` wires this as `CliInvoker`'s
- * `onProgress` callback.
- */
+/** Sends `cli:progress` to every window. */
 export function broadcastCliProgress(payload: CliProgressPayload): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed() || win.webContents.isDestroyed()) continue
     try {
       win.webContents.send('cli:progress', payload)
     } catch {
-      // A bad window must never crash the invoker (mirrors D:4's broadcast defense).
+      // A bad window must never crash the invoker.
     }
   }
 }

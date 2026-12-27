@@ -1,21 +1,5 @@
-// PlanningGraph PORT + NEW re-sync (RD d11-planning-panels R3 -- the
-// expensive `@xyflow/react` canvas; "the single largest risk in an
-// otherwise-mechanical feature"). Upgrades the port's naive
-// `useEffect(() => setNodes(initialNodes), [initialNodes])` full-replace
-// (Decision 5) to the `graphSync.ts` identity-by-id reconciler (reusing the
-// D:10 pattern, per the RD's own instruction, rather than re-deriving it):
-// `fitView` fires ONLY on first mount (captured via `onInit`), never on a
-// later re-sync, so an incoming/outgoing entity never jumps the user's
-// pan/zoom.
-//
-// Data model: derives the desired node/edge set from a fresh `useEpics()`
-// read (R7) PLUS the "entity reads" R3's own prose calls for -- each epic's
-// own detail (`useAllEpicDetails`, quest/feature summaries for node data)
-// and each feature's own detail (`useAllFeatureDetails`, `quest_refs` for
-// edge data, since `FeatureSummary` doesn't carry it). Both fan-out reads
-// piggyback on `useEpics()`'s OWN `planning/*` watcher subscription
-// (refetching whenever its response object changes identity) rather than
-// opening a second watcher subscription of their own.
+// Edge data (`quest_refs`) is only on each feature's full read, so the graph reads every epic and then every feature,
+// again whenever `useEpics()` returns a new response. A re-sync never refits, so the user's pan and zoom stay put.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Background,
@@ -51,12 +35,11 @@ import { NodeContextMenu, type NodeContextMenuState } from './NodeContextMenu'
 import './planningGraph.css'
 
 const NODE_TYPES = { planningNode: EpicNode }
-/** How long the entrance-highlight CSS class stays applied before this component clears it (mirrors `knowledge/KnowledgeGraph.tsx`). */
 const ENTRANCE_CLEAR_MS = 1400
 
 export interface PlanningGraphProps {
   onOpenEntity: (ref: EntityRef) => void
-  /** The hosting Dockview panel's api -- wired to re-fit on visibility regain (`planning-graph` is in `ALWAYS_RENDER_PANEL_NAMES`, panelRegistry.ts). Omitted when embedded outside a Dockview panel context. */
+  /** The hosting panel's api, used to refit when the panel becomes visible; omitted outside Dockview. */
   panelApi?: DockviewPanelApi
 }
 
@@ -78,8 +61,7 @@ function useAllEpicDetails(epicsResponse: EpicListResponse | undefined): {
         setDetailsByEpic(map)
       })
       .catch(() => {
-        // Degrade gracefully -- a failed fan-out leaves the last-known map,
-        // never a crash.
+        // A failed read keeps the last known map.
       })
     return () => {
       cancelled = true
@@ -100,11 +82,7 @@ function useAllFeatureDetails(detailsByEpic: Map<string, Epic>): Map<string, Fea
         pairs.push({ epicSlug, featureSlug: feature.slug })
       }
     }
-    // `Promise.all([])` still resolves on a microtask (asynchronously) even
-    // for an empty `pairs` -- letting it run unconditionally (rather than an
-    // early `setDetailsByFeature(new Map())` here) keeps every setState call
-    // inside the async `.then()` below, never synchronously in the effect
-    // body itself (`react-hooks/set-state-in-effect`).
+    // Runs even with no pairs, so that every setState stays inside `.then` (`react-hooks/set-state-in-effect`).
     Promise.all(
       pairs.map(
         async ({ epicSlug, featureSlug }) =>
@@ -120,7 +98,7 @@ function useAllFeatureDetails(detailsByEpic: Map<string, Epic>): Map<string, Fea
         setDetailsByFeature(map)
       })
       .catch(() => {
-        // Degrade gracefully.
+        // A failed read keeps the last known map.
       })
     return () => {
       cancelled = true
@@ -132,9 +110,7 @@ function useAllFeatureDetails(detailsByEpic: Map<string, Epic>): Map<string, Fea
 
 function GraphCanvas({ onOpenEntity, panelApi }: PlanningGraphProps) {
   const { data: epicsResponse } = useEpics()
-  // Hide archived epics -- consistent with the navigator/board's default
-  // Active scope (the graph previously showed archived epics the other views
-  // hid, a silent inconsistency flagged in UX review).
+  // Archived epics are hidden, as in the default view of the navigator and the board.
   const epics = useMemo(
     () => (epicsResponse?.epics ?? []).filter((epic) => epic.status !== 'archived'),
     [epicsResponse]
@@ -151,8 +127,7 @@ function GraphCanvas({ onOpenEntity, panelApi }: PlanningGraphProps) {
   const justReloadedRef = useRef(false)
   const entranceTimerRef = useRef<number | null>(null)
 
-  // `store:reloaded` (branch switch, D:4) -- discard entirely and rebuild
-  // clean, no per-node entrance animation for the bulk rebuild (R3).
+  // After `store:reloaded` (a branch switch) the next sync is a clean rebuild with no entrance animation.
   useEffect(() => {
     return window.cfab.events.on('store:reloaded', () => {
       justReloadedRef.current = true
@@ -168,7 +143,6 @@ function GraphCanvas({ onOpenEntity, panelApi }: PlanningGraphProps) {
     } else {
       setNodes((current) => reconcilePlanningNodes(current, desired))
     }
-    // Only `desired` should re-trigger this -- `setNodes` is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [desired])
 
@@ -178,7 +152,6 @@ function GraphCanvas({ onOpenEntity, panelApi }: PlanningGraphProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [epics, detailsByEpic, detailsByFeature, nodes])
 
-  // Clear the transient entrance flag ~1.4s after any node was added.
   useEffect(() => {
     const hasEntering = nodes.some((node) => node.data.entering)
     if (!hasEntering) return undefined
@@ -193,7 +166,6 @@ function GraphCanvas({ onOpenEntity, panelApi }: PlanningGraphProps) {
     }
   }, [nodes, setNodes])
 
-  /** The manual "layout re-run" toolbar action -- the same clean-rebuild path `store:reloaded` uses, just user-triggered. */
   function handleRelayout(): void {
     setNodes(rebuildPlanningNodes(desired))
   }
@@ -209,7 +181,6 @@ function GraphCanvas({ onOpenEntity, panelApi }: PlanningGraphProps) {
     })
   }, [])
 
-  /** `onEpicClick` injection (Port-Source Facts) standardized on `onOpenEntity` (R8) -- the port's `useNavigate` fallback (L102-108) is cut entirely, extended here to every node kind (not just epic). */
   const handleNodeClick: NodeMouseHandler<PlanningFlowNode> = useCallback(
     (_event, node) => {
       if (node.data.kind === 'epic') {
@@ -225,7 +196,6 @@ function GraphCanvas({ onOpenEntity, panelApi }: PlanningGraphProps) {
 
   function handleInit(instance: ReactFlowInstance<PlanningFlowNode, PlanningFlowEdge>): void {
     reactFlowInstanceRef.current = instance
-    // fitView on first mount ONLY (never on re-sync, R3).
     if (!hasFitOnMount.current) {
       hasFitOnMount.current = true
       instance.fitView()
@@ -266,7 +236,7 @@ function GraphCanvas({ onOpenEntity, panelApi }: PlanningGraphProps) {
   )
 }
 
-/** `ReactFlowProvider` wraps `GraphCanvas` so `useReactFlow()` (`GraphToolbar`) resolves -- mirrors `knowledge/KnowledgeGraph.tsx`'s own boundary. */
+/** `useReactFlow()` in `GraphToolbar` needs the provider above it. */
 export function PlanningGraph(props: PlanningGraphProps) {
   return (
     <ReactFlowProvider>

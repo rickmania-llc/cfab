@@ -1,18 +1,14 @@
-// The knowledge graph's remembered geometry (node positions + pan/zoom) as
-// workbench state rather than panel params: two hosts render the same graph
-// (the standalone `knowledge-graph` panel and the board's graph view) and
-// must share one memory. `layoutPersistence.ts` composes it into the
-// session blob, seeds it on restore, and treats a change as a save trigger
-// -- the same plain-chrome pattern as the right rail and the drawer.
+// Node positions and pan/zoom are workbench state, not panel params: the graph panel and the board's graph view
+// share them, and `layoutPersistence.ts` saves and restores them.
 import { create } from 'zustand'
 import type { GraphNodePosition, GraphViewport, KnowledgeGraphGeometry } from '../../shared/ipc'
 
 interface KnowledgeGraphStore extends KnowledgeGraphGeometry {
   setPositions: (positions: Record<string, GraphNodePosition>) => void
   setViewport: (viewport: GraphViewport) => void
-  /** The "re-run layout" reset: forget every position and the viewport, so the next seed is the grid and the next open fits. */
+  /** For re-running the layout: with nothing remembered, the graph starts from the grid and fits to view. */
   reset: () => void
-  /** Restore-time seed. Tolerates a missing or malformed field (an older blob, a hand-edited one) part by part -- never throws. */
+  /** Restores saved geometry. A missing or malformed part is dropped on its own and never throws. */
   seed: (geometry: KnowledgeGraphGeometry | undefined) => void
 }
 
@@ -57,7 +53,6 @@ export const useKnowledgeGraphStore = create<KnowledgeGraphStore>()((set, get) =
   }
 }))
 
-/** The persisted slice, for `composeWorkbenchState`. */
 export function captureKnowledgeGraphGeometry(): KnowledgeGraphGeometry {
   const { positions, viewport } = useKnowledgeGraphStore.getState()
   return { positions, viewport }

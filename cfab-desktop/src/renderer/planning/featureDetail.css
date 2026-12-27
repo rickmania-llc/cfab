@@ -1,15 +1,3 @@
-/*
- * feature-detail styles (RD d11-planning-panels R6; web-parity containment
- * rework) -- the feature-detail document (header + LinkedRunsStrip +
- * internal Tabs, with master-detail RDs/Plans/Reports splits). The split
- * layout and the RD/plan rows use the shared web-parity vocabulary in
- * `planning.css` (`.cfab-detail-split*` / `.cfab-select-list*`);
- * `.cfab-doc-list*` remains for ReportList's run rows, and
- * `.cfab-quest-refs*` is the web card grid for the Quests tab. Plain CSS
- * classes (no Tailwind in this scaffold), mirroring `epicDetail.css`'s
- * header/toolbar vocabulary.
- */
-
 .cfab-feature-detail {
   display: flex;
   flex-direction: column;
@@ -17,8 +5,7 @@
   min-height: 0;
 }
 
-/* Header styles live in `planning.css`'s shared `.cfab-page-header*`
-   web-parity vocabulary. */
+/* Header styles are planning.css's `.cfab-page-header*`. */
 
 .cfab-feature-detail__size-details {
   display: flex;
@@ -40,8 +27,7 @@
   padding: 12px 14px;
 }
 
-/* Split panels host the master-detail layout -- the split's own panes
-   scroll, the tab panel does not. */
+/* The split's own panes scroll, not the tab panel. */
 .cfab-feature-detail__panel--split {
   overflow: hidden;
   padding: 0;
@@ -70,8 +56,6 @@
   background: var(--cfab-muted);
 }
 
-/* LinkedRunsStrip -- the feature-detail's own genuinely NEW surface. */
-
 .cfab-linked-runs-strip {
   display: flex;
   flex-wrap: wrap;
@@ -98,9 +82,6 @@
 .cfab-linked-runs-strip__chip:hover {
   background: var(--cfab-muted);
 }
-
-/* ReportList -- run-row vocabulary (RDList/PlanList moved onto the shared
-   `.cfab-select-list*` web-parity rows in `planning.css`). */
 
 .cfab-doc-list {
   display: flex;
@@ -142,8 +123,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  /* Match the card-title convention: same muted token as the row icon
-     (`__icon` above) and excerpt -- covers the Quests/RDs/Plans tab rows. */
   color: var(--cfab-muted-foreground);
 }
 
@@ -156,8 +135,6 @@
   flex-shrink: 0;
 }
 
-/* QuestRefsList -- the web-parity card grid (Quests tab). */
-
 .cfab-quest-refs-wrap {
   display: flex;
   flex-direction: column;
@@ -166,10 +143,7 @@
 
 .cfab-quest-refs {
   display: grid;
-  /* CONTAINER-responsive (same rationale as the quest/feature grids in
-     `epicDetail.css`): the explicit px minimum keeps cards in a standard
-     width band keyed off the panel's own width -- a viewport-keyed
-     `repeat(2, 1fr)` produced two giant columns on wide windows. */
+  /* Columns follow the panel's width: a count keyed to the window gives two giant cards on a wide one. */
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 12px;
 }
@@ -182,11 +156,10 @@
   border: 1px solid var(--cfab-border);
   border-radius: 8px;
   background: var(--cfab-card);
-  /* Grid-item guard against nowrap content inflating the track. */
+  /* Grid-item guard against nowrap content widening the track. */
   min-width: 0;
 }
 
-/* Green tint for completed quests (web `border-green-500/30 bg-green-500/5`). */
 .cfab-quest-refs__card--complete {
   border-color: color-mix(in oklch, var(--cfab-status-success) 30%, transparent);
   background: color-mix(in oklch, var(--cfab-status-success) 5%, var(--cfab-card));
@@ -209,7 +182,6 @@
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--cfab-foreground);
-  /* Two-line clamp, same idiom as the epic/quest/feature card titles. */
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -243,7 +215,6 @@
   font-weight: 600;
 }
 
-/* Web: a green text link with an Award icon, not a filled button. */
 .cfab-quest-refs__grail {
   display: inline-flex;
   align-items: center;

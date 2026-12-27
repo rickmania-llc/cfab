@@ -18,21 +18,12 @@ interface SubscriptionEntry {
 }
 
 export interface SourceWatchHooks {
-  /** The first subscriber for `projectId` just attached -- register the dedicated shallow chokidar instance. */
+  /** The first subscriber for `projectId`: start watching its source root. */
   onFirstAttach: (projectId: string, root: string) => void
-  /** The last subscriber for `projectId` just detached -- tear the instance down. */
   onLastDetach: (projectId: string) => void
-  /**
-   * The first subscriber for an absolute source-file `file:{absolutePath}`
-   * topic just attached -- start a targeted single-file watch (the publisher
-   * for that topic; RD d13-code-panels R2 live reload). Only fires for an
-   * ABSOLUTE path: store `file:` topics (planning/factory) are cfab-dir-
-   * relative and are served by the always-on WatcherService, never this hook.
-   */
+  /** Only for absolute paths: store `file:` topics are relative and the store watch serves them. */
   onFirstFileAttach?: (absolutePath: string) => void
-  /** The last subscriber for that file topic just detached -- tear the targeted watch down. */
   onLastFileDetach?: (absolutePath: string) => void
-  /** The first subscriber for `git:{projectId}` just attached -- start watching that root's git metadata. */
   onFirstGitAttach?: (projectId: string, root: string) => void
   onLastGitDetach?: (projectId: string) => void
 }
@@ -43,7 +34,6 @@ export class SubscriptionRegistry {
   private readonly sourceRefCounts = new Map<string, number>()
   private readonly fileRefCounts = new Map<string, number>()
   private readonly gitRefCounts = new Map<string, number>()
-  /** webContents whose destroyed/did-navigate cleanup listeners are already registered -- registered lazily, once per webContents, never duplicated across repeated subscribes. */
   private readonly lifecycleTracked = new WeakSet<WebContents>()
   private readonly sourceHooks?: SourceWatchHooks
 
@@ -51,12 +41,7 @@ export class SubscriptionRegistry {
     this.sourceHooks = sourceHooks
   }
 
-  /**
-   * Registers a subscription for `topic` on behalf of `webContents`.
-   * `opts.root` is required (and only meaningful) for a `source:{projectId}`
-   * topic -- carries the CLI-resolved source root through to the
-   * on-demand-watch registration hook on first attach (R1/R4).
-   */
+  /** `opts.root` is only used by `source:` and `git:` topics, to start their watch. */
   subscribe(topic: string, webContents: WebContents, opts?: { root?: string; holdAfterTerminal?: boolean }): string {
     const id = randomUUID()
     const entry: SubscriptionEntry = { id, topic, webContents, holdAfterTerminal: opts?.holdAfterTerminal === true }
@@ -80,9 +65,7 @@ export class SubscriptionRegistry {
       }
     } else if (topic.startsWith(FILE_TOPIC_PREFIX)) {
       const path = topic.slice(FILE_TOPIC_PREFIX.length)
-      // Only an ABSOLUTE file path is a source file needing a targeted watch;
-      // store `file:` topics (cfab-dir-relative) are the always-on
-      // WatcherService's job and never get their own instance here.
+      // Store `file:` topics are relative and need no watch of their own.
       if (isAbsolute(path)) {
         const previousCount = this.fileRefCounts.get(path) ?? 0
         this.fileRefCounts.set(path, previousCount + 1)
@@ -98,7 +81,6 @@ export class SubscriptionRegistry {
     return id
   }
 
-  /** Explicit teardown (RD R4 -- "in addition to automatic lifecycle cleanup"). No-op for an unknown/already-removed id. */
   unsubscribe(id: string): void {
     const entry = this.byId.get(id)
     if (!entry) return
@@ -142,12 +124,7 @@ export class SubscriptionRegistry {
     }
   }
 
-  /**
-   * Fans a coalesced event out to `topic`'s subscribers only -- callers are
-   * responsible for invoking this once per topic in a classified event's
-   * ancestor set (hierarchical fan-out, R1/R4). Never sends to a destroyed
-   * `webContents` (R4's acceptance-critical leak/crash surface).
-   */
+  /** Sends to this topic's subscribers only; the caller calls once for each ancestor topic. */
   fanOut(topic: string, event: TopicEvent): void {
     const subscribers = this.byTopic.get(topic)
     if (!subscribers) return
@@ -157,34 +134,26 @@ export class SubscriptionRegistry {
       try {
         entry.webContents.send(channel, event)
       } catch {
-        // R8: one bad subscriber (e.g. a webContents mid-teardown despite
-        // `isDestroyed()` still reading false) must never break fan-out to
-        // the rest, and must never crash the caller.
+        // A window mid-teardown must not stop the others from being told.
       }
     }
   }
 
-  /**
-   * Broadcasts to every live renderer regardless of individual topic
-   * subscriptions (RD R3/R4 -- `store:reloaded`, and the `activity:entry`/
-   * `cli:progress` feeds this feature also drives globally).
-   */
+  /** Sends to every window, whatever it subscribed to. */
   broadcastToAll(channel: string, payload: unknown): void {
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.isDestroyed() || win.webContents.isDestroyed()) continue
       try {
         win.webContents.send(channel, payload)
       } catch {
-        // R8: same defense as `fanOut` -- one bad window must never break
-        // the broadcast to the rest or crash the caller.
+        // As in `fanOut`.
       }
     }
   }
 
   /**
-   * Tears down the subscribers of a run topic once the run turns terminal. A subscriber that asked to be
-   * held is skipped: an open run monitor keeps refreshing until its panel disposes it, while any
-   * unflagged subscriber is still released at the first terminal status, as before.
+   * Releases a finished run's subscribers. One that asked to be held is skipped, so an open run monitor keeps
+   * refreshing until its panel closes.
    */
   releaseTopic(topic: string): void {
     const subscribers = this.byTopic.get(topic)
@@ -194,7 +163,7 @@ export class SubscriptionRegistry {
     }
   }
 
-  /** Safety-net cleanup for a `webContents` that went away without every subscription being explicitly unsubscribed first (crash, forced navigation, window destroy). */
+  /** For a window that went away without unsubscribing. */
   private unsubscribeAllFor(webContents: WebContents): void {
     for (const entry of [...this.byId.values()]) {
       if (entry.webContents === webContents) this.unsubscribe(entry.id)
@@ -205,11 +174,7 @@ export class SubscriptionRegistry {
     if (this.lifecycleTracked.has(webContents)) return
     this.lifecycleTracked.add(webContents)
     const cleanup = (): void => this.unsubscribeAllFor(webContents)
-    // `destroyed` covers "window destroy" (W1/W2 alike); `did-navigate`
-    // covers a full renderer navigation (a client-side panel switch never
-    // fires this -- only an actual page load does). Explicit
-    // `watch.unsubscribe` (panel close within a still-live renderer) is the
-    // primary path; these are the safety net (RD R4).
+    // `did-navigate` fires for a real page load, not for a client-side panel switch.
     webContents.once('destroyed', cleanup)
     webContents.on('did-navigate', cleanup)
   }

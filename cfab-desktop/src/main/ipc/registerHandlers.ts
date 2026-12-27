@@ -12,17 +12,14 @@ import { registerAppIpcHandlers } from './appHandlers'
 import { registerSystemIpcHandlers, type SystemService } from './systemHandlers'
 import { formatSessionLabel } from '../../shared/agentLaunch'
 
-// Structural interfaces rather than concrete class imports -- this module
-// is seeded in R2, before WindowManager (R4) and SettingsStore (R5) exist.
-// Both later services just need to satisfy these method shapes; index.ts
-// wires the real instances in once they land.
+// Method shapes only, so this module does not depend on the concrete services.
 export interface SettingsService {
   get(): Settings | Promise<Settings>
   set(patch: SettingsPatch): Settings | Promise<Settings>
 }
 
 export interface WindowService {
-  /** `sessionRef` (RD d14-ambient-layer R3, Coordination Pin A) -- additive, optional. */
+  /** `sessionRef`: the session a notification click should show. */
   openCommandCenter(sessionRef?: string): void | Promise<void>
   openTerminalWindow(sessionId: string, title?: string): void | Promise<void>
 }
@@ -43,17 +40,7 @@ export interface RegisterIpcHandlersDeps {
   systemService: SystemService
 }
 
-/**
- * Registers every `ipcMain.handle` this feature backs with a real
- * service: `settings.*` (SettingsStore, R5), `windows.*` (WindowManager,
- * R4), `store.*` (StoreReader, D:3's `d3-store-read-layer`), `watch.*`
- * (WatcherService, D:4's `d4-watcher-topics`), `cli.*` (CliInvoker, D:5's
- * `d5-cli-invoker`), `sessions.*`/`session:ack` (SessionRegistry, D:6's
- * `d6-session-core`), `layout.*` (LayoutStore, D:7's `d7-workbench-shell`
- * R5), and `notifications.*` (NotificationService, D:14's
- * `d14-ambient-layer` R3), typed against the single-sourced schema in
- * `src/shared/ipc.ts`.
- */
+/** Registers every `ipcMain.handle` channel; the schema is `src/shared/ipc.ts`. */
 export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
   const {
     settingsService,

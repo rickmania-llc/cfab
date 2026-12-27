@@ -1,12 +1,4 @@
-/*
- * The factory-domain panel styles (RD d12-factory-panels). Plain CSS classes
- * (this scaffold has no Tailwind, D:8 pre-flight finding) -- side-effect
- * imported once per consuming component, same convention as
- * `planning.css`/`knowledge.css`/`terminal.css`. `.cfab-navigator-header*`
- * and `.cfab-segmented*` are reused verbatim from `knowledge.css`/
- * `shared.css` (bundled globally via `panelRegistry.ts`'s eager imports,
- * the same way `planning.css` already reuses them) -- not redefined here.
- */
+/* Factory panel styles. `.cfab-navigator-header*` and `.cfab-segmented*` come from the knowledge and shared sheets. */
 
 .cfab-factory-navigator {
   display: flex;
@@ -21,10 +13,6 @@
   overflow-y: auto;
   padding: 4px 0;
 }
-
-/* ------------------------------------------------------------------ */
-/* RunGroup                                                            */
-/* ------------------------------------------------------------------ */
 
 .cfab-run-group__header {
   display: flex;
@@ -62,10 +50,6 @@
   display: flex;
   flex-direction: column;
 }
-
-/* ------------------------------------------------------------------ */
-/* RunRow                                                              */
-/* ------------------------------------------------------------------ */
 
 .cfab-run-row {
   position: relative;
@@ -160,8 +144,7 @@
 
 .cfab-run-row__project {
   color: var(--cfab-muted-foreground);
-  /* Gives up its width well before the branch does, so the elapsed time and
-     the CLI badge always fit the narrow (~274px) navigator dock. */
+  /* Shrinks far before the branch does, so elapsed time and the CLI badge still fit the narrow navigator dock. */
   flex-shrink: 1000;
   min-width: 0;
   overflow: hidden;
@@ -169,8 +152,7 @@
   white-space: nowrap;
 }
 
-/* Keep the fixed-size row bits intact so only the project name, the branch
-   and the track label absorb the squeeze. */
+/* Fixed-size bits: only the project name, the branch and the track label absorb the squeeze. */
 .cfab-run-row__phase,
 .cfab-run-row__status,
 .cfab-run-row__elapsed,
@@ -186,9 +168,7 @@
   padding: 1px 6px;
 }
 
-/* Its own line under the run, indented past the dot, because the first line
-   has no width left for it in the narrow navigator dock. The reason gives way
-   before "waiting since". */
+/* On its own line: the first has no room left in the narrow dock. The reason is cut before "waiting since". */
 .cfab-run-row__paused {
   display: flex;
   gap: 4px;
@@ -210,7 +190,7 @@
   color: var(--cfab-muted-foreground);
 }
 
-/* The label is the one fixed-size bit that can give way: its tooltip carries it in full. */
+/* The track label may shrink, unlike the other fixed bits: its tooltip has it in full. */
 .cfab-run-row__track {
   flex-shrink: 1;
   min-width: 24px;

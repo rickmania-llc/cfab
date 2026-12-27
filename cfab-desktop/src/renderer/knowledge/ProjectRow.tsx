@@ -1,9 +1,3 @@
-// ProjectRow (RD d10-knowledge-panels R1 -- the MOD of `ProjectCard`'s
-// content model collapsing to a tree row). Level 1 of the three-level
-// `ProjectTree`: status dot + name + `StalenessBadge`, expanding into
-// Level 2 sections (Systems/Integrations) -> Level 3 entries. Every row/entry opens its center document via the
-// standardized `onOpenEntity` (R7); the row's context menu is the R1
-// Open/Open Code Map/Re-index/Archive set.
 import { useState, type MouseEvent as ReactMouseEvent } from 'react'
 import {
   Archive,
@@ -28,7 +22,7 @@ import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { indexLaunchArgs, isNotIndexed } from '../../shared/projectIndexState'
 import './knowledge.css'
 
-/** D:10-owned display constant -- the archive verb's conceptual name, matched against `cli.capabilities()`'s map. Not a `CliMutateVerb` (D:5's `VERB_MAP` carries no entry for it today, see the R1 Archive Notes) -- this string is used ONLY as a capability-map lookup key, never passed to `cli.mutate`. */
+/** Only a key into the capability map: the app maps no CLI verb for archiving a project. */
 const ARCHIVE_PROJECT_VERB = 'archive-project'
 
 function statusDotColor(status: string): string {
@@ -92,13 +86,7 @@ export function ProjectRow({ project, integrations, sessions, capabilities, onOp
   }
 
   function handleConfirmArchive(): void {
-    // Unreachable today -- the Archive menu item stays `disabled` while
-    // `archiveAvailable` is false (D:5's `VERB_MAP` carries no
-    // `archive-project` entry, and `CliMutateVerb` has no matching literal
-    // to call `cli.mutate` with -- a blocking D:1/D:5 gap, not a D:10
-    // workaround, see the R1 Archive Notes). Once D:1 ships the verb AND
-    // D:5 adds the matching `VERB_MAP`/`CliMutateArgsMap` entry, this wires
-    // to `cli.mutate('archive-project', { project: project.id })`.
+    // Unreachable: the menu item stays disabled until a CLI verb for archiving exists. Wire the call here then.
     setArchiveTarget(null)
   }
 
@@ -122,9 +110,7 @@ export function ProjectRow({ project, integrations, sessions, capabilities, onOp
 
   return (
     <div className="cfab-project-row">
-      {/* Web-parity click model (consistent with the planning navigator's
-          epic rows): single click on the row OPENS the project (and expands
-          it); only the chevron toggles expansion without opening. */}
+      {/* A click on the row opens the project and expands it; the chevron toggles without opening. */}
       <button
         type="button"
         className="cfab-project-row__header"

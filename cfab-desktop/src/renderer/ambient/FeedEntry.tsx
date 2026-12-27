@@ -1,16 +1,4 @@
-// FeedEntry (RD d14-ambient-layer R1/R4, component-catalog §9.1) -- one
-// classified line: a relative timestamp, a domain icon (Knowledge/Planning/
-// Factory/Branch), the classified human sentence (D:4's `classification`,
-// rendered as-is -- the feed never re-derives it), an inline `EntityChip`
-// (D:8) when the entry resolves to an openable entity, and the expandable
-// burst-count affordance for a coalesced entry (`count > 1`).
-//
-// `role=button` + Enter-activation (R4's "the feed half of keyboard-first",
-// shipped with the feed rather than bolted on later) applies ONLY when the
-// entry actually resolves to something `onOpenEntity` can open -- an entry
-// with no resolvable `entityRef` (or a topic-domain kind this feature has
-// no honest chip target for, `entityRefAdapter.ts`) renders as a plain,
-// non-interactive row: there is nothing for Enter to open.
+// One line of the activity feed. It is a button only when its entity can be opened.
 import type { KeyboardEvent } from 'react'
 import { Compass, Factory as FactoryIcon, GitBranch, Layers } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'

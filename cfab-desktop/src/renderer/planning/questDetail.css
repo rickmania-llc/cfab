@@ -1,23 +1,9 @@
-/*
- * quest-detail styles (RD d11-planning-panels R5; web-parity containment
- * rework) -- the quest-detail document: header + internal
- * Goal | Shards | Grail tabs (the web `QuestDetailPage` structure). The
- * Shards tab's master-detail split and the shard rows themselves use the
- * shared web-parity vocabulary in `planning.css`
- * (`.cfab-detail-split*` / `.cfab-select-list*`). Plain CSS classes
- * (no Tailwind in this scaffold), mirroring `epicDetail.css`'s
- * header/toolbar vocabulary.
- */
-
 .cfab-quest-detail {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
 }
-
-/* Header styles live in `planning.css`'s shared `.cfab-page-header*`
-   web-parity vocabulary. */
 
 .cfab-quest-detail__tabs {
   flex: 1;
@@ -33,14 +19,11 @@
   padding: 16px 20px;
 }
 
-/* Split panels host the master-detail layout -- the split's own panes
-   scroll, the tab panel does not. */
+/* In a split view the panes scroll, not the tab panel. */
 .cfab-quest-detail__panel--split {
   overflow: hidden;
   padding: 0;
 }
-
-/* GoalSection */
 
 .cfab-goal-section {
   display: flex;

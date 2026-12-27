@@ -1,15 +1,4 @@
-// NodeContextMenu (RD d10-knowledge-panels R5, D:8 `ContextMenu`). Open
-// overview (-> project-overview) / Open code map (-> code-map-viewer) /
-// Show integrations (-> integration-detail) -- all via the standardized
-// `onOpenEntity` (R7); the web `onProjectClick`/`onIntegrationClick`
-// injection was already the clean seam to standardize on, this just cuts
-// the internal `navigate` fallback (there never was one to cut here --
-// this is a fresh implementation of the same injection shape).
-//
-// "Show integrations" data-model note: there is no per-project "list of
-// its integrations" panel (D:10 owns no such view) -- opens the project's
-// FIRST involved integration's `integration-detail` (a reasonable single
-// target, not a fabricated list view); disabled when the project has none.
+// No view lists one project's integrations, so "Show integrations" opens the first one.
 import { Eye, Map as MapIcon, Waypoints } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import type { Integration } from '../../shared/types/knowledge'

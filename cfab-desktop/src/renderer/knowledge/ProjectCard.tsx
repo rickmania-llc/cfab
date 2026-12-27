@@ -1,12 +1,4 @@
-// ProjectCard (web-parity port of `cfab-ui`'s `ProjectCard.tsx`) -- the
-// knowledge board's whole-card-clickable project card. Contents mirror the
-// web: header (name + green/red complete pill), path row (tooltip), branch
-// row (+ 8-char commit chip), staleness row (StalenessBadge + "x/y systems
-// stale"), indexed date, and an actions footer whose "Update" button
-// appears only while the project is stale or an update is already running
-// -- severed from the web's `knowledge_pipeline` agent launch onto the
-// desktop's staged `/cfab-knowledge` terminal convention. "View →" is
-// decorative; the card itself is the hit target.
+// A project on the knowledge board. "Update" shows only while the project is stale or being updated.
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { CheckCircle, Circle, CircleDashed, Database, Folder, GitBranch, Loader2, XCircle, type LucideIcon } from 'lucide-react'
 import type { ProjectSummary } from '../../shared/types/knowledge'

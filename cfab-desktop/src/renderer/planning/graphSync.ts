@@ -1,27 +1,8 @@
-// graphSync (RD d11-planning-panels R3 -- the pure reconciler; "the single
-// largest risk in an otherwise-mechanical feature"; reuses the D:10
-// `graphSync.ts` PATTERN rather than re-deriving it, per the RD's own
-// instruction). `(currentNodes, desiredNodes) -> nextNodes` (+ the edge
-// equivalent): diffs by identity (epic/quest/feature slug), inserts added
-// nodes at a non-overlapping grid slot with a transient entrance-highlight
-// flag, PRESERVES the existing `position` of updated nodes (never resets a
-// user's pan/drag), and drops removed nodes + their incident edges. A pure
-// function -- no I/O, no `@xyflow/react` state hooks.
-//
-// Node model (RD R3): status-colored nodes for the epic -> quest/feature
-// HIERARCHY, laid out as per-epic BANDS -- each epic occupies a vertical
-// band with its epic node on the left, its quests in a middle column, and
-// its features in a right column (`computePlanningLayout`). Edges are of two
-// kinds: dim `ownership` edges (epic -> its quests/features) that make the
-// tree structure legible, and the emphasized quest -> feature `dependency`
-// edges (a feature's `quest_refs`) the RD's edge model calls for. (The
-// original port drew ONLY the dependency edges over a flat two-column stack,
-// which read as two disconnected lists rather than a hierarchy -- a UX-review
-// finding this layout addresses.)
+// Pure reconciler for the planning graph: it diffs by node id, so positions the user dragged survive a re-sync.
 import type { Node, Edge } from '@xyflow/react'
 import type { Epic, EpicSummary, Feature } from '../../shared/types/planning'
 
-/** Keys `detailsByFeature` (`reconcilePlanningEdges`'s own extra "entity read" beyond `store.getEpics()`/`getEpic()`) -- `Feature.quest_refs` (the edge data) lives only on the FULL per-feature read, not on the `FeatureSummary` embedded in `Epic.features`. */
+/** Key of `detailsByFeature`: a feature's `quest_refs` are only on its full read, not on the summary in its epic. */
 export function featureDetailKey(epicSlug: string, featureSlug: string): string {
   return `${epicSlug}/${featureSlug}`
 }
@@ -30,13 +11,12 @@ export type PlanningNodeKind = 'epic' | 'quest' | 'feature'
 
 export interface PlanningNodeData extends Record<string, unknown> {
   kind: PlanningNodeKind
-  /** The owning epic's slug for every kind (an epic node's own slug, for `epic`). */
+  /** The owning epic; for an epic node, its own slug. */
   epicSlug: string
-  /** This node's own slug (quest/feature slug, or the epic slug again for `epic`). */
   slug: string
   name: string
   status: string
-  /** Transient -- true only for the render cycle right after this node was added, driving the CSS entrance highlight; cleared by `PlanningGraph`'s own timer, never re-set by a later reconcile of the SAME node. */
+  /** Set when the node is added and cleared by `PlanningGraph`'s timer; drives the entrance highlight. */
   entering: boolean
 }
 
@@ -50,7 +30,7 @@ export interface PlanningEdgeData extends Record<string, unknown> {
 
 export type PlanningFlowEdge = Edge<PlanningEdgeData>
 
-/** A desired node descriptor, BEFORE positioning is assigned (the reconciler's own job). */
+/** A node before it has a position. */
 export interface DesiredPlanningNode {
   id: string
   kind: PlanningNodeKind
@@ -72,14 +52,7 @@ export function featureNodeId(epicSlug: string, featureSlug: string): string {
   return `feature:${epicSlug}:${featureSlug}`
 }
 
-/**
- * Builds the full desired node set from a fresh `store.getEpics()` read
- * (`epics`) plus each epic's own detail (`detailsByEpic`, keyed by epic
- * slug, populated only for epics whose `useEpic`-equivalent read has
- * resolved) -- an epic whose detail hasn't loaded yet still gets its own
- * epic node (so the graph never blanks out mid-load), just no quest/feature
- * children until it does.
- */
+/** An epic whose detail has not loaded still gets its own node, so the graph never blanks out mid-load. */
 export function buildDesiredNodes(
   epics: readonly EpicSummary[],
   detailsByEpic: ReadonlyMap<string, Epic>
@@ -130,15 +103,7 @@ const FEATURE_X = 620
 const ROW_HEIGHT = 76
 const BAND_GAP = 44
 
-/**
- * Deterministic per-epic-BAND layout: each epic gets a vertical band; its
- * epic node sits on the left (vertically centered in the band), its quests
- * stack in a middle column, and its features stack in a right column. The
- * epic -> child -> dependency structure then reads left-to-right as a tree.
- * Pure and total over `desired`. Used to place FRESHLY-added nodes only
- * (reconcile keeps a user's dragged positions); a full rebuild re-applies it
- * to every node.
- */
+/** One vertical band per epic: the epic on the left, its quests in the middle, its features on the right. */
 export function computePlanningLayout(
   desired: readonly DesiredPlanningNode[]
 ): Map<string, { x: number; y: number }> {
@@ -173,13 +138,8 @@ export function computePlanningLayout(
 }
 
 /**
- * Diffs `current` against `desired` by node id: added nodes get a fresh
- * non-overlapping grid slot (per kind-column) + `entering:true`; updated
- * nodes merge fresh `data` (status color, name) but keep their existing
- * `position` verbatim (a user's pan/drag, persisted by ReactFlow's own
- * `onNodesChange`, is never reset); a node no longer in `desired` is simply
- * not carried forward (removed, along with its incident edges via the
- * separate edge reconciler below).
+ * Known nodes keep their position. Added nodes take their slot in the new layout, which may overlap nodes that
+ * stayed where they were. Nodes no longer desired are dropped.
  */
 export function reconcilePlanningNodes(
   current: readonly PlanningFlowNode[],
@@ -197,11 +157,7 @@ export function reconcilePlanningNodes(
           ...existing.data,
           name: item.name,
           status: item.status,
-          // PRESERVE the transient flag -- `PlanningGraph`'s own timer is its
-          // ONLY clearer (mirrors `knowledge/graphSync.ts`'s own finding: a
-          // single store write can fire several coalesced watcher ticks in
-          // quick succession, so a second reconcile landing within the
-          // entrance window must not wipe the highlight before it paints).
+          // Only `PlanningGraph`'s timer clears this: a second watcher tick inside the highlight window must not.
           entering: existing.data.entering
         }
       }
@@ -223,7 +179,7 @@ export function reconcilePlanningNodes(
   })
 }
 
-/** A CLEAN full rebuild -- every node gets a fresh grid slot in `desired`'s own order, `entering:false` (on `store:reloaded`, no per-node entrance animation for the bulk rebuild). Also the manual "layout re-run" toolbar action. */
+/** Every node back at its layout slot, with no entrance animation. */
 export function rebuildPlanningNodes(desired: readonly DesiredPlanningNode[]): PlanningFlowNode[] {
   const layout = computePlanningLayout(desired)
   return desired.map((item) => ({
@@ -242,16 +198,8 @@ export function rebuildPlanningNodes(desired: readonly DesiredPlanningNode[]): P
 }
 
 /**
- * Quest -> feature DEPENDENCY edges (RD R3's node/edge model): one edge per
- * `Feature.quest_refs` entry whose `slug` matches a quest under the SAME
- * epic, when both endpoint nodes are present. `Feature.quest_refs` lives
- * only on the FULL per-feature read (`store.getFeature`), not on the
- * `FeatureSummary` embedded in `Epic.features` -- `detailsByFeature`
- * (keyed by `featureDetailKey`) is that extra "entity read" the caller
- * fans out for edge-building only (node data comes from the cheaper
- * `Epic.features` summaries). Reconciled by edge id so an edge whose
- * incident node disappeared is dropped, mirroring `knowledge/graphSync.ts`'s
- * own `buildIntegrationEdges`.
+ * Dim ownership edges (epic to its quests and features) and dependency edges (quest to feature, from `quest_refs`,
+ * within one epic). An edge is made only when both of its nodes exist.
  */
 export function reconcilePlanningEdges(
   current: readonly PlanningFlowEdge[],
@@ -269,8 +217,6 @@ export function reconcilePlanningEdges(
     const epicNode = epicNodeId(epic.slug)
     const questSlugs = new Set(detail.quests.map((quest) => quest.slug))
 
-    // OWNERSHIP edges: epic -> each of its quests/features. Dim chrome that
-    // makes the hierarchy legible (styled via `.cfab-edge--ownership`).
     if (nodeIds.has(epicNode)) {
       for (const quest of detail.quests) {
         const target = questNodeId(epic.slug, quest.slug)
@@ -298,8 +244,6 @@ export function reconcilePlanningEdges(
       }
     }
 
-    // DEPENDENCY edges (RD R3's primary relationship): quest -> feature, one
-    // per `Feature.quest_refs` entry whose quest lives under the same epic.
     for (const featureSummary of detail.features) {
       const featureDetail = detailsByFeature.get(featureDetailKey(epic.slug, featureSummary.slug))
       if (!featureDetail) continue

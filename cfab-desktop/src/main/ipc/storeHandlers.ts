@@ -34,15 +34,9 @@ import type {
 } from '../../shared/types/factory'
 import type { FeatureRoadmapItems, RoadmapListEntry, RoadmapLog, RoadmapRead, RoadmapView } from '../../shared/types/roadmap'
 
-// Structural interface (mirrors D:2's registerHandlers.ts pattern) rather
-// than a concrete `StoreReader` import -- this module only ever reaches
-// for the 14 methods the `store.*` channels back, never StoreReader's
-// other public members (invalidate/invalidateAll/checkManifest/...).
 export interface StoreReaderService {
   getProjects(): Promise<ProjectListResponse>
   getProject(id: string): Promise<Project | null>
-  // D:10 addition -- see `StoreApi`'s doc comment (`src/shared/ipc.ts`) for
-  // why these six weren't already registered.
   getCodeMapTree(projectId: string): Promise<CodeMapTreeResponse | null>
   getDocument(projectId: string, docPath: string): Promise<DocumentResponse>
   getSystemDocument(projectId: string, slug: string): Promise<SystemDocument | null>
@@ -59,8 +53,6 @@ export interface StoreReaderService {
   getEpic(slug: string): Promise<Epic | null>
   getEpicExportData(slug: string): Promise<EpicSelectionData | null>
   getQuest(epicSlug: string, questSlug: string): Promise<Quest | null>
-  // D:11 addition -- see `StoreApi`'s doc comment (`src/shared/ipc.ts`) for
-  // why these two weren't already registered.
   getGrail(epicSlug: string, questSlug: string): Promise<GrailDocument>
   getShard(epicSlug: string, questSlug: string, shardSlug: string): Promise<ShardDocument | null>
   getFeature(epicSlug: string, featureSlug: string): Promise<Feature | null>
@@ -85,14 +77,7 @@ export interface RegisterStoreIpcHandlersDeps {
   storeReader: StoreReaderService
 }
 
-/**
- * Runs `fn`, returning `fallback` instead of letting a rejection reach
- * `ipcMain` (RD R8 -- "every channel is resilient... never a thrown crash
- * that takes down main"). The loaders underneath already catch their own
- * I/O errors and degrade to a typed empty/`exists:false` result on their
- * own -- this is defense-in-depth for the one layer above them (a
- * programmer error in a loader, an unexpected exception type, etc.).
- */
+/** Returns `fallback` instead of rejecting. The loaders handle their own I/O errors; this catches the unexpected. */
 async function safe<T>(fallback: T, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
@@ -103,13 +88,6 @@ async function safe<T>(fallback: T, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * Registers `ipcMain.handle` for all 13 `store.*` channels of the RD's API
- * Surface table, plus the `getStoreStatus` convenience channel (R5) -- all
- * delegating to `StoreReader`, typed against the single-sourced
- * `src/shared/ipc.ts` schema. Called from `registerIpcHandlers`
- * (`registerHandlers.ts`), alongside `settings.*`/`windows.*`.
- */
 export function registerStoreIpcHandlers(deps: RegisterStoreIpcHandlersDeps): void {
   const { storeReader } = deps
 

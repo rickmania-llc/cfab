@@ -1,9 +1,3 @@
-// PlanningTree (RD d11-planning-panels R1 -- NEW compact three-level tree,
-// no direct port precedent). NavigatorHeader's SearchField filters this list
-// by epic name/slug only (mirrors `knowledge/ProjectTree.tsx`'s own
-// documented narrowing -- quest/feature names aren't eagerly fetched for
-// every epic, so a deeper match would force eager detail reads for rows the
-// user never expands).
 import { FileQuestion } from 'lucide-react'
 import type { EpicSummary } from '../../shared/types/planning'
 import type { EntityRef } from '../../shared/entity'

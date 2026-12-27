@@ -8,13 +8,7 @@ function fixT24(_match: string, datePart: string): string {
   return `${next.toISOString().slice(0, 10)}T00:00:00`
 }
 
-/**
- * Recursively normalizes invalid `T24:00:00` timestamps (schemas.md
- * declares them invalid, but real stores contain them) -- mirrors
- * `planning_service.py`'s `_sanitize_timestamps`/`_fix_t24` so a stray
- * `T24:00:00` is a shrug, not a parse failure (RD "Patterns to Follow" --
- * malformed-timestamp tolerance).
- */
+/** Rewrites `T24:00:00` to the next day's midnight: the store schema forbids it, but real stores contain it. */
 export function sanitizeTimestamps<T>(value: T): T {
   if (typeof value === 'string') {
     return value.replace(T24_RE, fixT24) as unknown as T
@@ -32,12 +26,7 @@ export function sanitizeTimestamps<T>(value: T): T {
   return value
 }
 
-/**
- * Reads and parses a JSON file, returning `undefined` on any failure
- * (missing file, invalid JSON, unreadable) -- mirrors `_read_json`'s "any
- * exception -> None" discipline (RD "Patterns to Follow" -- resilience =
- * typed empty, never throw). Never rejects.
- */
+/** `undefined` for a missing, unreadable or invalid file; never rejects. */
 export async function readJsonFile<T>(path: string): Promise<T | undefined> {
   try {
     const raw = await readFile(path, 'utf-8')
@@ -47,10 +36,7 @@ export async function readJsonFile<T>(path: string): Promise<T | undefined> {
   }
 }
 
-/**
- * Reads a markdown/text file, returning `''` on any failure (missing,
- * unreadable) -- mirrors `_read_markdown`. Never rejects.
- */
+/** `''` for a missing or unreadable file; never rejects. */
 export async function readMarkdownFile(path: string): Promise<string> {
   try {
     return await readFile(path, 'utf-8')
@@ -59,7 +45,6 @@ export async function readMarkdownFile(path: string): Promise<string> {
   }
 }
 
-/** Whether a file exists, without throwing. */
 export async function fileExists(path: string): Promise<boolean> {
   try {
     await stat(path)

@@ -1,43 +1,23 @@
 /**
- * Fictional-store fixture generator.
+ * Writes a fictional `~/.cfab`-shaped store for trying the desktop app by hand, in the layout that the planning
+ * template `schemas.md` documents. Every name in it is made up.
  *
- * Fabricates a complete, `~/.cfab`-shaped store for manual verification of
- * the desktop app. Entities are strictly the sanctioned fictional set:
- * projects `atlas-portal` / `meridian-sync` / `helios-gateway`; epics
- * `checkout-v2` and `loyalty-program`; quest `payment-research`; the `cart-*`
- * features; the `checkout-v2` roadmaps `release-2` and `ops-backlog` (plus
- * `legacy-plan`, written only with `--corrupt`); runs `run-0142` to
- * `run-0161` and the recorded-only entries `run-0138` to `run-0140`. No real
- * project name appears anywhere below.
- *
- * Usage (once `tsx` is installed -- see `fixtures/README.md`):
+ * Usage (see `fixtures/README.md`):
  *
  *   npx tsx scripts/gen-fixture-store.ts [options]
  *
  * Options:
- *   --out <dir>              Output directory (default: fixtures/store)
+ *   --out <dir>              Output directory, DELETED first (default: fixtures/store)
  *   --manifest <variant>     supported | unsupported | absent (default: supported)
- *   --corrupt                Also inject one corrupted-JSON + one
- *                            truncated-markdown file and a truncated
- *                            `legacy-plan` roadmap (resilience variant)
+ *   --corrupt                Also inject one corrupted-JSON and one truncated-markdown
+ *                            file, and a truncated `legacy-plan` roadmap
  *   --test-config <variant>  missing-manual | e2e-not-object | invalid-json:
  *                            writes a malformed atlas-portal test config
- *
- * This script has no dependency on the desktop app itself -- it only writes
- * plain JSON/markdown files matching the on-disk layout `~/.cfab/templates
- * /planning/schemas.md` documents and the port-source readers
- * (`planning_service.py` / `knowledge_service.py` / `factory_service.py`)
- * parse. Run it once per variant to produce the four fixture roots the RD's
- * manual-verification protocol exercises.
  */
 
 import { createHash } from 'node:crypto'
 import { mkdir, writeFile, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-
-// ---------------------------------------------------------------------
-// CLI arg parsing (minimal -- no dependency pulled in for a dev script)
-// ---------------------------------------------------------------------
 
 type TestConfigVariant = 'missing-manual' | 'e2e-not-object' | 'invalid-json'
 
@@ -76,10 +56,6 @@ function parseArgs(argv: string[]): Options {
   return options
 }
 
-// ---------------------------------------------------------------------
-// Small write helpers
-// ---------------------------------------------------------------------
-
 async function writeJson(path: string, data: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, `${JSON.stringify(data, null, 2)}\n`, 'utf-8')
@@ -94,10 +70,6 @@ async function writeBytes(path: string, data: Buffer): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, data)
 }
-
-// ---------------------------------------------------------------------
-// Fixture data -- the D14 sanctioned fictional set
-// ---------------------------------------------------------------------
 
 const NOW = '2026-07-01T10:00:00Z'
 const LATER = '2026-07-03T15:30:00Z'
@@ -174,7 +146,6 @@ async function genPlanning(root: string): Promise<void> {
       'store-read-layer fixture. Not a real product initiative.'
   )
 
-  // --- Quest: payment-research ---
   const questDir = join(planningDir, 'epics', 'checkout-v2', 'quests', 'payment-research')
   await writeJson(join(questDir, 'quest.json'), {
     slug: 'payment-research',
@@ -216,7 +187,6 @@ async function genPlanning(root: string): Promise<void> {
       'sync service is the single writer of cart totals.'
   )
 
-  // --- Feature: cart-sync ---
   const featureDir = join(planningDir, 'epics', 'checkout-v2', 'features', 'cart-sync')
   await writeJson(join(featureDir, 'feature.json'), {
     slug: 'cart-sync',
@@ -368,7 +338,6 @@ async function genKnowledge(root: string): Promise<void> {
     missing_locally: ['atlas-portal', 'meridian-sync', 'helios-gateway']
   })
 
-  // atlas-portal -- has components + a system
   await writeJson(join(knowledgeDir, 'projects', 'atlas-portal', 'index.json'), {
     id: 'atlas-portal',
     name: 'Atlas Portal',
@@ -414,7 +383,6 @@ async function genKnowledge(root: string): Promise<void> {
       '`cart.synced` webhook delivery.'
   )
 
-  // meridian-sync -- has components, no systems
   await writeJson(join(knowledgeDir, 'projects', 'meridian-sync', 'index.json'), {
     id: 'meridian-sync',
     name: 'Meridian Sync',
@@ -443,7 +411,7 @@ async function genKnowledge(root: string): Promise<void> {
     '# Code Map: Meridian Sync\n\nNo subdirectories indexed yet.'
   )
 
-  // helios-gateway -- ZERO components (proves the D:10 uniform-node fallback)
+  // helios-gateway has no components, on purpose.
   await writeJson(join(knowledgeDir, 'projects', 'helios-gateway', 'index.json'), {
     id: 'helios-gateway',
     name: 'Helios Gateway',
@@ -471,7 +439,6 @@ async function genKnowledge(root: string): Promise<void> {
     '# Code Map: Helios Gateway\n\nNo subdirectories indexed yet.'
   )
 
-  // --- Integrations ---
   await writeJson(join(knowledgeDir, 'integrations', 'index.json'), {
     integrations: [
       {
@@ -522,7 +489,6 @@ async function genFactory(root: string): Promise<void> {
     },
     pid: null,
     last_seq: 0,
-    // The D:12 additive field this RD's getRun() maps explicitly.
     source: 'cli',
     last_heartbeat_at: LATER
   })
@@ -543,8 +509,6 @@ async function genFactory(root: string): Promise<void> {
       '<body><p>Fictional rendered diff.</p></body></html>'
   )
 }
-
-// The closed-loop pipeline set: the cart-* features, their runs, mirrors and evidence, and the test configs.
 
 const PNG_GREEN = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAACAAAAAUCAIAAABj86gYAAAAIElEQVR42mPQqzWiKWIYtWDUglELRi0YtWDUglELiEEA7Tcon7AGecEAAAAASUVORK5CYII=',
@@ -1334,8 +1298,7 @@ async function genTestConfigs(root: string, variant: TestConfigVariant | null): 
 
 async function genManifest(root: string, variant: Options['manifest']): Promise<void> {
   if (variant === 'absent') {
-    // Deliberately do not write manifest.json -- proves R5's "unknown store
-    // version" degraded mode (no hard-fail on a missing manifest).
+    // No manifest.json at all: the app must cope with an unknown store version.
     return
   }
   const storeSchemaVersion = variant === 'unsupported' ? 999 : 1
@@ -1347,19 +1310,14 @@ async function genManifest(root: string, variant: Options['manifest']): Promise<
   })
 }
 
-/** Injects one corrupted-JSON + one truncated-markdown file (RD R7
- * resilience variant) -- proves a malformed store file degrades to a typed
- * error/`exists:false` instead of crashing the reader. */
+/** The `--corrupt` variant: broken files that the readers must survive. */
 async function injectCorruption(root: string): Promise<void> {
-  // Bad JSON: truncate mid-object so JSON.parse throws.
   await writeFile(
     join(root, 'knowledge', 'projects', 'helios-gateway', 'index.json'),
     '{ "id": "helios-gateway", "name": "Helios Gateway", "components": [',
     'utf-8'
   )
-  // Truncated markdown: cut mid-sentence. (Markdown has no syntax to
-  // "corrupt" -- the point is proving a partial read still returns content,
-  // never throws.)
+  // Markdown cannot be invalid: this checks that a cut-off file still reads.
   await writeFile(
     join(root, 'planning', 'epics', 'checkout-v2', 'quests', 'payment-research', 'grail.md'),
     '# Grail: Payment Research\n\n**Quest:** payment-research | **Completed:*',

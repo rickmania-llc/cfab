@@ -1,11 +1,4 @@
-// TileGrid (RD d15-command-center R3). The responsive fan-out of every live
-// session from `sessions.list()` (reusing D:9's own `useTerminalSessions`
-// hook verbatim -- it already gives the waiting-first STABLE sort R3 asks
-// for, secondary-sorted by spawn time, with no poll, re-fetching on every
-// `session:state` push, R7 reuse discipline); the `IntersectionObserver`
-// offscreen-pause (deactivate/reactivate via `tileRenderCore.ts`'s
-// `active` flag -- see that module's header comment for the concrete D:6
-// mapping); the new/exited-tile lifecycle.
+// A tile for every session, those waiting for input first.
 import { useEffect, useRef, useState } from 'react'
 import { MonitorPlay } from 'lucide-react'
 import { EmptyState } from '../components/shared'
@@ -17,14 +10,7 @@ import { useCommandCenterStore } from './commandCenterStore'
 import { SessionTile } from './SessionTile'
 import './command-center.css'
 
-/**
- * Caches two pieces of per-session metadata `SessionInfo` itself does not
- * carry (mirrors `agents/AgentsNavigator`'s own `useStateSince` precedent,
- * R7 reuse-of-pattern): the `session:state.meta.promptExcerpt` last seen
- * while `waiting-for-input` (plan pin 4 -- R4/R6's tile excerpt line) and
- * the `Date.now()` of each session's last observed transition (the idle/
- * waiting duration suffix).
- */
+/** `SessionInfo` has neither the prompt excerpt nor the time of the last state change; `session:state` does. */
 function useSessionStateCache(): {
   promptExcerpts: Readonly<Record<string, string | undefined>>
   stateSince: Readonly<Record<string, number>>
@@ -58,12 +44,8 @@ export function TileGrid() {
   const [visibleIds, setVisibleIds] = useState<ReadonlySet<string>>(new Set())
   const observerRef = useRef<IntersectionObserver | null>(null)
 
-  // One shared IntersectionObserver over every tile wrapper (RD R3 / grail
-  // Theme 7) -- a tile scrolling offscreen removes it from `visibleIds`,
-  // which flips `SessionTile`'s `isVisible` prop to false and, via
-  // `tileRenderCore.ts`'s `active` flag, suspends its D:6 attach WITHOUT
-  // gating the pty (bytes keep accruing in D:6's ring; reactivation
-  // replays then resumes live -- pin 8).
+  // A tile that scrolls offscreen detaches from its session. The pty keeps running, and attaching again replays
+  // the scrollback.
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
@@ -90,18 +72,7 @@ export function TileGrid() {
     return () => observer.disconnect()
   }, [])
 
-  /**
-   * A SINGLE stable ref callback, shared by every tile wrapper (the id
-   * itself travels via the `data-session-id` JSX attribute below, read back
-   * in the observer's own callback above -- so this function never needs
-   * per-id memoization). React 19's ref-callback-returns-a-cleanup-function
-   * form (used here) is what makes `unobserve` correct without any manual
-   * element/id bookkeeping: React invokes the returned cleanup with the
-   * SAME closed-over `el` right before detaching/replacing this ref, so
-   * there is no separate "which element was this id last attached to"
-   * state to track (and no ref `.current` read during render -- this
-   * function's own body only ever runs at commit time, on attach/detach).
-   */
+  /** One stable ref callback for every cell (the id is in `data-session-id`); React 19 runs the returned cleanup. */
   function registerTileElement(el: HTMLDivElement | null): (() => void) | void {
     if (!el) return
     const observer = observerRef.current
@@ -120,9 +91,7 @@ export function TileGrid() {
       .catch((err: unknown) => console.error('[command-center] pop-out failed:', err))
   }
 
-  // Exited sessions stay in the grid (with the exited visual state) until
-  // Close removes them from the roster itself -- there is no client-side
-  // dismissed set to filter through.
+  // Exited sessions stay in the grid until Close removes them.
   const tiles = sessions
 
   return (

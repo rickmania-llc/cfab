@@ -1,25 +1,6 @@
-// KnowledgeGraph PORT + NEW re-sync (RD d10-knowledge-panels R5 -- the
-// expensive `@xyflow/react` canvas, ported near-verbatim, PLUS the one
-// genuinely net-new behavior: watcher-driven node re-sync + entrance
-// highlight, grail Rec #4 / Decision 2 -- "the single largest risk in an
-// otherwise-mechanical feature").
-//
-// Captures the setters `useNodesState`/`useEdgesState` return (the port's
-// own `const [nodes, , onNodesChange] = useNodesState(initialNodes)`
-// discards `setNodes`, which is exactly why the port never re-syncs --
-// `initialNodes` only seeds state on first render, a `useMemo`-derived prop
-// change never flows in). A `useEffect` keyed on `[projects, integrations]`
-// (R6's live `useProjects`/`useIntegrations`, invalidated by
-// `topic:knowledge/*`) drives `graphSync.ts`'s pure reconciler through
-// `setNodes`/`setEdges`; `fitView` is called ONLY on first mount (captured
-// via `onInit`), never on a later re-sync, so an incoming/outgoing project
-// never jumps the user's pan/zoom.
-//
-// Geometry persistence: node positions and the pan/zoom live in
-// `knowledgeGraphStore` (seeded from the session blob before this mounts,
-// saved by `layoutPersistence.ts` on every change). Positions are read ONCE
-// at mount to seed the reconciler; after that this component is the store's
-// only writer (drag stop, move end, and the re-run-layout reset).
+// The project graph. New data is merged into the existing nodes (`graphSync.ts`), so a watcher update neither moves
+// a node nor refits the view. Positions are read from `knowledgeGraphStore` once, at mount; after that this
+// component is its only writer.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Background,
@@ -57,12 +38,12 @@ import { useKnowledgeGraphStore } from './knowledgeGraphStore'
 import './knowledgeGraph.css'
 
 const NODE_TYPES = { projectNode: ProjectNode }
-/** How long the entrance-highlight CSS class stays applied before this component clears it (RD R5: "on animationend (or a setTimeout)"). */
+/** How long the entrance highlight stays on a new node. */
 const ENTRANCE_CLEAR_MS = 1400
 
 export interface KnowledgeGraphProps {
   onOpenEntity: (ref: EntityRef) => void
-  /** The hosting Dockview panel's api (R7's panel host passes this down) -- wired to re-fit on visibility regain, mirroring D:9/D:13's `renderer:'always'` re-fit convention (`knowledge-graph` is in `ALWAYS_RENDER_PANEL_NAMES`, see panelRegistry.ts). Omitted when embedded outside a Dockview panel context. */
+  /** The hosting panel's api, to restore or fit the view when the panel becomes visible again. */
   panelApi?: DockviewPanelApi
 }
 
@@ -88,14 +69,8 @@ function GraphCanvas({ onOpenEntity, panelApi }: KnowledgeGraphProps) {
   const justReloadedRef = useRef(false)
   const entranceTimerRef = useRef<number | null>(null)
 
-  // `store:reloaded` (branch switch, D:4) -- discard entirely and rebuild
-  // clean, no per-node entrance animation for the bulk rebuild (RD R5). A
-  // local listener purely to distinguish "this projects/integrations change
-  // came from a branch switch" from "this came from an ordinary watcher
-  // tick" for the re-sync effect below (the app-root `useStoreReloaded()`,
-  // R6, already triggers `useProjects`/`useIntegrations` to refetch via
-  // `queryRegistry.ts` -- this only changes HOW this component reacts to
-  // the resulting data change).
+  // `store:reloaded` (a branch switch or a manual refresh) rebuilds the graph instead of merging: this marks the next
+  // data change as that one.
   useEffect(() => {
     return window.cfab.events.on('store:reloaded', () => {
       justReloadedRef.current = true
@@ -105,26 +80,23 @@ function GraphCanvas({ onOpenEntity, panelApi }: KnowledgeGraphProps) {
   useEffect(() => {
     if (justReloadedRef.current) {
       justReloadedRef.current = false
-      // A clean grid rebuild also forgets the remembered positions, so the
-      // next launch shows the same grid the user is looking at now.
+      // A rebuild also forgets remembered positions, so the next launch shows the same grid.
       seedPositionsRef.current = {}
       setSavedPositions({})
       setNodes(rebuildProjectNodes(projects))
     } else {
       setNodes((current) => reconcileProjectNodes(current, projects, seedPositionsRef.current))
     }
-    // Only `projects` should re-trigger this -- `setNodes` is stable.
+    // Only `projects` should re-trigger this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects])
 
-  // Keyed on the node-id SET, not `nodes` itself -- that array is replaced
-  // on every drag frame, and edges only care about which projects exist.
+  // Keyed on the set of node ids: `nodes` itself is replaced on every drag frame.
   const nodeIdKey = nodes.map((node) => node.id).sort().join('\n')
   useEffect(() => {
     setEdges(buildIntegrationEdges(integrations, new Set(nodeIdKey.split('\n'))))
   }, [integrations, nodeIdKey, setEdges])
 
-  // Clear the transient entrance flag ~1.4s after any node was added.
   useEffect(() => {
     const hasEntering = nodes.some((node) => node.data.entering)
     if (!hasEntering) return undefined
@@ -165,14 +137,12 @@ function GraphCanvas({ onOpenEntity, panelApi }: KnowledgeGraphProps) {
     })
   }
 
-  /** The manual "layout re-run" toolbar action -- the same clean-rebuild path `store:reloaded` uses, plus a full geometry reset and a fit, so it means "start over". */
+  /** "Start over": a clean rebuild that also forgets the saved geometry, then fits. */
   function handleRelayout(): void {
     seedPositionsRef.current = {}
     resetGeometry()
     setNodes(rebuildProjectNodes(projects))
-    // Next frame: React Flow syncs the `nodes` prop into its own store in
-    // an effect, so a fit issued in this handler would still see the old
-    // positions.
+    // React Flow copies the `nodes` prop into its store in an effect: a fit now would see the old positions.
     window.requestAnimationFrame(() => void reactFlowInstanceRef.current?.fitView())
   }
 
@@ -186,7 +156,7 @@ function GraphCanvas({ onOpenEntity, panelApi }: KnowledgeGraphProps) {
     setSavedViewport({ x: viewport.x, y: viewport.y, zoom: viewport.zoom })
   }
 
-  /** A remembered pan/zoom wins over a fit -- both on first mount and on every visibility regain. */
+  /** A remembered pan/zoom wins over a fit. */
   function restoreViewportOrFit(instance: ReactFlowInstance<ProjectFlowNode, IntegrationFlowEdge>, duration: number): void {
     const saved = useKnowledgeGraphStore.getState().viewport
     if (saved) void instance.setViewport(saved, { duration })
@@ -198,8 +168,6 @@ function GraphCanvas({ onOpenEntity, panelApi }: KnowledgeGraphProps) {
     setContextMenu({ x: event.clientX, y: event.clientY, projectId: node.id })
   }, [])
 
-  // Web parity: clicking a project node navigates straight to its overview
-  // (the context menu keeps the code-map/integration alternates).
   const handleNodeClick: NodeMouseHandler<ProjectFlowNode> = useCallback(
     (_event, node) => {
       onOpenEntity({ entityType: 'project', ref: { project: node.id } })
@@ -207,8 +175,6 @@ function GraphCanvas({ onOpenEntity, panelApi }: KnowledgeGraphProps) {
     [onOpenEntity]
   )
 
-  // A single-integration edge opens its detail directly; a bundled edge
-  // opens the picker at the click point so each integration stays reachable.
   const handleEdgeClick: EdgeMouseHandler<IntegrationFlowEdge> = useCallback(
     (event, edge) => {
       const edgeIntegrations = edge.data?.integrations ?? []
@@ -223,7 +189,6 @@ function GraphCanvas({ onOpenEntity, panelApi }: KnowledgeGraphProps) {
 
   function handleInit(instance: ReactFlowInstance<ProjectFlowNode, IntegrationFlowEdge>): void {
     reactFlowInstanceRef.current = instance
-    // Restore-or-fit on first mount ONLY (RD R5: "never call fitView on re-sync").
     if (!hasFitOnMount.current) {
       hasFitOnMount.current = true
       restoreViewportOrFit(instance, 0)
@@ -286,7 +251,7 @@ function GraphCanvas({ onOpenEntity, panelApi }: KnowledgeGraphProps) {
   )
 }
 
-/** `ReactFlowProvider` wraps `GraphCanvas` so `useReactFlow()` (`GraphToolbar`) resolves -- the RD's own port source mounts the provider at this same boundary. */
+/** The provider is what lets `GraphToolbar` call `useReactFlow()`. */
 export function KnowledgeGraph(props: KnowledgeGraphProps) {
   return (
     <ReactFlowProvider>

@@ -1,9 +1,6 @@
 /*
- * The Obsidian fallback for every theme token. `src/shared/themes.ts` is authoritative: each window
- * applies the saved theme at runtime as inline custom properties on <html>, which override this block.
- * It exists so the very first paint, and any window whose runtime has not started yet, still resolves
- * every `--cfab-*` token. Only `:root` may declare theme tokens; a declaration on any other selector
- * would shadow the runtime theme inside that subtree.
+ * Obsidian fallback values for the theme tokens, so the first paint resolves every `--cfab-*`. `src/shared/themes.ts`
+ * is authoritative and overrides these on <html>. Declare tokens on `:root` only, or they shadow the theme.
  */
 :root {
   --cfab-background: #0a0a0a;

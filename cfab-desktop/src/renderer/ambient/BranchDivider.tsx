@@ -1,9 +1,4 @@
-// BranchDivider (RD d14-ambient-layer R1, component-catalog §9.1) -- the
-// full-width rule drawn on an ACTUAL branch switch (D:4 R3's clean-reload
-// boundary where `active_branch` changed). `ActivityFeed` decides WHEN to
-// insert one -- only on a `store:reloaded` whose `branchChanged` is true, never
-// on a routine same-branch `generation`-bump reload -- this component only
-// renders it.
+// Marks a real branch switch, not a reload on the same branch.
 import { GitBranch } from 'lucide-react'
 
 export interface BranchDividerProps {

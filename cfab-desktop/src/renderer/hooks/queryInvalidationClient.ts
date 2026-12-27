@@ -1,12 +1,5 @@
-// The injectable query-invalidation seam `useTopic`/`useStoreReloaded` drive
-// (RD d4-watcher-topics R5). No panel FRD (D:10-D:15) exists yet to bring a
-// real query-cache library, so this feature ships a minimal default client
-// rather than taking that architectural dependency decision itself -- the
-// interface shape is deliberately identical to a real query-cache client's
-// own `invalidateQueries(filters?)` call (prefix-match by `queryKey`, a
-// `predicate` escape hatch, or -- called with no filter -- "invalidate
-// everything"), so `configureQueryInvalidationClient` is a zero-adaptation
-// drop-in point once a later feature wires one up.
+// The seam `useTopic` and `useStoreReloaded` invalidate through. It has the shape of a query-cache library's
+// `invalidateQueries`; `queryRegistry.ts` plugs in the client the app's query hooks use.
 
 export type QueryKeyLike = readonly string[]
 
@@ -21,15 +14,11 @@ export interface QueryPredicateFilter {
 export type QueryInvalidationFilter = QueryKeyFilter | QueryPredicateFilter
 
 export interface QueryInvalidationClient {
-  /** No filter -- reset everything (the `store:reloaded` blanket case, R3/R5). */
+  /** With no filter, everything is invalidated. */
   invalidateQueries(filter?: QueryInvalidationFilter): void
 }
 
-/**
- * The default client: performs no real cache eviction (there is no cache
- * yet), but is genuinely observable (`history`) so this plumbing is
- * exercised/verified before any panel FRD gives it something real to do.
- */
+/** The default until another client is plugged in: it only records the calls. */
 export class NoopQueryInvalidationClient implements QueryInvalidationClient {
   readonly history: QueryInvalidationFilter[] = []
 
@@ -40,12 +29,7 @@ export class NoopQueryInvalidationClient implements QueryInvalidationClient {
 
 let activeClient: QueryInvalidationClient = new NoopQueryInvalidationClient()
 
-/**
- * Plugs in a real query-cache client (e.g. a TanStack Query `QueryClient`,
- * which already structurally satisfies this interface) -- call once, before
- * any `useTopic`/`useStoreReloaded` consumer mounts. D:10-D:15's own choice
- * of library, not this feature's.
- */
+/** Replaces the default client. Subscribers read the client when they start, so earlier ones keep the old one. */
 export function configureQueryInvalidationClient(client: QueryInvalidationClient): void {
   activeClient = client
 }

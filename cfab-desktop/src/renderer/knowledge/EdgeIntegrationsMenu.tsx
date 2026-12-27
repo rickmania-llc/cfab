@@ -1,8 +1,4 @@
-// The picker a multi-integration edge opens: one row per integration on
-// that project pair, each opening its integration detail. A single-
-// integration edge never reaches here -- `KnowledgeGraph` opens that one
-// directly on click. Same D:8 `ContextMenu` primitive as the node menu, so
-// the two graph popups share placement, clamping, and keyboard handling.
+// The picker for an edge that stands for several integrations; an edge with only one opens it directly.
 import type { EntityRef } from '../../shared/entity'
 import type { Integration } from '../../shared/types/knowledge'
 import { ContextMenu, type ContextMenuItem } from '../components/shared'

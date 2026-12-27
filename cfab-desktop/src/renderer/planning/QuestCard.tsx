@@ -1,14 +1,4 @@
-// QuestCard (RD d11-planning-panels R4, component-catalog §5.5; web-parity
-// rework). Mirrors the web `QuestCard`: the WHOLE card opens `quest-detail`
-// (role="button", Enter-key support); header = Compass + name + StatusBadge;
-// a FileSearch-prefixed shard ProgressBadge (self-fetched via `useQuest` --
-// `QuestSummary` alone carries no `shard_map`); a "Created by: {feature}"
-// line when the quest was feature-created; and a status-dependent footer --
-// complete quests get a green "View Grail" (deep-links the quest panel's
-// Grail view via the grail EntityRef, the web `?tab=grail` equivalent),
-// incomplete quests get the Start/Continue Research staged-terminal action
-// (the surviving severed form of the web's Start/Continue buttons). The
-// footer "View →" is decorative; inner buttons stopPropagation.
+// Each card reads its full quest for `shard_map`, which the summary lacks.
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { Compass, Eye, FileSearch } from 'lucide-react'
 import type { QuestSummary } from '../../shared/types/planning'

@@ -1,34 +1,5 @@
-// TerminalDrawer (RD d17-universe-tabs R5) -- the transient, height-
-// resizable bottom drawer the terminal re-homes into when the bottom edge
-// dock is retired. Plain chrome: it sits where the dock used to (below the
-// center dock, above the StatusBar) and is NOT a dockview surface.
-//
-// -- One terminal at a time (Pinned Decision 3) --
-// The dock's in-body tab strip is gone. Every live session is a rail icon
-// (`RightRail`); clicking one opens it HERE, replacing whatever was
-// showing. There is no tab bar anywhere in this drawer, and no bottom tab
-// bar anywhere in the app.
-//
-// -- Minimize hides it ENTIRELY, and never kills (D:9's detach-not-kill) --
-// `closeDrawer()` unmounts this whole component. Unmounting `TerminalView`
-// runs its existing cleanup, which `sessions.detach`es -- it never kills --
-// so the pty keeps running and keeps its rail icon. Re-opening mounts a
-// fresh `TerminalView`, whose unchanged attach -> `getScrollback` ->
-// replay-then-live sequence restores the screen from the exact bytes D:6
-// buffered. That is the whole re-attach story: no new IPC, no new replay
-// path.
-//
-// -- Salvage, don't rewrite --
-// `TerminalView` (attach/replay/fit/WebGL), `TerminalStatusRow`, the
-// exited Restart/Close bar and `CommandCenterButton` all move hosts
-// UNCHANGED from `TerminalPanel`/`TerminalTabStrip`. Only the visibility
-// signal's SOURCE changes: `TerminalView`'s `isVisible` used to come from
-// the dockview panel's `onDidVisibilityChange` (plus its group's collapsed
-// flag); it now comes from plain drawer state (drawer open AND this
-// session is the active one). Height-resize needs no new signal at all --
-// `TerminalView`'s own `ResizeObserver` already re-fits and propagates the
-// pty resize whenever its container's box changes, which is exactly what
-// dragging the sash does.
+// The bottom drawer, showing one session at a time. Minimizing unmounts the TerminalView, which detaches and
+// never kills; reopening attaches again and replays the scrollback.
 import { useEffect, type FC } from 'react'
 import { ChevronDown, ExternalLink, RotateCcw, Skull, X } from 'lucide-react'
 import { dragSashHandlers } from '../workbench/dragSash'
@@ -53,24 +24,14 @@ export const TerminalDrawer: FC = () => {
   const closeDrawer = useTerminalStore((state) => state.closeDrawer)
   const replaceSession = useTerminalStore((state) => state.replaceSession)
   const { openAgentLaunch } = useAgentLaunch()
-  // The list-refresh convention (`sessions.list()` + `session:state`, no
-  // poll) -- shared verbatim with the RightRail's own icons, so the
-  // drawer's status row and the rail's dot can never disagree.
   const { sessions } = useTerminalSessions()
-  // Whether each session's "press Enter to run" staged-command hint has
-  // been cleared yet -- set on that session's FIRST forwarded keystroke
-  // (D:9 R4), never re-armed, and independent of drawer open/close.
-  // Re-renders on window resize so the fit tracks the live viewport (QC
-  // W-2). `drawerHeight` is the user's PREFERENCE and is never rewritten
-  // from here; `fittedHeight` is what this render uses, which is what keeps
-  // the DockLayout wrapper above from ever resolving to 0px -- while a
-  // window that grows again gets the preferred height back.
+  // `drawerHeight` stays the user's preference; only the rendered height is clamped to the viewport, so the
+  // dock above never collapses to 0px and a window that grows again gets the preferred height back.
   const { height: viewportHeight } = useViewportSize()
   const fittedHeight = fitDrawerHeight(drawerHeight, viewportHeight)
   const { requestKill, dialog: killDialog } = useKillSessionConfirm({ onKilled: () => closeDrawer() })
 
-  // Kill or Close from any other surface (a tile, the zoom, a pop-out) lands
-  // here as `session:removed`; the drawer closes its own view of that id.
+  // A session can be removed from another window, so the drawer closes its view of it.
   useEffect(() => {
     return window.cfab.events.on('session:removed', (payload) => {
       if (payload.id === activeSessionId) closeDrawer()
@@ -81,15 +42,14 @@ export const TerminalDrawer: FC = () => {
     axis: 'y',
     size: fittedHeight,
     minSize: DRAWER_HEIGHT_MIN,
-    // The absolute max, not `Infinity` (the helper's non-finite sentinel),
-    // so this resolves to the current viewport ceiling.
+    // Bounded by what fits now. Not `Infinity`: the fit treats a non-finite size as bad and returns the default.
     maxSize: fitDrawerHeight(DRAWER_HEIGHT_MAX, viewportHeight),
     onResize: setDrawerHeight
   })
 
   const session = sessions.find((info) => info.id === activeSessionId)
 
-  /** Re-spawns a fresh session with the exited one's agentType/attachment/cwd and rebinds the drawer to it (D:9 R3 Notes) -- a new `SessionInfo.id`, no `sessions.kill` needed (the old pty is already gone). */
+  /** A shell respawns directly, an agent through the launch dialog; the drawer rebinds to the new session id. */
   function handleRestart(oldId: string): void {
     const info = sessions.find((candidate) => candidate.id === oldId)
     if (!info) return
@@ -106,7 +66,7 @@ export const TerminalDrawer: FC = () => {
       .catch((err: unknown) => console.error('[terminal] restart failed:', err))
   }
 
-  /** Close on the exited bar is a real remove (the record leaves every window's roster); the drawer minimizes without waiting on the round-trip. */
+  /** Removes the record from every window; the drawer minimizes without waiting for that. */
   function handleClose(id: string): void {
     void window.cfab.sessions.remove(id).catch((err: unknown) => console.error('[terminal] remove failed:', err))
     closeDrawer()
@@ -114,7 +74,10 @@ export const TerminalDrawer: FC = () => {
 
   if (!drawerOpen || !activeSessionId) return null
 
-  /** Move semantics, though main actually sees `openTerminalWindow` first and this drawer's `sessions.detach` second: `closeDrawer()` only schedules the store update, whose unmount is flushed after this handler returns. Safe either way -- the drawer's TerminalView is disposed synchronously on that unmount and can never resize again, while the pop-out's attach waits on a full page load, so the pop-out's first resize is still the last one and owns the pty size. */
+  /**
+   * `closeDrawer()` only schedules the unmount, so main can see the window open before this view's detach. The
+   * pop-out still owns the pty size: this view is disposed on unmount, and the pop-out attaches after a page load.
+   */
   function handlePopOut(id: string): void {
     closeDrawer()
     void window.cfab.windows
@@ -175,16 +138,9 @@ export const TerminalDrawer: FC = () => {
         <TerminalView
           key={activeSessionId}
           sessionId={activeSessionId}
-          // Drawer open AND this session is the active one -- both are
-          // guaranteed by the early return above, so this is `true`
-          // whenever the view is mounted at all. Minimizing does not flip
-          // this flag; it unmounts the view (detach-not-kill).
           isVisible={drawerOpen}
         />
       </div>
-      {/* The "process exited" bar, salvaged from `TerminalTabStrip`. Restart
-          is unchanged; Close removes the session everywhere (the pty is
-          already gone, so nothing is killed) and minimizes the drawer. */}
       {session?.state === 'exited' && (
         <div className="cfab-terminal-exited-bar" role="status">
           <span>Process exited</span>

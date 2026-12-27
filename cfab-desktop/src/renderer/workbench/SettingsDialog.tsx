@@ -1,7 +1,5 @@
-// The Settings dialog, opened from `ActivityRail`'s Settings rail icon. A modal overlay (mirrors `ConfirmDialog`'s
-// `.cfab-dialog*` chrome classes) rather than a Dockview panel: Settings is a rail-triggered global action with no
-// panel `params` identity to restore. The sections come from `settings/sectionRegistry.ts`; this shell owns the
-// open/close, load and save lifecycle, including the Project roots load and the roots-first save.
+// A modal rather than a dockview panel, since Settings has no panel identity to restore. The sections come from
+// `settings/sectionRegistry.ts`; this shell owns open/close, load and save (project roots are saved first).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { CircleAlert, X } from 'lucide-react'
 import type { AgentCapabilityResponse, AgentClient } from '../../shared/ipc'
@@ -115,9 +113,7 @@ export function SettingsDialog({ isOpen, onClose, initialSection }: SettingsDial
     loadCapability(client, true)
   }
 
-  // Re-fetches live settings every time the dialog opens -- never trusts a
-  // stale in-memory copy across opens (a runtime `cfabDirOverride` change
-  // from elsewhere, however unlikely today, must still round-trip).
+  // Re-read on every open, so a change made elsewhere is never edited over with a stale copy.
   useEffect(() => {
     if (!isOpen) return
     let cancelled = false
@@ -172,8 +168,6 @@ export function SettingsDialog({ isOpen, onClose, initialSection }: SettingsDial
     onClose()
   }, [onClose])
 
-  // Escape closes -- mirrors ConfirmDialog's own guarded-while-pending
-  // Escape handling.
   useEffect(() => {
     if (!isOpen) return
     function onKey(event: KeyboardEvent): void {

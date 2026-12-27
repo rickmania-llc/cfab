@@ -1,13 +1,3 @@
-/*
- * epic-detail styles (RD d11-planning-panels R4) -- the epic-detail
- * document (DocumentHeader + AttachedSessionsStrip + internal Tabs), plus
- * the QuestCard/FeatureCard grids and the AttachedSessionsStrip chips this
- * same requirement introduces (component-catalog §5.4/§5.5/§5.6). Plain CSS
- * classes (no Tailwind in this scaffold), mirroring
- * `knowledge/projectOverview.css`'s header/toolbar vocabulary and
- * `planningBoard.css`'s card-grid vocabulary.
- */
-
 .cfab-epic-detail {
   display: flex;
   flex-direction: column;
@@ -15,8 +5,7 @@
   min-height: 0;
 }
 
-/* Header styles live in `planning.css`'s shared `.cfab-page-header*`
-   web-parity vocabulary. */
+/* Header styles are planning.css's `.cfab-page-header*`. */
 
 .cfab-epic-detail__tabs {
   flex: 1;
@@ -41,19 +30,11 @@
 .cfab-quest-grid,
 .cfab-feature-grid {
   display: grid;
-  /* CONTAINER-responsive, same rationale as `planningBoard.css`'s epic
-     grid: `auto-fill` + an EXPLICIT px minimum keys the column count off
-     the panel's own width and keeps every card in a standard ~320-500px
-     band. The old viewport `@media` overrides (`repeat(2/3, 1fr)`) forced
-     column counts off the WINDOW width -- and because a bare `1fr` track's
-     minimum is `auto`, one long nowrap card title blew its track out to
-     the title's full width, overflowing the panel with a horizontal
-     scrollbar and producing wildly uneven card sizes. */
+  /* Columns follow the panel's width, not the window's; the px minimum also stops a long nowrap title from
+     widening its track. */
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 12px;
 }
-
-/* AttachedSessionsStrip -- the epic-detail's own genuinely NEW surface. */
 
 .cfab-attached-sessions-strip {
   display: flex;
@@ -82,8 +63,6 @@
   background: var(--cfab-muted);
 }
 
-/* QuestCard (component-catalog §5.5; web-parity: whole-card clickable). */
-
 .cfab-quest-card {
   display: flex;
   flex-direction: column;
@@ -93,9 +72,7 @@
   border-radius: 8px;
   background: var(--cfab-card);
   cursor: pointer;
-  /* As a grid item the default `min-width: auto` would let long content
-     inflate the track past its `minmax` bound -- 0 keeps the card at the
-     track size and lets the title wrap/clamp instead. */
+  /* Without this a grid item's long content widens its track past the `minmax` bound. */
   min-width: 0;
   transition:
     border-color 120ms ease,
@@ -128,8 +105,6 @@
 .cfab-quest-card__name {
   flex: 1;
   min-width: 0;
-  /* Two-line clamp (the `line-clamp-2` idiom from planning.css's shard
-     titles): a long title wraps to a second line before ellipsizing. */
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -174,7 +149,6 @@
   gap: 10px;
 }
 
-/* Web: green "View Grail" text link with an Eye icon. */
 .cfab-quest-card__grail {
   display: inline-flex;
   align-items: center;
@@ -205,8 +179,7 @@
   background: var(--cfab-muted);
 }
 
-/* FeatureCard (component-catalog §5.6; web-parity: whole-card clickable;
-   hover/focus/footer rules shared with QuestCard above). */
+/* Hover, focus and footer rules are shared with the quest card above. */
 
 .cfab-feature-card {
   display: flex;
@@ -217,7 +190,7 @@
   border-radius: 8px;
   background: var(--cfab-card);
   cursor: pointer;
-  /* Same grid-item guard as `.cfab-quest-card` -- see that comment. */
+  /* Same grid-item guard as `.cfab-quest-card`. */
   min-width: 0;
   transition:
     border-color 120ms ease,
@@ -230,7 +203,6 @@
   gap: 6px;
 }
 
-/* Web: yellow Lightbulb (`text-yellow-400`). */
 .cfab-feature-card__icon {
   color: var(--cfab-status-milestone);
   flex-shrink: 0;
@@ -239,7 +211,6 @@
 .cfab-feature-card__name {
   flex: 1;
   min-width: 0;
-  /* Two-line clamp, same as `.cfab-quest-card__name` above. */
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -267,7 +238,6 @@
   gap: 4px;
 }
 
-/* Web: blue "+ RDs" / "+ Plans" text actions. */
 .cfab-feature-card__plan-action {
   display: inline-flex;
   align-items: center;
