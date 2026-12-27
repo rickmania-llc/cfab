@@ -1,6 +1,6 @@
 // Every text about bots. Time, time zone and home folder are passed in, so the words are the same everywhere.
 
-import type { BotLink, BotLook, BotNeed, SessionInfo } from '../ipc'
+import type { BotJob, BotLink, BotLook, BotNeed, SessionInfo, SessionState } from '../ipc'
 import type { BotCounts } from './crew'
 
 const SECOND = 1000
@@ -201,4 +201,43 @@ export function needYouText(count: number): string {
 
 export function unreadableText(count: number): string {
   return `${count} session ${count === 1 ? 'record' : 'records'} could not be read. cfab doctor says more.`
+}
+
+const JOB_BOTS: Record<BotJob, string> = {
+  planner: 'Planner bot',
+  knowledge: 'Knowledge bot',
+  index: 'Index bot',
+  factory: 'Factory bot',
+  review: 'Review bot'
+}
+
+/** Only what the look does not say already. */
+const REASONS: Partial<Record<BotNeed, string>> = {
+  permission: 'permission',
+  question: 'question',
+  auth: 'sign-in',
+  quiet: 'it may have stopped'
+}
+
+/** What a screen reader says for a face. */
+export function faceLabel(job: BotJob | null, look: BotLook, need: BotNeed | null = null): string {
+  const reason = need && REASONS[need]
+  return `${job ? JOB_BOTS[job] : 'Bot without a job yet'}, ${lookWords(look)}${reason ? `: ${reason}` : ''}`
+}
+
+/** The words of `cfab sessions`, so that the two can be compared. */
+const RECORDED: Record<SessionState, string> = {
+  running: 'working',
+  'waiting-for-input': 'waiting',
+  idle: 'idle',
+  exited: 'ended',
+  'not-connected': 'not connected'
+}
+
+function sinceText(at: number, now: number, timeZone: string): string {
+  return dayAndTime(at, now, timeZone).replace(/^today, /, '')
+}
+
+export function botTooltip(bot: Pick<SessionInfo, 'name' | 'state' | 'since'>, now: number, timeZone: string): string {
+  return `${bot.name}, ${RECORDED[bot.state]} since ${sinceText(bot.since, now, timeZone)}`
 }

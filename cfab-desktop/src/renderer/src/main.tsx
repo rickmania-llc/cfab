@@ -2,10 +2,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../components/shared/tokens.css'
 import './global.css'
+import { markHiddenWindow } from '../bots/windowHidden'
 import { initAppearanceRuntime } from '../components/shared/appearanceRuntime'
 import App from './App'
 
 initAppearanceRuntime()
+markHiddenWindow()
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>

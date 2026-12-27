@@ -9,8 +9,9 @@ import { runHarness } from './checks/runner'
 import { guardHarness, makeThrowawayAccount } from './throwawayAccount'
 import { statusChecks } from './checks/status'
 import { wordChecks } from './checks/words'
+import { faceChecks } from './checks/faces'
 
 const account = makeThrowawayAccount()
 guardHarness(account)
 
-void runHarness('bots', [...statusChecks(), ...wordChecks()], async () => account.remove())
+void runHarness('bots', [...statusChecks(), ...wordChecks(), ...faceChecks()], async () => account.remove())

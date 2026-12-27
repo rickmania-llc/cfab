@@ -1,0 +1,51 @@
+.cfab-bot-face {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+@keyframes cfab-bot-scan {
+  0%,
+  40% {
+    transform: translateX(-2.5px);
+  }
+  50%,
+  90% {
+    transform: translateX(2.5px);
+  }
+  100% {
+    transform: translateX(-2.5px);
+  }
+}
+
+@keyframes cfab-bot-nudge {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+  }
+  88% {
+    transform: translateY(-3px);
+  }
+}
+
+.cfab-bot-face__scan {
+  animation: cfab-bot-scan 2.8s ease-in-out infinite;
+}
+
+.cfab-bot-face__nudge {
+  animation: cfab-bot-nudge 2.4s ease-in-out infinite;
+}
+
+/* The root has this class while the window is hidden or minimised. */
+.cfab-window-hidden .cfab-bot-face__scan,
+.cfab-window-hidden .cfab-bot-face__nudge {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cfab-bot-face__scan,
+  .cfab-bot-face__nudge {
+    animation: none;
+  }
+}
