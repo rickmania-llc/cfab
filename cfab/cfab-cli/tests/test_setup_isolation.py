@@ -469,7 +469,8 @@ def test_R8_T6_a_helper_that_outlives_its_test_fails_it_and_is_killed(tmp_path):
     proc = _run_inner(tmp_path, STAND_IN_TEST.format(pid=None, note=str(note), off=0))
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "a helper outlived the test" in proc.stdout
-    assert procs.read_stat(int(note.read_text())) is None or procs.read_stat(int(note.read_text())).state == "Z"
+    found = procs.read_stat(int(note.read_text()))
+    assert found is None or found.state == "Z"
 
 
 def test_R8_T7_a_process_that_only_shares_the_pid_is_not_signalled(tmp_path):
