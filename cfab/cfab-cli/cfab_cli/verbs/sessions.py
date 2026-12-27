@@ -35,14 +35,16 @@ def _brief(record: dict) -> dict:
 
 
 def _refuse(as_json: bool, exc: Refused) -> None:
+    from ..sessionlib import listing
+
     verb = env.verb_path(click.get_current_context())
     matches = [_brief(record) for record in exc.matches]
     if as_json:
         env.error(verb, exc.code, str(exc), details={"sessions": matches} if matches else None,
                   exit_code=exc.exit_code)
     for each in matches:
-        click.echo(f"{each['id']}  {each['name']}{'  (ended)' if each['ended'] else ''}")
-    click.echo(f"cfab {verb}: {exc}", err=True)
+        click.echo(listing.clean(f"{each['id']}  {each['name']}{'  (ended)' if each['ended'] else ''}"))
+    click.echo(listing.clean(f"cfab {verb}: {exc}"), err=True)
     sys.exit(exc.exit_code)
 
 
@@ -237,7 +239,7 @@ def end_cmd(names: tuple[str, ...], yes: bool, as_json: bool) -> None:
 @_speaks_both
 def remove_cmd(names: tuple[str, ...], as_json: bool) -> None:
     """Take ended sessions off the list. The agent's own conversation stays where it is."""
-    from ..sessionlib import CLI_LOCK_WAIT, records
+    from ..sessionlib import CLI_LOCK_WAIT, listing, records
 
     sessions = list({session["id"]: session for session in (_the_one(name) for name in names)}.values())
     running = [session for session in sessions if records.is_live(session)]
@@ -247,7 +249,7 @@ def remove_cmd(names: tuple[str, ...], as_json: bool) -> None:
     for session in sessions:
         if not store.remove(session["id"], CLI_LOCK_WAIT, lambda record: not records.is_live(record)):
             raise Refused(f"{session['name']} is running again")
-    text = "\n".join(f"removed  {session['id']}  {session['name']}" for session in sessions)
+    text = "\n".join(listing.clean(f"removed  {session['id']}  {session['name']}") for session in sessions)
     _answer(as_json, text, statuses={session["id"]: "removed" for session in sessions},
             files_touched=[store.path(session["id"]) for session in sessions])
 
@@ -356,7 +358,7 @@ def _work(given: dict[str, str]) -> Optional[dict]:
 @_speaks_both
 def link_cmd(name: str, as_json: bool, **options: Any) -> None:
     """Correct what a session is about."""
-    from ..sessionlib import CLI_LOCK_WAIT, links, records
+    from ..sessionlib import CLI_LOCK_WAIT, links, listing, records
 
     given = {option: value for option, value in options.items() if value}
     if len(given) != 1:
@@ -379,5 +381,5 @@ def link_cmd(name: str, as_json: bool, **options: Any) -> None:
     shown = records.work_name(record["link"])
     text = f"{record['id']}  {record['name']}: " + (f"linked to {record['link']['kind']} {shown}" if shown
                                                     else "no link")
-    _answer(as_json, text, statuses={record["id"]: "linked" if shown else "unlinked"},
+    _answer(as_json, listing.clean(text), statuses={record["id"]: "linked" if shown else "unlinked"},
             files_touched=[store.path(record["id"])], extra={"link": record["link"]})

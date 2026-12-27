@@ -347,6 +347,19 @@ def test_R20_T21_remove(lab):
     assert {path: path.read_bytes() for path in talks} == talks
 
 
+def test_a_name_that_is_no_text_is_printed_clean(lab):
+    name = os.fsdecode(b"planner: caf\xe9\x1b[31m")
+    one, other = (an_ended(lab, name=name, conversation=each, lines=None) for each in ("c-1", "c-2"))
+    # In most locales, unlike the lab's own, Python refuses to print what is no text.
+    env = lab.env(PYTHONIOENCODING="utf-8:strict")
+    several = lab.cfab("sessions", "remove", "caf", env=env)
+    assert (several.returncode, several.stdout.count("  planner: caf[31m  (ended)\n")) == (1, 2)
+    linked = lab.cfab("sessions", "link", one["id"], "--none", env=env)
+    assert (linked.returncode, linked.stdout) == (0, f"{one['id']}  planner: caf[31m: no link\n")
+    removed = lab.cfab("sessions", "remove", one["id"], other["id"], env=env)
+    assert (removed.returncode, removed.stdout.count("  planner: caf[31m\n"), lab.records()) == (0, 2, [])
+
+
 def test_R20_T22_a_running_one_stays(session_lab):
     record = stored(session_lab, alive=True, connection="held", name="planner: running")
     stored(session_lab, name="planner: ended", ended=ended())
