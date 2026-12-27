@@ -339,3 +339,11 @@ def test_opening_what_has_ended_or_is_unknown(lab):
         terminal = open_it(lab, {"id": session_id})
         assert terminal.wait_exit() == 1 and terminal.settings_restored()
     assert not procs.alive(record["agent"])
+
+
+def test_a_session_from_a_login_with_another_runtime_folder(lab):
+    _first, live = begin(lab)
+    other = lab.root / "other-runtime"
+    other.mkdir(mode=0o700)
+    second = open_it(lab, live, env=lab.env(XDG_RUNTIME_DIR=str(other)))
+    second.wait_text("you: /cfab-planner")

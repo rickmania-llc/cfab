@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -12,11 +13,14 @@ import sys
 import time
 from typing import Mapping, Optional
 
-from . import SCOPE_WAIT, START_WAIT, adapters, ancestry, links, listing, live, places, procs, records, settings
+from . import LOCK_RETRY, SCOPE_WAIT, START_WAIT, adapters, ancestry, links, listing, live, places, procs, records, settings
 from . import wire, work
 from .places import CannotStart
 from .terminal import Terminal
 from .window import End, Stopped, Window
+
+# What a shell passes for <(...). The helper cannot open it, because it is not the shell's child.
+OPEN_FILE = re.compile(r"(?:-[^=]*=)?/(?:dev|proc/self)/fd/(?:[3-9]|[1-9][0-9]+)")
 
 # Set once an agent runs under a helper: from then on nothing may start it a second time.
 running = False
@@ -226,21 +230,52 @@ def start(arguments: list[str]) -> int:
     terminal = Terminal()
     held = job["conversation"] and _held_with(here, adapter.name, job["conversation"])
     if held:
-        print(f"cfab: this conversation is open in {listing.clean(held['name'])}, which is shown now", flush=True)
-        try:
-            return stay(terminal, here, env, attach(terminal, here, env, held["id"], held))
-        except (CannotStart, records.RecordError) as exc:
-            print(f"cfab: {exc}; starting {program} directly", file=sys.stderr, flush=True)
-            return run_directly(program, given, env)
+        code = _show_holder(terminal, here, env, held, job)
+        return run_directly(program, given, env) if code is None else code
+    if any(OPEN_FILE.fullmatch(each) for each in given):
+        print(f"cfab: this session is not held (it reads an open file of this shell); starting {program} directly",
+              file=sys.stderr, flush=True)
+        return run_directly(program, given, env)
     try:
         end = hold(terminal, here, records.new_id(), job, env)
     except NoProgram:
         pass
-    except (CannotStart, live.Taken) as exc:
+    except live.Taken as exc:
+        code = _show_the_first(terminal, here, env, job, exc)
+        if code is not None:
+            return code
+    except CannotStart as exc:
         print(f"cfab: this session is not held ({exc}); starting {program} directly", file=sys.stderr, flush=True)
     else:
         return stay(terminal, here, env, end)
     return run_directly(program, given, env)
+
+
+def _show_holder(terminal: Terminal, here: places.Places, env: Mapping[str, str], held: dict,
+                 job: dict) -> Optional[int]:
+    """Show the session that has the conversation asked for. None when it is gone: only then may the agent start."""
+    print(f"cfab: this conversation is open in {listing.clean(held['name'])}, which is shown now", flush=True)
+    try:
+        return stay(terminal, here, env, attach(terminal, here, env, held["id"], held))
+    except (CannotStart, records.RecordError) as exc:
+        if _held_with(here, job["agent"], job["conversation"]):
+            print(f"cfab: {exc}", file=sys.stderr, flush=True)
+            return 1
+        print(f"cfab: {exc}; starting {job['argv'][0]} directly", file=sys.stderr, flush=True)
+        return None
+
+
+def _show_the_first(terminal: Terminal, here: places.Places, env: Mapping[str, str], job: dict,
+                    taken: live.Taken) -> Optional[int]:
+    """Two starts asked for one conversation at the same moment: this one shows what the other brings up."""
+    limit = time.monotonic() + START_WAIT
+    while time.monotonic() < limit:
+        held = _held_with(here, job["agent"], job["conversation"])
+        if held:
+            return _show_holder(terminal, here, env, held, job)
+        time.sleep(LOCK_RETRY)
+    print(f"cfab: {taken}", file=sys.stderr, flush=True)
+    return 1
 
 
 def _held_with(here: places.Places, agent: str, conversation: str) -> Optional[dict]:
@@ -248,7 +283,10 @@ def _held_with(here: places.Places, agent: str, conversation: str) -> Optional[d
     store = records.Records(here)
     for each in live.all_live(here):
         if each["agent"]["name"] == agent and each.get("conversation") == conversation:
-            return store.read(each["id"]) if store.exists(each["id"]) else records.from_live(each)
+            try:
+                return store.read(each["id"])
+            except records.RecordError:
+                return records.from_live(each)
     return None
 
 
@@ -298,7 +336,8 @@ def attach(terminal: Terminal, here: places.Places, env: Mapping[str, str], sess
     way_out = "" if key == "none" else f" {settings.key_label(key)} leaves it running and goes back to the list."
     title = f"{listing.clean(record.get('name'))}.{way_out}"
     try:
-        connection = _connect(here.socket(session_id))
+        # The session may have been started where the runtime folder is another one.
+        connection = _connect((record.get("helper") or {}).get("socket") or here.socket(session_id))
         return Window(terminal, connection, key, lambda: choose(terminal, here, env), title=title).run()
     except CannotStart as exc:
         raise CannotStart(f"{listing.clean(record.get('name'))} cannot be opened: {exc}") from None

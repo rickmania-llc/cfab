@@ -285,6 +285,28 @@ def test_R20_T18_R20_T19_a_session_of_its_own(lab, arguments, first):
         assert lab.records()[0]["windows"]["open"] == 1
 
 
+def test_a_holder_that_does_not_answer_gets_no_second_agent(lab):
+    lab.start("claude", *known(lab, CONVERSATION))
+    live = wait_for(lambda: next(iter(lab.sessions()), None))
+    lab.wait_agent("ready")
+    assert procs.signal_exact(live["helper"], signal.SIGSTOP)
+    try:
+        second = lab.start("claude", "--resume", CONVERSATION, cols=300)
+        assert second.wait_exit(15) == 1 and "does not answer" in second.screen.text() and second.settings_restored()
+        assert len(lab.agent_pids()) == 1
+    finally:
+        procs.signal_exact(live["helper"], signal.SIGCONT)
+
+
+def test_two_starts_with_one_conversation_at_once(lab):
+    known(lab, CONVERSATION)
+    both = [lab.start("claude", "--resume", CONVERSATION) for _ in range(2)]
+    wait_for(lambda: "is open in claude: store-ops" in both[0].output.decode() + both[1].output.decode())
+    for each in both:
+        each.wait_text("[100x30]")
+    assert len(lab.agent_pids()) == 1 and len(lab.sessions()) == 1
+
+
 def test_words_to_search_by_name_no_conversation(lab):
     begin(lab, "claude", *known(lab))
     known(lab, "store")

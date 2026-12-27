@@ -9,7 +9,7 @@ import signal
 import pytest
 
 from cfab_cli.sessionlib import procs
-from tests.session_lab import CLI_ROOT, PYTHON, wait_for
+from tests.session_lab import CLI_ROOT, PYTHON, SESSIONS_DIR, wait_for
 
 
 def untouched(lab):
@@ -314,3 +314,14 @@ def test_a_file_the_user_may_not_run(session_lab):
     terminal = session_lab.start("claude")
     assert terminal.wait_exit() == 126
     assert "Permission denied" in terminal.screen.text()
+
+
+@pytest.mark.parametrize("form", ["--settings <(echo '{}')", "--settings=/proc/self/fd/9"])
+def test_an_argument_that_is_an_open_file_of_the_shell(session_lab, form):
+    session_lab.install_agents()
+    terminal = session_lab.terminal(
+        "/bin/bash", "-c", f'exec 9</dev/null; {PYTHON} -I -S {SESSIONS_DIR}/run.py start claude {form}; true',
+        cols=300)
+    session_lab.wait_agent("ready")
+    terminal.wait_text("not held (it reads an open file of this shell); starting claude directly")
+    assert session_lab.sessions() == []
