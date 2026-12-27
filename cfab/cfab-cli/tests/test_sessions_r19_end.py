@@ -15,7 +15,7 @@ import pytest
 
 from cfab_cli.sessionlib import ending, places, procs, records, wire
 from cfab_cli.sessionlib import live as live_mod
-from tests.session_lab import wait_for
+from tests.session_lab import stays, wait_for
 from tests.test_sessions_r4_wire import stored_frames
 from tests.test_sessions_r11_unconnected import SENTENCE, unconnected
 from tests.test_sessions_r12_list import chosen, listed, put
@@ -197,8 +197,7 @@ def test_R19_T13_forced(lab):
     done = {}
     thread = threading.Thread(target=lambda: done.update(it=lab.cfab("sessions", "end", held.id, "--yes")))
     thread.start()
-    time.sleep(4.5)
-    assert held.alive("agent") and procs.alive(who)
+    stays(lambda: held.alive("agent") and procs.alive(who), 4.5)
     wait_for(lambda: not held.alive("agent") and not procs.alive(who), 4)
     assert 5 <= time.monotonic() - begun < 8
     thread.join()
@@ -313,8 +312,8 @@ def test_ending_an_unconnected_session_from_the_list(lab):
     unconnected(lab)
     terminal = listed(lab)
     terminal.send("\x18")
-    time.sleep(0.2)
-    assert "End this" not in terminal.screen.text() and "without the helper" in terminal.screen.text()
+    terminal.wait_text("without the helper")
+    stays(lambda: "End this" not in terminal.screen.text())
 
 
 def test_R19_T21_every_window_shows_the_end(lab):

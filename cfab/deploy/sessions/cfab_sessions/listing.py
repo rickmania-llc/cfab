@@ -11,14 +11,13 @@ import time
 import unicodedata
 from typing import Mapping, NamedTuple, Optional, Sequence
 
-from . import ESCAPE_WAIT, HOOK_LOCK_WAIT, LIST_EVERY, live as live_mod, places as places_mod, procs
+from . import ENDING_EVERY, ESCAPE_WAIT, HOOK_LOCK_WAIT, LIST_EVERY, live as live_mod, places as places_mod, procs
 from . import records as records_mod, settings
 from .places import Places
 from .terminal import Terminal
 from .window import Stopped
 
 SECOND_SCREEN, FIRST_SCREEN = b"\x1b[?1049h\x1b[?25l", b"\x1b[?25h\x1b[?1049l"
-ENDING_EVERY = 0.1
 PLAIN_TERMINALS = ("", "dumb", "vt100", "vt102", "vt220")
 COLUMNS = ("name", "type", "agent", "work", "status", "memory", "window")
 ENDED_COLUMNS = ("name", "agent", "work", "ended", "how")
@@ -345,7 +344,8 @@ class List:
         columns = ENDED_COLUMNS if self.ended else COLUMNS
         head = [f"{'Ended sessions' if self.ended else 'Sessions'} ({count})" + (f"   filter: {self.filter}" if self.filter else ""),
                 "  " + row({column: column for column in columns}, max(1, cols - 2))]
-        foot = [line for note in [*self._cut_end(cols), *self.notes()] for line in _wrapped(note, cols)][:max(0, rows - len(head) - 2)]
+        notes = [*self._cut_end(cols), *self.notes()]
+        foot = [line for note in notes for line in _wrapped(note, cols)][:max(0, rows - len(head) - 2)]
         foot.append("  ".join(self.keys()))
         self.page = max(1, rows - len(head) - len(foot))
         self.top = max(0, min(self.top, self._place, len(shown) - self.page))

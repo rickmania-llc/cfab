@@ -18,7 +18,7 @@ from cfab_cli.cli import UNCOUNTED_VERBS, cli
 from cfab_cli.sessionlib import join, procs, records, work
 from cfab_cli.sessionlib import live as live_mod
 from cfab_cli.setup import sessions as setup_sessions
-from tests.session_lab import CLI_ROOT, PYTHON, SESSIONS_DIR, wait_for
+from tests.session_lab import CLI_ROOT, PYTHON, SESSIONS_DIR, next_second, wait_for
 from tests.test_sessions_r2_aside import outside
 
 
@@ -560,7 +560,7 @@ def test_R6_T37_waiting_does_not_hold_the_store(cli_lab):
     lab.store_of_records.update(record["id"], lambda each: records.mark_ended(each, "ended", "exit"), 2)
     with locked(lab, record["id"]):
         terminal.send("run cfab create-epic price-rules Rules\r")
-        time.sleep(0.3)
+        wait_for(lambda: procs.programs_below(pid))
         begun = time.monotonic()
         assert lab.cfab("create-epic", "shop-floor", "Shop Floor").returncode == 0
         assert time.monotonic() - begun < 1.8
@@ -569,8 +569,7 @@ def test_R6_T37_waiting_does_not_hold_the_store(cli_lab):
 
 
 def test_R6_T38_the_newest_status_once_the_lock_is_free(cli_lab, registered):
-    # Times are whole seconds, and the last status is to differ from the one before the lock.
-    time.sleep(1.1)
+    next_second()
     with locked(cli_lab, registered.id):
         for state in ("working", "blocked:kind=permission", "idle"):
             count = len(registered.first.named("status"))

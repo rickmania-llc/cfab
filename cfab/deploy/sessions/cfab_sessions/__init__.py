@@ -8,9 +8,11 @@ PROTO = 1
 MIN_PROTO = 1
 
 # How long each side waits, in seconds. Technical limits, kept together so they can be compared.
-HOOK_LIMIT = 0.5
+# A little less than the half second a hook may take, because its start has used some of that.
+HOOK_LIMIT = 0.45
 HOOK_LOCK_WAIT = 0.2
 HOOK_LIST_WAIT = 0.3
+HOOK_LIST_SOON = 0.05
 CLI_LOCK_WAIT = 2.0
 NOTE_LOCK_WAIT = 1.5
 LIST_EVERY = 1.0
@@ -34,6 +36,13 @@ WINDOW_GRACE = 0.1
 PASTE_WAIT = 1.0
 LOCK_RETRY = 0.05
 LOOK_EVERY = 0.02
+GONE_WAIT = 1.0
+GONE_POLL = 0.005
+ENDING_EVERY = 0.1
+SOCKET_PROBE_WAIT = 1.0
+TELL_WAIT = 0.2
+# How long output after a redraw the helper asked for counts as that redraw.
+REDRAW_LASTS = 1.0
 
 # Turns of one session after which a hook that never arrived is called silent.
 SILENT_TURNS = 3

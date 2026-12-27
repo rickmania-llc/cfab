@@ -9,7 +9,7 @@ import pytest
 
 from cfab_cli.sessionlib import procs, wire
 from tests.fake_agents import _fake
-from tests.session_lab import wait_for
+from tests.session_lab import settled_value, stays, wait_for
 from tests.terminal_model import ANSWERS
 from tests.test_sessions_r13_open import begin, detach, drawn, model, open_it, settled
 from tests.test_sessions_r15_leave import received
@@ -47,12 +47,12 @@ def test_R17_T2_replies_after_the_limit(lab):
     lab.wait_agent("ready")
     names = [name for name, _data in replies(lab)]
     assert names == [name for name in ASKED if name in names] and names[-1] == "attributes"
-    time.sleep(1)
     live, = lab.sessions()
+    before = received(lab, live)
+    stays(lambda: received(lab, live) == before, 1)
     terminal.send("x")
     terminal.wait_text("> x")
-    time.sleep(0.2)
-    after = received(lab, live).split(dict(replies(lab))["attributes"], 1)[1]
+    after = settled_value(lambda: received(lab, live)).split(dict(replies(lab))["attributes"], 1)[1]
     assert after == b"x"
 
 
@@ -69,8 +69,7 @@ def test_R17_T3_late_replies_at_an_opening(lab, slow):
     first, live, second, count = slow
     settled(lab, live, second, count + 2)
     second.wait(lambda each: model(each) == model(first), 3, "equal screens")
-    time.sleep(1)
-    before = received(lab, live)
+    before = settled_value(lambda: received(lab, live), 1)
     second.send("x")
     wait_for(lambda: received(lab, live)[len(before):] == b"x")
     second.wait(lambda each: model(each) == model(first), 3, "equal screens")

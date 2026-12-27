@@ -42,8 +42,9 @@ def helper_off(places: Places, environ: Optional[Mapping[str, str]] = None) -> b
     environ = os.environ if environ is None else environ
     # CFAB_DIR may name a store that no setup made, while the helper was set up for the account.
     for store in (store_path(environ), os.path.join(home(environ), ".cfab")):
+        path = os.path.join(os.path.dirname(os.path.realpath(store)), *SETUP_RECORD)
         try:
-            with open(os.path.join(os.path.dirname(os.path.realpath(store)), *SETUP_RECORD), encoding="utf-8") as handle:
+            with open(path, encoding="utf-8") as handle:
                 part = json.load(handle)["components"].get("sessions") or {}
             line = part.get("startup_line") or {}
             # Setup takes a yes back when the user changed the block, which may still work.

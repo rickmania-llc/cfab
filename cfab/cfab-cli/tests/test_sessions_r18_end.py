@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from cfab_cli.sessionlib import procs, records
-from tests.session_lab import PYTHON, SESSIONS_DIR, wait_for
+from tests.session_lab import PYTHON, QUICK_END, SESSIONS_DIR, stays, wait_for
 
 
 @pytest.fixture
@@ -94,12 +94,11 @@ def test_R18_T4_an_end_with_no_window(lab, code, expected):
 
 
 def test_R18_T5_a_registered_session_goes_on(lab):
-    held, second = registered(lab, windows=2)
+    held, second = registered(lab, windows=2, runtime=lab.runtime_copy(**QUICK_END))
     held.first.close()
     second.close()
     lab.wait_record(lambda record: record["windows"]["open"] == 0)
-    time.sleep(6)
-    assert held.alive("agent") and held.alive("helper")
+    stays(lambda: held.alive("agent") and held.alive("helper"), 1)
     assert lab.records()[0]["ended"] is None
 
 
@@ -240,8 +239,7 @@ def test_R18_T16_a_locked_record(lab):
     with records.Lock(str(record_file(lab, held.id))[:-5] + ".lock", 5):
         held.first.type("/exit\r")
         lab.wait_agent("exit", pid=held.pid)
-        time.sleep(0.5)
-        assert lab.records()[0]["ended"] is None
+        stays(lambda: lab.records()[0]["ended"] is None, 0.5)
     held.wait_gone()
     assert end_of(lab) == ended("ended", "exit", 0)
 

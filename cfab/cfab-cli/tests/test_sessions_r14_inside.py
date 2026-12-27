@@ -6,7 +6,6 @@ import importlib.util
 import json
 import re
 import signal
-import time
 from pathlib import Path
 
 import pytest
@@ -14,7 +13,7 @@ import pytest
 from cfab_cli.sessionlib import adapters, listing, procs
 from cfab_cli.setup import payload
 from tests.conftest import REPO_DEPLOY_DIR
-from tests.session_lab import wait_for
+from tests.session_lab import settled_value, stays, wait_for
 from tests.test_sessions_r6_register import direct, event, hook
 from tests.test_sessions_r7_hook import FORMS, given
 from tests.test_sessions_r12_list import put
@@ -99,9 +98,7 @@ def test_R14_T4_R14_T5_there_and_back(lab):
     ask(lab, terminal, first)
     terminal.send("\x1b")
     terminal.wait_text(OPENED)
-    time.sleep(0.3)
-    terminal.drain()
-    before = model(terminal)
+    before = settled_value(lambda: model(terminal), 0.3)
     ask(lab, terminal, first)
     choose(lab, terminal, second["id"])
     terminal.wait_text("I am B")
@@ -149,8 +146,7 @@ def test_R14_T7_R14_T9_the_window_that_typed_it(lab):
     first.line("lines 1 20")
     lab.wait_agent("wrote", count=count + 1)
     first.wait(lambda each: all(f"line {number:04}" in "\n".join(each.screen.everything()) for number in range(1, 21)))
-    time.sleep(0.2)
-    assert [line for line in second.screen.lines() if "line 0" in line] == []
+    stays(lambda: not [line for line in second.screen.lines() if "line 0" in line])
     assert [line.split("  ")[0] for line in second.screen.lines()][:3] == [line.split("  ")[0] for line in shown][:3]
 
 
@@ -256,7 +252,7 @@ def test_R14_T15_the_end_of_the_other_session(lab):
     choose(lab, terminal, second["id"])
     terminal.wait_text("I am B")
     wait_for(lambda: windows(lab, second) == 1)
-    time.sleep(0.2)
+    settled_value(lambda: len(terminal.output))
     terminal.line("crash 7")
     assert terminal.wait_exit() == 7
     assert terminal.left_on() == set() and terminal.settings_restored()
@@ -313,8 +309,7 @@ def test_R14_R16_a_window_that_was_too_small_while_its_list_was_open(lab):
     terminal.send("\x1b")
     terminal.wait_text("[100x30]")
     terminal.wait(lambda each: "in another window" not in each.screen.text())
-    lab.wait_agent("drawn", pid=live["agent"]["pid"])
-    time.sleep(1.2)
+    settled_value(lambda: len(terminal.output))
     terminal.line("typed after the list")
     terminal.wait_text("you: typed after the list")
 

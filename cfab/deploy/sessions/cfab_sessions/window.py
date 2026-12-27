@@ -9,7 +9,8 @@ import socket
 import time
 from typing import Callable, NamedTuple, Optional
 
-from . import END_WAIT, ESCAPE_WAIT, PICTURE_WAIT, QUESTION_WAIT, START_WAIT, TERMINAL_WAIT, product_version, questions, screen
+from . import (END_WAIT, ESCAPE_WAIT, PICTURE_WAIT, QUESTION_WAIT, START_WAIT, TERMINAL_WAIT, product_version,
+               questions, screen)
 from . import typed, wire
 from .places import CannotStart
 from .terminal import Terminal

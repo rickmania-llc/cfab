@@ -4,13 +4,11 @@ from __future__ import annotations
 
 from typing import Optional
 
-from . import SETTLE_AFTER
+from . import REDRAW_LASTS, SETTLE_AFTER
 from .records import timestamp
 
 STATES = {"working": "working", "blocked": "waiting", "idle": "idle", "done": "idle", "error": "idle", "clear": "idle"}
 KINDS = ("permission", "question", "auth")
-# How long output after a redraw the helper asked for counts as that redraw.
-REDRAW_LASTS = 1.0
 
 
 def read_report(body: bytes) -> Optional[tuple[str, str, Optional[str]]]:

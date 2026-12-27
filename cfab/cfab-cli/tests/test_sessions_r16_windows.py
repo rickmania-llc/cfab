@@ -12,7 +12,7 @@ import pytest
 from cfab_cli.sessionlib import procs
 from tests import session_lab as session_lab_module
 from tests.fake_agents import _fake
-from tests.session_lab import PYTHON, SESSIONS_DIR, wait_for
+from tests.session_lab import PYTHON, SESSIONS_DIR, settled_value, stays, wait_for
 from tests.terminal_model import Screen, Terminal
 from tests.test_sessions_r13_open import begin, drawn, model, open_it, settled
 from tests.test_sessions_r14_inside import ask, choose, two
@@ -71,14 +71,13 @@ def test_R16_T1_the_key_that_wakes(lab, keys):
         assert procs.signal_exact(live["helper"], signal.SIGSTOP)
         for key in keys:
             b.send(key)
-            time.sleep(0.1)
+            b.wait(lambda each: not each._to_send and not each.unread())
         assert procs.signal_exact(live["helper"], signal.SIGCONT)
     else:
         b.send(keys[0])
     wait_for(lambda: len(drawn(lab, live)) > count and drawn(lab, live)[-1] == (80, 24))
     b.wait_text("Do you want to allow this? (y/n)")
-    time.sleep(0.2)
-    assert received(lab, live) == before
+    stays(lambda: received(lab, live) == before)
     assert lab.agent_log(live["agent"]["pid"], "answer") == []
 
 
@@ -247,8 +246,7 @@ def test_R16_T14_R16_T15_the_mouse(lab, pair):
     before = received(lab, live)
     second.send(b"\x1b[<35;5;5M\x1b[<64;5;5M")
     second.wait(lambda each: not each._to_send)
-    time.sleep(0.2)
-    assert received(lab, live) == before
+    stays(lambda: received(lab, live) == before)
     second.send(b"\x1b[<0;6;6M")
     wait_for(lambda: received(lab, live)[len(before):] == b"\x1b[<0;6;6M")
     second.send(b"\x1b[<35;7;7M")
@@ -266,8 +264,7 @@ def test_R16_T16_focus(lab):
     held.info()
     held.first.say("focus", focus=False)
     held.info()
-    time.sleep(0.1)
-    assert lab.agent_bytes(held.pid, "in") == before
+    stays(lambda: lab.agent_bytes(held.pid, "in") == before, 0.1)
     second.say("focus", focus=False)
     wait_for(lambda: lab.agent_bytes(held.pid, "in")[len(before):] == b"\x1b[O")
 
@@ -383,8 +380,7 @@ def test_R16_T24_each_question_once(lab, windows):
     before = len(typed_in(held))
     lab.wait_agent("wrote", pid=held.pid)
     wait_for(lambda: re.search(rb"\x1b\[\?[\d;]*c", typed_in(held)[before:]), 2)
-    time.sleep(0.2)
-    rest, names = typed_in(held)[before:], []
+    rest, names = settled_value(lambda: typed_in(held)[before:]), []
     while rest:
         name, match = next((name, match) for name, form in _fake.REPLIES if (match := form.match(rest)))
         names.append(name)
@@ -422,7 +418,7 @@ def test_R16_T27_how_many_there_are(lab):
     until = time.monotonic() + 3
     while time.monotonic() < until:
         other.type("a")
-        time.sleep(0.03)
+        held.first.pump(0.03)
         seen = len(held.first.named("windows"))
         held.first.quiet(0.01)
         times += [time.monotonic()] * (len(held.first.named("windows")) - seen)
@@ -485,7 +481,7 @@ def test_R16_T29_every_way_to_leave(lab, how):
         ask(lab, shown, live)
         choose(lab, shown, other["id"])
         shown.wait_text("I am B")
-        time.sleep(0.2)
+        settled_value(lambda: len(shown.output))
         shown.send(b"\x1c")
         shown.wait_text("Esc leave")
         shown.send("\x1b")
@@ -525,16 +521,14 @@ def test_R16_no_key_passes_before_the_picture_however_long_it_takes(lab):
     assert procs.signal_exact(live["agent"], signal.SIGSTOP)
     try:
         b.send("y")
-        b.wait(lambda each: "in another window" in each.screen.text())
-        time.sleep(1.3)
+        stays(lambda: received(lab, live) == before, 1.3)
         b.send("y")
-        time.sleep(0.2)
+        b.wait(lambda each: not each._to_send and not each.unread())
     finally:
         assert procs.signal_exact(live["agent"], signal.SIGCONT)
     b.wait_text("Do you want to allow this? (y/n)")
     b.wait_text("[80x24]")
-    time.sleep(0.3)
-    assert received(lab, live) == before
+    stays(lambda: received(lab, live) == before, 0.3)
     b.send("y")
     assert lab.wait_agent("answer")["key"] == b"y".hex()
 
@@ -565,8 +559,9 @@ def test_R16_a_slow_terminal_is_put_back_too(lab, monkeypatch, how, amount):
     terminal, live = begin(lab)
     assert terminal.left_on()
     terminal.rate = 50000
+    seen = len(terminal.output)
     terminal.line(f"flood {amount}")
-    time.sleep(1)
+    terminal.wait(lambda each: len(each.output) > seen + 40000)
     if how == "exit":
         terminal.line("/exit")
     elif how == "leave":

@@ -16,9 +16,9 @@ import time
 from collections import deque
 from typing import Callable, Optional
 
-from . import (AGENT_INPUT, KILL_WAIT, LAST_OUTPUT_WAIT, LOCK_RETRY, LOG_LIMIT, LOOK_EVERY, PASTE_WAIT, PROTO, REDRAW_AFTER,
-               SILENT_TURNS, START_WAIT, WINDOW_GRACE, WINDOW_QUEUE, WINDOWS_EVERY, adapters, links, live,
-               places as places_mod, procs, product_version, questions, records, screen, typed, wire)
+from . import (AGENT_INPUT, KILL_WAIT, LAST_OUTPUT_WAIT, LOCK_RETRY, LOG_LIMIT, LOOK_EVERY, PASTE_WAIT, PROTO,
+               REDRAW_AFTER, SILENT_TURNS, START_WAIT, WINDOW_GRACE, WINDOW_QUEUE, WINDOWS_EVERY, adapters, links,
+               live, places as places_mod, procs, product_version, questions, records, screen, typed, wire)
 from .places import CannotStart, NotPrivate, Places
 from .status import Status
 
@@ -496,7 +496,7 @@ class Helper:
         if self.exit is None and not self.stop_started:
             self.stop_started = True
             self.kill_at = time.monotonic() + KILL_WAIT
-            # A closing terminal reaches everything in it; a request to stop is for the agent, which has its own to stop.
+            # A closing terminal reaches everything in it; a request to stop is for the agent, which stops its own.
             for each in (number, signal.SIGCONT):
                 self._signal_agent(each, group=number == signal.SIGHUP)
 

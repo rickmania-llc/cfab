@@ -6,13 +6,12 @@ import json
 import os
 import re
 import stat
-import time
 from pathlib import Path
 
 import pytest
 
 from cfab_cli.sessionlib import procs, typed
-from tests.session_lab import wait_for
+from tests.session_lab import QUICK_END, stays, wait_for
 from tests.test_sessions_r13_open import begin, detach, open_it
 
 KEYS = {"ctrl+\\": b"\x1c", "ctrl+]": b"\x1d", "ctrl+^": b"\x1e", "f1": b"\x1bOP", "f2": b"\x1bOQ", "f3": b"\x1bOR",
@@ -80,8 +79,7 @@ def test_R15_T4_what_stands_around_it(lab):
     terminal.send(b"abc\x1cdef")
     in_list(terminal)
     wait_for(lambda: received(lab, live).endswith(b"abc"))
-    time.sleep(0.1)
-    assert received(lab, live).endswith(b"abc")
+    stays(lambda: received(lab, live).endswith(b"abc"), 0.1)
 
 
 def test_R15_T5_the_list_and_the_shell(lab):
@@ -105,7 +103,7 @@ def test_R15_T5_the_list_and_the_shell(lab):
 
 
 def test_R15_T6_leaving_registers(lab):
-    terminal = lab.start("claude")
+    terminal = lab.start("claude", runtime=lab.runtime_copy(**QUICK_END))
     lab.wait_agent("ready")
     live, = lab.sessions()
     assert lab.records() == []
@@ -114,8 +112,7 @@ def test_R15_T6_leaving_registers(lab):
     terminal.wait_text("claude: store-ops")
     record, = lab.records()
     assert (record["id"], record["type"], record["connection"]) == (live["id"], None, "held")
-    time.sleep(6)
-    assert procs.alive(live["agent"]) and procs.alive(live["helper"])
+    stays(lambda: procs.alive(live["agent"]) and procs.alive(live["helper"]), 1)
 
 
 def test_R15_T7_on_to_another_session(lab):

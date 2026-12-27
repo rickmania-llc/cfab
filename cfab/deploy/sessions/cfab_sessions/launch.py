@@ -13,7 +13,8 @@ import sys
 import time
 from typing import Mapping, Optional
 
-from . import LOCK_RETRY, SCOPE_WAIT, START_WAIT, adapters, ancestry, ending, links, listing, live, places, procs, records, settings
+from . import (GONE_POLL, LOCK_RETRY, SCOPE_WAIT, START_WAIT, adapters, ancestry, ending, links, listing, live,
+               places, procs, records, settings)
 from . import wire, work
 from .places import CannotStart
 from .terminal import Terminal
@@ -145,7 +146,7 @@ def _kill_group(leader: int) -> None:
 def _end(who: Optional[dict]) -> None:
     while procs.alive(who):
         procs.signal_exact(who, signal.SIGKILL)
-        time.sleep(0.005)
+        time.sleep(GONE_POLL)
 
 
 def plain_settings(attributes: list) -> list:

@@ -7,7 +7,7 @@ import os
 import socket
 from typing import Optional
 
-from . import HELLO_WAIT, MIN_PROTO, PROTO, procs, product_version
+from . import HELLO_WAIT, MIN_PROTO, PROTO, SOCKET_PROBE_WAIT, procs, product_version
 from .places import CannotStart, check_socket_path
 
 LARGEST = 1024 * 1024
@@ -291,7 +291,7 @@ def listen(path: str) -> socket.socket:
 
 def _remove_dead(path: str) -> None:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
-        probe.settimeout(1)
+        probe.settimeout(SOCKET_PROBE_WAIT)
         try:
             probe.connect(path)
         except (ConnectionRefusedError, FileNotFoundError):

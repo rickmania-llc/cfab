@@ -40,6 +40,36 @@ def wait_for(probe: Callable[[], T], limit: float = 10.0, what: str = "") -> T:
         time.sleep(0.005)
 
 
+def stays(probe: Callable[[], object], seconds: float = 0.2) -> None:
+    """Look, for as long as it could still happen, that something does not; the first sight of it fails."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        assert probe(), "it changed"
+        time.sleep(0.01)
+
+
+def settled_value(read: Callable[[], T], seconds: float = 0.2) -> T:
+    """What *read* gives once it has given the same for this long."""
+    value, since = read(), time.monotonic()
+    while time.monotonic() < since + seconds:
+        time.sleep(0.01)
+        if (now := read()) != value:
+            value, since = now, time.monotonic()
+    return value
+
+
+def next_second() -> None:
+    """Records count in whole seconds, so what must be later than now waits for the clock."""
+    from cfab_cli.sessionlib import records
+
+    now = records.timestamp()
+    wait_for(lambda: records.timestamp() != now)
+
+
+# For a session that would end soon after its last window, without the five real seconds.
+QUICK_END = {"__init__": "KILL_WAIT = 0.3"}
+
+
 class Client:
     """A window without a terminal: it speaks the contract to a helper and keeps all it is told."""
 

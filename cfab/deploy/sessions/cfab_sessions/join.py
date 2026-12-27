@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from typing import Callable, Mapping, Optional
 
-from . import CLI_LOCK_WAIT, NOTE_LOCK_WAIT, adapters, links, live as live_mod, places as places_mod, procs
+from . import CLI_LOCK_WAIT, NOTE_LOCK_WAIT, TELL_WAIT, adapters, links, live as live_mod, places as places_mod, procs
 from . import records as records_mod, wire, work
 from .ancestry import Above, belongs, look_up
 from .places import Places
@@ -140,7 +140,7 @@ def _record_unconnected(places: Places, environ: Mapping[str, str], agent: dict,
     return session_id
 
 
-def tell(places: Places, environ: Mapping[str, str], session_id: str, *messages: bytes, timeout: float = 0.2):
+def tell(places: Places, environ: Mapping[str, str], session_id: str, *messages: bytes, timeout: float = TELL_WAIT):
     """Send a helper commands without waiting for an answer. The open connection, or None without a helper."""
     live = live_mod.read_live(places, session_id)
     if live is None:

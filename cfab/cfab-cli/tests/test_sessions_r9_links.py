@@ -15,7 +15,7 @@ import pytest
 
 from cfab_cli.engine import store_gate
 from cfab_cli.sessionlib import commands, join, links, records, work
-from tests.session_lab import CLI_ROOT, PYTHON, wait_for
+from tests.session_lab import CLI_ROOT, PYTHON, next_second, wait_for
 from tests.test_sessions_r18_end import stored
 
 RUN = "3f9a1c0b-0000-4000-8000-000000000001"
@@ -431,7 +431,7 @@ def test_R9_T21_other_work(cli_lab):
     held = linked(cli_lab, work_in(cli_lab).feature("store-ops", "stock-alerts"))
     ran(cli_lab, held, "refine-feature store-ops stock-alerts --description new")
     first = record_of(cli_lab, held)["link"]
-    time.sleep(1.1)
+    next_second()
     ran(cli_lab, held, "refine-feature store-ops price-rules --description new")
     record = record_of(cli_lab, held)
     assert named(record["link"]) == feature("price-rules") and record["link"]["since"] > first["since"]

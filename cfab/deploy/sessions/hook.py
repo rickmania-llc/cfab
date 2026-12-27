@@ -5,8 +5,6 @@ import signal
 import sys
 
 FOLDER = os.path.dirname(os.path.realpath(__file__))
-# A little less than the whole time, because starting has used some of it.
-LIMIT = 0.45
 
 
 def finish(text):
@@ -19,10 +17,12 @@ def finish(text):
 def main(agent="", form=""):
     silent = "{}" if form == "native" else ""
     try:
-        signal.signal(signal.SIGALRM, lambda *_: finish(silent))
-        signal.setitimer(signal.ITIMER_REAL, LIMIT)
-        os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
         sys.path.insert(0, FOLDER)
+        from cfab_sessions import HOOK_LIMIT
+
+        signal.signal(signal.SIGALRM, lambda *_: finish(silent))
+        signal.setitimer(signal.ITIMER_REAL, HOOK_LIMIT)
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
         from cfab_sessions import hooking
 
         answer = hooking.answer(agent, form, sys.stdin.buffer.read())

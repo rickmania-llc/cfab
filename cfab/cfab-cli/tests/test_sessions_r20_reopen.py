@@ -5,14 +5,13 @@ from __future__ import annotations
 import json
 import os
 import signal
-import time
 from pathlib import Path
 
 import pytest
 
 from cfab_cli.sessionlib import live as live_mod
 from cfab_cli.sessionlib import listing, places, procs, records
-from tests.session_lab import PYTHON, SESSIONS_DIR, wait_for
+from tests.session_lab import PYTHON, SESSIONS_DIR, stays, wait_for
 from tests.test_sessions_r6_register import direct, known
 from tests.test_sessions_r11_unconnected import unconnected
 from tests.test_sessions_r12_list import entry, listed
@@ -224,7 +223,7 @@ def test_R20_T14_two_at_once(lab):
     lab.wait_agent("ready")
     lost = wait_for(lambda: next((each for each in both if each.process.poll() is not None), None))
     kept = both[1 - both.index(lost)]
-    time.sleep(0.3)
+    stays(lambda: kept.process.poll() is None, 0.3)
     assert lost.wait_exit() == 1 and "cannot be opened again" in lost.screen.text() and lost.settings_restored()
     assert len(lab.agent_pids()) == 1 and kept.process.poll() is None
     kept.wait_text("answer 1: olleh")

@@ -6,7 +6,7 @@ import socket
 import time
 from typing import Mapping, Optional
 
-from . import HOOK_LIST_WAIT, HOOK_LOCK_WAIT, join, links, places, records, wire, work
+from . import HOOK_LIST_SOON, HOOK_LIST_WAIT, HOOK_LOCK_WAIT, join, links, places, records, wire, work
 from .adapters import Adapter
 from .commands import Command
 from .hooking import STAYS, event_message
@@ -18,7 +18,6 @@ NO_WINDOW = ("No window shows this session, so the list cannot be opened in it. 
 NO_ANSWER = ("The helper of this session does not answer, so the list cannot be opened here. Run cfab sessions in "
              "another terminal, and cfab doctor to see what is wrong.")
 LIST_LINES = 20
-LIST_SOON = 0.05
 
 
 def answer(here: Places, env: Mapping[str, str], adapter: Adapter, form: str, event: dict,
@@ -65,7 +64,7 @@ def _open_list(here: Places, env: Mapping[str, str], event: dict) -> Optional[st
     if connection is not None:
         with connection:
             end, until = wire.WindowEnd(), time.monotonic() + HOOK_LIST_WAIT
-            opened = _is_opened(connection, end, time.monotonic() + LIST_SOON)
+            opened = _is_opened(connection, end, time.monotonic() + HOOK_LIST_SOON)
             if opened is None:
                 # Making the text takes time too, so it is made while the helper may still answer.
                 text = _as_text(here, NO_ANSWER)

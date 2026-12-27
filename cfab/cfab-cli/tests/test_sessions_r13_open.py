@@ -5,12 +5,11 @@ from __future__ import annotations
 import os
 import re
 import signal
-import time
 
 import pytest
 
 from cfab_cli.sessionlib import procs, records
-from tests.session_lab import PYTHON, SESSIONS_DIR, wait_for
+from tests.session_lab import PYTHON, SESSIONS_DIR, settled_value, wait_for
 from tests.test_sessions_r18_end import stored
 
 
@@ -52,8 +51,7 @@ def settled(lab, live, terminal, count):
     wait_for(lambda: len(drawn(lab, live)) >= count, what="the redraw")
     cols, rows = terminal.screen.cols, terminal.screen.rows
     terminal.wait_text(f"[{cols}x{rows}]")
-    time.sleep(0.05)
-    terminal.drain()
+    settled_value(lambda: len(terminal.output), 0.05)
 
 
 def model(terminal):
@@ -217,8 +215,7 @@ def sizes_seen(lab, live, act):
     before = len(drawn(lab, live))
     act()
     wait_for(lambda: len(drawn(lab, live)) > before)
-    time.sleep(0.3)
-    return lab.agent_log(live["agent"]["pid"], "drawn")[before:]
+    return settled_value(lambda: lab.agent_log(live["agent"]["pid"], "drawn")[before:], 0.3)
 
 
 def test_R13_T11_another_size(lab):

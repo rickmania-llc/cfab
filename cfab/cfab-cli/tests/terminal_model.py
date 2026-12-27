@@ -513,6 +513,10 @@ class Terminal:
         self.drain()
         return self.process.returncode
 
+    def unread(self) -> int:
+        """How many typed bytes the program has not read yet."""
+        return struct.unpack("i", fcntl.ioctl(self.slave, termios.FIONREAD, b"\0" * 4))[0]
+
     def drain(self) -> None:
         """Wait until everything written so far was read."""
         def empty(terminal: "Terminal") -> bool:
