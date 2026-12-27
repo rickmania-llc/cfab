@@ -648,3 +648,47 @@ def test_R8_T50_the_runtime_needs_only_the_standard_library():
                 top = name.split(".")[0]
                 assert top in sys.stdlib_module_names or top == "cfab_sessions", f"{path}: {name}"
                 assert top != "tomllib"
+
+
+UNDECODABLE = os.fsdecode(b"/work/caf\xe9")
+
+
+def test_a_folder_name_that_is_no_text(spot, store):
+    store.create(a_record(folder=UNDECODABLE))
+    assert store.read(SID)["folder"] == UNDECODABLE
+    live.write_live(spot, live.make_live(SID, an_agent(), a_helper(), UNDECODABLE, state_dir="/", store="/",
+                                         start_options=None, started_at=""))
+    assert live.read_live(spot, SID)["folder"] == UNDECODABLE
+
+
+def test_an_unreadable_live_file_is_no_proof_that_its_helper_is_gone(spot):
+    path = Path(live.live_path(spot, SID))
+    path.write_text("{broken")
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(spot.socket(SID))
+        server.listen(1)
+        live.sweep(spot)
+        assert path.exists() and os.path.exists(spot.socket(SID))
+    live.sweep(spot)
+    assert not path.exists() and not os.path.exists(spot.socket(SID))
+
+
+WRONG = [{"agent": "claude"}, {"helper": "x"}, {"status": "idle"}, {"windows": 3}, {"conversation": "c-1"},
+         {"ended": "yes"}, {"link": "store-ops"}, {"earlier_runs": {}}, {"start_options": {"args": 5}},
+         {"status": {"state": []}}]
+
+
+@pytest.mark.parametrize("wrong", WRONG)
+def test_a_field_of_the_wrong_kind_makes_a_record_unreadable(store, wrong):
+    store.create(a_record())
+    path = Path(store.path(SID))
+    path.write_text(json.dumps({**json.loads(path.read_text()), **wrong}))
+    assert store.scan() == ([], [SID]) and store.settle() == []
+    with pytest.raises(records.Unreadable):
+        store.read(SID)
+
+
+def test_a_newer_record_is_shown_without_the_fields_that_are_not_understood(store):
+    store.create({**a_record(), "record_version": 2, "windows": 3, "status": {"state": [], "since": "x"}})
+    found, unreadable = store.scan()
+    assert unreadable == [] and "windows" not in found[0] and found[0]["status"] == {"since": "x"}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import time
@@ -272,3 +273,32 @@ def test_R18_T18_nothing_ends_by_time(lab):
     # A second question only gets its answer after the loop has gone through its timers.
     assert held.info()["status"]["state"] == "idle"
     assert held.alive("agent") and not lab.agent_log(held.pid, "exit", "told to stop", "hung up")
+
+
+def test_a_damaged_record_harms_no_session(lab):
+    held, = registered(lab)
+    path = record_file(lab, held.id)
+    held.first.quiet()
+    path.write_text(json.dumps({**json.loads(path.read_text()), "windows": 3}))
+    held.first.type("hello\r")
+    second = held.window()
+    second.message("welcome")
+    held.info()
+    assert held.alive("helper") and held.alive("agent")
+    assert "1 record could not be read" in lab.cfab("sessions").stdout
+    assert lab.hold().alive("agent")
+    assert "record_unreadable" in lab.cfab("doctor").stdout
+    held.signal("agent", signal.SIGTERM)
+    held.wait_gone()
+
+
+def test_a_session_in_a_folder_whose_name_is_no_text(lab):
+    lab.work = lab.root / os.fsdecode(b"caf\xe9")
+    lab.work.mkdir()
+    held, = registered(lab)
+    for _ in range(2):
+        assert "caf" in lab.cfab("sessions", cwd=str(lab.home)).stdout
+        assert os.path.exists(held.socket)
+    assert json.loads(lab.cfab("sessions", "--json", cwd=str(lab.home)).stdout)["data"][0]["id"] == held.id
+    assert lab.cfab("sessions", "end", held.id, "--yes", cwd=str(lab.home)).returncode == 0
+    held.wait_gone()

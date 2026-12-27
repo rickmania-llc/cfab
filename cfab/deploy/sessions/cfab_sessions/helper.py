@@ -585,7 +585,7 @@ class Helper:
             self.store.update(self.id, self._put_facts)
         except records.Busy:
             self.record_at = now + LOCK_RETRY
-        except (records.RecordError, OSError) as exc:
+        except Exception as exc:  # noqa: BLE001 - whatever is wrong with a file, the agent goes on
             self.log.error(exc)
 
     def _put_facts(self, record: dict) -> bool:

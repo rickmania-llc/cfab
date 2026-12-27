@@ -408,7 +408,7 @@ class SessionLab:
         found = []
         for path in Path(self.places.live).glob("*.json"):
             try:
-                live, written = json.loads(path.read_text(encoding="utf-8")), path.stat().st_mtime_ns
+                live, written = json.loads(path.read_text(encoding="utf-8", errors="surrogateescape")), path.stat().st_mtime_ns
             except FileNotFoundError:
                 # A helper that ends takes its file away at any moment.
                 continue
@@ -462,7 +462,7 @@ class SessionLab:
         found = []
         for path in sorted(Path(self.places.live).glob("*.json")):
             try:
-                live = json.loads(path.read_text(encoding="utf-8"))
+                live = json.loads(path.read_text(encoding="utf-8", errors="surrogateescape"))
             except (OSError, ValueError):
                 continue
             boot = live["agent"]["boot"]

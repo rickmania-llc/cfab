@@ -7,6 +7,7 @@ import fcntl
 import hashlib
 import json
 import os
+import socket
 import stat
 from typing import Optional
 
@@ -49,11 +50,13 @@ def write_live(places: Places, live: dict) -> None:
 
 def read_live(places: Places, session_id: str) -> Optional[dict]:
     try:
-        with open(live_path(places, session_id), encoding="utf-8") as handle:
+        with open(live_path(places, session_id), encoding="utf-8", errors="surrogateescape") as handle:
             found = json.load(handle)
     except (OSError, ValueError, RecursionError):
         return None
-    return found if isinstance(found, dict) and found.get("id") == session_id else None
+    valid = isinstance(found, dict) and found.get("id") == session_id and all(
+        isinstance(found.get(key), dict) for key in ("agent", "helper"))
+    return found if valid else None
 
 
 def all_live(places: Places) -> list[dict]:
@@ -166,7 +169,22 @@ def _owner_alive(places: Places, stem: str) -> bool:
         return not (pid.isdigit() and start.isdigit()) or procs.alive(
             {"pid": int(pid), "start": int(start), "boot": procs.boot_id()})
     live = read_live(places, stem)
+    if live is None and os.path.lexists(live_path(places, stem)):
+        # A file that cannot be read says nothing about its helper, whose socket does.
+        return _answers(places.socket(stem))
     return live is not None and helper_alive(live)
+
+
+def _answers(path: str) -> bool:
+    with socket.socket(socket.AF_UNIX) as probe:
+        probe.setblocking(False)
+        try:
+            probe.connect(path)
+        except BlockingIOError:
+            return True
+        except OSError:
+            return False
+    return True
 
 
 def contact_path(places: Places, agent_name: str) -> str:

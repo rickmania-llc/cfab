@@ -16,6 +16,12 @@ from .places import Places
 
 ID_FORM = re.compile(r"[0-9a-f]{16}")
 WORK_KEYS = ("feature", "roadmap", "epic", "project")
+# What the code looks into; the place in the record and the kind of value that may stand there.
+SHAPES = {("agent",): dict, ("helper",): dict, ("conversation",): dict, ("conversation", "earlier"): list,
+          ("start_options",): dict, ("start_options", "args"): list, ("start_options", "env"): dict,
+          ("status",): dict, ("status", "state"): str, ("status", "kind"): str, ("windows",): dict, ("ended",): dict,
+          ("link",): dict, ("link", "did"): list, ("earlier_types",): list, ("earlier_links",): list,
+          ("earlier_runs",): list}
 
 
 class RecordError(Exception):
@@ -200,7 +206,7 @@ class Records:
     @staticmethod
     def _load(path: str, session_id: str) -> dict:
         try:
-            with open(path, encoding="utf-8") as handle:
+            with open(path, encoding="utf-8", errors="surrogateescape") as handle:
                 found = json.load(handle)
         except FileNotFoundError:
             raise Missing(f"there is no record {session_id}") from None
@@ -208,6 +214,13 @@ class Records:
             raise Unreadable(f"the record {session_id} cannot be read ({type(exc).__name__})") from None
         if not isinstance(found, dict) or found.get("id") != session_id:
             raise Unreadable(f"the record {session_id} is not valid")
+        wrong = _misshapen(found)
+        if wrong and not _is_newer(found):
+            raise Unreadable(f"the record {session_id} is not valid")
+        for *above, key in wrong:
+            # A later version may mean something else by a name, so what it says there is not known here.
+            holder = found[above[0]] if above else found
+            holder.pop(key, None)
         return found
 
     def scan(self) -> tuple[list[dict], list[str]]:
@@ -246,8 +259,7 @@ class Records:
         path = self.path(session_id)
         with self._lock(path, wait):
             record = self._load(path, session_id)
-            version = record.get("record_version")
-            if not isinstance(version, int) or version > RECORD_VERSION:
+            if _is_newer(record):
                 raise Newer(f"the record {session_id} was written by a newer version")
             if change(record) is False:
                 return record
@@ -271,8 +283,7 @@ class Records:
         """Write down the end of every session whose process is gone. Nobody else writes these causes."""
         settled = []
         for record in self.scan()[0]:
-            version = record.get("record_version")
-            if record.get("ended") or is_live(record) or not isinstance(version, int) or version > RECORD_VERSION:
+            if record.get("ended") or is_live(record) or _is_newer(record):
                 continue
             try:
                 if self.update(record["id"], _settle).get("ended"):
@@ -285,6 +296,23 @@ class Records:
         if not os.path.exists(path):
             raise Missing(f"there is no record {os.path.basename(path)[:-5]}")
         return Lock(path[:-5] + ".lock", wait)
+
+
+def _is_newer(record: dict) -> bool:
+    version = record.get("record_version")
+    return not isinstance(version, int) or version > RECORD_VERSION
+
+
+def _misshapen(record: dict) -> list[tuple[str, ...]]:
+    """The places where a value of another kind stands than the code expects, the inner ones first."""
+    wrong = []
+    for place, kind in reversed(SHAPES.items()):
+        value: object = record
+        for key in place:
+            value = value.get(key) if isinstance(value, dict) else None
+        if value is not None and not isinstance(value, kind):
+            wrong.append(place)
+    return wrong
 
 
 def _settle(record: dict) -> bool:
