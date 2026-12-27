@@ -13,7 +13,7 @@ import pytest
 from cfab_cli.sessionlib import adapters, listing, procs
 from cfab_cli.setup import payload
 from tests.conftest import REPO_DEPLOY_DIR
-from tests.session_lab import settled_value, stays, wait_for
+from tests.session_lab import OF_1_0_1, settled_value, stays, wait_for
 from tests.test_sessions_r6_register import direct, event, hook
 from tests.test_sessions_r7_hook import FORMS, given
 from tests.test_sessions_r12_list import put
@@ -301,7 +301,7 @@ def test_R14_T19_setup_places_it():
 
 
 def test_R14_R16_a_window_that_was_too_small_while_its_list_was_open(lab):
-    terminal, live = begin(lab)
+    terminal, live = begin(lab, runtime=lab.runtime_copy(helper=OF_1_0_1))
     ask(lab, terminal, live)
     larger = open_it(lab, live, cols=140, rows=45)
     larger.wait_text("[140x45]")
@@ -318,9 +318,10 @@ def test_R14_R16_a_terminal_made_larger_while_its_list_is_open(lab):
     terminal, live = begin(lab)
     ask(lab, terminal, live)
     larger = open_it(lab, live, cols=140, rows=45)
-    larger.wait_text("[140x45]")
+    larger.wait_text("[100x30]")
     terminal.resize(150, 50)
     terminal.send("\x1b")
+    larger.wait_text("[140x45]")
     terminal.wait(lambda each: "[140x45]" in each.screen.text())
     terminal.line("typed after the list")
     terminal.wait_text("you: typed after the list")

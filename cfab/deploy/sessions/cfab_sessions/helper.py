@@ -834,7 +834,7 @@ class Helper:
         if window.role == "drive" and kind == "P" and data in (FOCUS_IN, FOCUS_OUT):
             self._window_focus(window, {"focus": data == FOCUS_IN})
             return
-        if window.role != "drive" or window.parked or not data:
+        if window.role != "drive" or not data:
             return
         if kind == "K":
             self._take_control(window)
@@ -880,7 +880,7 @@ class Helper:
         if window.role == "drive":
             window.focused = True
             self._focus_changed()
-            self._take_control(window, attaching=True)
+            self._refresh(window, drawn=self._take_control(window, attaching=True))
         elif window.fits(self.size):
             self._refresh(window)
         else:
@@ -891,23 +891,37 @@ class Helper:
                                   cols=self.size[0], rows=self.size[1], registered=self.registered,
                                   status=self.status.as_record())
 
-    def _take_control(self, window: Window, attaching: bool = False) -> None:
-        """Give a window control: its size becomes the session's, and its terminal answers from now on."""
+    def _take_control(self, window: Window, attaching: bool = False) -> bool:
+        """Give a window control: its terminal answers from now on. Says whether the session's size changed."""
         now = time.monotonic()
-        changed = window.size != self.size
         if window is not self.control:
             self.control = window
             self.in_control = [each for each in self.in_control if each is not window] + [window]
             self.questions.set_window(True, now)
             self.questions.set_facts(window.facts, window.facts_complete, now)
             self._settle_questions()
-        if changed or (window.pixels != self.pixels and window.pixels != (0, 0)):
-            self._resize(window.size, window.pixels, attaching and window)
-        if attaching or window.parked:
-            window.parked = False
-            self._refresh(window, drawn=changed)
+        return self._fit(window if attaching else None)
 
-    def _resize(self, size: tuple[int, int], pixels: tuple[int, int], attaching: object = None) -> None:
+    def _smallest(self) -> tuple[int, int]:
+        """The largest size that every window can show. One that only watches is no reason to draw less."""
+        sizes = [window.size for window in self.windows if window.role == "drive" and not window.any_size]
+        cols, rows = zip(*(sizes or [self.control.size]))  # type: ignore[union-attr]
+        return min(cols), min(rows)
+
+    def _fit(self, attaching: Optional[Window] = None) -> bool:
+        """Give the session the size its windows allow; whether that is a new one."""
+        if self.control is None or self.exit is not None:
+            return False
+        size, own = self._smallest(), self.control.size
+        pixels = (self.control.pixels[0] * size[0] // own[0], self.control.pixels[1] * size[1] // own[1])
+        # Only the size of a cell counts: the rest differs between windows, and typing in turns would redraw each time.
+        cells = [(across // size[0], down // size[1]) for across, down in (pixels, self.pixels)]
+        if size == self.size and (pixels == (0, 0) or cells[0] == cells[1]):
+            return False
+        self._resize(size, pixels, attaching)
+        return True
+
+    def _resize(self, size: tuple[int, int], pixels: tuple[int, int], attaching: Optional[Window] = None) -> None:
         self.size, self.pixels, self.nudge_at = size, pixels, None
         self.scanner.resize(*size, pixels)
         self.status.redraw_asked(time.time())
@@ -916,9 +930,8 @@ class Helper:
             if window.role not in ("drive", "watch"):
                 continue
             window.send(wire.message("size", "helper", cols=size[0], rows=size[1]))
-            if window is attaching or window is self.control:
-                continue
-            self._check_fit(window, drawn=True)
+            if window is not attaching:
+                self._check_fit(window, drawn=True)
 
     def _check_fit(self, window: Window, drawn: bool = False) -> None:
         fits = window.fits(self.size)
@@ -969,12 +982,15 @@ class Helper:
         size = wire.size_of(message)
         if size is None:
             return
+        changed = size != window.size
         window.size, window.pixels = size, wire.pixels_of(message)
-        if window is self.control:
-            if (window.size, window.pixels) != (self.size, self.pixels):
-                self._resize(window.size, window.pixels)
-        elif not window.paused:
+        if self._fit() or window.paused:
+            return
+        if window.parked or not window.fits(self.size):
             self._check_fit(window)
+        elif changed and not window.any_size:
+            # The terminal has moved what it showed, and nobody told the agent.
+            self._refresh(window)
 
     def _window_facts(self, window: Window, message: dict) -> None:
         window.facts.update(questions.clean_facts(message.get("facts")))
@@ -1007,12 +1023,8 @@ class Helper:
         self._refresh(window)
 
     def _window_take_control(self, window: Window, _message: dict) -> None:
-        if window.role != "drive":
-            return
-        was_parked = window.parked
-        if was_parked:
-            window.send(wire.message("unparked", "helper"))
-        self._take_control(window)
+        if window.role == "drive":
+            self._take_control(window)
 
     def _window_leave(self, window: Window, _message: dict) -> None:
         """Who leaves a session running wants to find it again, so it needs a record from here on."""
@@ -1086,6 +1098,7 @@ class Helper:
                 self.questions.set_facts(self.control.facts, self.control.facts_complete, now)
             self._settle_questions()
         if shown:
+            self._fit()
             self._focus_changed()
             self._windows_changed()
             if self._windows_open() == 0:

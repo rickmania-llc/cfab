@@ -114,7 +114,8 @@ connection to the computer is lost, and you can open it again from any other ter
   (`~/.bashrc` or `~/.zshrc`). `cfab sessions on` asks again later. Then open a new terminal and start `claude`
   or `agy` as always.
 - **Going to a session.** `cfab sessions` lists what runs, those that wait for you first. Enter opens one. Inside a
-  session, `/cfab-sessions` opens the same list. `cfab sessions open NAME` goes there directly.
+  session, `/cfab-sessions` opens the same list. `cfab sessions open NAME` goes there directly. A session that is open
+  in several terminals is drawn at the size of the smallest.
 - **Leaving.** Close the terminal, or press Ctrl+\. The session goes on once you have used CFAB in it, or left it with
   the shortcut. `cfab sessions config --leave-key KEY` changes the shortcut.
 - **Ending.** Leave the agent as always, or `cfab sessions end NAME`.

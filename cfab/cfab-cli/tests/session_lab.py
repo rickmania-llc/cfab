@@ -66,6 +66,8 @@ def next_second() -> None:
     wait_for(lambda: records.timestamp() != now)
 
 
+# Sessions that were started by 1.0.1 go on after an update, and there whoever types sets the size.
+OF_1_0_1 = "Helper._smallest = lambda self: self.control.size"
 # For a session that would end soon after its last window, without the five real seconds.
 QUICK_END = {"__init__": "KILL_WAIT = 0.3"}
 

@@ -12,7 +12,7 @@ import pytest
 from cfab_cli.sessionlib import procs
 from tests import session_lab as session_lab_module
 from tests.fake_agents import _fake
-from tests.session_lab import PYTHON, SESSIONS_DIR, settled_value, stays, wait_for
+from tests.session_lab import OF_1_0_1, PYTHON, SESSIONS_DIR, settled_value, stays, wait_for
 from tests.terminal_model import Screen, Terminal
 from tests.test_sessions_r13_open import begin, drawn, model, open_it, settled
 from tests.test_sessions_r14_inside import ask, choose, two
@@ -40,6 +40,11 @@ def typed_in(held):
     return re.sub(rb"\x1b\[[IO]", b"", held.lab.agent_bytes(held.pid, "in"))
 
 
+def size_of(held):
+    info = held.info()
+    return info["cols"], info["rows"]
+
+
 def attach(held, **options):
     client = held.window(**options)
     client.message("welcome")
@@ -48,8 +53,8 @@ def attach(held, **options):
 
 
 def parked_pair(lab):
-    """Window A of 120x40 in control of a session with an open permission request, and B, too small for it."""
-    a, live = begin(lab, **LARGE)
+    """Window A of 120x40 in control of a 1.0.1 session with an open permission request, and B, too small for it."""
+    a, live = begin(lab, runtime=lab.runtime_copy(helper=OF_1_0_1), **LARGE)
     a.line("ask")
     lab.wait_agent("asked")
     b = open_it(lab, live, **SMALL)
@@ -92,20 +97,6 @@ def test_R16_T2_the_next_key(lab):
     assert received(lab, live)[len(before):] == b"y"
 
 
-def test_R16_T3_a_parked_window_that_breaks_the_rule(lab):
-    held = hold(lab)
-    small = held.window(size=(80, 24))
-    small.message("welcome")
-    held.first.type("a")
-    small.message("parked")
-    before = typed_in(held)
-    small.type("y")
-    small.quiet()
-    held.first.type("b")
-    wait_for(lambda: typed_in(held) != before)
-    assert typed_in(held)[len(before):] == b"b" and small.named("unparked") == []
-
-
 @pytest.fixture
 def pair(lab):
     first, live = begin(lab)
@@ -134,30 +125,81 @@ def test_R16_T4_R16_T5_two_of_one_size(lab, pair):
     equal(first, second)
 
 
-def test_R16_T6_R16_T7_the_size_follows_the_typing(lab):
+def test_R16_T6_R16_T7_the_smallest_window_sets_the_size(lab):
     a, live = begin(lab, **LARGE)
     b = open_it(lab, live, **SMALL)
     b.wait_text("[80x24]")
     a.wait_text("[80x24]")
+    count = settled_value(lambda: len(drawn(lab, live)))
     a.send("x")
-    b.wait_text("in another window")
-    assert drawn(lab, live)[-1] == (120, 40)
-    assert [line for line in b.screen.lines() if "This session" in line] == [NOTICE]
-    b.send(" ")
-    b.wait_text("[80x24]")
     b.wait_text("> x")
-    b.line("written at the small size")
+    b.send("y")
+    a.wait_text("> xy")
+    a.line("")
     lab.wait_agent("turn", count=2)
-    a.wait_text("written at the small size")
-    b.wait_text("written at the small size")
-    assert "in another window" not in a.screen.text() and drawn(lab, live)[-1] == (80, 24)
+    for each in (a, b):
+        each.wait_text("you: xy")
+        assert "in another window" not in each.screen.text()
+    assert set(drawn(lab, live)[count:]) <= {(80, 24)}
+
+
+def test_R16_a_request_is_answered_from_the_larger_window(lab):
+    a, live = begin(lab, **LARGE)
+    a.line("ask")
+    lab.wait_agent("asked")
+    b = open_it(lab, live, **SMALL)
+    b.wait_text("Do you want to allow this? (y/n)")
+    a.wait_text("[80x24]")
+    a.send("y")
+    assert lab.wait_agent("answer")["key"] == b"y".hex()
+
+
+def test_R16_the_narrowest_and_the_lowest(lab):
+    held = hold(lab, (120, 24))
+    other = attach(held, size=(80, 40))
+    assert size_of(held) == (80, 24)
+    third = attach(held, size=(60, 50))
+    assert size_of(held) == (60, 24)
+    other.say("size", cols=80, rows=20, px=[0, 0])
+    assert size_of(held) == (60, 20)
+    third.say("size", cols=200, rows=50, px=[0, 0])
+    assert size_of(held) == (80, 20)
+    for each in (held.first, other, third):
+        each.quiet()
+        assert each.named("parked") == [] and (each.named("size")[-1]["cols"], each.named("size")[-1]["rows"]) == (80, 20)
+
+
+def test_R16_a_window_whose_size_does_not_matter_is_drawn_again(lab):
+    held = hold(lab)
+    larger = attach(held, size=(120, 40))
+    larger.quiet()
+    seen, count = len(larger.output), len(lab.agent_log(held.pid, "drawn"))
+    larger.say("size", cols=130, rows=45, px=[0, 0])
+    wait_for(lambda: len(lab.agent_log(held.pid, "drawn")) >= count + 2)
+    larger.quiet()
+    assert b"you: /cfab-planner" in larger.output[seen:] and size_of(held) == (100, 30)
+
+
+def test_R16_the_size_in_pixels_belongs_to_the_size(lab):
+    held = hold(lab)
+    larger = attach(held, size=(200, 60), px=[2400, 1440])
+    count = settled_value(lambda: len(lab.agent_log(held.pid, "drawn")))
+    before = len(typed_in(held))
+    larger.type("raw " + b"\x1b[14t\x1b[16t".hex() + "\r")
+    wait_for(lambda: b"\x1b[4;720;1200t\x1b[6;24;12t" in typed_in(held)[before:])
+    # Two windows with cells of one size: who types is no reason to draw everything again.
+    same = attach(held, size=(150, 50), px=[1805, 1207])
+    count = settled_value(lambda: len(lab.agent_log(held.pid, "drawn")))
+    for each, key in ((larger, "a"), (same, "b"), (larger, "c")):
+        each.type(key)
+        held.info()
+    wait_for(lambda: typed_in(held).endswith(b"abc"))
+    stays(lambda: len(lab.agent_log(held.pid, "drawn")) == count)
 
 
 def test_R16_T8_a_parked_window_gets_no_output(lab):
     held = hold(lab)
-    small = held.window(size=(80, 24))
-    small.message("welcome")
-    held.first.type("a")
+    small = attach(held, role="watch", size=(80, 24))
     small.message("parked")
     small.quiet()
     seen = len(small.output)
@@ -166,7 +208,7 @@ def test_R16_T8_a_parked_window_gets_no_output(lab):
     held.first.wait_output("line 0050")
     small.quiet()
     assert len(small.output) == seen
-    small.say("take_control")
+    held.first.say("size", cols=80, rows=24, px=[0, 0])
     small.message("unparked")
     small.wait_output("line 0050")
 
@@ -174,7 +216,7 @@ def test_R16_T8_a_parked_window_gets_no_output(lab):
 def test_R16_T9_one_side_is_enough(lab):
     held = hold(lab)
     sizes = ((100, 29), (99, 30), (100, 30))
-    # A window that watches never takes control, so attaching it asks only whether it fits.
+    # A window that only watches never sets the size, so attaching it asks only whether it fits.
     found = [attach(held, role="watch", size=size) for size in sizes]
     assert [bool(each.named("parked")) for each in found] == [True, True, False]
 
@@ -223,7 +265,7 @@ def test_R16_T12_a_watching_window(lab):
     assert (info["cols"], info["rows"]) == (100, 30)
 
 
-def test_R16_T13_size_and_facts_come_first(lab):
+def test_R16_T13_the_facts_come_first(lab):
     lab.configure_agents(asks_on_x=True)
     held = hold(lab)
     other = held.window(size=(120, 40))
@@ -231,10 +273,10 @@ def test_R16_T13_size_and_facts_come_first(lab):
     other.facts(background="\x1b]11;rgb:1111/2222/3333\x1b\\")
     held.first.facts(background="\x1b]11;rgb:0000/0000/0000\x1b\\")
     held.first.say("take_control")
-    wait_for(lambda: held.info()["cols"] == 100)
+    held.info()
     other.type("x")
     asked = lab.wait_agent("asks", pid=held.pid)
-    assert (asked["cols"], asked["rows"]) == (120, 40)
+    assert (asked["cols"], asked["rows"]) == (100, 30)
     wait_for(lambda: b"\x1b]11;" in typed_in(held).split(b"x", 1)[1])
     assert b"rgb:1111/2222/3333" in typed_in(held).split(b"x", 1)[1]
 
@@ -349,18 +391,19 @@ def test_R16_T22_the_most_recent_other(lab):
     assert b"rgb:00/00/02" in typed_in(held) and b"rgb:00/00/01" not in typed_in(held)
 
 
-def test_R16_T23_the_size_stays(lab):
-    held = hold(lab)
-    large = attach(held, size=(120, 40))
-    held.first.say("size", cols=80, rows=24, px=[0, 0])
-    held.first.say("take_control")
-    wait_for(lambda: held.info()["cols"] == 80)
-    held.first.say("leave")
-    held.first.wait_end()
-    large.quiet()
-    assert (held.info()["cols"], held.info()["rows"]) == (80, 24)
-    large.type("x")
-    wait_for(lambda: (held.info()["cols"], held.info()["rows"]) == (120, 40))
+@pytest.mark.parametrize("how", ["leaves", "is closed"])
+def test_R16_T23_the_smallest_window_goes(lab, how):
+    held = hold(lab, (80, 24))
+    large, middle = attach(held, size=(120, 40)), attach(held, size=(100, 50))
+    assert size_of(held) == (80, 24)
+    held.first.say("leave") if how == "leaves" else held.first.close()
+    wait_for(lambda: size_of(held) == (100, 40))
+    lab.wait_agent("drawn", pid=held.pid)
+    wait_for(lambda: (lab.agent_log(held.pid, "drawn")[-1]["cols"], lab.agent_log(held.pid, "drawn")[-1]["rows"]) == (100, 40))
+    middle.close()
+    wait_for(lambda: size_of(held) == (120, 40))
+    large.close()
+    stays(lambda: size_of(held) == (120, 40), 0.2)
 
 
 @pytest.mark.parametrize("windows", [0, 1, 3])

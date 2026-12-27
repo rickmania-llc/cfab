@@ -163,7 +163,11 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 
 - `role`: `drive` shows and types; `watch` shows only, never gets control and is never asked anything; `control` gets no
   output and sends commands. `history`: the window wants the kept output before the picture. `any_size`: the window can
-  draw a screen larger than itself, so it is never parked. A `control` connection needs no size.
+  draw a screen larger than itself, so it never limits the session's size and is never parked. A `control` connection
+  needs no size.
+- **The session's size** is the largest that every `drive` window can show: the fewest columns and the fewest rows
+  among them, whoever types. It is worked out again when such a window comes, goes or changes its size, and it stays
+  when the last one goes. A `watch` window does not count, and is parked while it is smaller than the session.
 - **Versions.** Both sides use the lower of the two `proto` numbers, when it is not below either `min_proto`. Otherwise
   the helper sends `refuse`. A new message, field or entry in `features` does not raise `proto`; only a change an older
   side would misread does. `min_proto` stays 1 as long as a session started by such a version can still be running.
@@ -189,7 +193,7 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 | `welcome` | helper | the connection is open |
 | `refuse` | helper | there is no common protocol; the connection ends |
 | `size` | helper | the session's size changed |
-| `parked` | helper | this window is too small for the session, whose size is in `cols` and `rows` |
+| `parked` | helper | this window is too small for the session, whose size is in `cols` and `rows`. Helpers of 1.0.1 also send it to `drive` windows |
 | `unparked` | helper | it fits again |
 | `status` | helper | the status changed; `status` as in the record |
 | `windows` | helper | `open` and `last_input_at`; at most once a second |

@@ -254,10 +254,13 @@ def test_R13_T14_one_row(lab):
 
 
 def test_R13_T15_opening_takes_control(lab):
-    _first, live = begin(lab)
-    second = open_it(lab, live, cols=120, rows=40)
-    second.wait_text("[120x40]")
-    assert drawn(lab, live)[-1] == (120, 40)
+    held = lab.hold()
+    held.first.type("later 0.7 raw " + b"\x1b]4;1;?\x1b\\".hex() + "\r")
+    lab.wait_agent("later", pid=held.pid)
+    second = held.window(size=(120, 40))
+    second.message("ask")
+    held.first.quiet()
+    assert held.first.named("ask") == []
 
 
 def test_R13_T16_enter_in_the_list(lab):
