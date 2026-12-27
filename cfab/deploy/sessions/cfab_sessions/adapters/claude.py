@@ -5,10 +5,13 @@ from __future__ import annotations
 import glob
 import json
 import os
-from typing import Mapping, Optional
+import re
+from typing import Iterator, Mapping, Optional, Sequence
 
 from .. import procs
 from ._base import MODEL, SWITCH, WORD, Adapter
+
+CONVERSATION = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
 
 class Claude(Adapter):
@@ -42,8 +45,20 @@ class Claude(Adapter):
         return json.dumps({"decision": "block", "reason": text, "hookSpecificOutput": {
             "hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}})
 
+    def resumes(self, argv: Sequence[str], environ: Optional[Mapping[str, str]] = None) -> Optional[str]:
+        """Only an ID names a conversation for good; a name counts while a running session has it, a search never."""
+        given = super().resumes(argv, environ)
+        if given is None or CONVERSATION.fullmatch(given):
+            return given
+        named = {each["sessionId"] for each in self._running(environ) if each.get("name") == given}
+        return named.pop() if len(named) == 1 else None
+
     def open_elsewhere(self, conversation: str, environ: Optional[Mapping[str, str]] = None) -> Optional[dict]:
-        """The process that has the conversation open, by the files the agent keeps of its running sessions."""
+        found = next((each for each in self._running(environ) if each["sessionId"] == conversation), None)
+        return {"pid": found["pid"]} if found else None
+
+    def _running(self, environ: Optional[Mapping[str, str]]) -> Iterator[dict]:
+        """The files the agent keeps of its sessions, without those of a process that is gone."""
         env = os.environ if environ is None else environ
         root = env.get("CLAUDE_CONFIG_DIR") or os.path.join(env.get("HOME", ""), ".claude")
         for path in sorted(glob.glob(os.path.join(glob.escape(root), "sessions", "*.json"))):
@@ -52,13 +67,13 @@ class Claude(Adapter):
                     found = json.load(handle)
             except (OSError, ValueError, RecursionError):
                 continue
-            if not isinstance(found, dict) or found.get("sessionId") != conversation:
+            if not isinstance(found, dict) or not isinstance(found.get("sessionId"), str):
                 continue
-            pid = found.get("pid")
-            who = procs.identity(pid) if isinstance(pid, int) and pid > 0 else None
-            if procs.alive(who):
-                return {"pid": pid}
-        return None
+            pid, start = found.get("pid"), found.get("procStart")
+            # A crash leaves the file behind, and another process may have the number by now.
+            if (type(pid) is int and pid > 0 and self.is_agent(pid) and procs.alive(procs.identity(pid))
+                    and (start is None or str(start) == str(procs.start_time(pid)))):
+                yield found
 
 
 adapter = Claude()

@@ -19,6 +19,8 @@ from tests.test_sessions_r12_list import listed
 from tests.test_sessions_r13_open import begin, open_it
 from tests.test_sessions_r18_end import stored
 
+CONVERSATION = "0d9b2c4e-1f3a-4b5c-8d7e-9f0a1b2c3d4e"
+
 
 @pytest.fixture
 def lab(session_lab):
@@ -211,13 +213,9 @@ def test_R20_T12_open_in_another_session(lab, held):
 
 def test_R20_T13_open_outside(lab):
     record = an_ended(lab)
-    stand_in = lab.popen(["sleep", "60"])
-    folder = lab.home / ".claude/sessions"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "x.json").write_text(json.dumps({"pid": stand_in.pid, "sessionId": "c-1"}))
-    refused(lab, record, f"process {stand_in.pid}")
+    outside = direct(lab, "claude", *known(lab))
+    refused(lab, record, f"process {outside.process.pid}")
     assert claim_is_free(lab)
-    stand_in.kill()
 
 
 def test_R20_T14_two_at_once(lab):
@@ -252,7 +250,7 @@ def test_R20_T16_the_agent_does_not_find_it(lab):
     assert after["earlier_runs"] == [{"started_at": record["started_at"], "ended": record["ended"]}]
 
 
-@pytest.mark.parametrize("program, option, name", [("claude", "--resume", "c-1"), ("agy", "--conversation", "c-2")])
+@pytest.mark.parametrize("program, option, name", [("claude", "--resume", CONVERSATION), ("agy", "--conversation", "c-2")])
 def test_R20_T17_typed_by_hand(lab, program, option, name):
     _first, live = begin(lab, program, *known(lab, name, program))
     second = lab.start(program, option, name)
@@ -265,9 +263,9 @@ def test_R20_T17_typed_by_hand(lab, program, option, name):
 
 
 def test_typed_by_hand_for_a_session_without_a_record(lab):
-    lab.start("claude", *known(lab))
+    lab.start("claude", *known(lab, CONVERSATION))
     lab.wait_agent("ready")
-    second = lab.start("claude", "--resume", "c-1")
+    second = lab.start("claude", "--resume", CONVERSATION)
     second.wait_text("[100x30]")
     assert "is open in claude: store-ops" in second.output.decode() and len(lab.agent_pids()) == 1
 
@@ -285,6 +283,15 @@ def test_R20_T18_R20_T19_a_session_of_its_own(lab, arguments, first):
     assert argv_of(lab, pid) == arguments and len(lab.sessions()) == count + 1
     if first:
         assert lab.records()[0]["windows"]["open"] == 1
+
+
+def test_words_to_search_by_name_no_conversation(lab):
+    begin(lab, "claude", *known(lab))
+    known(lab, "store")
+    before = {live["id"] for live in lab.sessions()}
+    lab.start("claude", "--resume", "store")
+    live = wait_for(lambda: next((each for each in lab.sessions() if each["id"] not in before), None))
+    assert live["conversation"] is None
 
 
 def test_R20_T20_a_start_with_a_known_record(lab):

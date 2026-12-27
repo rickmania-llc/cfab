@@ -221,7 +221,7 @@ def start(arguments: list[str]) -> int:
     if env.get("CFAB_SESSION_ID") and ancestry.held_above(here):
         return run_directly(program, given, env)
     job = {"agent": adapter.name, "program": path, "argv": [program, *adapter.held_argv(given, env)],
-           "conversation": adapter.resumes(given), "start_options": adapter.kept_options(given, env),
+           "conversation": adapter.resumes(given, env), "start_options": adapter.kept_options(given, env),
            "register": register}
     terminal = Terminal()
     held = job["conversation"] and _held_with(here, adapter.name, job["conversation"])

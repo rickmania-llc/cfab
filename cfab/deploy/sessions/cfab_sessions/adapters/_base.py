@@ -83,7 +83,7 @@ class Adapter:
     def resume_argv(self, conversation: str, options: Optional[Mapping] = None) -> list[str]:
         return [*(options or {}).get("args", []), self.resume_options[0], conversation]
 
-    def resumes(self, argv: Sequence[str]) -> Optional[str]:
+    def resumes(self, argv: Sequence[str], environ: Optional[Mapping[str, str]] = None) -> Optional[str]:
         """The conversation a start line continues; a start that copies one continues none."""
         found = None
         for option, value in self._tokens(argv):

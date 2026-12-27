@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from cfab_cli.sessionlib import adapters
+from cfab_cli.sessionlib import adapters, procs
 from cfab_cli.sessionlib.adapters import _base
 from tests.session_lab import FAKE_AGENTS, SESSIONS_DIR, wait_for
 
@@ -36,6 +36,7 @@ KEPT = {
     "agy": {"--dangerously-skip-permissions": None, "--sandbox": None, "--mode": "plan", "--model": "neon",
             "--effort": "high"},
 }
+CONVERSATION, OTHER = "0d9b2c4e-1f3a-4b5c-8d7e-9f0a1b2c3d4e", "1d9b2c4e-1f3a-4b5c-8d7e-9f0a1b2c3d4e"
 VARIABLE = "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
 
 
@@ -146,19 +147,19 @@ def test_R21_T12_a_server_start_is_no_session():
 
 @EVERY
 def test_R21_T13_resume_line(adapter):
-    argv = adapter.resume_argv("c-1", {"args": ["--model", "opus"], "env": {}})
+    argv = adapter.resume_argv(CONVERSATION, {"args": ["--model", "opus"], "env": {}})
     option = {"claude": "--resume", "agy": "--conversation", "quill": "--continue-with"}[adapter.name]
-    assert argv[argv.index(option) + 1] == "c-1"
+    assert argv[argv.index(option) + 1] == CONVERSATION
     assert argv[argv.index("--model") + 1] == "opus"
-    assert adapter.resumes(argv) == "c-1"
+    assert adapter.resumes(argv) == CONVERSATION
     assert adapter.is_session(argv)
 
 
 @REAL
 def test_R21_T14_ways_to_ask_for_a_conversation(adapter):
-    for argv in (["--resume", "c-1"], ["--resume=c-1"], ["-r", "c-1"]):
-        assert adapter.resumes(argv) == "c-1"
-    assert AGY.resumes(["--conversation", "c-1"]) == "c-1"
+    for argv in (["--resume", CONVERSATION], [f"--resume={CONVERSATION}"], ["-r", CONVERSATION]):
+        assert adapter.resumes(argv) == CONVERSATION
+    assert AGY.resumes(["--conversation", CONVERSATION]) == CONVERSATION
 
 
 @REAL
@@ -168,7 +169,17 @@ def test_R21_T15_no_conversation_asked_for(adapter):
 
 
 def test_R21_T15_a_copy_continues_no_conversation():
-    assert CLAUDE.resumes(["--resume", "c-1", "--fork-session"]) is None
+    assert CLAUDE.resumes(["--resume", CONVERSATION, "--fork-session"]) is None
+
+
+def test_claude_continues_what_it_was_given_words_for_only_when_a_running_session_has_that_name(open_files, direct):
+    env, pid = open_files.env, direct("claude").pid
+    assert CLAUDE.resumes(["--resume", "planner"], env) is None
+    open_files("1.json", json.dumps({"sessionId": CONVERSATION, "pid": pid, "name": "planner"}))
+    assert CLAUDE.resumes(["--resume", "planner"], env) == CONVERSATION
+    assert CLAUDE.resumes(["--resume", "plan"], env) is None
+    open_files("2.json", json.dumps({"sessionId": OTHER, "pid": direct("claude").pid, "name": "planner"}))
+    assert CLAUDE.resumes(["--resume", "planner"], env) is None
 
 
 @REAL
@@ -295,10 +306,20 @@ def open_files(tmp_path):
     return write
 
 
-def test_R21_T27_a_conversation_open_elsewhere(open_files):
-    open_files("1.json", json.dumps({"sessionId": "c-1", "pid": os.getpid()}))
-    assert CLAUDE.open_elsewhere("c-1", open_files.env) == {"pid": os.getpid()}
+@pytest.mark.parametrize("form", [None, str, int])
+def test_R21_T27_a_conversation_open_elsewhere(open_files, direct, form):
+    pid = direct("claude").pid
+    start = {} if form is None else {"procStart": form(procs.start_time(pid))}
+    open_files("1.json", json.dumps({"sessionId": "c-1", "pid": pid, **start}))
+    assert CLAUDE.open_elsewhere("c-1", open_files.env) == {"pid": pid}
     assert CLAUDE.open_elsewhere("c-2", open_files.env) is None
+
+
+def test_a_file_whose_process_number_went_to_another_process(open_files, direct):
+    open_files("1.json", json.dumps({"sessionId": "c-1", "pid": os.getpid()}))
+    pid = direct("claude").pid
+    open_files("2.json", json.dumps({"sessionId": "c-1", "pid": pid, "procStart": str(procs.start_time(pid) - 1)}))
+    assert CLAUDE.open_elsewhere("c-1", open_files.env) is None
 
 
 def test_R21_T28_not_open_without_a_live_process(open_files):
