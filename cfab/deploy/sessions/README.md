@@ -176,7 +176,7 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 | `hello` | window | the opening; also sent by a `control` connection |
 | `size` | window | its size, `cols`, `rows` and `px`; also after a resize |
 | `facts` | window | `facts` about its terminal (below); `complete` when no more will come |
-| `focus` | window | its terminal gained or lost focus |
+| `focus` | window | its terminal gained or lost focus: `focus` is true or false |
 | `pause` | window | stop sending output: something else is on its screen |
 | `resume` | window | draw again |
 | `take_control` | window | take control without any input |
