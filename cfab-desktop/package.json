@@ -20,7 +20,9 @@
     "harness:agent-launch": "tsx scripts/run-agent-launch-contract.ts",
     "harness:git": "tsx scripts/run-git-harness.ts",
     "harness:system": "tsx scripts/run-system-harness.ts",
-    "harness:roadmap": "tsx scripts/run-roadmap-harness.ts"
+    "harness:roadmap": "tsx scripts/run-roadmap-harness.ts",
+    "harness:sessions": "tsx scripts/run-sessions-harness.ts",
+    "harness:bots": "tsx scripts/run-bots-harness.ts"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",

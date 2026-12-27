@@ -1,9 +1,9 @@
 // The session types every new-session menu offers. A separate leaf module, so the Command Center can import them
 // without pulling useOpenTerminal's workbench code into its bundle.
-import type { InitialIntent, SessionAgentType } from '../../shared/ipc'
+import type { InitialIntent, WorkflowName } from '../../shared/ipc'
 
 export interface TerminalSpawnOption {
-  agentType: SessionAgentType
+  agentType: WorkflowName | 'shell'
   label: string
   intent?: InitialIntent
 }

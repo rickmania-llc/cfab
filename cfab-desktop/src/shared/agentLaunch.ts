@@ -90,7 +90,7 @@ export function legacyInitialIntent(agentType: NonShellAgentType, stagedCommand?
 }
 
 export function formatSessionLabel(info: {
-  agentType: NonShellAgentType | 'shell'
+  agentType: string
   attachment?: AgentLaunchAttachment
   launchMetadata?: Pick<AgentLaunchMetadata, 'client'>
 }): string {

@@ -16,6 +16,7 @@ import {
   cloneAgentChoices,
   isAgentClient,
   isClientEnabled,
+  isWorkflowName,
   LAUNCH_REQUEST_CLOSED,
   legacyInitialIntent,
   validateAgentRoleIntent
@@ -248,7 +249,8 @@ export class AgentLaunchCoordinator {
     }
     const original = (await this.deps.sessionRegistry.list()).find((session) => session.id === source.sessionId)
     if (!original) throw new Error('Restart source session no longer exists')
-    if (original.agentType === 'shell') throw new Error('Shell Restart does not use agent launch preparation')
+    if (original.hold !== 'app') throw new Error('Only an agent that the app holds can be restarted')
+    if (!isWorkflowName(original.agentType)) throw new Error('Shell Restart does not use agent launch preparation')
     const metadata = original.launchMetadata
     const intent = metadata?.initialIntent ?? legacyInitialIntent(original.agentType, original.stagedCommand)
     return {

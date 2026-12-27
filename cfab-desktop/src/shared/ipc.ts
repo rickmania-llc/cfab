@@ -48,6 +48,7 @@ import type {
 import type { EntityRef } from './entity'
 import {
   DEFAULT_AGENT_LAUNCH_SETTINGS,
+  type AgentClient,
   type AgentCapabilityResponse,
   type AgentLaunchCommitArgs,
   type AgentLaunchCommitResult,
@@ -305,8 +306,29 @@ export interface StoreApi {
 
 export type { CliApi } from './types/cli'
 
-/** What kind of process a session runs. */
-export type SessionAgentType = 'planner' | 'knowledge' | 'factory' | 'review' | 'shell'
+export type BotJob = 'planner' | 'knowledge' | 'index' | 'factory' | 'review'
+export type BotLook = 'working' | 'waiting' | 'resting' | 'stopped' | 'ended' | 'not-connected'
+/** Why a bot needs the user. */
+export type BotNeed = 'permission' | 'question' | 'auth' | 'stopped-turn' | 'quiet' | 'stopped-unexpectedly'
+/** Who keeps the session running; `none` for one that was started without the helper and is not connected. */
+export type SessionHold = 'helper' | 'app' | 'none'
+
+/** The work a bot is linked to. */
+export interface BotLink {
+  kind: 'epic' | 'feature' | 'roadmap' | 'project' | 'run'
+  epic?: string
+  feature?: string
+  roadmap?: string
+  project?: string
+  runId?: string
+  title: string | null
+  epicTitle: string | null
+  /** The work is in the store the app shows. */
+  here: boolean
+}
+
+/** What kind of process a session runs; `agent` has no job yet. */
+export type SessionAgentType = BotJob | 'agent' | 'shell'
 
 /** The kind of store entity a session may be attached to. */
 export type SessionAttachmentType = 'epic' | 'quest' | 'feature' | 'project' | 'roadmap'
@@ -320,7 +342,7 @@ export interface SessionAttachment {
   ref: string
 }
 
-export type SessionState = 'running' | 'waiting-for-input' | 'idle' | 'exited'
+export type SessionState = 'running' | 'waiting-for-input' | 'idle' | 'exited' | 'not-connected'
 
 /** Extra data of a state change: the prompt when waiting, the exit code when exited, or an error. */
 export interface SessionStateMeta {
@@ -353,6 +375,46 @@ export interface SessionInfo {
   defaultsSave?: import('./agentLaunch').DefaultsSaveResult
   /** Recoverable problems found after the process had started. */
   launchWarnings?: string[]
+  /** What every screen calls it. */
+  name: string
+  hold: SessionHold
+  client?: AgentClient
+  job: BotJob | null
+  look: BotLook
+  need: BotNeed | null
+  /** The time the look counts from. */
+  since: number
+  statusFrom: 'agent' | 'screen' | 'none' | 'app'
+  /** The agent's own word for its status. */
+  report?: string | null
+  link?: BotLink
+  /** How many windows outside this app show it. */
+  openElsewhere: number
+  /** Never changes for a bot: its place in the strip. */
+  place: number
+  /** The IDs of other running bots with the same conversation. */
+  sameConversation: string[]
+  /** The name it goes back to when the one given in CFAB is taken away; null when it has none. */
+  nameWithout: string | null
+  run?: BotRun
+  ended?: BotEnd
+  canReopen: boolean
+}
+
+export interface BotRun {
+  id: string
+  paused: boolean
+  done: number
+  total: number
+  steps: { key: string; tone: string; note?: string }[]
+}
+
+export interface BotEnd {
+  at: number
+  how: 'ended' | 'unexpected'
+  cause: string
+  exitCode: number | null
+  signal: string | null
 }
 
 export interface SessionLaunchStatePayload {

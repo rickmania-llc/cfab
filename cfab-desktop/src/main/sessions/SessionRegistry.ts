@@ -7,16 +7,20 @@ import { homedir } from 'node:os'
 import type { IPty } from 'node-pty'
 import type { WebContents } from 'electron'
 import type {
+  AgentClient,
   AgentLaunchStartupState,
   Settings,
   SessionInfo,
   AgentLaunchMetadata,
+  SessionAgentType,
+  SessionAttachment,
   SessionSpawnArgs,
   SessionState,
   SessionStateMeta,
   SessionViewRole
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
+import { folderName, makeName } from '../../shared/bots/botText'
 import { spawnSessionPty } from './spawn'
 import { ScrollbackRing } from './scrollback'
 import { SessionSinkManager } from './sinks'
@@ -125,6 +129,13 @@ async function resolveDefaultCwd(defaultCwd: string | null): Promise<string | nu
   }
 }
 
+/** The name CFAB makes for a session of the app; a shell has the one of its folder. */
+function madeName(agentType: SessionAgentType, client: AgentClient | undefined, attachment: SessionAttachment | undefined, cwd: string): string {
+  if (agentType === 'shell') return folderName(cwd)
+  const link = attachment ? { [attachment.type]: attachment.ref.split('/').pop() } : null
+  return makeName({ job: agentType === 'agent' ? null : agentType, agent: client ?? null, link, folder: cwd })
+}
+
 export class SessionRegistry {
   private readonly deps: SessionRegistryDeps
   private readonly sessions = new Map<string, SessionRecord>()
@@ -176,12 +187,27 @@ export class SessionRegistry {
       snapshotRing: () => ring.snapshot()
     })
 
+    const startedAt = Date.now()
+    const client = args.launchMetadata?.client
     const info: SessionInfo = {
       id,
+      name: madeName(args.agentType, client, args.attachment, cwd),
+      hold: 'app',
+      client,
+      job: args.agentType === 'shell' || args.agentType === 'agent' ? null : args.agentType,
+      look: 'working',
+      need: null,
+      since: startedAt,
+      statusFrom: 'app',
+      openElsewhere: 0,
+      place: startedAt,
+      sameConversation: [],
+      nameWithout: null,
+      canReopen: false,
       agentType: args.agentType,
       attachment: args.attachment,
       cwd,
-      spawnedAt: Date.now(),
+      spawnedAt: startedAt,
       state: 'running',
       stagedCommand: args.stagedCommand,
       epicSlug: deriveEpicSlug(args.attachment),
@@ -194,6 +220,7 @@ export class SessionRegistry {
     const stateDetector = new SessionStateDetector({
       getThresholds: async () => (await this.deps.getSettings()).waitingDetectionThresholds,
       onTransition: (state, meta) => {
+        if (state !== info.state) info.since = Date.now()
         info.state = state
         sinkManager.broadcastState({ id, state, meta })
         this.deps.onSessionState?.(info, state, meta)

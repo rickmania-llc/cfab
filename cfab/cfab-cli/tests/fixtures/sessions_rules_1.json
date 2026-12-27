@@ -1,0 +1,116 @@
+{
+  "about": "Rules that the runtime (Python) and the desktop app (TypeScript) both follow, written by hand from cfab/deploy/sessions/README.md. $T is a temporary folder, $UID the user's number.",
+  "places": [
+    {"case": "every variable set", "env": {"HOME": "$T/h", "XDG_STATE_HOME": "$T/s", "XDG_DATA_HOME": "$T/d", "XDG_CONFIG_HOME": "$T/c", "XDG_RUNTIME_DIR": "$T/r"},
+     "folders": {"$T/r": "0700"},
+     "answer": {"data": "$T/d/cfab/sessions", "state": "$T/s/cfab/sessions", "runtime": "$T/r/cfab/sessions", "config": "$T/c/cfab"}},
+    {"case": "nothing but the home", "env": {"HOME": "$T/h"}, "folders": {},
+     "answer": {"data": "$T/h/.local/share/cfab/sessions", "state": "$T/h/.local/state/cfab/sessions", "runtime": "$T/h/.local/state/cfab/sessions/live", "config": "$T/h/.config/cfab"}},
+    {"case": "empty is unset", "env": {"HOME": "$T/h", "XDG_STATE_HOME": "", "XDG_DATA_HOME": "", "XDG_CONFIG_HOME": "", "XDG_RUNTIME_DIR": ""}, "folders": {},
+     "answer": {"data": "$T/h/.local/share/cfab/sessions", "state": "$T/h/.local/state/cfab/sessions", "runtime": "$T/h/.local/state/cfab/sessions/live", "config": "$T/h/.config/cfab"}},
+    {"case": "a runtime folder open to others gives way to the system's", "env": {"HOME": "$T/h", "XDG_RUNTIME_DIR": "$T/r"},
+     "folders": {"$T/r": "0755", "$T/system/$UID": "0700"},
+     "answer": {"data": "$T/h/.local/share/cfab/sessions", "state": "$T/h/.local/state/cfab/sessions", "runtime": "$T/system/$UID/cfab/sessions", "config": "$T/h/.config/cfab"}},
+    {"case": "a missing runtime folder, and a system's folder open to others", "env": {"HOME": "$T/h", "XDG_RUNTIME_DIR": "$T/missing"},
+     "folders": {"$T/system/$UID": "0750"},
+     "answer": {"data": "$T/h/.local/share/cfab/sessions", "state": "$T/h/.local/state/cfab/sessions", "runtime": "$T/h/.local/state/cfab/sessions/live", "config": "$T/h/.config/cfab"}}
+  ],
+  "privacy": [
+    {"case": "private", "is": "folder", "mode": "0700", "answer": null},
+    {"case": "missing", "is": "missing", "answer": null},
+    {"case": "readable by the group", "is": "folder", "mode": "0750", "answer": "is open to other users"},
+    {"case": "readable by all", "is": "folder", "mode": "0705", "answer": "is open to other users"},
+    {"case": "a file", "is": "file", "mode": "0600", "answer": "is not a directory"},
+    {"case": "a link to a private folder", "is": "link", "answer": "is a symbolic link"},
+    {"case": "another user's", "is": "folder", "mode": "0700", "other_user": true, "answer": "belongs to another user"}
+  ],
+  "alive": {
+    "boot": "boot-a",
+    "processes": {
+      "4240": "4240 (python3) S 1 4240 4240 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 987650 0",
+      "4242": "4242 (claude) S 4240 4242 4242 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 987654 0",
+      "4250": "4250 (claude) Z 1 4250 4250 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 987654 0",
+      "4251": "4251 (claude) X 1 4251 4251 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 987654 0",
+      "77": "77 (a) S 1 (b) S 70 77 77 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 500 0"
+    },
+    "cases": [
+      {"who": {"pid": 4242, "start": 987654, "boot": "boot-a"}, "answer": true},
+      {"who": {"pid": 77, "start": 500, "boot": "boot-a"}, "answer": true},
+      {"who": {"pid": 4242, "start": 987653, "boot": "boot-a"}, "answer": false},
+      {"who": {"pid": 4242, "start": 987654, "boot": "boot-b"}, "answer": false},
+      {"who": {"pid": 4250, "start": 987654, "boot": "boot-a"}, "answer": false},
+      {"who": {"pid": 4251, "start": 987654, "boot": "boot-a"}, "answer": false},
+      {"who": {"pid": 9999, "start": 987654, "boot": "boot-a"}, "answer": false},
+      {"who": {"pid": 0, "start": 987654, "boot": "boot-a"}, "answer": false},
+      {"who": {"pid": -1, "start": 987654, "boot": "boot-a"}, "answer": false},
+      {"who": {"pid": "4242", "start": 987654, "boot": "boot-a"}, "answer": false},
+      {"who": {"start": 987654, "boot": "boot-a"}, "answer": false},
+      {"who": null, "answer": false}
+    ],
+    "records": [
+      {"case": "held, only its helper runs", "record": {"id": "3f9a1c0b7d2e4f68", "connection": "held", "helper": {"pid": 4240, "start": 987650}, "agent": {"pid": 4250, "start": 987654, "boot": "boot-a"}}, "answer": true},
+      {"case": "not connected, its agent is gone", "record": {"id": "3f9a1c0b7d2e4f68", "connection": "not_connected", "helper": null, "agent": {"pid": 4250, "start": 987654, "boot": "boot-a"}}, "answer": false},
+      {"case": "not connected, its agent runs", "record": {"id": "3f9a1c0b7d2e4f68", "connection": "not_connected", "helper": null, "agent": {"pid": 4242, "start": 987654, "boot": "boot-a"}}, "answer": true},
+      {"case": "ended, whatever runs", "record": {"id": "3f9a1c0b7d2e4f68", "connection": "held", "helper": {"pid": 4240, "start": 987650}, "agent": {"boot": "boot-a"}, "ended": {"at": "2026-12-26T10:00:00Z"}}, "answer": false}
+    ]
+  },
+  "records": [
+    {"case": "only an ID", "text": "{\"record_version\": 1, \"id\": \"3f9a1c0b7d2e4f68\"}", "answer": {"id": "3f9a1c0b7d2e4f68"}},
+    {"case": "an unknown key", "text": "{\"record_version\": 1, \"id\": \"3f9a1c0b7d2e4f68\", \"future_key\": {\"a\": 1}}", "answer": {"id": "3f9a1c0b7d2e4f68"}},
+    {"case": "null at a checked place", "text": "{\"record_version\": 1, \"id\": \"3f9a1c0b7d2e4f68\", \"link\": null, \"status\": null}", "answer": {"id": "3f9a1c0b7d2e4f68"}},
+    {"case": "a wrong kind", "text": "{\"record_version\": 1, \"id\": \"3f9a1c0b7d2e4f68\", \"status\": {\"state\": 3}}", "answer": null},
+    {"case": "a list for an object", "text": "{\"record_version\": 1, \"id\": \"3f9a1c0b7d2e4f68\", \"agent\": []}", "answer": null},
+    {"case": "a wrong kind in a later version", "text": "{\"record_version\": 2, \"id\": \"3f9a1c0b7d2e4f68\", \"name\": \"Alerts planner\", \"status\": {\"state\": 3, \"kind\": \"question\"}}", "answer": {"id": "3f9a1c0b7d2e4f68", "name": "Alerts planner", "status": {"kind": "question"}}},
+    {"case": "a wrong kind without a version", "text": "{\"id\": \"3f9a1c0b7d2e4f68\", \"link\": \"x\", \"name\": \"Alerts planner\"}", "answer": {"id": "3f9a1c0b7d2e4f68", "name": "Alerts planner"}},
+    {"case": "another ID inside", "text": "{\"record_version\": 1, \"id\": \"2222222222222222\"}", "answer": null},
+    {"case": "empty", "text": "", "answer": null},
+    {"case": "cut", "text": "{\"id\": ", "answer": null},
+    {"case": "a list", "text": "[1, 2]", "answer": null},
+    {"case": "null", "text": "null", "answer": null}
+  ],
+  "typed": [
+    {"case": "letters", "input": "hello\r", "answer": [["key", "hello\r"]]},
+    {"case": "letters beyond ASCII", "input": "\u00c3\u00a4", "answer": [["key", "\u00c3\u00a4"]]},
+    {"case": "an arrow key between letters", "input": "a\u001b[Ab", "answer": [["key", "a\u001b[Ab"]]},
+    {"case": "a function key and Alt with a letter", "input": "\u001bOP\u001bx", "answer": [["key", "\u001bOP\u001bx"]]},
+    {"case": "the shortcut of the terminal is a key", "input": "\u001c", "answer": [["key", "\u001c"]]},
+    {"case": "a paste with something like a sequence in it", "input": "\u001b[200~one\u001b[Itwo\u001b[201~", "answer": [["key", "\u001b[200~one\u001b[Itwo\u001b[201~"]]},
+    {"case": "gained and lost focus", "input": "\u001b[I\u001b[O", "answer": [["focus", "\u001b[I"], ["focus", "\u001b[O"]]},
+    {"case": "a mouse button", "input": "\u001b[<0;10;5M\u001b[<0;10;5m", "answer": [["key", "\u001b[<0;10;5M\u001b[<0;10;5m"]]},
+    {"case": "mouse movement", "input": "\u001b[<35;10;5M", "answer": [["passive", "\u001b[<35;10;5M"]]},
+    {"case": "the wheel", "input": "\u001b[<64;10;5M\u001b[<65;10;5M", "answer": [["passive", "\u001b[<64;10;5M"], ["passive", "\u001b[<65;10;5M"]]},
+    {"case": "the wheel in the oldest form", "input": "\u001b[M`!!", "answer": [["passive", "\u001b[M`!!"]]},
+    {"case": "a button in the oldest form", "input": "\u001b[M !!", "answer": [["key", "\u001b[M !!"]]},
+    {"case": "a change of light and dark", "input": "\u001b[?997;1n", "answer": [["passive", "\u001b[?997;1n"]]},
+    {"case": "the answer to an open question", "input": "\u001b[3;1R", "expected": ["cursor"], "answer": [["reply", "\u001b[3;1R", "cursor"]]},
+    {"case": "a colour of the palette that was asked for", "input": "\u001b]4;1;rgb:ff/00/00\u001b\\", "expected": ["palette"], "answer": [["reply", "\u001b]4;1;rgb:ff/00/00\u001b\\", "palette"]]},
+    {"case": "answers nobody asked for", "input": "\u001b[?62;22c\u001b]11;rgb:1e1e/1e1e/2e2e\u0007\u001b[?2026;2$y", "answer": []},
+    {"case": "keys around an answer nobody asked for", "input": "a\u001b[?1u\u001b[?62cb", "answer": [["key", "ab"]]}
+  ],
+  "facts": [
+    {"case": "what the app's terminal answers", "replies": [["background", "\u001b]11;rgb:1e1e/1e1e/2e2e\u001b\\"], ["foreground", "\u001b]10;rgb:cdcd/d6d6/f4f4\u001b\\"], ["mode", "\u001b[?2004;2$y"], ["mode", "\u001b[?2026;1$y"], ["mode", "\u001b[?2031;0$y"], ["secondary", "\u001b[>0;276;0c"], ["attributes", "\u001b[?1;2c"]],
+     "answer": {"background": "\u001b]11;rgb:1e1e/1e1e/2e2e\u001b\\", "foreground": "\u001b]10;rgb:cdcd/d6d6/f4f4\u001b\\", "modes": [2004, 2026], "secondary": "\u001b[>0;276;0c", "attributes": "\u001b[?1;2c"}, "complete": true},
+    {"case": "a terminal that knows the keyboard protocol and status reports", "replies": [["keyboard", "\u001b[?0u"], ["status", "\u001b]7501;?:states=idle\u001b\\"]],
+     "answer": {"keyboard": true, "status": true}, "complete": false}
+  ],
+  "ends": [
+    {"end": {"how": "ended", "cause": "exit", "exit_code": 0, "signal": null}, "runtime": "ended", "app": "you left the agent"},
+    {"end": {"how": "ended", "cause": "end", "exit_code": null, "signal": null}, "runtime": "ended on request", "app": "you ended it"},
+    {"end": {"how": "unexpected", "cause": "computer_stopped", "exit_code": null, "signal": null}, "runtime": "unexpected: the computer stopped", "app": "the computer shut down"},
+    {"end": {"how": "unexpected", "cause": "helper_gone", "exit_code": null, "signal": null}, "runtime": "unexpected: its helper stopped", "app": "its helper stopped"},
+    {"end": {"how": "unexpected", "cause": "crash", "exit_code": 1, "signal": null}, "runtime": "unexpected: it stopped with code 1", "app": "it stopped with code 1"},
+    {"end": {"how": "unexpected", "cause": "signal", "exit_code": null, "signal": "SIGKILL"}, "runtime": "unexpected: it was stopped by SIGKILL", "app": "it was stopped by SIGKILL"},
+    {"end": {"how": "unexpected", "cause": "gone", "exit_code": null, "signal": null}, "runtime": "unexpected: it is gone; CFAB did not see how", "app": "it is gone; CFAB did not see how"}
+  ],
+  "names": [
+    {"record": {"type": "planner", "agent": {"name": "claude"}, "folder": "/w/storefront", "link": {"kind": "feature", "epic": "store-ops", "feature": "stock-alerts"}}, "answer": "planner: stock-alerts"},
+    {"record": {"type": "planner", "agent": {"name": "claude"}, "folder": "/w/storefront", "link": {"kind": "roadmap", "epic": "store-ops", "roadmap": "launch"}}, "answer": "planner: launch"},
+    {"record": {"type": "planner", "agent": {"name": "agy"}, "folder": "/w/storefront", "link": {"kind": "epic", "epic": "store-ops"}}, "answer": "planner: store-ops"},
+    {"record": {"type": "knowledge", "agent": {"name": "agy"}, "folder": "/w/storefront", "link": {"kind": "project", "project": "storefront"}}, "answer": "knowledge: storefront"},
+    {"record": {"type": null, "agent": {"name": "claude"}, "folder": "/w/storefront/", "link": null}, "answer": "claude: storefront"},
+    {"record": {"type": "factory", "agent": {"name": "claude"}, "folder": "/w/storefront", "link": {"kind": "run", "run_id": "0a1b2c3d4e5f"}}, "answer": "factory: 0a1b2c3d"},
+    {"record": {"type": "factory", "agent": {"name": "claude"}, "folder": "/w/storefront", "link": {"kind": "run", "run_id": "0a1b2c3d4e5f", "epic": "store-ops", "feature": "stock-alerts"}}, "answer": "factory: stock-alerts"},
+    {"record": {"type": null, "agent": {"name": "claude"}, "folder": "/", "link": null}, "answer": "claude: /"},
+    {"record": {"type": null, "agent": null, "folder": "/w/storefront", "link": null}, "answer": "session: storefront"}
+  ]
+}

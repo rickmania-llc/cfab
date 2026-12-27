@@ -1,0 +1,190 @@
+// Every text about bots. Time, time zone and home folder are passed in, so the words are the same everywhere.
+
+import type { BotLink, BotLook, BotNeed, SessionInfo } from '../ipc'
+
+const SECOND = 1000
+const MINUTE = 60 * SECOND
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+
+function days(count: number): string {
+  return count === 1 ? '1 day' : `${count} days`
+}
+
+export function duration(ms: number): string {
+  const length = Math.max(0, ms)
+  if (length < MINUTE) return `${Math.floor(length / SECOND)} s`
+  if (length < HOUR) return `${Math.floor(length / MINUTE)} min`
+  return length < DAY ? `${Math.floor(length / HOUR)} h` : days(Math.floor(length / DAY))
+}
+
+/** With the next smaller unit, unless there is nothing of it. */
+export function longDuration(ms: number): string {
+  const length = Math.max(0, ms)
+  const unit = [DAY, HOUR, MINUTE].find((each) => length >= each)
+  if (!unit) return duration(length)
+  const smaller = { [DAY]: HOUR, [HOUR]: MINUTE, [MINUTE]: SECOND }[unit]
+  const rest = length % unit
+  return rest >= smaller ? `${duration(length)} ${duration(Math.floor(rest / smaller) * smaller)}` : duration(length)
+}
+
+const BADGES: Record<BotLook, string> = {
+  working: 'Working',
+  waiting: 'Waiting',
+  resting: 'Resting',
+  'not-connected': 'Not connected',
+  stopped: 'Stopped',
+  ended: 'Ended'
+}
+
+export function lookBadge(look: BotLook): string {
+  return BADGES[look]
+}
+
+const LOOK_WORDS: Record<BotLook, string> = {
+  working: 'working',
+  waiting: 'waiting for you',
+  resting: 'resting',
+  'not-connected': 'not connected',
+  stopped: 'stopped unexpectedly',
+  ended: 'ended'
+}
+
+export function lookWords(look: BotLook): string {
+  return LOOK_WORDS[look]
+}
+
+const NEEDS_IN_BAR: Record<BotNeed, string> = {
+  permission: 'Asks for permission',
+  question: 'Asks a question',
+  auth: 'Asks you to sign in',
+  'stopped-turn': 'Waiting for you',
+  quiet: 'May be waiting for you',
+  'stopped-unexpectedly': 'Stopped unexpectedly'
+}
+
+export function needInBar(need: BotNeed): string {
+  return NEEDS_IN_BAR[need]
+}
+
+function terminals(count: number): string {
+  return count === 1 ? '1 terminal' : `${count} terminals`
+}
+
+/** `inApp`: this app shows it, which matters only when nobody else does. */
+export function openWhere(elsewhere: number, inApp = false): string {
+  if (elsewhere > 0) return `open in ${terminals(elsewhere)}`
+  return inApp ? 'open in this app' : 'not open anywhere'
+}
+
+export function openWhereOnWall(elsewhere: number): string {
+  return elsewhere > 0 ? terminals(elsewhere) : 'no window'
+}
+
+export function openWhereInBar(elsewhere: number): string {
+  return elsewhere > 0 ? `Also open in ${terminals(elsewhere)}` : 'Not open anywhere else'
+}
+
+export const ENDS_WITH_APP = 'ends with the app'
+
+export function folderName(folder: string): string {
+  return folder.replace(/\/+$/, '').split('/').pop() || '/'
+}
+
+const RUN_ID_SHOWN = 8
+
+function titleOfLink(link: BotLink): string {
+  const slug = { epic: link.epic, feature: link.feature, roadmap: link.roadmap, project: link.project, run: link.feature }[link.kind]
+  return link.title ?? slug ?? link.runId?.slice(0, RUN_ID_SHOWN) ?? ''
+}
+
+/** The epic and the work, or the folder of a bot that has none. */
+export function workText(bot: Pick<SessionInfo, 'link' | 'cwd'>): string {
+  const { link } = bot
+  if (!link) return folderName(bot.cwd)
+  if (link.kind === 'epic') return link.title ?? link.epicTitle ?? ''
+  const title = titleOfLink(link)
+  return link.kind !== 'project' && link.epicTitle ? `${link.epicTitle} / ${title}` : title
+}
+
+const WORK_KEYS = ['feature', 'roadmap', 'epic', 'project'] as const
+
+export interface NamedWork {
+  job: string | null
+  agent: string | null
+  link: Record<string, unknown> | null
+  folder: string
+}
+
+/** The name CFAB gives a session, as the runtime's `made_name` does. */
+export function makeName({ job, agent, link, folder }: NamedWork): string {
+  const key = WORK_KEYS.find((each) => link?.[each])
+  const work = key ? String(link?.[key]) : String(link?.run_id ?? '').slice(0, RUN_ID_SHOWN)
+  return `${job || agent || 'session'}: ${work || folderName(folder)}`
+}
+
+interface CalendarDay {
+  year: number
+  month: number
+  day: number
+  time: string
+  words: string
+}
+
+function inZone(at: number, timeZone: string): CalendarDay {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone, year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(at)
+  const part = (type: string): string => parts.find((each) => each.type === type)?.value ?? ''
+  const month = Number(new Intl.DateTimeFormat('en-GB', { timeZone, month: 'numeric' }).format(at))
+  return {
+    year: Number(part('year')),
+    month,
+    day: Number(part('day')),
+    time: `${part('hour')}:${part('minute')}`,
+    words: `${part('day')} ${part('month')}`
+  }
+}
+
+export function clockTime(at: number, timeZone: string): string {
+  return inZone(at, timeZone).time
+}
+
+/** Days are counted on the calendar, because one can have 23 or 25 hours. */
+export function dayAndTime(at: number, now: number, timeZone: string): string {
+  const then = inZone(at, timeZone)
+  const today = inZone(now, timeZone)
+  const number = (each: CalendarDay): number => Date.UTC(each.year, each.month - 1, each.day) / DAY
+  const ago = number(today) - number(then)
+  if (ago === 0) return `today, ${then.time}`
+  if (ago === 1) return `yesterday, ${then.time}`
+  return then.year === today.year ? then.words : `${then.words} ${then.year}`
+}
+
+export function shortPath(path: string, home: string): string {
+  const root = home.replace(/\/+$/, '')
+  if (path === root) return '~'
+  return root && path.startsWith(`${root}/`) ? `~${path.slice(root.length)}` : path
+}
+
+/** How a session ended, by the cause in its record. */
+export function howItEnded(ended: NonNullable<SessionInfo['ended']>): string {
+  switch (ended.cause) {
+    case 'exit':
+      return 'you left the agent'
+    case 'end':
+      return 'you ended it'
+    case 'computer_stopped':
+      return 'the computer shut down'
+    case 'helper_gone':
+      return 'its helper stopped'
+    case 'crash':
+      return `it stopped with code ${ended.exitCode ?? 'unknown'}`
+    case 'signal':
+      return `it was stopped by ${ended.signal ?? 'a signal'}`
+    case 'gone':
+      return 'it is gone; CFAB did not see how'
+    default:
+      return ended.how === 'ended' ? 'it ended' : 'it stopped'
+  }
+}
