@@ -140,7 +140,7 @@ longer length ends that connection. Unknown types are skipped by their length.
 | `J` | both | a JSON object with the message's name in `t` |
 | `O` | helper → window | terminal output |
 | `K` | window → helper | what the user typed, pasted or clicked. It gives that window control |
-| `P` | window → helper | what the terminal sends without the user acting on the session: mouse movement, the wheel, a change of light and dark. It never gives control |
+| `P` | window → helper | what the terminal sends without the user acting on the session: mouse movement, the wheel, a change of light and dark, and gained or lost focus, which the `focus` message says as well. It never gives control |
 | `A` | window → helper | the terminal's reply to a question that was passed on |
 
 ### The opening
