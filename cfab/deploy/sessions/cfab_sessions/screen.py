@@ -227,9 +227,9 @@ class Scanner:
         self.cols, self.rows, self.pixels = cols, rows, pixels
 
     @property
-    def in_string(self) -> bool:
-        """Whether what was passed on so far ends inside a sequence."""
-        return self._stream is not None
+    def cut(self) -> bool:
+        """Whether what was fed so far ends inside a sequence."""
+        return self._stream is not None or bool(self._rest)
 
     def history(self, cols: int) -> bytes:
         return b"" if self.modes.second else self.kept.history(cols)

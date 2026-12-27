@@ -475,3 +475,29 @@ def test_a_notice_and_unknown_messages(session_lab):
 def test_the_line_of_a_parked_window():
     assert window_mod.parked_line((120, 40)) == (
         "This session is 120x40 in another window. Press any key to use it at this size.")
+
+
+def test_R1_the_terminal_is_asked_while_the_helper_starts(session_lab):
+    session_lab.install_agents()
+    slow = session_lab.runtime_copy(helper="_prepare = Helper.prepare\ndef _late(*given):\n    time.sleep(1)\n"
+                                           "    _prepare(*given)\nHelper.prepare = _late")
+    terminal = session_lab.start(runtime=slow)
+    terminal.wait(lambda each: "attributes" in each.questions, 0.9)
+    assert session_lab.agent_pids() == []
+    ready(session_lab, terminal)
+
+
+@pytest.mark.parametrize("delay", [0, 0.3])
+def test_R1_a_start_that_fails_leaves_no_answers_behind(session_lab, delay):
+    session_lab.install_agents()
+    broken = session_lab.runtime_copy(helper="Helper.prepare = lambda *_: os._exit(1)")
+    terminal = session_lab.terminal(
+        "/bin/bash", "-c", f'printf "\\033]0;shell\\007"; exec {PYTHON} -I -S "{broken}/run.py" start claude', delay=delay)
+    session_lab.wait_agent("ready")
+    terminal.wait_text("starting claude directly")
+    terminal.line("typed")
+    session_lab.wait_agent("line")
+    pid = session_lab.agent_pids()[-1]
+    replies = b"".join(bytes.fromhex(each["data"]) for each in session_lab.agent_log(pid, "reply"))
+    assert sorted(session_lab.agent_bytes(pid, "in")) == sorted(b"typed\r" + replies)
+    assert terminal.screen.title == "shell"

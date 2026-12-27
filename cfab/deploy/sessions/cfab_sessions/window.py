@@ -9,7 +9,7 @@ import socket
 import time
 from typing import Callable, NamedTuple, Optional
 
-from . import END_WAIT, PICTURE_WAIT, QUESTION_WAIT, START_WAIT, TERMINAL_WAIT, product_version, questions, screen
+from . import END_WAIT, ESCAPE_WAIT, PICTURE_WAIT, QUESTION_WAIT, START_WAIT, TERMINAL_WAIT, product_version, questions, screen
 from . import typed, wire
 from .places import CannotStart
 from .terminal import Terminal
@@ -40,7 +40,7 @@ class Stopped(Exception):
 class Window:
     """One connection shown in the terminal. *start* is the helper's start, while that is not finished."""
 
-    def __init__(self, terminal: Terminal, connection: socket.socket, leave_key: str,
+    def __init__(self, terminal: Terminal, connection: Optional[socket.socket], leave_key: str,
                  choose: Callable[[], Optional[str]], start: Optional[object] = None, title: str = "") -> None:
         self.terminal = terminal
         self.connection = connection
@@ -64,10 +64,11 @@ class Window:
         self.result: Optional[End] = None
         self.shown = False
         self.start_until = time.monotonic() + START_WAIT
-        cols, rows, _, _ = terminal.size()
-        self.scanner = screen.Scanner(cols, rows, limit=0)
+        self.scanner = screen.Scanner(*terminal.size()[:2], limit=0)
 
     def run(self) -> End:
+        assert self.connection is not None
+        self.start_until = time.monotonic() + START_WAIT
         self._wake, wake_write = os.pipe()
         for handle in (self._wake, wake_write):
             os.set_blocking(handle, False)
@@ -95,10 +96,16 @@ class Window:
                                    history=self.start is None, any_size=False, facts={})
         self._flush()
 
-    def _show(self) -> None:
-        """Take the terminal over: its title is put aside and it is asked what it can do."""
+    def _take_over(self) -> None:
+        """From here on this is known of the terminal: what it has really received."""
         self.shown = True
         self.terminal.raw()
+        self.scanner = screen.Scanner(*self.terminal.size()[:2], limit=0)
+        self.terminal.follow = self.scanner.feed
+
+    def show(self) -> None:
+        """Take the terminal over: its title is put aside and it is asked what it can do."""
+        self._take_over()
         opening = b""
         if self.start is None:
             opening = self._scrolled_up() + b"\x1b[H" + self.title.encode("utf-8", "replace") + b"\r\n"
@@ -115,15 +122,34 @@ class Window:
         if not self.shown:
             return
         self.shown = False
+        # A slow terminal gets time for the rest; what it does not take is gone, and the undoing must not be in it.
+        self.terminal.drain()
+        self.terminal.follow = None
         _, rows, _, _ = self.terminal.size()
-        end = b"\x1b\\" if self.scanner.in_string else b""
+        end = b"\x1b\\" if self.scanner.cut else b""
         if not self.started:
             own_line = False
         elif self.result is not None and self.result.how == "exit":
             own_line = self.result.code > 128
         below = b"\x1b[%d;1H\r\n" % rows if own_line and not self.scanner.modes.second and not self.parked else b""
         self.terminal.write(end + self.scanner.modes.undo() + PUT_TITLE_BACK + below)
-        self.scanner.modes = screen.Modes()
+
+    def give_up(self) -> None:
+        """Nothing is shown after all. Answers still on their way must not reach the next program as typed keys."""
+        while self.facts is not None and not self.facts.complete and not self.terminal.gone:
+            left = self.facts.deadline - time.monotonic()
+            if left <= 0:
+                break
+            found = self.reader.tick(time.monotonic())
+            if select.select([self.terminal.input], [], [], min(left, ESCAPE_WAIT))[0]:
+                found += self.reader.feed(self.terminal.read(), time.monotonic())
+            for each in found:
+                if each.kind == "reply":
+                    self.facts.take(each.answers, each.data)
+                elif each.kind == "key":
+                    self.typed_early += each.data
+        self._put_back()
+        self.terminal.drain()
 
     def _turn(self) -> None:
         reads = [self._wake, self.connection]
@@ -219,8 +245,7 @@ class Window:
 
     def _come_back(self, scrolled: bool) -> None:
         """Show the session again after the terminal was used for something else."""
-        self.shown = True
-        self.terminal.raw()
+        self._take_over()
         self.terminal.write(SAVE_TITLE + (self._scrolled_up() if scrolled else b""))
         self.skipping = True
         self._resized()
@@ -314,7 +339,7 @@ class Window:
             data = b""
         found = self.end.feed(data)
         if self.end.welcome is not None and self.facts is None:
-            self._show()
+            self.show()
         for kind, item in found:
             if kind == "O":
                 self._output(item)  # type: ignore[arg-type]
@@ -334,7 +359,6 @@ class Window:
     def _output(self, data: bytes) -> None:
         if self.skipping or self.parked:
             return
-        self.scanner.feed(data)
         self.terminal.write(data)
         if self.waking:
             # The first is only the settings; what the agent draws comes after it.
@@ -375,7 +399,7 @@ class Window:
             return
         if self.parked is None:
             self._put_back()
-            self.shown = True
+            self._take_over()
             self.terminal.write(SAVE_TITLE)
         self.parked, self.waking, self.wake_until = size, False, None
         self.terminal.write(b"\r\x1b[2K" + parked_line(size).encode())

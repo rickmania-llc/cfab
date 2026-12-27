@@ -10,9 +10,10 @@ import time
 import pytest
 
 from cfab_cli.sessionlib import procs
+from tests import session_lab as session_lab_module
 from tests.fake_agents import _fake
 from tests.session_lab import PYTHON, SESSIONS_DIR, wait_for
-from tests.terminal_model import Screen
+from tests.terminal_model import Screen, Terminal
 from tests.test_sessions_r13_open import begin, drawn, model, open_it, settled
 from tests.test_sessions_r14_inside import ask, choose, two
 from tests.test_sessions_r15_leave import received
@@ -536,3 +537,45 @@ def test_R16_no_key_passes_before_the_picture_however_long_it_takes(lab):
     assert received(lab, live) == before
     b.send("y")
     assert lab.wait_agent("answer")["key"] == b"y".hex()
+
+
+class SlowTerminal(Terminal):
+    """A terminal behind a slow line: it takes a few bytes at a time once it is told to."""
+
+    rate = 0
+
+    def _read_once(self):
+        if not self.rate:
+            return super()._read_once()
+        time.sleep(1024 / self.rate)
+        with self.lock:
+            try:
+                self._take(os.read(self.master, 1024))
+            except BlockingIOError:
+                return True
+            except OSError:
+                return False
+        return True
+
+
+@pytest.mark.parametrize("how", ["exit", "leave", "end"])
+@pytest.mark.parametrize("amount", [3000000, 400000])
+def test_R16_a_slow_terminal_is_put_back_too(lab, monkeypatch, how, amount):
+    monkeypatch.setattr(session_lab_module, "Terminal", SlowTerminal)
+    terminal, live = begin(lab)
+    assert terminal.left_on()
+    terminal.rate = 50000
+    terminal.line(f"flood {amount}")
+    time.sleep(1)
+    if how == "exit":
+        terminal.line("/exit")
+    elif how == "leave":
+        terminal.send("\x1c")
+        terminal.wait_text("Esc leave", 15)
+        terminal.send("\x1b")
+    else:
+        os.kill(terminal.process.pid, signal.SIGTERM)
+    terminal.wait(lambda each: each.process.poll() is not None, 20, "the end")
+    terminal.rate = 0
+    terminal.drain()
+    assert terminal.left_on() == set() and terminal.settings_restored()

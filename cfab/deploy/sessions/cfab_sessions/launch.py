@@ -295,18 +295,19 @@ def hold(terminal: Terminal, here: places.Places, session_id: str, job: dict, en
     cols, rows, across, down = terminal.size()
     job = {**job, "cols": cols, "rows": rows, "px": [across, down], "settings": plain_settings(terminal.settings)}
     begun = Start(session_id, job, env, interpreter(), entry_file())
-    window = None
+    window = Window(terminal, None, settings.leave_key(here), lambda: choose(terminal, here, env), begun)
     try:
-        terminal.raw()
+        # The terminal thinks about its answers while the helper starts.
+        window.show()
         begun.begin()
-        window = Window(terminal, _connect(here.socket(session_id)), settings.leave_key(here),
-                        lambda: choose(terminal, here, env), begun)
+        window.connection = _connect(here.socket(session_id))
         return window.run()
     except Exception as exc:
         if begun.runs:
             raise
         begun.stop()
-        if window is not None and not job.get("reopens"):
+        window.give_up()
+        if not job.get("reopens"):
             terminal.push_back(window.typed_early)
         if isinstance(exc, (CannotStart, live.Taken)):
             raise

@@ -9,6 +9,7 @@ import struct
 import termios
 import time
 import tty
+from typing import Callable, Optional
 
 from . import TERMINAL_WAIT
 
@@ -21,6 +22,8 @@ class Terminal:
         self.output = self._open(1, os.O_WRONLY)
         self.pending = b""
         self.gone = False
+        # Told what the terminal has really taken, which may be less than what was written.
+        self.follow: Optional[Callable[[bytes], object]] = None
 
     @staticmethod
     def _open(shared: int, how: int) -> int:
@@ -68,11 +71,15 @@ class Terminal:
     def flush(self) -> None:
         while self.pending and not self.gone:
             try:
-                self.pending = self.pending[os.write(self.output, self.pending[:65536]):]
+                taken = os.write(self.output, self.pending[:65536])
             except (BlockingIOError, InterruptedError):
                 return
             except OSError:
                 self.gone = True
+                return
+            done, self.pending = self.pending[:taken], self.pending[taken:]
+            if self.follow is not None:
+                self.follow(done)
 
     def drain(self, limit: float = TERMINAL_WAIT) -> None:
         """Write what is left, but do not stay for a terminal that takes nothing."""
