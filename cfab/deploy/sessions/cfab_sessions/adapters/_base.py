@@ -129,13 +129,11 @@ class Adapter:
     def ask_to_stop(self, pid: int) -> None:
         """Meant for the agent, which stops its own; it may run below a wrapper. Not found, all are asked."""
         agent = pid if self.is_agent(pid) else next(filter(self.is_agent, procs.below(pid)), None)
+        asked = [procs.identity(each) for each in dict.fromkeys((agent or pid, pid))]
         # A stopped process takes the request only once it goes on.
         for number in (signal.SIGTERM, signal.SIGCONT):
-            for each in sorted({agent, pid}, reverse=True) if agent else [-pid]:
-                try:
-                    os.kill(each, number)
-                except (ProcessLookupError, PermissionError):
-                    pass
+            for each in asked:
+                procs.signal_exact(each, number, group=agent is None)
 
     def read_event(self, payload: object) -> dict:
         """A hook's input under one set of names; anything of the wrong shape is left out."""
