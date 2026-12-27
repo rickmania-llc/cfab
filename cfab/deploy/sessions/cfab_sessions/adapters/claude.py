@@ -57,6 +57,11 @@ class Claude(Adapter):
         found = next((each for each in self._running(environ) if each["sessionId"] == conversation), None)
         return {"pid": found["pid"]} if found else None
 
+    def given_names(self, environ: Optional[Mapping[str, str]] = None) -> dict[str, Optional[str]]:
+        """A name Claude made up is left out: it comes from what was said, which no record may hold."""
+        return {each["sessionId"]: each.get("name") if each.get("nameSource") == "user" else None
+                for each in self._running(environ)}
+
     def _running(self, environ: Optional[Mapping[str, str]]) -> Iterator[dict]:
         """The files the agent keeps of its sessions, without those of a process that is gone."""
         env = os.environ if environ is None else environ

@@ -16,8 +16,10 @@ from .places import Places
 
 ID_FORM = re.compile(r"[0-9a-f]{16}")
 WORK_KEYS = ("feature", "roadmap", "epic", "project")
+TITLE_LIMIT = 200
 # What the code looks into; the place in the record and the kind of value that may stand there.
-SHAPES = {("agent",): dict, ("helper",): dict, ("conversation",): dict, ("conversation", "earlier"): list,
+SHAPES = {("given_name",): str,
+          ("agent",): dict, ("helper",): dict, ("conversation",): dict, ("conversation", "earlier"): list,
           ("start_options",): dict, ("start_options", "args"): list, ("start_options", "env"): dict,
           ("status",): dict, ("status", "state"): str, ("status", "kind"): str, ("windows",): dict, ("ended",): dict,
           ("link",): dict, ("link", "did"): list, ("earlier_types",): list, ("earlier_links",): list,
@@ -81,6 +83,7 @@ def new_record(session_id: str, agent: dict, folder: str, *, connection: str, he
         "id": session_id,
         "revision": 1,
         "name": "",
+        "given_name": None,
         "agent": {key: agent[key] for key in ("name", "pid", "start", "boot")},
         "conversation": {"id": conversation, "earlier": []},
         "folder": folder,
@@ -149,7 +152,29 @@ def work_name(link: Optional[dict]) -> str:
     return str(link.get("run_id") or "")[:8]
 
 
+def title(value: object) -> Optional[str]:
+    """A name from outside as one short printable line, or None when nothing is left of it."""
+    if not isinstance(value, str):
+        return None
+    return "".join(char for char in value if char.isprintable()).strip()[:TITLE_LIMIT] or None
+
+
 def build_name(record: dict) -> str:
+    """The name the user gave the session in the agent, else one made from its type and work."""
+    return record.get("given_name") or made_name(record)
+
+
+def set_given_name(record: dict, name: object) -> bool:
+    """Take over the name the agent has for the session; with none, the made one comes back."""
+    given = title(name)
+    if record.get("given_name") == given:
+        return False
+    record["given_name"] = given
+    record["name"] = build_name(record)
+    return True
+
+
+def made_name(record: dict) -> str:
     work = work_name(record.get("link")) or os.path.basename(str(record.get("folder") or "").rstrip("/")) or "/"
     return f"{record.get('type') or (record.get('agent') or {}).get('name') or 'session'}: {work}"
 

@@ -8,7 +8,8 @@ from typing import NamedTuple, Optional
 
 from . import FACTS_WAIT, QUESTION_WAIT
 
-STATUS_ANSWER = b"\x1b]7501;states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\"
+# Without the "?:" neither agent takes this for the answer, and neither reports a status.
+STATUS_ANSWER = b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\"
 DEFAULT_ATTRIBUTES = b"\x1b[?62;22c"
 NO_WINDOW_CURSOR = b"\x1b[1;1R"
 

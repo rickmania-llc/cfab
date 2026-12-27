@@ -155,5 +155,9 @@ class Adapter:
     def open_elsewhere(self, conversation: str, environ: Optional[Mapping[str, str]] = None) -> Optional[dict]:
         return None
 
+    def given_names(self, environ: Optional[Mapping[str, str]] = None) -> dict[str, Optional[str]]:
+        """The name the user gave each running conversation, None for one without; empty when the agent keeps none."""
+        return {}
+
     def stopped_by_request(self, exit_code: Optional[int]) -> bool:
         return self.stop_code is not None and exit_code == self.stop_code

@@ -67,6 +67,7 @@ class Fake:
         self.typed = ""
         self.pending = b""
         self.turns = 0
+        self.given = {}
         self.asked = False
         self.reporting = False
         self.interrupts = {b"\x03": 0, b"\x04": 0}
@@ -204,7 +205,7 @@ class Fake:
             return
         os.makedirs(folder, exist_ok=True)
         with open(path, "w", encoding="utf-8") as handle:
-            json.dump({"pid": os.getpid(), "sessionId": self.conversation, "cwd": os.getcwd()}, handle)
+            json.dump({"pid": os.getpid(), "sessionId": self.conversation, "cwd": os.getcwd(), **self.given}, handle)
 
     def raw(self):
         tty.setraw(0, termios.TCSANOW)
@@ -238,7 +239,8 @@ class Fake:
                 self.log("reply", question=name, data=match.group().hex())
                 rest = rest[match.end():]
                 if name == "status":
-                    self.reporting = True
+                    # The real agents take no other form for a yes.
+                    self.reporting = match.group().startswith(b"\x1b]7501;?:states=")
                 if name == "attributes":
                     self.pending += rest
                     return
@@ -456,7 +458,7 @@ class Fake:
         self.log("line", text=text)
         word, _, rest = text.partition(" ")
         known = getattr(self, "do_" + word.lstrip("/"), None) if word in (
-            "/clear", "/exit", "ask", "run", "flood", "suspend", "split", "crash", "raw", "again", "mute", "lines", "later") else None
+            "/clear", "/exit", "/rename", "/guess", "ask", "run", "flood", "suspend", "split", "crash", "raw", "again", "mute", "lines", "later") else None
         if known:
             known(rest)
             return
@@ -500,6 +502,16 @@ class Fake:
         self.run_hooks("SessionStart", source="clear")
         self.write("\x1b[H\x1b[2J\x1b[3J" + "\r\n".join(self.frame_lines()))
         self.log("cleared", conversation=self.conversation)
+
+    def do_rename(self, name, source="user"):
+        self.given = {"name": name, "nameSource": source} if name else {}
+        self.keep_session_file()
+        self.log("renamed", name=name)
+        self.show(f"renamed to {name}")
+
+    def do_guess(self, name):
+        """The name Claude makes up from the conversation when the user gave none."""
+        self.do_rename(name, "auto")
 
     def do_exit(self, _rest):
         self.leave(0)

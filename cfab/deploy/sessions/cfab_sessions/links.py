@@ -16,7 +16,6 @@ _PLAN = re.compile(r"(?:^|/)epics/([^/]+)/features/([^/]+)/plans/([^/]+?)(?:\.md
 _EDGES = "\"'`()[]<>,;:!?."
 RUN_PREFIX = 8
 WORK_OPTIONS = ("epic", "feature", "roadmap", "project", "run")
-TITLE_LIMIT = 200
 # The names that tell one link of a kind from another.
 _KEYS = {"epic": ("epic",), "feature": ("epic", "feature"), "roadmap": ("epic", "roadmap"), "project": ("project",),
          "run": ("run_id",)}
@@ -35,12 +34,6 @@ def read_json(path: str) -> dict:
     return found if isinstance(found, dict) else {}
 
 
-def _title(value: object) -> Optional[str]:
-    if not isinstance(value, str):
-        return None
-    return "".join(char for char in value if char.isprintable()).strip()[:TITLE_LIMIT] or None
-
-
 class Work:
     """The work in one store. Only names of the allowed form ever become part of a path."""
 
@@ -54,7 +47,7 @@ class Work:
             branch = os.path.basename(os.readlink(self.store).rstrip("/"))
         except OSError:
             branch = None
-        return {"kind": kind, **names, "title": _title(title), "store": self.store, "branch": branch}
+        return {"kind": kind, **names, "title": records.title(title), "store": self.store, "branch": branch}
 
     def epic(self, epic: str, trusted: bool = False) -> Optional[dict]:
         path = os.path.join(self.epics, epic, "epic.json") if _is_name(epic) else ""

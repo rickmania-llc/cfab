@@ -182,6 +182,16 @@ def test_claude_continues_what_it_was_given_words_for_only_when_a_running_sessio
     assert CLAUDE.resumes(["--resume", "planner"], env) is None
 
 
+def test_only_names_the_user_gave_to_running_claude_sessions(open_files, direct):
+    pid = direct("claude").pid
+    for number, facts in enumerate(({"name": "Checkout 雪", "nameSource": "user"}, {"name": "Guess", "nameSource": "auto"},
+                                    {"name": "Older Claude"}, {}, {"name": 7, "nameSource": "user"})):
+        open_files(f"{number}.json", json.dumps({"sessionId": f"c-{number}", "pid": pid, **facts}))
+    open_files("gone.json", json.dumps({"sessionId": "c-9", "pid": 1, "name": "Gone", "nameSource": "user"}))
+    assert CLAUDE.given_names(open_files.env) == {"c-0": "Checkout 雪", "c-1": None, "c-2": None, "c-3": None, "c-4": 7}
+    assert AGY.given_names(open_files.env) == {}
+
+
 @REAL
 def test_R21_T16_every_kept_option_in_both_spellings(adapter):
     for option, value in KEPT[adapter.name].items():

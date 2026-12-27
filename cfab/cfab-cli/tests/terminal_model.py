@@ -28,7 +28,7 @@ ANSWERS = {
     "version": b"\x1bP>|TestTerm 1.0\x1b\\",
     "secondary": b"\x1b[>41;354;0c",
     "attributes": b"\x1b[?62;22;52c",
-    "status": b"\x1b]7501;states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\",
+    "status": b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\",
     "modes": True,
     "cursor": True,
     "ready": b"\x1b[0n",

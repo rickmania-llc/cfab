@@ -123,7 +123,9 @@ connection to the computer is lost, and you can open it again from any other ter
   in the same folder with the same conversation. What the agent had running in the background, unsent text and
   permissions given for that run do not come back. `cfab sessions remove NAME` takes one off the list; the agent keeps
   the conversation.
-- **The work.** A session is named after what you do in it. `cfab sessions link NAME --feature EPIC/FEATURE` corrects
+- **The name.** Name a session in Claude Code with `/rename`, and the list shows that name, also after it has ended.
+  Without one, it is named after what you do in it.
+- **The work.** Each session is linked to what you do in it. `cfab sessions link NAME --feature EPIC/FEATURE` corrects
   it.
 - **Turning it off.** `cfab sessions off`, or `CFAB_SESSIONS=off claude` for one start.
 

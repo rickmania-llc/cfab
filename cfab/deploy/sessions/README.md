@@ -35,7 +35,8 @@ stands here.
   "record_version": 1,
   "id": "3f9a1c0b7d2e4f68",
   "revision": 12,
-  "name": "planner: stock-alerts",
+  "name": "Alerts planner",
+  "given_name": "Alerts planner",
   "agent": {"name": "claude", "pid": 4242, "start": 987654, "boot": "<boot id>"},
   "conversation": {"id": "<current>", "earlier": ["<id>"]},
   "folder": "<absolute path>",
@@ -60,6 +61,9 @@ stands here.
 
 - **A record exists only for a registered session.** A held session that has not registered has a live file and no
   record.
+- `name` is what lists show: `given_name`, the name the user gave the session in the agent (`/rename` in Claude Code), or
+  else one made from the type and the work, such as `planner: stock-alerts`. `given_name` is `null` without one, and in
+  records of versions before 1.0.3 it is missing. A name the agent made up by itself is never stored.
 - `agent.name`: `claude` or `agy`. `start` is the process's start time in the system's own unit, `boot` the boot ID.
   With the pid they name one process for good.
 - `type`: `planner`, `knowledge`, `index`, `factory`, `review` or `null`.
@@ -75,7 +79,7 @@ stands here.
 - `earlier_runs`: one `{"started_at", "ended"}` for each time the session ran before it was reopened.
 - Times are UTC, ISO 8601, to the second. `revision` goes up by one with each write.
 - `start_options`: the settings of the start line that a reopening uses again. Empty when there were none.
-- **No message text,** no terminal titles, and no other argument or variable of the agent.
+- **No message text,** no terminal titles, no names the agent made up, and no other argument or variable of the agent.
 
 **Reading.** Ignore keys you do not know and treat missing keys as absent. A record with a higher `record_version` is
 shown with what can be read, and never written. Records may be watched as files in their one directory: each write
@@ -89,6 +93,7 @@ keeps the keys it does not know, and renames.
 | `status`, `connection`, `helper`, `windows`, `conversation`, `agent`, `start_options`, `ended` of a held session | its helper |
 | the same fields of a session without a helper | the hook, and whoever finds the process gone |
 | `type`, `earlier_types`, `link`, `earlier_links`, `name` | the hook, the CLI, the factory's note, `cfab sessions link` |
+| `given_name`, and `name` with it | the helper, and whoever lists or names the sessions |
 | `ended` of a session whose helper is gone | whoever finds it gone |
 
 **Alive or gone.** A process is alive when a process with that pid has that start time and the boot ID is the current
@@ -226,7 +231,7 @@ the numbers of the modes it knows. The size in pixels is the `px` of `hello` and
 | Colours: `OSC 10`, `11`, `12` with `?` | the terminal's own reply; none when it gave none |
 | Keyboard protocol `CSI ? u` | when the terminal supports it, the flags the *agent* has set in this session; else none |
 | Modes `CSI ? n $ p` | from the state the helper tracks, when the terminal knows the mode; else "not recognised" |
-| Status reports `OSC 7501 ; ?` | always supported: `states=idle,working,done,blocked,error:kinds=permission,question,auth` |
+| Status reports `OSC 7501 ; ?` | always supported: `OSC 7501 ; ?:states=idle,working,done,blocked,error:kinds=permission,question,auth`. Without the `?:` the agents send no reports |
 | Ready `CSI 5 n` | `CSI 0 n` |
 | Size: `CSI 14 t`, `16 t`, `18 t` | from the session's size; `14` and `16` get none without the size in pixels |
 | Cursor position `CSI 6 n`, terminal capabilities, palette colours, graphics support, reading the clipboard | passed on to the window in control with `ask` and answered in its turn; skipped after 1 second, or at once with no window. Cursor position with no window: `CSI 1 ; 1 R` |

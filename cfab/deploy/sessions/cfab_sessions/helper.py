@@ -615,6 +615,9 @@ class Helper:
         before = {key: record.get(key) for key in ("status", "connection", "helper", "windows", "agent", "ended")}
         changed = [records.set_conversation(record, each) for each in (*self.earlier, self.conversation)
                    if each and (each == self.conversation or not self._knows(record, each))]
+        given = self.adapter.given_names()
+        if self.conversation in given:
+            changed.append(records.set_given_name(record, given[self.conversation]))
         if self.reopens:
             record["earlier_runs"] = [*(record.get("earlier_runs") or []),
                                       {"started_at": record.get("started_at"), "ended": record.get("ended")}]

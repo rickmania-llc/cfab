@@ -12,7 +12,7 @@ import unicodedata
 from typing import Mapping, NamedTuple, Optional, Sequence
 
 from . import ENDING_EVERY, ESCAPE_WAIT, HOOK_LOCK_WAIT, LIST_EVERY, live as live_mod, places as places_mod, procs
-from . import records as records_mod, settings
+from . import names, records as records_mod, settings
 from .places import Places
 from .terminal import Terminal
 from .window import Stopped
@@ -40,6 +40,7 @@ def running(places: Places, now: Optional[float] = None) -> Found:
     """The running sessions, those that need the user first. Stale records are settled on the way."""
     store = records_mod.Records(places)
     store.settle()
+    names.follow(store)
     live_mod.sweep(places)
     found, unreadable = store.scan()
     entries = [record for record in found if records_mod.is_live(record)]

@@ -227,7 +227,7 @@ def test_R10_T19_modes():
 
 def test_R10_T20_status_support():
     assert Line().feed(b"\x1b]7501;?\x1b\\").answers == (
-        b"\x1b]7501;states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\")
+        b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\")
 
 
 def test_R10_T21_sizes():
@@ -310,7 +310,7 @@ def test_R10_T30_no_question_gets_through():
 
 
 REPLY_BYTES = "".join([FACTS["background"], FACTS["foreground"], "\x1b]12;rgb:0/0/0\x07", "\x1b[?0u", FACTS["version"],
-                       FACTS["secondary"], "\x1b]7501;states=idle\x1b\\", "\x1b[?2004;2$y", "\x1b[?2026;2$y",
+                       FACTS["secondary"], "\x1b]7501;?:states=idle\x1b\\", "\x1b[?2004;2$y", "\x1b[?2026;2$y",
                        "\x1b[?2031;0$y", FACTS["attributes"]]).encode()
 
 

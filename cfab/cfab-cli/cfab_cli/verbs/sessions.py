@@ -85,13 +85,18 @@ def _records() -> Any:
 
 
 def _matching(name: str, found: list) -> list:
-    """The sessions a NAME can mean: an ID or its beginning, an exact name, then a part of a name."""
+    """The sessions a NAME can mean: an ID or its beginning, an exact name, then a part of a name.
+
+    A session with a name of the user's own still goes by the one made from its work."""
+    from ..sessionlib import records
+
     wanted = name.casefold()
-    names = [(str(record.get("name") or "").casefold(), record) for record in found]
+    names = [({str(record.get("name") or "").casefold(), records.made_name(record).casefold()}, record)
+             for record in found]
     for fits in ([record for record in found if record["id"] == name],
                  [record for record in found if len(name) >= ID_PREFIX and record["id"].startswith(name)],
-                 [record for each, record in names if each == wanted],
-                 [record for each, record in names if wanted and wanted in each]):
+                 [record for each, record in names if wanted in each],
+                 [record for each, record in names if wanted and any(wanted in one for one in each)]):
         if fits:
             return fits
     return []
@@ -99,9 +104,12 @@ def _matching(name: str, found: list) -> list:
 
 def _the_one(name: str, settle: bool = True) -> dict:
     """The session a NAME means, whether it runs or has ended; which of several is for the user to say."""
+    from ..sessionlib import names
+
     store = _records()
     if settle:
         store.settle()
+    names.follow(store)
     fits = _matching(name, store.scan()[0])
     if not fits:
         raise Refused(f"no session fits '{name}'")
