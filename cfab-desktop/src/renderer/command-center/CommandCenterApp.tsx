@@ -13,7 +13,7 @@ function useNotificationNavigateReceiver(): void {
   const zoomSession = useCommandCenterStore((state) => state.zoomSession)
   useEffect(() => {
     return window.cfab.events.on('notification:navigate', (payload: NotificationNavigatePayload) => {
-      if (payload.sessionRef) void zoomSession(payload.sessionRef)
+      if (payload.sessionRef) zoomSession(payload.sessionRef)
     })
   }, [zoomSession])
 }

@@ -1,5 +1,5 @@
 import { app, BrowserWindow, screen } from 'electron'
-import type { Rectangle } from 'electron'
+import type { Rectangle, WebContents } from 'electron'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { APP_BUNDLE_URL } from './protocol'
@@ -35,6 +35,7 @@ export class WindowManager {
   private readonly preloadPath: string
   private readonly geometryFilePath: string
   private readonly getAppearance: () => Promise<AppearanceSnapshot>
+  private readonly onSeen?: (webContents: WebContents, isSeen: boolean) => void
   private readonly windows = new Map<WindowRole, BrowserWindow>()
   private readonly terminalWindows = new Map<string, BrowserWindow>()
   private geometry: GeometryState = {}
@@ -45,9 +46,12 @@ export class WindowManager {
     preloadPath: string
     geometryFilePath?: string
     getAppearance: () => Promise<AppearanceSnapshot>
+    /** A window was minimised or hidden, or is back. */
+    onSeen?: (webContents: WebContents, isSeen: boolean) => void
   }) {
     this.preloadPath = options.preloadPath
     this.getAppearance = options.getAppearance
+    this.onSeen = options.onSeen
     this.geometryFilePath =
       options.geometryFilePath ?? join(app.getPath('userData'), 'window-state.json')
   }
@@ -166,6 +170,13 @@ export class WindowManager {
     })
 
     win.once('ready-to-show', () => win.show())
+    const tellSeen = (): void => {
+      if (!win.isDestroyed()) this.onSeen?.(win.webContents, win.isVisible() && !win.isMinimized())
+    }
+    win.on('minimize', tellSeen)
+    win.on('restore', tellSeen)
+    win.on('hide', tellSeen)
+    win.on('show', tellSeen)
     win.on('close', () => {
       this.geometry[kind] = win.getBounds()
       // Best-effort geometry persistence; never let a rejected write

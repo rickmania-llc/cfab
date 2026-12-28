@@ -87,7 +87,8 @@ const windowManager = new WindowManager({
   getAppearance: async () => {
     const settings = await settingsStore.get()
     return { revision: settings.settingsRevision, appearance: settings.appearance }
-  }
+  },
+  onSeen: (webContents, isSeen) => viewGate.windowSeen(webContents, isSeen)
 })
 // Built before StoreReader, which takes it in its constructor. A mutation does not update the UI from here:
 // the watcher's events do that.
@@ -151,7 +152,7 @@ const viewGate = new ViewGate(sessionRegistry, new HeldSessions({
   version: app.getVersion(),
   showBots: () => void windowManager.createWorkbench(),
   onJoined: () => botDirectory.changed()
-}))
+}), systemClock)
 // In front of the registry: every list, view and start goes through it.
 const botDirectory = new BotDirectory({
   records: recordStore,

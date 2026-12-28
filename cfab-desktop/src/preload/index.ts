@@ -23,6 +23,7 @@ import type {
   Settings,
   SettingsPatch,
   TerminalFacts,
+  ViewSeen,
   SourceSubscribeOptions,
   WorkbenchSessionState
 } from '../shared/ipc'
@@ -233,6 +234,8 @@ const bridge: CfabBridge = {
     // (cols, rows): swapped arguments silently transpose the terminal.
     resize: (id: string, cols: number, rows: number, px?: PixelSize): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsResize, id, cols, rows, px),
+    show: (id: string, key: string, seen: ViewSeen): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionsShow, id, key, seen),
     focus: (id: string, focused: boolean): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsFocus, id, focused),
     takeControl: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsTakeControl, id),
     setFacts: (facts: TerminalFacts): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsSetFacts, facts),

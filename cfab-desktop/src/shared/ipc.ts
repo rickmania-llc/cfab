@@ -448,6 +448,14 @@ export interface TerminalFacts {
 
 export type PixelSize = [width: number, height: number]
 
+/** What only the page knows about whether somebody can see a view; the window's own state is main's. */
+export interface ViewSeen {
+  isShown: boolean
+  /** Its page is the one that is shown in its group. */
+  isPageShown: boolean
+  isDocumentVisible: boolean
+}
+
 /** What a view says about itself when it attaches. */
 export interface SessionViewArgs {
   /** Made by the view for itself, so that its late clean-up cannot take away the view that came after it. */
@@ -457,6 +465,8 @@ export interface SessionViewArgs {
   px: PixelSize
   /** Null while the window does not know them yet. */
   facts: TerminalFacts | null
+  /** Left out by a view that is on the screen. */
+  seen?: ViewSeen
 }
 
 export interface SessionAttached {
@@ -476,6 +486,8 @@ export interface SessionsApi {
    * an offer: `session:view` says what size the session has.
    */
   resize(id: string, cols: number, rows: number, px?: PixelSize): Promise<void>
+  /** A helper is asked for output only while the view can be seen; main joins and leaves by itself. */
+  show(id: string, key: string, seen: ViewSeen): Promise<void>
   /** The terminal of the view has gained or lost the focus. */
   focus(id: string, focused: boolean): Promise<void>
   /** Makes the view's size the session's, also when another window is smaller. */
@@ -882,6 +894,7 @@ export const IPC_CHANNELS = {
   sessionsGetScrollback: 'sessions.getScrollback',
   sessionsAttach: 'sessions.attach',
   sessionsDetach: 'sessions.detach',
+  sessionsShow: 'sessions.show',
   sessionsFocus: 'sessions.focus',
   sessionsTakeControl: 'sessions.takeControl',
   sessionsSetFacts: 'sessions.setFacts',

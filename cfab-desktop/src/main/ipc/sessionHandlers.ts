@@ -20,7 +20,8 @@ import type {
   SessionStatePayload,
   SessionViewArgs,
   SessionViewRole,
-  TerminalFacts
+  TerminalFacts,
+  ViewSeen
 } from '../../shared/ipc'
 
 export interface SessionService {
@@ -29,6 +30,7 @@ export interface SessionService {
   listEnded(): Promise<SessionInfo[]>
   write(id: string, webContents: Electron.WebContents, data: string): void
   resize(id: string, webContents: Electron.WebContents, cols: number, rows: number, px?: PixelSize): void
+  show(id: string, webContents: Electron.WebContents, key: string, seen: ViewSeen): void
   focus(id: string, webContents: Electron.WebContents, isFocused: boolean): void
   takeControl(id: string, webContents: Electron.WebContents): void
   setFacts(facts: TerminalFacts): void
@@ -126,6 +128,10 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
     IPC_CHANNELS.sessionsResize,
     (event: IpcMainInvokeEvent, id: string, cols: number, rows: number, px?: PixelSize) =>
       sessionService.resize(id, event.sender, cols, rows, px)
+  )
+
+  ipcMain.handle(IPC_CHANNELS.sessionsShow, (event: IpcMainInvokeEvent, id: string, key: string, seen: ViewSeen) =>
+    sessionService.show(id, event.sender, key, seen)
   )
 
   ipcMain.handle(IPC_CHANNELS.sessionsFocus, (event: IpcMainInvokeEvent, id: string, isFocused: boolean) =>

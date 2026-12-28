@@ -25,4 +25,6 @@ export const CONNECTION_HOLDS_AFTER_MS = 5000
 export const TYPING_VIEW_FLUSH_MS = 16
 export const TYPING_VIEW_FLUSH_BYTES = 64 * 1024
 export const WATCHING_VIEW_FLUSH_MS = 300
+/** Each join makes the agent draw again, so a tile that is only scrolled past is not let go at once. */
+export const WATCHING_VIEW_STAYS_MS = 2000
 export const WATCHING_VIEW_MOST_BYTES = 512 * 1024

@@ -11,7 +11,8 @@ import type {
   SessionState,
   SessionViewArgs,
   SessionViewRole,
-  TerminalFacts
+  TerminalFacts,
+  ViewSeen
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
 import { botStatus, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
@@ -213,6 +214,10 @@ export class BotDirectory {
 
   resize(id: string, webContents: WebContents, cols: number, rows: number, px?: PixelSize): void {
     this.deps.views.resize(id, webContents, cols, rows, px)
+  }
+
+  show(id: string, webContents: WebContents, key: string, seen: ViewSeen): void {
+    this.deps.views.show(id, webContents, key, seen)
   }
 
   focus(id: string, webContents: WebContents, isFocused: boolean): void {

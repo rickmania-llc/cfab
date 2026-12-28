@@ -15,9 +15,9 @@ function noopOpenEntity(): void {
 
 export interface SessionTileProps {
   session: SessionInfo
-  /** Offscreen tiles detach from their session but keep their terminal. */
+  /** Whether the tile is in sight. */
   isVisible: boolean
-  /** While zoomed, the tile shows a placeholder and detaches, so that the zoomed view can attach. */
+  /** The session has a bigger view over the grid, so its tile shows a short note. */
   isZoomed: boolean
   now: number
   onZoom: (id: string) => void
@@ -29,10 +29,18 @@ export interface SessionTileProps {
   onClose: (id: string) => void
 }
 
-export function SessionTile({
+export function SessionTile(props: SessionTileProps) {
+  if (!props.isZoomed) return <LiveTile {...props} />
+  return (
+    <div className="cfab-cc-tile cfab-cc-tile--zoomed-placeholder">
+      <span className="cfab-cc-tile__zoomed-label">{props.session.name} -- zoomed</span>
+    </div>
+  )
+}
+
+function LiveTile({
   session,
   isVisible,
-  isZoomed,
   now,
   onZoom,
   onPopOut,
@@ -46,10 +54,15 @@ export function SessionTile({
 
   const isExited = session.state === 'exited'
   const isWaiting = session.state === 'waiting-for-input'
-  const isElsewhere = session.hold !== 'app'
-  const active = isVisible && !isZoomed && !isExited && !isElsewhere
+  const isUnreachable = session.hold === 'none'
 
-  const handle = usePassiveTerminal(naturalWrapRef, { sessionId: session.id, active })
+  usePassiveTerminal(naturalWrapRef, {
+    sessionId: session.id,
+    isHeld: session.hold === 'helper',
+    startedAt: session.spawnedAt,
+    isShown: isVisible && !isExited && !isUnreachable,
+    isPageShown: true
+  })
 
   // A reflow of the grid changes the CSS scale only; the session is never resized.
   useEffect(() => {
@@ -75,7 +88,7 @@ export function SessionTile({
     })
     ro.observe(el)
     return () => ro.disconnect()
-  }, [session.id, isZoomed])
+  }, [session.id, session.spawnedAt])
 
   const scale =
     naturalSize && tileSize && naturalSize.width > 0 && naturalSize.height > 0
@@ -83,7 +96,7 @@ export function SessionTile({
       : 1
 
   function handleZoom(): void {
-    if (isExited || isElsewhere) return
+    if (isExited || isUnreachable) return
     onZoom(session.id)
   }
 
@@ -102,14 +115,6 @@ export function SessionTile({
       ? ` · ${session.state === 'idle' ? 'idle' : 'waiting'} ${formatDuration(session.since, now)}`
       : ''
 
-  if (isZoomed) {
-    return (
-      <div className="cfab-cc-tile cfab-cc-tile--zoomed-placeholder">
-        <span className="cfab-cc-tile__zoomed-label">{session.name} -- zoomed</span>
-      </div>
-    )
-  }
-
   return (
     <div
       className={
@@ -123,8 +128,6 @@ export function SessionTile({
       aria-label={`${session.name} -- ${isExited ? 'exited' : 'click to zoom in'}`}
       onClick={handleZoom}
       onKeyDown={handleKeyDown}
-      onMouseEnter={() => handle.setFastCadence(true)}
-      onMouseLeave={() => handle.setFastCadence(false)}
     >
       <div ref={viewportRef} className="cfab-cc-tile__viewport">
         <div
@@ -132,13 +135,13 @@ export function SessionTile({
           className="cfab-cc-tile__terminal-natural"
           style={{ transform: `scale(${scale})` }}
         />
-        {isElsewhere && <p className="cfab-cc-tile__elsewhere">It runs in a terminal outside this app.</p>}
+        {isUnreachable && <p className="cfab-cc-tile__elsewhere">It runs in a terminal outside this app.</p>}
       </div>
 
       <div className="cfab-cc-tile__meta">
         <div className="cfab-cc-tile__badge-row">
           <StatusBadge status={session.look} showIcon />
-          {isWaiting && !isElsewhere && (
+          {isWaiting && !isUnreachable && (
             <button
               type="button"
               className="cfab-cc-tile__jump"
@@ -173,7 +176,7 @@ export function SessionTile({
               className="cfab-cc-tile__action"
               title="Pop out terminal"
               aria-label="Pop out terminal"
-              disabled={isExited || isElsewhere}
+              disabled={isExited || isUnreachable}
               onClick={(event) => {
                 event.stopPropagation()
                 onPopOut(session.id)
@@ -186,7 +189,7 @@ export function SessionTile({
               className="cfab-cc-tile__action"
               title="Kill session"
               aria-label="Kill session"
-              disabled={isExited || isElsewhere}
+              disabled={isExited || session.hold !== 'app'}
               onClick={(event) => {
                 event.stopPropagation()
                 onKillRequest(session)

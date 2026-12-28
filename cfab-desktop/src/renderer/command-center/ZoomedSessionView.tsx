@@ -1,5 +1,4 @@
-// The zoomed session: an interactive `TerminalView` over the grid. A window's second attach to a session is ignored,
-// so `commandCenterStore.zoomSession` detaches the tile's view before this mounts.
+// The zoomed session: an interactive `TerminalView` over the grid.
 import { useEffect } from 'react'
 import TerminalView from '../terminal/TerminalView'
 import { BotBar } from '../bots/BotBar'
@@ -20,7 +19,7 @@ export function ZoomedSessionView() {
     dialog: killDialog,
     isOpen: killDialogOpen,
     dismiss: dismissKill
-  } = useKillSessionConfirm({ onKilled: () => void closeZoom() })
+  } = useKillSessionConfirm({ onKilled: () => closeZoom() })
 
   // Esc returns to the grid. It is taken in the capture phase because the focused xterm would otherwise send it to
   // the pty and stop it from spreading.
@@ -36,7 +35,7 @@ export function ZoomedSessionView() {
         dismissKill()
         return
       }
-      void closeZoom()
+      closeZoom()
     }
     document.addEventListener('keydown', handleKeyDown, true)
     return () => document.removeEventListener('keydown', handleKeyDown, true)
@@ -45,17 +44,16 @@ export function ZoomedSessionView() {
   // A session removed from elsewhere closes its zoom.
   useEffect(() => {
     return window.cfab.events.on('session:removed', (payload) => {
-      if (payload.id === zoomedSessionId) void closeZoom()
+      if (payload.id === zoomedSessionId) closeZoom()
     })
   }, [zoomedSessionId, closeZoom])
 
   if (!zoomedSessionId) return null
 
-  /** `closeZoom` detaches this view before the pop-out opens, so the pop-out sets the pty size. */
   async function handlePopOut(): Promise<void> {
     const id = zoomedSessionId
     if (!id) return
-    await closeZoom()
+    closeZoom()
     await window.cfab.windows.openTerminalWindow(id)
   }
 
@@ -68,14 +66,14 @@ export function ZoomedSessionView() {
         onPopOut={() =>
           void handlePopOut().catch((err: unknown) => console.error('[command-center] pop-out failed:', err))
         }
-        onClose={() => void closeZoom()}
+        onClose={() => closeZoom()}
       />
       <div className="cfab-cc-zoom-overlay__body">
         <TerminalView
           key={zoomedSessionId}
           sessionId={zoomedSessionId}
           isVisible
-          onExited={() => void closeZoom()}
+          onExited={() => closeZoom()}
         />
       </div>
       {session && <LaunchConfigurationDetails session={session} />}

@@ -22,8 +22,7 @@ export function TileGrid() {
   const [visibleIds, setVisibleIds] = useState<ReadonlySet<string>>(new Set())
   const observerRef = useRef<IntersectionObserver | null>(null)
 
-  // A tile that scrolls offscreen detaches from its session. The pty keeps running, and attaching again replays
-  // the scrollback.
+  // A tile that scrolls out of sight lets go of its session, which keeps running.
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
@@ -96,7 +95,7 @@ export function TileGrid() {
                 isVisible={visibleIds.has(session.id)}
                 isZoomed={zoomedSessionId === session.id}
                 now={now}
-                onZoom={(id) => void zoomSession(id)}
+                onZoom={(id) => zoomSession(id)}
                 onPopOut={handlePopOut}
                 onKillRequest={requestKill}
                 onClose={handleClose}

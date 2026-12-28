@@ -165,7 +165,7 @@ export class Lab {
       ...options.held
     })
     const app = options.app ?? appSessions(options.sessions)
-    this.gate = new ViewGate(app, this.held)
+    this.gate = new ViewGate(app, this.held, this.clock)
     this.directory = new BotDirectory({
       records: this.store,
       app,

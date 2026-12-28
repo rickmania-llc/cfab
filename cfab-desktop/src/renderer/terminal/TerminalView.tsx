@@ -6,7 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import './terminal.css'
 import { CHAR_COUNT_ACK_SIZE } from '../../shared/ipc'
-import type { PixelSize, SessionAttached, SessionStatePayload, SessionViewPayload } from '../../shared/ipc'
+import type { PixelSize, SessionAttached, SessionStatePayload, SessionViewPayload, ViewSeen } from '../../shared/ipc'
 import { getEffectiveAppearance, subscribeAppearance } from '../components/shared/appearanceRuntime'
 import { terminalOptionsFor } from './terminalAppearance'
 import { terminalFacts } from './terminalProbe'
@@ -18,6 +18,8 @@ export interface TerminalViewProps {
   sessionId: string
   /** Re-fits the terminal when it becomes visible, and loads or drops WebGL. */
   isVisible: boolean
+  /** Whether the page this view is on is the one shown in its group; a tab keeps its page's tree when it is hidden. */
+  isPageShown?: boolean
   /** Called when the process exits; any exit bar is the caller's job. */
   onExited?: (code: number | undefined) => void
 }
@@ -25,7 +27,8 @@ export interface TerminalViewProps {
 interface ViewHandle {
   terminal: Terminal
   webglPolicy: WebglPolicyHandle
-  refit: () => void
+  /** Tells main whether anybody can see this view. */
+  tellSeen: () => void
   tryAgain: () => void
 }
 
@@ -56,10 +59,11 @@ function copyFromAgent(data: string): void {
   }
 }
 
-export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewProps) {
+export function TerminalView({ sessionId, isVisible, isPageShown = true, onExited }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<ViewHandle | null>(null)
   const isVisibleRef = useRef(isVisible)
+  const isPageShownRef = useRef(isPageShown)
   const [told, setTold] = useState<SessionViewPayload | null>(null)
 
   useEffect(() => {
@@ -119,6 +123,21 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
       if (size) void window.cfab.sessions.resize(sessionId, size.cols, size.rows, size.px).catch(() => {})
     }
 
+    function seenNow(): ViewSeen {
+      return {
+        isShown: isVisibleRef.current,
+        isPageShown: isPageShownRef.current,
+        isDocumentVisible: document.visibilityState === 'visible'
+      }
+    }
+
+    /** The size goes first: main joins with the last one it got. */
+    function tellSeen(): void {
+      const seen = seenNow()
+      if (seen.isShown && seen.isPageShown) refit()
+      if (isAsked) void window.cfab.sessions.show(sessionId, key, seen).catch(() => {})
+    }
+
     function hasFocus(): boolean {
       return document.hasFocus() && document.activeElement === terminal.textarea
     }
@@ -133,7 +152,7 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
       if (!size) return
       isAsked = true
       key = `view-${(lastKey += 1)}`
-      void window.cfab.sessions.attach(sessionId, 'interactive', { key, ...size, facts: terminalFacts() }).then(
+      void window.cfab.sessions.attach(sessionId, 'interactive', { key, ...size, facts: terminalFacts(), seen: seenNow() }).then(
         (answer) => (disposed ? undefined : attached(answer)),
         () => {
           if (!disposed) setTold({ id: sessionId, what: 'lost' })
@@ -192,6 +211,8 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
     terminal.textarea?.addEventListener('focus', reportFocus)
     terminal.textarea?.addEventListener('blur', reportFocus)
 
+    document.addEventListener('visibilitychange', tellSeen)
+
     const resizeObserver = new ResizeObserver(() => refit())
     resizeObserver.observe(container)
 
@@ -216,7 +237,7 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
     viewRef.current = {
       terminal,
       webglPolicy,
-      refit,
+      tellSeen,
       tryAgain: () => {
         void window.cfab.sessions.detach(sessionId, key).catch(() => {})
         isAsked = false
@@ -228,6 +249,7 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
     return () => {
       disposed = true
       resizeObserver.disconnect()
+      document.removeEventListener('visibilitychange', tellSeen)
       cancelAnimationFrame(refitFrame)
       unsubAppearance()
       unsubData()
@@ -246,15 +268,16 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
   // A hidden view is 0px, so it is re-fitted when it becomes visible; WebGL is held only while visible.
   useEffect(() => {
     isVisibleRef.current = isVisible
+    isPageShownRef.current = isPageShown
     const view = viewRef.current
     if (!view) return
-    if (isVisible) {
-      view.refit()
+    view.tellSeen()
+    if (isVisible && isPageShown) {
       view.webglPolicy.onVisible(view.terminal)
     } else {
       view.webglPolicy.onHidden()
     }
-  }, [isVisible, sessionId])
+  }, [isVisible, isPageShown, sessionId])
 
   return (
     <div className="cfab-terminal-place">

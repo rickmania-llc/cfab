@@ -1,9 +1,11 @@
 // Stands in front of both ways of holding a session and decides which view of a window is joined.
 
 import type { WebContents } from 'electron'
-import type { PixelSize, SessionAttached, SessionViewArgs, SessionViewRole, TerminalFacts } from '../../shared/ipc'
+import type { PixelSize, SessionAttached, SessionViewArgs, SessionViewRole, TerminalFacts, ViewSeen } from '../../shared/ipc'
+import type { Clock } from './held/clock'
 import type { HeldSessions, ViewWindow } from './held/HeldSessions'
 import type { HeldView } from './held/HeldView'
+import { WATCHING_VIEW_STAYS_MS } from './held/limits'
 import { isSize } from './held/wire'
 
 /** What the gate needs of `SessionRegistry`. */
@@ -21,6 +23,9 @@ interface GatedView {
   role: SessionViewRole
   window: WebContents
   isJoined: boolean
+  seen: ViewSeen
+  /** Set while a tile that went out of sight is still joined. */
+  stopLeaving: (() => void) | null
   /** Null for a session the app holds. */
   held: HeldView | null
 }
@@ -30,13 +35,25 @@ function isShownSize(cols: number, rows: number, px?: PixelSize): boolean {
   return isSize(cols, rows) && (px === undefined || (Array.isArray(px) && isSize(px[0], px[1])))
 }
 
+const ON_SCREEN: ViewSeen = { isShown: true, isPageShown: true, isDocumentVisible: true }
+
+/** A window that is only covered by another one still counts as seen. */
+export function isOnScreen({ isShown, isPageShown, isDocumentVisible }: ViewSeen, isWindowSeen: boolean): boolean {
+  return isShown && isPageShown && isDocumentVisible && isWindowSeen
+}
+
 export class ViewGate {
   private readonly app: AppViews
   private readonly held: HeldSessions
   private readonly views = new Map<string, GatedView[]>()
   private readonly known = new WeakSet<WebContents>()
 
-  constructor(app: AppViews, held: HeldSessions) {
+  /** Windows that are minimised or hidden: not every desktop tells the page. */
+  private readonly unseen = new WeakSet<WebContents>()
+  private readonly clock: Clock
+
+  constructor(app: AppViews, held: HeldSessions, clock: Clock) {
+    this.clock = clock
     this.app = app
     this.held = held
   }
@@ -60,7 +77,7 @@ export class ViewGate {
     if (views.some((view) => view.window === window && view.key === key)) return { by }
     const size = args && { cols: args.cols, rows: args.rows, px: args.px }
     const held = by === 'helper' ? this.held.open(id, window as ViewWindow, role, size) : null
-    views.push({ key, role, window, isJoined: false, held })
+    views.push({ key, role, window, isJoined: false, seen: args?.seen ?? ON_SCREEN, stopLeaving: null, held })
     this.decide(id, window)
     return { by }
   }
@@ -77,6 +94,20 @@ export class ViewGate {
       if (view.held) this.held.close(view.held)
     }
     this.decide(id, window)
+  }
+
+  /** What the page says about a view of a held session. For the app's own, a view stays joined while it is there. */
+  show(id: string, window: WebContents, key: string, seen: ViewSeen): void {
+    const view = this.inWindow(id, window).find((each) => each.key === key)
+    if (!view) return
+    view.seen = seen
+    this.decide(id, window)
+  }
+
+  windowSeen(window: WebContents, isSeen: boolean): void {
+    if (isSeen) this.unseen.delete(window)
+    else this.unseen.add(window)
+    for (const id of [...this.views.keys()]) this.decide(id, window)
   }
 
   write(id: string, window: WebContents, data: string): void {
@@ -122,15 +153,25 @@ export class ViewGate {
     return this.inWindow(id, window).findLast((view) => view.role === 'interactive')
   }
 
-  /** One view per window: the newest that types, or else the newest that watches. */
+  /** One view per window: the newest that types, or else the newest that watches. A hidden one gives up its place. */
   private decide(id: string, window: WebContents): void {
     const views = this.inWindow(id, window)
-    const chosen = this.typingView(id, window) ?? views.at(-1)
-    for (const view of views) if (view !== chosen) this.part(id, view)
+    const canBeSeen = views.filter((view) => !view.held || isOnScreen(view.seen, !this.unseen.has(window)))
+    const chosen = canBeSeen.findLast((view) => view.role === 'interactive') ?? canBeSeen.at(-1)
+    for (const view of views.filter((each) => each !== chosen)) {
+      if (chosen || view.role === 'interactive') this.part(id, view)
+      else this.partLater(id, view)
+    }
     if (chosen) this.join(id, chosen)
   }
 
+  private partLater(id: string, view: GatedView): void {
+    if (view.isJoined) view.stopLeaving ??= this.clock.after(WATCHING_VIEW_STAYS_MS, () => this.part(id, view))
+  }
+
   private join(id: string, view: GatedView): void {
+    view.stopLeaving?.()
+    view.stopLeaving = null
     if (view.isJoined) return
     view.isJoined = true
     if (view.held) view.held.join()
@@ -138,6 +179,8 @@ export class ViewGate {
   }
 
   private part(id: string, view: GatedView): void {
+    view.stopLeaving?.()
+    view.stopLeaving = null
     if (!view.isJoined) return
     view.isJoined = false
     if (view.held) view.held.leave()

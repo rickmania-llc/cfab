@@ -1,51 +1,45 @@
-// The read-only terminal behind a tile. `TerminalView` is not reused, as it takes input, resizes the pty and
-// acknowledges output. A tile stays `passive`, also on hover: an `interactive` view counts towards backpressure,
-// and since a tile never acknowledges, the pty would be paused.
-import { useEffect, useRef, useState } from 'react'
+// The read-only terminal behind a tile. `TerminalView` is not reused, as it takes input and offers a size.
+// A tile is always `passive`: it cannot type, change the session's size or hold an agent of the app back.
+import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import '../terminal/terminal.css'
-import type { SessionStatePayload, SessionViewRole } from '../../shared/ipc'
+import type { SessionViewPayload } from '../../shared/ipc'
 import { getEffectiveAppearance, subscribeAppearance } from '../components/shared/appearanceRuntime'
 import { terminalOptionsFor } from '../terminal/terminalAppearance'
 
 /**
- * The default size of a new pty (`spawn.ts`). A tile cannot read the session's real size, so its picture can differ
- * once another view has resized the pty.
+ * The default size of a new pty (`spawn.ts`). A tile cannot read the real size of a session the app holds, so its
+ * picture can differ once another view has resized the pty. A helper says the size.
  */
-export const TILE_TERMINAL_COLS = 80
-export const TILE_TERMINAL_ROWS = 24
-
-export interface PassiveTerminalHandle {
-  /** Records a hover request for a faster feed. The only faster role is `interactive`, which a tile must not take. */
-  setFastCadence: (fast: boolean) => void
-}
+const TILE_TERMINAL_COLS = 80
+const TILE_TERMINAL_ROWS = 24
 
 export interface UsePassiveTerminalOptions {
   sessionId: string
-  /** False detaches from the session (offscreen, or zoomed) but keeps the `Terminal`. */
-  active: boolean
-  onExited?: (code: number | undefined) => void
+  isHeld: boolean
+  /** Another start of the same session has another helper to join. */
+  startedAt: number
+  /** Whether the tile is in sight. */
+  isShown: boolean
+  isPageShown: boolean
 }
 
-/** A read-only `Terminal` that lives as long as `sessionId`; only the attachment follows `active`. */
+let lastKey = 0
+
+/** A read-only `Terminal` that lives as long as the session's start; only the attachment follows what can be seen. */
 export function usePassiveTerminal(
   containerRef: React.RefObject<HTMLDivElement | null>,
-  { sessionId, active, onExited }: UsePassiveTerminalOptions
-): PassiveTerminalHandle {
-  const terminalRef = useRef<Terminal | null>(null)
-  const attachedRef = useRef(false)
-  const roleRef = useRef<SessionViewRole>('passive')
-  const requestedFastCadenceRef = useRef(false)
-  const implRef = useRef<PassiveTerminalHandle>({ setFastCadence: () => {} })
-  // A stable handle: returning `implRef.current` would give the caller the empty one from the first render.
-  const [stableHandle] = useState<PassiveTerminalHandle>(() => ({
-    setFastCadence: (fast) => implRef.current.setFastCadence(fast)
-  }))
+  { sessionId, isHeld, startedAt, isShown, isPageShown }: UsePassiveTerminalOptions
+): void {
+  const seenRef = useRef({ isShown, isPageShown })
+  const tellSeenRef = useRef<() => void>(() => {})
 
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
+    const key = `tile-${(lastKey += 1)}`
+    let isAttached = false
 
     const terminal = new Terminal({
       ...terminalOptionsFor(getEffectiveAppearance()),
@@ -56,7 +50,6 @@ export function usePassiveTerminal(
       rows: TILE_TERMINAL_ROWS
     })
     terminal.open(container)
-    terminalRef.current = terminal
 
     // Theme and font only: a tile is never a resize owner, and SessionTile's observer re-scales it.
     const unsubAppearance = subscribeAppearance((appearance) => {
@@ -66,65 +59,79 @@ export function usePassiveTerminal(
       terminal.options.fontSize = options.fontSize
     })
 
-    const unsubData = window.cfab.events.on('session:data', (payload) => {
-      if (payload.id !== sessionId || !attachedRef.current) return
-      terminal.write(payload.chunk)
-    })
-    const unsubState = window.cfab.events.on('session:state', (payload: SessionStatePayload) => {
-      if (payload.id !== sessionId) return
-      if (payload.state === 'exited') {
-        terminal.writeln(`\r\n\x1b[2m Process exited with code ${payload.meta?.exitCode ?? 0}\x1b[0m`)
-        onExited?.(payload.meta?.exitCode)
-      }
+    const unsubData = window.cfab.events.on('session:data', ({ id, chunk }) => {
+      if (id !== sessionId || !isAttached) return
+      // A helper's next piece waits for this answer.
+      terminal.write(chunk, () => {
+        if (isHeld) void window.cfab.sessions.ack(sessionId, chunk.length).catch(() => {})
+      })
     })
 
-    return () => {
-      unsubAppearance()
-      unsubData()
-      unsubState()
-      terminal.dispose()
-      terminalRef.current = null
+    const unsubView = window.cfab.events.on('session:view', ({ id, what, cols, rows }: SessionViewPayload) => {
+      if (id !== sessionId || !isAttached || (what !== 'opening' && what !== 'size')) return
+      terminal.write('', () => {
+        if (what === 'opening') terminal.reset()
+        if (cols && rows) terminal.resize(cols, rows)
+      })
+    })
+
+    const unsubState = window.cfab.events.on('session:state', (payload) => {
+      if (payload.id !== sessionId || payload.state !== 'exited') return
+      terminal.writeln(`\r\n\x1b[2m Process exited with code ${payload.meta?.exitCode ?? 0}\x1b[0m`)
+    })
+
+    function seenNow(): { isShown: boolean; isPageShown: boolean; isDocumentVisible: boolean } {
+      return { ...seenRef.current, isDocumentVisible: document.visibilityState === 'visible' }
     }
-    // `onExited` is left out: an inline callback would rebuild the terminal on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId])
 
-  useEffect(() => {
-    let cancelled = false
-
-    async function attachAs(role: SessionViewRole): Promise<void> {
-      const terminal = terminalRef.current
-      if (!terminal) return
-      // `attach` is ignored while this window is already attached, so detach first.
-      await window.cfab.sessions.detach(sessionId).catch(() => {})
-      if (cancelled) return
-      await window.cfab.sessions.attach(sessionId, role).catch(() => {})
-      if (cancelled) return
-      attachedRef.current = true
-      roleRef.current = role
-      const scrollback = await window.cfab.sessions.getScrollback(sessionId).catch(() => new Uint8Array(0))
-      if (cancelled) return
+    async function attach(): Promise<void> {
+      isAttached = true
+      await window.cfab.sessions.attach(sessionId, 'passive', {
+        key, cols: TILE_TERMINAL_COLS, rows: TILE_TERMINAL_ROWS, px: [0, 0], facts: null, seen: seenNow()
+      })
+      if (isHeld) return
+      const scrollback = await window.cfab.sessions.getScrollback(sessionId)
+      if (!isAttached) return
       // The replay is the whole scrollback, not a delta, so clear the screen first.
       terminal.reset()
       if (scrollback.length > 0) terminal.write(scrollback)
     }
 
-    implRef.current = {
-      setFastCadence(fast) {
-        requestedFastCadenceRef.current = fast
+    function detach(): void {
+      if (!isAttached) return
+      isAttached = false
+      void window.cfab.sessions.detach(sessionId, key).catch(() => {})
+    }
+
+    /** Main joins a helper for the tile and lets go by itself; the app's own output is sent as long as a tile is attached. */
+    function tellSeen(): void {
+      const { isShown: isInSight, isPageShown: isOnShownPage } = seenRef.current
+      if (isHeld && isAttached) void window.cfab.sessions.show(sessionId, key, seenNow()).catch(() => {})
+      else if (isHeld || (isInSight && isOnShownPage)) {
+        if (!isAttached) void attach().catch(() => {})
+      } else {
+        detach()
       }
     }
 
-    if (active) void attachAs(roleRef.current)
+    tellSeenRef.current = tellSeen
+    tellSeen()
+    document.addEventListener('visibilitychange', tellSeen)
 
     return () => {
-      cancelled = true
-      if (attachedRef.current) {
-        attachedRef.current = false
-        void window.cfab.sessions.detach(sessionId).catch(() => {})
-      }
+      document.removeEventListener('visibilitychange', tellSeen)
+      tellSeenRef.current = () => {}
+      unsubAppearance()
+      unsubData()
+      unsubView()
+      unsubState()
+      detach()
+      terminal.dispose()
     }
-  }, [sessionId, active])
+  }, [containerRef, sessionId, isHeld, startedAt])
 
-  return stableHandle
+  useEffect(() => {
+    seenRef.current = { isShown, isPageShown }
+    tellSeenRef.current()
+  }, [isShown, isPageShown])
 }
