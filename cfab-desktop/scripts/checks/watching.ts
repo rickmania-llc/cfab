@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import type { WebContents } from 'electron'
 import { InteractiveBackpressureTracker } from '../../src/main/sessions/backpressure'
 import { SessionSinkManager } from '../../src/main/sessions/sinks'
+import { tileNote } from '../../src/shared/bots/botText'
 import type { SessionViewRole, ViewSeen } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { appSessions, Lab, settled } from './doubles'
@@ -148,6 +149,44 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
       lab.directory.attachView('app-1', contents, 'interactive', viewArgs('k2'))
       lab.directory.write('app-1', contents, 'hello')
       assert.deepEqual(got, ['hello'])
+    }],
+    ['[R20-T5] tiles are not connected while their page is not the one shown', async () => {
+      const lab = await new Lab(account).begin()
+      const window = new HandWindow()
+      const tiles: OpenView[] = []
+      for (const id of [ONE, TWO]) tiles.push(await openView(lab, { id, key: `tile-${id}`, role: 'passive', window }))
+      for (const tile of tiles) show(tile, { isPageShown: false })
+      await lab.clock.advance(1.9 * SECOND)
+      assert.deepEqual(tiles.map(leaves), [0, 0])
+      await lab.clock.advance(1.1 * SECOND)
+      assert.deepEqual(tiles.map(leaves), [1, 1])
+      for (const tile of tiles) show(tile)
+      await settled()
+      assert.deepEqual(tiles.map(({ helper }) => roles(helper)), [['watch'], ['watch']])
+    }],
+    ['[R20-T6] a bot of the app that is open in the drawer can be typed in beside its tile', async () => {
+      const attached = new Map<WebContents, SessionViewRole>()
+      const got: string[] = []
+      const app = appSessions([aBot({ id: 'app-1', hold: 'app' })], {
+        attachView: (_id, contents, role) => { if (!attached.has(contents)) attached.set(contents, role) },
+        detachView: (_id, contents) => void attached.delete(contents),
+        write: (_id, contents, text) => { if (attached.get(contents) === 'interactive') got.push(text) }
+      })
+      const lab = await new Lab(account, { app }).begin()
+      const { contents } = new HandWindow()
+      lab.directory.attachView('app-1', contents, 'passive', viewArgs('tile'))
+      lab.directory.attachView('app-1', contents, 'interactive', viewArgs('drawer'))
+      lab.directory.write('app-1', contents, 'a')
+      assert.deepEqual(got, ['a'])
+      assert.equal(tileNote({ isZoomed: false, isOpenBelow: true }), 'Open below')
+    }],
+    ['[R20-T7] the tile of a zoomed bot says so', async () => {
+      const lab = await new Lab(account).begin()
+      const window = new HandWindow()
+      const tile = await openView(lab, { id: ONE, key: 'tile', role: 'passive', window })
+      await openView(lab, { id: ONE, key: 'zoomed', window })
+      assert.deepEqual(roles(tile.helper), ['drive'])
+      assert.equal(tileNote({ isZoomed: true, isOpenBelow: false }), 'Zoomed')
     }],
     ['[R6-T13] a tile gets its next piece only after it drew the last one', async () => {
       const view = await aView(account, { role: 'passive' })

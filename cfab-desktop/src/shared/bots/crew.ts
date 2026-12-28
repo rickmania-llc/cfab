@@ -18,11 +18,6 @@ export function byPlace(one: Pick<SessionInfo, 'place' | 'id'>, other: Pick<Sess
   return one.place - other.place || (one.id < other.id ? -1 : one.id > other.id ? 1 : 0)
 }
 
-/** Those that need the user, then the others, each in the order of the strip. */
-export function needYouFirst<Session extends Pick<SessionInfo, 'need' | 'place' | 'id'>>(sessions: readonly Session[]): Session[] {
-  return [...sessions].sort((one, other) => Number(one.need === null) - Number(other.need === null) || byPlace(one, other))
-}
-
 export function countBots(sessions: readonly Pick<SessionInfo, 'agentType' | 'look' | 'need'>[]): BotCounts {
   const bots = sessions.filter((session) => isBot(session) && session.look !== 'ended')
   return { bots: bots.length, needYou: bots.filter((bot) => bot.need !== null).length }
@@ -105,4 +100,16 @@ const ACTIONS: { key: BotAction; label: string; fits: (bot: SessionInfo) => bool
 /** What can be done with a bot, in the order of its menu. */
 export function botMenu(bot: SessionInfo): { key: BotAction; label: string }[] {
   return ACTIONS.filter(({ fits }) => fits(bot)).map(({ key, label }) => ({ key, label }))
+}
+
+/** The tiles of the Wall: a bot that stopped has no picture any more. */
+export function wallOrder(sessions: readonly SessionInfo[]): SessionInfo[] {
+  const rank = ({ need, look }: SessionInfo): number => (need !== null ? 0 : look === 'not-connected' ? 2 : 1)
+  return sessions.filter((session) => isBot(session) && !isOver(session)).sort((one, other) =>
+    rank(one) - rank(other) || (rank(one) === 0 ? longestFirst(one, other) : byPlace(one, other)))
+}
+
+/** Whether something that the user types would help it on. */
+export function hasAnswer(bot: Pick<SessionInfo, 'need' | 'look'>): boolean {
+  return bot.need !== null && botRule(bot).isOpenable
 }

@@ -27,7 +27,7 @@ const COLD_OPEN_NAV_ATTEMPTS = 4
 const COLD_OPEN_NAV_INTERVAL_MS = 150
 
 /**
- * Creates and tracks the app's windows: the workbench, the Command Center and one pop-out terminal per session.
+ * Creates and tracks the app's windows: the workbench, the Wall and one pop-out terminal per session.
  * Each is its own renderer process, so each has its own budget of about 16 WebGL contexts. Window positions are
  * kept in `userData`, and one whose monitor is gone is not restored.
  */
@@ -64,22 +64,9 @@ export class WindowManager {
     return this.openOrFocus('workbench')
   }
 
-  /** Opens or focuses the Command Center; a `sessionRef` is sent there to be zoomed. */
-  async openCommandCenter(sessionRef?: string): Promise<void> {
-    const existing = this.windows.get('commandCenter')
-    const alreadyOpen = Boolean(existing && !existing.isDestroyed())
-    const win = await this.openOrFocus('commandCenter')
-    if (!sessionRef) return
-
-    if (alreadyOpen) {
-      win.webContents.send('notification:navigate', { sessionRef })
-      return
-    }
-
-    // Known bug: `openOrFocus` returns only after a new window has loaded, so this listener misses that load.
-    win.webContents.once('did-finish-load', () => {
-      WindowManager.replayNavigate(win, { sessionRef })
-    })
+  /** Opens or focuses the Wall in a window of its own. */
+  async openCommandCenter(): Promise<void> {
+    await this.openOrFocus('commandCenter')
   }
 
   private static replayNavigate(win: BrowserWindow, payload: NotificationNavigatePayload): void {

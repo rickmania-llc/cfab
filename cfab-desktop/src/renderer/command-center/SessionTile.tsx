@@ -1,226 +1,144 @@
-// A read-only preview of one session: a real xterm at a fixed size, scaled with CSS to fit the tile. A click zooms it;
-// the footer buttons do not.
-import { useEffect, useRef, useState } from 'react'
+// A bot on the Wall: a real terminal in the session's own size, scaled to fit, that takes no typing.
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import { ExternalLink, Square } from 'lucide-react'
 import type { SessionInfo } from '../../shared/ipc'
-import { NOT_CONNECTED } from '../../shared/bots/botText'
+import { lookBadge, NOT_CONNECTED, tileGuess, tileNote, tileTime, tileWhere } from '../../shared/bots/botText'
+import { botRule } from '../../shared/bots/botStatus'
+import { hasAnswer } from '../../shared/bots/crew'
+import { Ticking } from '../bots/botClock'
 import { BotFace } from '../bots/BotFace'
-import { StatusBadge, EntityChip } from '../components/shared'
-import { attachmentToEntityRef } from '../terminal/attachmentToEntityRef'
-import { formatDuration } from '../terminal/uptime'
+import { BotWork } from '../bots/BotWork'
+import { tooltipOf } from '../bots/tooltip'
+import { StatusBadge } from '../components/shared'
 import { usePassiveTerminal } from './tileRenderCore'
-import './command-center.css'
-
-/** This window has no document tabs to open an entity in, so its chips do nothing. */
-function noopOpenEntity(): void {
-}
 
 export interface SessionTileProps {
-  session: SessionInfo
-  /** Whether the tile is in sight. */
-  isVisible: boolean
-  /** The session has a bigger view over the grid, so its tile shows a short note. */
+  bot: SessionInfo
+  isPageShown: boolean
   isZoomed: boolean
-  now: number
+  isOpenBelow: boolean
   onZoom: (id: string) => void
-  /** Opens or focuses the session's pop-out window; the tile keeps its preview. */
   onPopOut: (id: string) => void
-  /** The grid owns the confirm dialog. */
-  onEndRequest: (session: SessionInfo) => void
-  /** Removes an exited session. */
-  onClose: (id: string) => void
+  onMenu: (event: MouseEvent, bot: SessionInfo) => void
+  onEnd: (bot: SessionInfo) => void
 }
 
 export function SessionTile(props: SessionTileProps) {
-  if (!props.isZoomed) return <LiveTile {...props} />
-  return (
-    <div className="cfab-cc-tile cfab-cc-tile--zoomed-placeholder">
-      <span className="cfab-cc-tile__zoomed-label">{props.session.name} -- zoomed</span>
-    </div>
-  )
-}
+  const { bot, isPageShown, isZoomed, isOpenBelow, onZoom, onPopOut, onMenu, onEnd } = props
+  const rule = botRule(bot)
+  const note = tileNote({ isZoomed, isOpenBelow })
+  const guess = tileGuess(bot)
 
-function LiveTile({
-  session,
-  isVisible,
-  now,
-  onZoom,
-  onPopOut,
-  onEndRequest,
-  onClose
-}: SessionTileProps) {
-  const viewportRef = useRef<HTMLDivElement>(null)
-  const naturalWrapRef = useRef<HTMLDivElement>(null)
-  const [tileSize, setTileSize] = useState<{ width: number; height: number } | null>(null)
-  const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null)
-
-  const isExited = session.state === 'exited'
-  const isWaiting = session.state === 'waiting-for-input'
-  const isUnreachable = session.hold === 'none'
-
-  usePassiveTerminal(naturalWrapRef, {
-    sessionId: session.id,
-    isHeld: session.hold === 'helper',
-    startedAt: session.spawnedAt,
-    isShown: isVisible && !isExited && !isUnreachable,
-    isPageShown: true
-  })
-
-  // A reflow of the grid changes the CSS scale only; the session is never resized.
-  useEffect(() => {
-    const viewport = viewportRef.current
-    if (!viewport) return
-    const ro = new ResizeObserver((entries) => {
-      const box = entries[0]?.contentRect
-      if (box) setTileSize({ width: box.width, height: box.height })
-    })
-    ro.observe(viewport)
-    return () => ro.disconnect()
-  }, [])
-
-  // The terminal's natural size. `.xterm` exists by now because the effect that opens the terminal is declared, and so
-  // runs, before this one.
-  useEffect(() => {
-    const wrap = naturalWrapRef.current
-    const el = wrap?.querySelector<HTMLElement>('.xterm')
-    if (!el) return
-    const ro = new ResizeObserver((entries) => {
-      const box = entries[0]?.contentRect
-      if (box && box.width > 0 && box.height > 0) setNaturalSize({ width: box.width, height: box.height })
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [session.id, session.spawnedAt])
-
-  const scale =
-    naturalSize && tileSize && naturalSize.width > 0 && naturalSize.height > 0
-      ? Math.min(tileSize.width / naturalSize.width, tileSize.height / naturalSize.height)
-      : 1
-
-  function handleZoom(): void {
-    if (isExited || isUnreachable) return
-    onZoom(session.id)
+  function zoom(): void {
+    if (rule.isOpenable) onZoom(bot.id)
   }
 
-  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
-    // A key event bubbling up from a footer button must not also zoom the tile.
-    if (event.target !== event.currentTarget) return
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      handleZoom()
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    // A key event bubbling up from a button of the tile must not also zoom it.
+    if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+    event.preventDefault()
+    zoom()
+  }
+
+  /** The tile around the button reacts to a click as well. */
+  function only(act: () => void): (event: MouseEvent) => void {
+    return (event) => {
+      event.stopPropagation()
+      act()
     }
   }
 
-  const entityRef = attachmentToEntityRef(session.attachment)
-  const idleDurationSuffix =
-    session.state === 'idle' || session.state === 'waiting-for-input'
-      ? ` · ${session.state === 'idle' ? 'idle' : 'waiting'} ${formatDuration(session.since, now)}`
-      : ''
-
   return (
     <div
-      className={
-        'cfab-cc-tile' +
-        (isWaiting ? ' cfab-cc-tile--waiting' : '') +
-        (session.state === 'idle' ? ' cfab-cc-tile--idle' : '') +
-        (isExited ? ' cfab-cc-tile--exited' : '')
-      }
+      className={`cfab-cc-tile${bot.need ? ' cfab-cc-tile--needs-you' : ''}${rule.isOpenable ? '' : ' cfab-cc-tile--closed'}`}
       role="button"
       tabIndex={0}
-      aria-label={`${session.name} -- ${isExited ? 'exited' : 'click to zoom in'}`}
-      onClick={handleZoom}
+      aria-label={bot.name}
+      onClick={zoom}
       onKeyDown={handleKeyDown}
+      onContextMenu={(event) => onMenu(event, bot)}
     >
-      <div ref={viewportRef} className="cfab-cc-tile__viewport">
-        <div
-          ref={naturalWrapRef}
-          className="cfab-cc-tile__terminal-natural"
-          style={{ transform: `scale(${scale})` }}
-        />
-        {isUnreachable && (
-          <div className="cfab-cc-tile__elsewhere">
-            <BotFace job={session.job} look={session.look} need={session.need} size={68} />
+      <div className="cfab-cc-tile__viewport">
+        {note && <p className="cfab-cc-tile__instead">{note}</p>}
+        {!note && rule.isOpenable && <Picture key={bot.spawnedAt} bot={bot} isPageShown={isPageShown} />}
+        {!rule.isOpenable && (
+          <div className="cfab-cc-tile__instead">
+            <BotFace job={bot.job} look={bot.look} need={bot.need} size={68} isHidden />
             <p>{NOT_CONNECTED}</p>
           </div>
         )}
       </div>
-
       <div className="cfab-cc-tile__meta">
-        <div className="cfab-cc-tile__badge-row">
-          <StatusBadge status={session.look} showIcon />
-          {isWaiting && !isUnreachable && (
-            <button
-              type="button"
-              className="cfab-cc-tile__jump"
-              onClick={(event) => {
-                event.stopPropagation()
-                onZoom(session.id)
-              }}
-            >
-              [Jump]
-            </button>
+        <div className="cfab-cc-tile__row">
+          <span className="cfab-cc-tile__face" title={tooltipOf(bot)}><BotFace job={bot.job} look={bot.look} need={bot.need} size={26} /></span>
+          <span className="cfab-cc-tile__name" title={bot.name}>{bot.name}</span>
+          {hasAnswer(bot) && (
+            <button type="button" className="cfab-crew-button cfab-crew-button--needs-you cfab-cc-tile__answer" onClick={only(zoom)}>Answer</button>
           )}
+          <StatusBadge status={bot.look} showIcon={false} label={lookBadge(bot.look)} />
         </div>
-
-        {entityRef && (
-          <div className="cfab-cc-tile__chips">
-            <EntityChip target={entityRef} onOpenEntity={noopOpenEntity} />
-          </div>
-        )}
-
-        <div className="cfab-cc-tile__activity" title={session.lastActivity}>
-          {session.lastActivity}
-        </div>
-
-        <div className="cfab-cc-tile__footer">
-          <span>
-            {formatDuration(session.spawnedAt, now)}
-            {idleDurationSuffix}
-          </span>
-          <div className="cfab-cc-tile__actions">
-            <button
-              type="button"
-              className="cfab-cc-tile__action"
-              title="Pop out terminal"
-              aria-label="Pop out terminal"
-              disabled={isExited || isUnreachable}
-              onClick={(event) => {
-                event.stopPropagation()
-                onPopOut(session.id)
-              }}
-            >
-              <ExternalLink size={12} />
-            </button>
-            <button
-              type="button"
-              className="cfab-cc-tile__action"
-              title={`End ${session.name}`}
-              aria-label={`End ${session.name}`}
-              disabled={isExited || isUnreachable}
-              onClick={(event) => {
-                event.stopPropagation()
-                onEndRequest(session)
-              }}
-            >
-              <Square size={11} />
-            </button>
-            {isExited && (
-              <button
-                type="button"
-                className="cfab-cc-tile__close"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onClose(session.id)
-                }}
-              >
-                Close
-              </button>
-            )}
-          </div>
+        {guess && <div className="cfab-cc-tile__guess" title={guess}>{guess}</div>}
+        <div className="cfab-cc-tile__row cfab-cc-tile__row--facts">
+          <span className="cfab-cc-tile__work"><BotWork bot={bot} /></span>
+          <span className="cfab-cc-tile__time"><Ticking text={(now) => tileTime(bot, now)} /></span>
+          <span className="cfab-cc-tile__where">{tileWhere(bot)}</span>
+          <button type="button" className="cfab-cc-tile__action" title="Pop out" aria-label="Pop out" disabled={!rule.isOpenable} onClick={only(() => onPopOut(bot.id))}>
+            <ExternalLink size={14} />
+          </button>
+          <button type="button" className="cfab-cc-tile__action" title="End" aria-label="End" disabled={!rule.isEndable} onClick={only(() => onEnd(bot))}>
+            <Square size={13} />
+          </button>
         </div>
       </div>
     </div>
   )
 }
 
-export default SessionTile
+interface Size { width: number; height: number }
+
+function useSizeOf(find: () => Element | null | undefined): Size | null {
+  const [size, setSize] = useState<Size | null>(null)
+  const findRef = useRef(find)
+  useEffect(() => {
+    const element = findRef.current()
+    if (!element) return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      if (width > 0 && height > 0) setSize({ width, height })
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return size
+}
+
+/** A tile that scrolls out of sight lets go of its session, which keeps running. */
+function useIsInSight(element: RefObject<HTMLElement | null>): boolean {
+  const [isInSight, setIsInSight] = useState(false)
+  useEffect(() => {
+    if (!element.current) return
+    const observer = new IntersectionObserver((entries) => setIsInSight(entries.at(-1)?.isIntersecting ?? false))
+    observer.observe(element.current)
+    return () => observer.disconnect()
+  }, [element])
+  return isInSight
+}
+
+function Picture({ bot, isPageShown }: Pick<SessionTileProps, 'bot' | 'isPageShown'>) {
+  const frame = useRef<HTMLDivElement>(null)
+  const terminal = useRef<HTMLDivElement>(null)
+  const isInSight = useIsInSight(frame)
+  // Declared before the sizes are looked for, because it makes the element whose size is the picture's own.
+  usePassiveTerminal(terminal, {
+    sessionId: bot.id, isHeld: bot.hold === 'helper', startedAt: bot.spawnedAt, isShown: isInSight, isPageShown
+  })
+  const room = useSizeOf(() => frame.current)
+  const own = useSizeOf(() => terminal.current?.querySelector('.xterm'))
+  // The grid changes the scale only; the session is never resized for a tile.
+  const scale = room && own ? Math.min(room.width / own.width, room.height / own.height) : 1
+  return (
+    <div ref={frame} className="cfab-cc-tile__frame">
+      <div ref={terminal} className="cfab-cc-tile__terminal-natural" style={{ transform: `scale(${scale})` }} />
+    </div>
+  )
+}

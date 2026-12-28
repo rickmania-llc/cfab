@@ -1,4 +1,4 @@
-// The session types every new-session menu offers. A separate leaf module, so the Command Center can import them
+// The session types every new-session menu offers. A separate leaf module, so the Wall's own window can import them
 // without pulling useOpenTerminal's workbench code into its bundle.
 import type { InitialIntent, WorkflowName } from '../../shared/ipc'
 

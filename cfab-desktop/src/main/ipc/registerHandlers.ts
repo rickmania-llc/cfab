@@ -18,8 +18,7 @@ export interface SettingsService {
 }
 
 export interface WindowService {
-  /** `sessionRef`: the session a notification click should show. */
-  openCommandCenter(sessionRef?: string): void | Promise<void>
+  openCommandCenter(): void | Promise<void>
   openTerminalWindow(sessionId: string, title?: string): void | Promise<void>
   showBots(view?: BotsView, id?: string): void | Promise<void>
 }
@@ -62,9 +61,7 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
   ipcMain.handle(IPC_CHANNELS.settingsSet, (_event, patch: SettingsPatch) =>
     settingsService.set(patch)
   )
-  ipcMain.handle(IPC_CHANNELS.windowsOpenCommandCenter, (_event, sessionRef?: string) =>
-    windowService.openCommandCenter(sessionRef)
-  )
+  ipcMain.handle(IPC_CHANNELS.windowsOpenCommandCenter, () => windowService.openCommandCenter())
   // Validated here, not in the renderer: a disabled button is UX, this is the gate.
   ipcMain.handle(IPC_CHANNELS.windowsOpenTerminalWindow, async (_event, sessionId: string) => {
     const info = (await sessionService.list()).find((session) => session.id === sessionId)

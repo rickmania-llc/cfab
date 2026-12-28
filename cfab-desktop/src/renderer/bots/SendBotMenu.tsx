@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
+import type { InitialIntent, WorkflowName } from '../../shared/ipc'
 import { ContextMenu } from '../components/shared'
-import { TERMINAL_SPAWN_OPTIONS, useOpenTerminal, type TerminalSpawnOption } from '../hooks/useOpenTerminal'
+import { TERMINAL_SPAWN_OPTIONS, type TerminalSpawnOption } from '../terminal/terminalSpawnOptions'
 import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
 
 const WORDS: Partial<Record<TerminalSpawnOption['agentType'], string>> = {
@@ -11,14 +12,15 @@ const WORDS: Partial<Record<TerminalSpawnOption['agentType'], string>> = {
   review: 'Review'
 }
 
-export function SendBotMenu() {
-  const openTerminal = useOpenTerminal()
+export type BotToSend = { agentType: 'shell' } | { agentType: WorkflowName; intent: InitialIntent }
+
+export function SendBotMenu({ onSend }: { onSend: (bot: BotToSend) => Promise<unknown> }) {
   const button = useRef<HTMLButtonElement>(null)
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
 
   function send({ agentType, intent }: TerminalSpawnOption): void {
     const wanted = agentType === 'shell' ? { agentType } as const : { agentType, intent: intent! }
-    void openTerminal(wanted).catch((error: unknown) => console.error('[bots] sending a bot failed:', error))
+    void onSend(wanted).catch((error: unknown) => console.error('[bots] sending a bot failed:', error))
   }
 
   function open(): void {

@@ -1,65 +1,12 @@
-/* The Command Center window. Theme tokens come from tokens.css. */
+/* The Wall. Theme tokens come from tokens.css. */
 
-.cfab-cc-app {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  background: var(--cfab-background);
-  color: var(--cfab-foreground);
-}
-
-.cfab-cc-app__body {
+.cfab-wall {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  height: 100%;
 }
 
-.cfab-cc-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-shrink: 0;
-  padding: 8px 12px;
-  background: var(--cfab-card);
-  border-bottom: 1px solid var(--cfab-border);
-  -webkit-app-region: drag;
-}
-
-.cfab-cc-header__counts {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.8125rem;
-  color: var(--cfab-foreground);
-}
-
-.cfab-cc-header__dot {
-  opacity: 0.5;
-}
-
-.cfab-cc-header__actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  -webkit-app-region: no-drag;
-}
-
-.cfab-cc-header__spawn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--cfab-border);
-  background: transparent;
-  color: var(--cfab-foreground);
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
-.cfab-cc-header__spawn:hover {
-  background: color-mix(in oklch, var(--cfab-primary) 15%, transparent);
+.cfab-wall-window {
+  height: 100vh;
 }
 
 .cfab-cc-grid {
@@ -78,18 +25,19 @@
 }
 
 .cfab-cc-grid__cell > .cfab-cc-tile {
-  flex: 1;
-}
-
-.cfab-cc-tile {
   display: flex;
   flex-direction: column;
-  border-radius: 8px;
+  min-width: 0;
+  min-height: 300px;
   border: 1px solid var(--cfab-border);
+  border-radius: 10px;
   background: var(--cfab-card);
   overflow: hidden;
   cursor: pointer;
-  min-height: 220px;
+}
+
+.cfab-cc-tile--closed {
+  cursor: default;
 }
 
 .cfab-cc-tile:focus-visible {
@@ -97,23 +45,9 @@
   outline-offset: -2px;
 }
 
-.cfab-cc-tile--waiting {
+.cfab-cc-tile--needs-you {
   border-color: var(--cfab-status-waiting);
   box-shadow: 0 0 0 1px var(--cfab-status-waiting);
-}
-
-.cfab-cc-tile--idle {
-  opacity: 0.75;
-}
-
-.cfab-cc-tile--exited {
-  opacity: 0.55;
-}
-
-.cfab-cc-tile--zoomed-placeholder {
-  align-items: center;
-  justify-content: center;
-  cursor: default;
 }
 
 .cfab-cc-tile__viewport {
@@ -124,6 +58,28 @@
   background: var(--cfab-terminal-bg);
 }
 
+.cfab-cc-tile--closed .cfab-cc-tile__viewport {
+  background: transparent;
+}
+
+.cfab-cc-tile__frame,
+.cfab-cc-tile__instead {
+  position: absolute;
+  inset: 0;
+}
+
+.cfab-cc-tile__instead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  padding: 16px;
+  color: var(--cfab-muted-foreground);
+  text-align: center;
+}
+
 .cfab-cc-tile__terminal-natural {
   position: absolute;
   top: 0;
@@ -131,97 +87,90 @@
   transform-origin: top left;
 }
 
-.cfab-cc-tile__zoomed-label {
-  font-size: 0.75rem;
-  color: var(--cfab-muted-foreground);
-}
-
 .cfab-cc-tile__meta {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px;
   flex-shrink: 0;
+  gap: 6px;
+  padding: 10px 12px;
   border-top: 1px solid var(--cfab-border);
 }
 
-.cfab-cc-tile__badge-row {
+.cfab-cc-tile__row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  min-height: 26px;
 }
 
-.cfab-cc-tile__jump {
-  margin-left: auto;
-  padding: 2px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--cfab-status-waiting);
-  background: transparent;
-  color: var(--cfab-status-waiting);
-  font-size: 0.6875rem;
-  cursor: pointer;
-}
-
-.cfab-cc-tile__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.cfab-cc-tile__activity {
-  font-size: 0.6875rem;
+.cfab-cc-tile__row--facts,
+.cfab-cc-tile__guess {
   color: var(--cfab-muted-foreground);
-  white-space: nowrap;
+  font-size: 0.75rem;
+}
+
+.cfab-cc-tile__face {
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.cfab-cc-tile__name,
+.cfab-cc-tile__guess {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.cfab-cc-tile__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.6875rem;
-  color: var(--cfab-muted-foreground);
+.cfab-cc-tile__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
-/* Disabled actions are dimmed rather than hidden. */
-.cfab-cc-tile__actions {
+.cfab-cc-tile__answer {
+  height: 26px;
+}
+
+.cfab-cc-tile__work {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  min-width: 0;
+  color: var(--cfab-foreground);
+}
+
+.cfab-cc-tile__time,
+.cfab-cc-tile__where {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.cfab-cc-tile__where {
+  margin-left: auto;
 }
 
 .cfab-cc-tile__action {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
   padding: 0;
+  border: none;
   border-radius: 4px;
-  border: 1px solid var(--cfab-border);
   background: transparent;
-  color: var(--cfab-foreground);
+  color: inherit;
   cursor: pointer;
 }
 
 .cfab-cc-tile__action:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--cfab-primary) 15%, transparent);
+  background: var(--cfab-muted);
+  color: var(--cfab-foreground);
 }
 
 .cfab-cc-tile__action:disabled {
   cursor: default;
   opacity: 0.4;
-}
-
-.cfab-cc-tile__close {
-  padding: 2px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--cfab-border);
-  background: transparent;
-  color: var(--cfab-foreground);
-  font-size: 0.6875rem;
-  cursor: pointer;
 }
 
 .cfab-cc-zoom-overlay {
@@ -236,18 +185,4 @@
 .cfab-cc-zoom-overlay__body {
   flex: 1;
   min-height: 0;
-}
-
-.cfab-cc-tile__elsewhere {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  justify-content: center;
-  margin: 0;
-  padding: 12px;
-  text-align: center;
-  color: var(--cfab-muted-foreground);
 }

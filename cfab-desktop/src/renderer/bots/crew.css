@@ -33,6 +33,11 @@
   overflow-y: auto;
 }
 
+.cfab-bots-page__wall {
+  flex: 1;
+  min-height: 0;
+}
+
 .cfab-crew {
   display: flex;
   flex-direction: column;

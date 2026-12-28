@@ -430,3 +430,22 @@ export function renameStep({ name, nameWithout }: Pick<SessionInfo, 'name' | 'na
 export function goBackLine({ nameWithout }: Pick<SessionInfo, 'nameWithout'>): string | null {
   return nameWithout === null ? null : `Leave it empty to go back to ${nameWithout}.`
 }
+
+export function tileTime(bot: Pick<SessionInfo, 'look' | 'since'>, now: number): string {
+  return bot.look === 'resting' ? restingLine(bot, now) : duration(now - bot.since)
+}
+
+export function tileWhere(bot: Omit<Timed, 'since'>): string {
+  return whereHeld(bot) || openWhereOnWall(bot.openElsewhere)
+}
+
+/** What stands in place of a tile's picture while a bigger view in the same window has it. */
+export function tileNote({ isZoomed, isOpenBelow }: { isZoomed: boolean; isOpenBelow: boolean }): string | null {
+  if (isZoomed) return 'Zoomed'
+  return isOpenBelow ? 'Open below' : null
+}
+
+/** What a helper holds says itself that it waits, and its question belongs to nobody but the user. */
+export function tileGuess({ hold, guessedWords }: Pick<SessionInfo, 'hold' | 'guessedWords'>): string | null {
+  return hold === 'app' ? (guessedWords ?? null) : null
+}

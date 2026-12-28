@@ -131,8 +131,7 @@ const bridge: CfabBridge = {
       ipcRenderer.invoke(IPC_CHANNELS.agentLaunchRetryDefaultsSave, args)
   },
   windows: {
-    openCommandCenter: (sessionRef?: string): Promise<void> =>
-      ipcRenderer.invoke(IPC_CHANNELS.windowsOpenCommandCenter, sessionRef),
+    openCommandCenter: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.windowsOpenCommandCenter),
     openTerminalWindow: (sessionId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.windowsOpenTerminalWindow, sessionId),
     showBots: (view?: BotsView, id?: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.windowsShowBots, view, id)

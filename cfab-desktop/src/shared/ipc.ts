@@ -178,13 +178,13 @@ export const DEFAULT_SETTINGS: Settings = {
 }
 
 /** The views of the page Bots. */
-export type BotsView = 'crew' | 'ended'
+export type BotsView = 'crew' | 'wall' | 'ended'
 
 export interface WindowsApi {
   /** Shows the page Bots in the workbench, which is opened when there is none. */
   showBots(view?: BotsView, id?: string): Promise<void>
-  /** Opens or focuses the Command Center; `sessionRef` (a `SessionInfo.id`) names a session to zoom there. */
-  openCommandCenter(sessionRef?: string): Promise<void>
+  /** Opens or focuses the Wall in a window of its own. */
+  openCommandCenter(): Promise<void>
   /**
    * Opens or focuses the pop-out terminal window of `sessionId`. Main rejects an unknown or exited session, so a
    * disabled button in a renderer is only UX.
@@ -374,6 +374,8 @@ export interface SessionInfo {
   epicSlug: string | null
   /** The latest terminal output, or a store change under the attached entity. */
   lastActivity: string
+  /** For a session the app holds that seems to wait: the last words on its screen. Never known of any other. */
+  guessedWords?: string
   /** The launch choices of an agent session; set by main and never changed. */
   launchMetadata?: AgentLaunchMetadata
   /** What is known about delivery of the initial prompt, separate from `state`. */

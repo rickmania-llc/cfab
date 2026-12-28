@@ -217,6 +217,7 @@ export class SessionRegistry {
       onTransition: (state, meta) => {
         if (state !== info.state) info.since = Date.now()
         info.state = state
+        info.guessedWords = state === 'waiting-for-input' ? meta?.promptExcerpt : undefined
         sinkManager.broadcastState({ id, state, meta })
         this.deps.onSessionState?.(info, state, meta)
       }

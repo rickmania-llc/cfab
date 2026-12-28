@@ -150,16 +150,13 @@ export class NotificationService {
     this.onFired?.(record)
   }
 
-  /** A click on a `waiting` record opens the session in the Command Center; a run record opens in the workbench. */
+  /** A click opens the session of a `waiting` record in the drawer, or the run. */
   private fireOsNotification(title: string, promptExcerpt: string | undefined, record: NotificationRecord): void {
     if (!Notification.isSupported()) return
     const notification = new Notification({ title, body: promptExcerpt ?? title })
     notification.on('click', () => {
-      if (record.kind === 'waiting') {
-        void this.deps.windowManager.openCommandCenter(record.sessionRef)
-      } else {
-        void this.deps.windowManager.focusWorkbenchAndNavigate({ entityRef: record.entityRef })
-      }
+      const target = record.kind === 'waiting' ? { sessionRef: record.sessionRef } : { entityRef: record.entityRef }
+      void this.deps.windowManager.focusWorkbenchAndNavigate(target)
     })
     notification.show()
   }

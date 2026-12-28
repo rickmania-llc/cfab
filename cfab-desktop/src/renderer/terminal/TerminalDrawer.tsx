@@ -5,6 +5,7 @@ import { RotateCcw, X } from 'lucide-react'
 import { dragSashHandlers } from '../workbench/dragSash'
 import { useViewportSize } from '../workbench/useViewportSize'
 import { BotBar } from '../bots/BotBar'
+import { openOnWall } from '../bots/openBot'
 import { ReopenBar } from '../bots/ReopenBar'
 import { useOpenSession, useViewKey } from '../bots/botsStore'
 import { useEndBots } from '../bots/useEndBots'
@@ -83,13 +84,6 @@ export const TerminalDrawer: FC = () => {
       .catch((err: unknown) => console.error('[terminal] pop-out failed:', err))
   }
 
-  function handleOpenOnWall(id: string): void {
-    closeDrawer()
-    void window.cfab.windows
-      .openCommandCenter(id)
-      .catch((err: unknown) => console.error('[terminal] opening on the wall failed:', err))
-  }
-
   return (
     <div className="cfab-terminal-drawer" style={{ height: fittedHeight }}>
       <div
@@ -103,7 +97,7 @@ export const TerminalDrawer: FC = () => {
         id={activeSessionId}
         session={session}
         onEnd={(each) => requestEnd([each])}
-        onOpenOnWall={() => handleOpenOnWall(activeSessionId)}
+        onOpenOnWall={() => openOnWall(activeSessionId)}
         onPopOut={() => handlePopOut(activeSessionId)}
         onHide={closeDrawer}
       />

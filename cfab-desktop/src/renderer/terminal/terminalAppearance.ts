@@ -1,4 +1,4 @@
-// The appearance-driven xterm options shared by interactive terminal views and Command Center tiles.
+// The appearance-driven xterm options shared by interactive terminal views and the tiles of the Wall.
 import type { ITheme } from '@xterm/xterm'
 import { BUILTIN_MONO_FONT_STACK, resolveFontStack, type Appearance } from '../../shared/appearance'
 import { THEMES } from '../../shared/themes'

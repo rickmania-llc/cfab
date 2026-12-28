@@ -1,111 +1,50 @@
-// A tile for every session, those that need the user first.
-import { useEffect, useRef, useState } from 'react'
+import type { MouseEvent } from 'react'
 import { MonitorPlay } from 'lucide-react'
 import { EmptyState } from '../components/shared'
-import { needYouFirst } from '../../shared/bots/crew'
+import type { SessionInfo } from '../../shared/ipc'
+import { crewText } from '../../shared/bots/botText'
+import { searchBots } from '../../shared/bots/botSearch'
+import { wallOrder } from '../../shared/bots/crew'
 import { useSessions } from '../bots/botsStore'
-import { useEndBots } from '../bots/useEndBots'
-import { useNowTick } from '../terminal/uptime'
 import { useCommandCenterStore } from './commandCenterStore'
 import { SessionTile } from './SessionTile'
-import './command-center.css'
 
-export function TileGrid() {
-  const sessions = useSessions()
-  const now = useNowTick()
-
-  const zoomedSessionId = useCommandCenterStore((state) => state.zoomedSessionId)
-  const zoomSession = useCommandCenterStore((state) => state.zoomSession)
-  const { requestEnd, dialog: endDialog } = useEndBots()
-
-  const [visibleIds, setVisibleIds] = useState<ReadonlySet<string>>(new Set())
-  const observerRef = useRef<IntersectionObserver | null>(null)
-
-  // A tile that scrolls out of sight lets go of its session, which keeps running.
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        setVisibleIds((prev) => {
-          const next = new Set(prev)
-          let changed = false
-          for (const entry of entries) {
-            const id = (entry.target as HTMLElement).dataset.sessionId
-            if (!id) continue
-            if (entry.isIntersecting && !next.has(id)) {
-              next.add(id)
-              changed = true
-            } else if (!entry.isIntersecting && next.has(id)) {
-              next.delete(id)
-              changed = true
-            }
-          }
-          return changed ? next : prev
-        })
-      },
-      { threshold: 0 }
-    )
-    observerRef.current = observer
-    return () => observer.disconnect()
-  }, [])
-
-  /** One stable ref callback for every cell (the id is in `data-session-id`); React 19 runs the returned cleanup. */
-  function registerTileElement(el: HTMLDivElement | null): (() => void) | void {
-    if (!el) return
-    const observer = observerRef.current
-    observer?.observe(el)
-    return () => observer?.unobserve(el)
-  }
-
-  function handleClose(id: string): void {
-    void window.cfab.sessions.remove(id).catch((err: unknown) => console.error('[command-center] remove failed:', err))
-  }
-
-  // Opens directly: the tile's passive preview is unaffected by the interactive move.
-  function handlePopOut(id: string): void {
-    void window.cfab.windows
-      .openTerminalWindow(id)
-      .catch((err: unknown) => console.error('[command-center] pop-out failed:', err))
-  }
-
-  // Exited sessions stay in the grid until Close removes them.
-  const tiles = needYouFirst(sessions)
-
-  return (
-    <>
-      {tiles.length === 0 ? (
-        <div className="cfab-cc-grid">
-          <EmptyState
-            icon={MonitorPlay}
-            message="No live sessions"
-            hint="Spawn one from the + New session menu above."
-          />
-        </div>
-      ) : (
-        <div className="cfab-cc-grid">
-          {tiles.map((session) => (
-            <div
-              key={session.id}
-              data-session-id={session.id}
-              ref={registerTileElement}
-              className="cfab-cc-grid__cell"
-            >
-              <SessionTile
-                session={session}
-                isVisible={visibleIds.has(session.id)}
-                isZoomed={zoomedSessionId === session.id}
-                now={now}
-                onZoom={(id) => zoomSession(id)}
-                onPopOut={handlePopOut}
-                onEndRequest={(each) => requestEnd([each])}
-                onClose={handleClose}
-              />
-            </div>
-          ))}
-        </div>
-      )}
-      {endDialog}
-    </>
-  )
+export interface TileGridProps {
+  query: string
+  isPageShown: boolean
+  openBelow: string | null
+  onMenu: (event: MouseEvent, bot: SessionInfo) => void
+  onEnd: (bots: readonly SessionInfo[]) => void
 }
 
-export default TileGrid
+export function TileGrid({ query, isPageShown, openBelow, onMenu, onEnd }: TileGridProps) {
+  const bots = wallOrder(useSessions())
+  const found = wallOrder(searchBots(bots, query))
+  const zoomedSessionId = useCommandCenterStore((state) => state.zoomedSessionId)
+  const zoomSession = useCommandCenterStore((state) => state.zoomSession)
+
+  function handlePopOut(id: string): void {
+    void window.cfab.windows.openTerminalWindow(id).catch((err: unknown) => console.error('[wall] pop-out failed:', err))
+  }
+
+  const text = crewText(bots, found, query)
+  if (text) return <div className="cfab-cc-grid"><EmptyState icon={MonitorPlay} message={text} /></div>
+  return (
+    <div className="cfab-cc-grid">
+      {found.map((bot) => (
+        <div key={bot.id} className="cfab-cc-grid__cell">
+          <SessionTile
+            bot={bot}
+            isPageShown={isPageShown}
+            isZoomed={zoomedSessionId === bot.id}
+            isOpenBelow={openBelow === bot.id}
+            onZoom={zoomSession}
+            onPopOut={handlePopOut}
+            onMenu={onMenu}
+            onEnd={(each) => onEnd([each])}
+          />
+        </div>
+      ))}
+    </div>
+  )
+}

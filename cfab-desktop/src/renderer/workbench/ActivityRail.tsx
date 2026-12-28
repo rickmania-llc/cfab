@@ -1,5 +1,5 @@
 import type { CSSProperties, FC } from 'react'
-import { BookOpen, Bot, ClipboardList, Code2, Factory, MonitorPlay, Settings } from 'lucide-react'
+import { BookOpen, Bot, ClipboardList, Code2, Factory, Settings } from 'lucide-react'
 import { useWorkbenchStore, type UniverseKey } from './workbenchStore'
 import { switchUniverse, useUniverseStore } from './universeStore'
 import { hasNavigator } from './navigatorSwap'
@@ -61,10 +61,6 @@ export const ActivityRail: FC = () => {
     switchUniverse(api, key)
   }
 
-  function handleOpenCommandCenter(): void {
-    void window.cfab.windows.openCommandCenter()
-  }
-
   function handleOpenSettings(): void {
     openSettings()
   }
@@ -114,15 +110,6 @@ export const ActivityRail: FC = () => {
         ))}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <button
-          type="button"
-          title="Command Center"
-          aria-label="Open Command Center"
-          onClick={handleOpenCommandCenter}
-          style={railButtonStyle(false)}
-        >
-          <MonitorPlay size={18} />
-        </button>
         <button
           type="button"
           title="Settings"
