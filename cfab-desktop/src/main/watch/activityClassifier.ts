@@ -1,5 +1,14 @@
 import type { ActivityCorrelationInput, ActivityEntry, EntityRef, TopicEvent } from '../../shared/types/topics'
 
+/**
+ * One change is one entry. A broader topic has its own beside the narrower ones only when it is about an entity: what
+ * else changes at the root is an index, which follows the change below it.
+ */
+export function ownActivityEntry(event: TopicEvent, own: { count: number; entityRef?: EntityRef }, timestamp?: number): ActivityEntry | null {
+  if (own.count === event.count) return toActivityEntry(event, timestamp)
+  return own.count > 0 && own.entityRef ? toActivityEntry({ ...event, ...own }, timestamp) : null
+}
+
 export function toActivityEntry(event: TopicEvent, timestamp: number = Date.now()): ActivityEntry {
   return {
     topic: event.topic,

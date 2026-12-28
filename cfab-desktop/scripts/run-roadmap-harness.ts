@@ -32,9 +32,9 @@ import { roadmapDocPath } from '../src/shared/roadmap/roadmapPaths'
 import { createReadGuard } from '../src/shared/readGuard'
 import { classifyPath } from '../src/main/watch/topicMap'
 import { queryKeysForTopic, type Invalidation } from '../src/shared/topicBindings'
-import { toActivityEntry } from '../src/main/watch/activityClassifier'
+import { ownActivityEntry, toActivityEntry } from '../src/main/watch/activityClassifier'
 import { Coalescer, type CoalescedEmission } from '../src/main/watch/coalescer'
-import type { TopicEvent } from '../src/shared/types/topics'
+import type { EntityRef, TopicEvent } from '../src/shared/types/topics'
 import { deriveEpicSlug, entityRefPath, matchesAttachment } from '../src/main/sessions/attachmentMatch'
 import { attachmentToEntityRef } from '../src/main/notifications/attachmentEntityRef'
 import { roadmapLaunch } from '../src/shared/roadmap/roadmapActions'
@@ -1201,6 +1201,15 @@ function step6Checks(): Definition[] {
       }
       coalescer.flushAll()
       assert.deepEqual(emitted.map(({ topic, count, own }) => [topic, count, own]), [['planning/e/features/f/*', 2, 2], ['planning/e', 3, 1], ['planning/*', 3, 0]])
+    }],
+    ['a change of an epic is one entry, and the index that follows it is none', () => {
+      const epic: EntityRef = { kind: 'epic', id: 'e' }
+      const event = (topic: TopicEvent['topic'], count: number, entityRef?: EntityRef): TopicEvent => ({ topic, count, reread: false, entityRef })
+      const words = (of: TopicEvent, own: { count: number; entityRef?: EntityRef }): string | undefined => ownActivityEntry(of, own)?.classification
+      assert.equal(words(event('planning/e', 7, epic), { count: 7, entityRef: epic }), 'epic e updated (7 changes)')
+      assert.equal(words(event('planning/*', 10, epic), { count: 3 }), undefined)
+      assert.equal(words(event('planning/*', 3), { count: 3 }), 'planning updated (3 changes)')
+      assert.equal(words(event('planning/e', 5, { kind: 'feature', id: 'f', parents: ['e'] }), { count: 1, entityRef: epic }), 'epic e updated')
     }]
   ]
 }

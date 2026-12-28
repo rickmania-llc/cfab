@@ -11,7 +11,7 @@ import { OpenFileWatcherManager, SourceWatcherManager } from './sourceWatcher'
 import { GitWatcherManager, type GitWatchDirs } from './gitWatcher'
 import { BranchWatcher } from './branchWatcher'
 import { reopenNeeded, snapshotTreeIdentity, type TreeIdentity } from './treeIdentity'
-import { toActivityEntry, toCorrelationInput } from './activityClassifier'
+import { ownActivityEntry, toCorrelationInput } from './activityClassifier'
 import { FactoryRunReleaseTracker, runScopedTopicRunId } from './factoryTopics'
 import { getRun as getFactoryRun } from '../store/loaders/factory'
 import type {
@@ -343,7 +343,7 @@ export class WatcherService {
   private handleCoalescedEmission(emission: CoalescedEmission): void {
     const entityRef = this.pendingEntityRefs.get(emission.topic)
     this.pendingEntityRefs.delete(emission.topic)
-    const ownRef = this.ownEntityRefs.get(emission.topic) ?? entityRef
+    const own = { count: emission.own, entityRef: this.ownEntityRefs.get(emission.topic) }
     this.ownEntityRefs.delete(emission.topic)
     const event: TopicEvent = {
       topic: emission.topic as TopicName,
@@ -355,10 +355,8 @@ export class WatcherService {
     if (emission.topic.startsWith(GIT_TOPIC_PREFIX)) return
 
     this.deps.onEntityInvalidate?.(event.topic)
-    // One change is one entry, not one more for each broader topic.
-    if (emission.own > 0) {
-      this.subscriptions.broadcastToAll('activity:entry', toActivityEntry({ ...event, count: emission.own, entityRef: ownRef }))
-    }
+    const entry = ownActivityEntry(event, own)
+    if (entry) this.subscriptions.broadcastToAll('activity:entry', entry)
     this.deps.onCorrelationInput?.(toCorrelationInput(event))
 
     const runId = runScopedTopicRunId(event.topic)
