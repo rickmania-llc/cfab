@@ -1,4 +1,4 @@
-/** Runs named checks for the plain-Node harnesses. A first argument such as `R5-` runs only the checks it names. */
+/** Runs named checks for the plain-Node harnesses. A first argument runs only the checks whose names contain it. */
 
 export type Definition = [string, () => void | Promise<void>]
 

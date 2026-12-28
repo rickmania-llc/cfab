@@ -13,8 +13,11 @@ import { faceChecks } from './checks/faces'
 import { wallChecks } from './checks/wall'
 import { workChecks } from './checks/work'
 import { crewPageChecks } from './checks/crewPage'
+import { notificationChecks } from './checks/notifications'
+import { quittingChecks } from './checks/quitting'
+import { settingsChecks } from './checks/settings'
 
 const account = makeThrowawayAccount()
 guardHarness(account)
 
-void runHarness('bots', [...statusChecks(), ...wordChecks(), ...faceChecks(), ...crewPageChecks(), ...wallChecks(), ...workChecks()], async () => account.remove())
+void runHarness('bots', [...statusChecks(), ...wordChecks(), ...faceChecks(), ...crewPageChecks(), ...wallChecks(), ...workChecks(), ...notificationChecks(account), ...quittingChecks(account), ...settingsChecks()], async () => account.remove())
