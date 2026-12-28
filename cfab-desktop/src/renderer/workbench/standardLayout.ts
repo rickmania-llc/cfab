@@ -6,7 +6,7 @@ import type { WorkbenchSessionState } from '../../shared/ipc'
 
 /**
  * A JSON import types enum-like strings as `string`. Each such field is cast on its own, so that `satisfies`
- * still checks the rest: this fallback is never run through `isWorkbenchStateCompatible`.
+ * still checks the rest: this fallback is never run through `isUsableLayout`.
  */
 export const STANDARD_WORKBENCH_STATE: WorkbenchSessionState = {
   ...standardLayoutJson,

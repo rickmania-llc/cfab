@@ -20,6 +20,7 @@ import type {
   SessionStatePayload,
   SessionViewArgs,
   SessionViewRole,
+  BotsPageNotes,
   EndFacts,
   EndResult,
   ReopenResult,
@@ -42,6 +43,7 @@ export interface SessionService {
   end(ids: string[]): Promise<EndResult[]>
   reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]>
   rest(id: string): Promise<void>
+  pageNotes(): BotsPageNotes
   memory(): Promise<Record<string, number>>
   remove(id: string): void | Promise<void>
   getScrollback(id: string, webContents: Electron.WebContents): Uint8Array
@@ -159,6 +161,7 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
   })
   ipcMain.handle(IPC_CHANNELS.sessionsReopen, (_event, ids: string[], view?: TerminalSize) => sessionService.reopen(ids, view))
   ipcMain.handle(IPC_CHANNELS.sessionsRest, (_event, id: string) => sessionService.rest(id))
+  ipcMain.handle(IPC_CHANNELS.sessionsPageNotes, () => sessionService.pageNotes())
   ipcMain.handle(IPC_CHANNELS.sessionsMemory, () => sessionService.memory())
 
   ipcMain.handle(IPC_CHANNELS.sessionsRemove, async (_event, id: string) => {

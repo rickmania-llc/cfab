@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { IPC_CHANNELS, type GitApi, type Settings, type SettingsPatch } from '../../shared/ipc'
+import { IPC_CHANNELS, type BotsView, type GitApi, type Settings, type SettingsPatch } from '../../shared/ipc'
 import { registerStoreIpcHandlers, type StoreReaderService } from './storeHandlers'
 import { registerWatchIpcHandlers, type WatchService } from './watchHandlers'
 import { registerCliIpcHandlers, type CliService } from './cliHandlers'
@@ -21,6 +21,7 @@ export interface WindowService {
   /** `sessionRef`: the session a notification click should show. */
   openCommandCenter(sessionRef?: string): void | Promise<void>
   openTerminalWindow(sessionId: string, title?: string): void | Promise<void>
+  showBots(view?: BotsView): void | Promise<void>
 }
 
 export interface RegisterIpcHandlersDeps {
@@ -72,6 +73,8 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
     if (info.state === 'exited') throw new Error('windows.openTerminalWindow rejected: session has exited')
     return windowService.openTerminalWindow(sessionId, info.name)
   })
+
+  ipcMain.handle(IPC_CHANNELS.windowsShowBots, (_event, view?: BotsView) => windowService.showBots(view))
 
   registerStoreIpcHandlers({ storeReader })
   registerWatchIpcHandlers({ watcherService })

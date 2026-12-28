@@ -177,7 +177,12 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: DEFAULT_APPEARANCE
 }
 
+/** The views of the page Bots. */
+export type BotsView = 'crew' | 'ended'
+
 export interface WindowsApi {
+  /** Shows the page Bots in the workbench, which is opened when there is none. */
+  showBots(view?: BotsView): Promise<void>
   /** Opens or focuses the Command Center; `sessionRef` (a `SessionInfo.id`) names a session to zoom there. */
   openCommandCenter(sessionRef?: string): Promise<void>
   /**
@@ -222,12 +227,14 @@ export interface NotificationRecord {
   seen: boolean
 }
 
-/** Payload of `notification:navigate`: what a clicked notification should show. One of the two fields is set. */
+/** Payload of `notification:navigate`: what a clicked notification should show. One of the fields is set. */
 export interface NotificationNavigatePayload {
   /** The session to show. */
   sessionRef?: string
   /** The entity to open, for a target that is not a session. */
   entityRef?: EntityRef
+  /** A view of the page Bots. */
+  bots?: BotsView
 }
 
 export interface NotificationsApi {
@@ -506,6 +513,12 @@ export interface ReopenResult {
   reason?: string
 }
 
+/** What the page Bots says about all of them, above and below the bots. */
+export interface BotsPageNotes {
+  top: string | null
+  bottom: string | null
+}
+
 export interface TerminalSize {
   cols: number
   rows: number
@@ -539,6 +552,7 @@ export interface SessionsApi {
   reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]>
   /** The user has dealt with a stop; a bot that waits for an answer still waits. */
   rest(id: string): Promise<void>
+  pageNotes(): Promise<BotsPageNotes>
   /** The memory of each bot's agent and everything below it, in bytes. */
   memory(): Promise<Record<string, number>>
   /** Rejects for a session that is still alive. An unknown id is no error: a second window may remove it too. */
@@ -867,6 +881,7 @@ export const IPC_CHANNELS = {
   agentLaunchRetryDefaultsSave: 'agentLaunch.retryDefaultsSave',
   windowsOpenCommandCenter: 'windows.openCommandCenter',
   windowsOpenTerminalWindow: 'windows.openTerminalWindow',
+  windowsShowBots: 'windows.showBots',
   storeGetProjects: 'store.getProjects',
   storeGetProject: 'store.getProject',
   storeGetEpics: 'store.getEpics',
@@ -937,6 +952,7 @@ export const IPC_CHANNELS = {
   sessionsReopen: 'sessions.reopen',
   sessionsRest: 'sessions.rest',
   sessionsMemory: 'sessions.memory',
+  sessionsPageNotes: 'sessions.pageNotes',
   sessionsRemove: 'sessions.remove',
   sessionsGetScrollback: 'sessions.getScrollback',
   sessionsAttach: 'sessions.attach',

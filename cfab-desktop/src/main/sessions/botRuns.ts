@@ -1,5 +1,8 @@
 // Which factory runs go on in a bot, by the rules of the runtime's `ending.py`.
 
+import type { BotRun } from '../../shared/ipc'
+import { isPaused } from '../../shared/runStatus'
+import { runSteps } from '../../shared/runSteps'
 import type { FactoryRunSummary, RunStateSnapshot } from '../../shared/types/factory'
 import { textOf, type SessionRecordFile } from './held/record'
 import { isSameStore } from './held/places'
@@ -32,6 +35,22 @@ export class BotRuns {
 
   constructor(deps: BotRunsDeps) {
     this.deps = deps
+  }
+
+  /** The run a screen shows for the bot: the one it was sent for, else the one that began last. */
+  async shownOf(record: SessionRecordFile): Promise<BotRun | undefined> {
+    const active = await this.activeOf(record)
+    const [last] = active.sort((one, other) => other.run.started_at.localeCompare(one.run.started_at))
+    const shown = active.find(({ id }) => id === record.link?.run_id) ?? last
+    if (!shown) return undefined
+    const { run } = shown
+    return {
+      id: run.run_id,
+      paused: isPaused(run),
+      done: run.requirements_completed,
+      total: run.requirements_total,
+      steps: runSteps(run).map(({ key, tone, note }) => ({ key, tone, note }))
+    }
   }
 
   /** A paused run is active too: its state still says that it runs. */

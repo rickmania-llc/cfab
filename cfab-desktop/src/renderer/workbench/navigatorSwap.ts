@@ -4,19 +4,20 @@ import type { DockviewApi } from 'dockview-react'
 import type { UniverseKey } from './workbenchStore'
 import type { PanelTypeName } from './panelRegistry'
 
-export const NAVIGATOR_REGISTRY_NAMES: Record<UniverseKey, PanelTypeName> = {
+/** The section Bots has only its page. */
+export type ListedUniverse = Exclude<UniverseKey, 'agents'>
+
+export const NAVIGATOR_REGISTRY_NAMES: Record<ListedUniverse, PanelTypeName> = {
   knowledge: 'knowledge-navigator',
   planning: 'planning-navigator',
   factory: 'factory-navigator',
-  agents: 'agents-navigator',
   code: 'code-navigator'
 }
 
-export const NAVIGATOR_LABELS: Record<UniverseKey, string> = {
+export const NAVIGATOR_LABELS: Record<ListedUniverse, string> = {
   knowledge: 'Knowledge',
   planning: 'Planning',
   factory: 'Factory',
-  agents: 'Agents',
   code: 'Code'
 }
 
@@ -27,10 +28,21 @@ export function isNavigatorPanelId(id: string): boolean {
   return NAVIGATOR_PANEL_IDS.has(id)
 }
 
+export function hasNavigator(universe: UniverseKey): universe is ListedUniverse {
+  return universe !== 'agents'
+}
+
+/** Dockview needs a panel in the edge group, so a section without a list hides the group with the last list in it. */
+export function showLeftDockFor(api: DockviewApi, universe: UniverseKey): void {
+  if (api.getEdgeGroup('left')) api.setEdgeGroupVisible('left', hasNavigator(universe))
+}
+
 export function swapLeftNavigator(api: DockviewApi, universe: UniverseKey): void {
-  const registryName = NAVIGATOR_REGISTRY_NAMES[universe]
   const leftGroup = api.getEdgeGroup('left')
   if (!leftGroup) return
+  showLeftDockFor(api, universe)
+  if (!hasNavigator(universe)) return
+  const registryName = NAVIGATOR_REGISTRY_NAMES[universe]
 
   const existingPanel = api.getPanel(registryName)
   if (existingPanel) {

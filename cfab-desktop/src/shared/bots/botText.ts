@@ -104,7 +104,7 @@ export function folderName(folder: string): string {
 
 const RUN_ID_SHOWN = 8
 
-function titleOfLink(link: BotLink): string {
+export function titleOfLink(link: BotLink): string {
   const slug = { epic: link.epic, feature: link.feature, roadmap: link.roadmap, project: link.project, run: link.feature }[link.kind]
   return link.title ?? slug ?? link.runId?.slice(0, RUN_ID_SHOWN) ?? ''
 }
@@ -355,4 +355,54 @@ function sinceText(at: number, now: number, timeZone: string): string {
 
 export function botTooltip(bot: Pick<SessionInfo, 'name' | 'state' | 'since'>, now: number, timeZone: string): string {
   return `${bot.name}, ${RECORDED[bot.state]} since ${sinceText(bot.since, now, timeZone)}`
+}
+
+const CARDS: Record<BotNeed, { headline: string; line: string }> = {
+  permission: { headline: 'It asks for permission', line: 'Open it to see what it asks and answer.' },
+  question: { headline: 'It has a question', line: 'Open it to read and answer it.' },
+  auth: { headline: 'It asks you to sign in', line: 'Open it to do that.' },
+  'stopped-turn': { headline: 'Waiting for you', line: 'It stopped and you have not been there since.' },
+  quiet: { headline: 'It may be waiting for you', line: "It has gone quiet, and it doesn't report whether it waits." },
+  'stopped-unexpectedly': { headline: 'It stopped unexpectedly', line: '' }
+}
+
+/** The words of a card under Needs you. What the agent asks is never among them. */
+export function needCard(need: BotNeed): { headline: string; line: string } {
+  return CARDS[need]
+}
+
+/** A stop can be put aside; a question has to be answered. */
+export function canRest(need: BotNeed | null): boolean {
+  return need === 'stopped-turn' || need === 'quiet'
+}
+
+type Timed = Pick<SessionInfo, 'since' | 'openElsewhere' | 'hold' | 'client'>
+
+export function whereText(bot: Omit<Timed, 'since'>): string {
+  return whereHeld(bot) || openWhere(bot.openElsewhere)
+}
+
+export function workingLine(bot: Timed, now: number): string {
+  return `working for ${duration(now - bot.since)}, ${whereText(bot)}`
+}
+
+export function restingLine({ since }: Pick<SessionInfo, 'since'>, now: number): string {
+  return `idle ${duration(now - since)}`
+}
+
+/** What is left of the run of a factory bot that rests. */
+export function runNote({ run }: Pick<SessionInfo, 'run'>): string | null {
+  if (!run) return null
+  return run.paused ? 'its run is paused' : 'its run is not finished'
+}
+
+/** What stands in place of the groups when there is none to show. */
+export function crewText(all: readonly unknown[], found: readonly unknown[], query: string): string | null {
+  if (all.length === 0) return 'No bots yet. Send one, or start a session in a terminal.'
+  return found.length === 0 ? `No bot fits "${query.trim()}".` : null
+}
+
+export function memoryText(bytes: number): string {
+  const mega = bytes / (1024 * 1024)
+  return mega < 1000 ? `${Math.round(mega)} MB` : `${(mega / 1024).toFixed(1)} GB`
 }

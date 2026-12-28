@@ -12,7 +12,7 @@ import { openBot } from '../bots/openBot'
 import { ToastLayer } from '../components/shared'
 import { CommandPalette } from '../ambient/CommandPalette'
 import { useActivityIngest } from '../ambient/useActivityIngest'
-import { openEntity } from '../workbench/openEntity'
+import { openBotsPage, openEntity } from '../workbench/openEntity'
 import { AgentLaunchProvider } from '../terminal/AgentLaunchProvider'
 
 /** Opens the session or entity of a clicked notification; main has already focused the workbench. */
@@ -21,6 +21,7 @@ function useNotificationNavigate(): void {
     return window.cfab.events.on('notification:navigate', (payload) => {
       if (payload.sessionRef) openBot(payload.sessionRef)
       else if (payload.entityRef) openEntity(payload.entityRef)
+      else if (payload.bots) openBotsPage(payload.bots)
     })
   }, [])
 }

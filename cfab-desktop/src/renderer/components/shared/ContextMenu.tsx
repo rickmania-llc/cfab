@@ -1,5 +1,5 @@
 // A right-click menu; each caller supplies its own items.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { cx } from './classNames'
 
@@ -13,6 +13,8 @@ export interface ContextMenuItem {
   /** Destructive items are styled as such and grouped at the bottom, whatever their order. */
   destructive?: boolean
   disabled?: boolean
+  /** Puts a line above it. */
+  isApart?: boolean
   /** Shown as a native tooltip on a disabled item (e.g. "stop the running agents first"). */
   tooltip?: string
 }
@@ -116,21 +118,23 @@ export function ContextMenu({ items, x, y, onClose }: ContextMenuProps) {
   function renderItem(item: ContextMenuItem, index: number) {
     const Icon = item.icon
     return (
-      <button
-        key={item.label}
-        type="button"
-        role="menuitem"
-        disabled={item.disabled}
-        title={item.tooltip}
-        tabIndex={index === focusedIndex ? 0 : -1}
-        className={cx('cfab-context-menu__item', item.destructive && 'cfab-context-menu__item--destructive')}
-        onClick={() => activate(item)}
-        onKeyDown={(event) => handleItemKeyDown(event, item)}
-        onFocus={() => setFocusedIndex(index)}
-      >
-        {Icon && <Icon size={14} />}
-        <span>{item.label}</span>
-      </button>
+      <Fragment key={item.label}>
+        {item.isApart && <div className="cfab-context-menu__divider" role="separator" />}
+        <button
+          type="button"
+          role="menuitem"
+          disabled={item.disabled}
+          title={item.tooltip}
+          tabIndex={index === focusedIndex ? 0 : -1}
+          className={cx('cfab-context-menu__item', item.destructive && 'cfab-context-menu__item--destructive')}
+          onClick={() => activate(item)}
+          onKeyDown={(event) => handleItemKeyDown(event, item)}
+          onFocus={() => setFocusedIndex(index)}
+        >
+          {Icon && <Icon size={14} />}
+          <span>{item.label}</span>
+        </button>
+      </Fragment>
     )
   }
 

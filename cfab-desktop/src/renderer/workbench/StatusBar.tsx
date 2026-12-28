@@ -4,6 +4,7 @@ import { CircleDot, Loader2, Play, RefreshCw } from 'lucide-react'
 import type { WatcherStatus } from '../../shared/types/topics'
 import { createTopicSubscription } from '../hooks/topicSubscription'
 import { useWorkbenchStore } from './workbenchStore'
+import { openBotsPage } from './openEntity'
 import { switchUniverse } from './universeStore'
 import BranchIndicator from './BranchIndicator'
 import { NotificationBell } from '../ambient/NotificationBell'
@@ -118,7 +119,7 @@ export function StatusBar() {
   const activeRunCount = useActiveRunCount()
   const cliProgress = useCliProgress()
 
-  function goToUniverse(universe: 'agents' | 'factory'): void {
+  function goToUniverse(universe: 'factory'): void {
     if (!api) return
     switchUniverse(api, universe)
   }
@@ -165,7 +166,7 @@ export function StatusBar() {
         </span>
         <button
           type="button"
-          onClick={() => goToUniverse('agents')}
+          onClick={() => openBotsPage()}
           title="Go to the bots"
           style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer' }}
         >

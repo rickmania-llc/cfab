@@ -3,10 +3,13 @@
 import { useEffect, type RefObject } from 'react'
 import type { DockviewApi, IDockviewPanel } from 'dockview-react'
 import { CURRENT_SESSION_LAYOUT_NAME, type WorkbenchSessionState } from '../../shared/ipc'
+import { isUsableLayout, withoutOldNames } from '../../shared/savedLayout'
 import { captureKnowledgeGraphGeometry, useKnowledgeGraphStore } from '../knowledge/knowledgeGraphStore'
 import { useTerminalStore } from '../terminal/terminalStore'
 import { isCenterGroup } from './centerDocument'
 import { hideLeftDockTabHeader } from './edgeDocks'
+import { ensureBotsPage } from './botsPage'
+import { showLeftDockFor } from './navigatorSwap'
 import { PANEL_REGISTRY } from './panelRegistry'
 import {
   cancelPendingBurstSave,
@@ -16,7 +19,7 @@ import {
   runWithRestoreSuppressed,
   setSaveHandle
 } from './saveSuppression'
-import { UNIVERSE_KEYS, useUniverseStore } from './universeStore'
+import { useUniverseStore } from './universeStore'
 import { useWorkbenchStore } from './workbenchStore'
 
 export { CURRENT_SESSION_LAYOUT_NAME }
@@ -29,56 +32,6 @@ const SAVE_DEBOUNCE_MS = 350
  */
 function isRegisteredPanelType(name: string): boolean {
   return Object.hasOwn(PANEL_REGISTRY, name)
-}
-
-/**
- * Rejects a stored state with the wrong shape or an unknown panel type; nothing else on the path validates it.
- * A wrong field need not throw (`rightRail: {}` saves itself back broken), and a bad tab fails only at a switch.
- */
-export function isWorkbenchStateCompatible(state: WorkbenchSessionState): boolean {
-  if (!state || typeof state !== 'object') return false
-  if (!state.dock || typeof state.dock !== 'object') return false
-  if (!state.universes || typeof state.universes !== 'object') return false
-
-  if (!UNIVERSE_KEYS.includes(state.activeUniverse)) return false
-
-  const rail = state.rightRail
-  if (!rail || typeof rail !== 'object') return false
-  if (typeof rail.activityExpanded !== 'boolean') return false
-  if (typeof rail.activityWidth !== 'number' || !Number.isFinite(rail.activityWidth)) return false
-
-  const drawer = state.drawer
-  if (!drawer || typeof drawer !== 'object') return false
-  if (typeof drawer.height !== 'number' || !Number.isFinite(drawer.height)) return false
-
-  const dockPanels = state.dock.panels ?? {}
-  const dockOk = Object.values(dockPanels).every((panel) => {
-    if (!panel || typeof panel !== 'object') return false
-    // dockview prefers this legacy field over `contentComponent`, and a prototype key in it fails only at render.
-    const viewContentId = (panel as { view?: { content?: { id?: unknown } } }).view?.content?.id
-    if (viewContentId !== undefined) {
-      return typeof viewContentId === 'string' && isRegisteredPanelType(viewContentId)
-    }
-    return panel.contentComponent === undefined || isRegisteredPanelType(panel.contentComponent)
-  })
-  if (!dockOk) return false
-
-  return UNIVERSE_KEYS.every((key) => {
-    const record = state.universes[key]
-    if (!record || typeof record !== 'object' || !Array.isArray(record.tabs)) return false
-    if (record.activeId !== null && typeof record.activeId !== 'string') return false
-    return record.tabs.every(
-      (tab) =>
-        tab !== null &&
-        typeof tab === 'object' &&
-        typeof tab.id === 'string' &&
-        typeof tab.title === 'string' &&
-        typeof tab.params === 'object' &&
-        tab.params !== null &&
-        typeof tab.panelType === 'string' &&
-        isRegisteredPanelType(tab.panelType)
-    )
-  })
 }
 
 /** Throws if the state cannot be applied; callers then fall back. Saving is suppressed meanwhile. */
@@ -95,11 +48,13 @@ export function applyWorkbenchState(api: DockviewApi, state: WorkbenchSessionSta
     api.fromJSON(state.dock)
     // `fromJSON` loses the hidden tab header of an edge group.
     hideLeftDockTabHeader(api)
+    showLeftDockFor(api, state.activeUniverse)
     // `fromJSON` detaches the active tab's content when an always-rendered tab is restored after it; opening the
     // tab again attaches it.
     for (const group of api.groups.filter(isCenterGroup)) {
       if (group.activePanel) group.model.openPanel(group.activePanel, { skipSetGroupActive: true })
     }
+    if (state.activeUniverse === 'agents') ensureBotsPage(api)
   })
 }
 
@@ -113,9 +68,9 @@ export async function loadInitialLayout(
   isCurrent: () => boolean = () => true
 ): Promise<void> {
   try {
-    const loaded = await window.cfab.layout.load(CURRENT_SESSION_LAYOUT_NAME)
+    const loaded = withoutOldNames(await window.cfab.layout.load(CURRENT_SESSION_LAYOUT_NAME))
     if (!isCurrent()) return
-    if (!isWorkbenchStateCompatible(loaded)) {
+    if (!isUsableLayout(loaded, isRegisteredPanelType)) {
       throw new Error('stored session state failed the v3 structural / registry compatibility gate')
     }
     applyWorkbenchState(api, loaded)

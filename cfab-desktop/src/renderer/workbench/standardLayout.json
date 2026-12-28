@@ -81,8 +81,17 @@
       "activeId": null
     },
     "agents": {
-      "tabs": [],
-      "activeId": null
+      "tabs": [
+        {
+          "id": "bots",
+          "panelType": "bots",
+          "params": {
+            "view": "crew"
+          },
+          "title": "Bots"
+        }
+      ],
+      "activeId": "bots"
     },
     "code": {
       "tabs": [],

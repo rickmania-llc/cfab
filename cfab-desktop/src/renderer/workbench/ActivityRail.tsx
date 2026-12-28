@@ -2,6 +2,8 @@ import type { CSSProperties, FC } from 'react'
 import { BookOpen, Bot, ClipboardList, Code2, Factory, MonitorPlay, Settings } from 'lucide-react'
 import { useWorkbenchStore, type UniverseKey } from './workbenchStore'
 import { switchUniverse, useUniverseStore } from './universeStore'
+import { hasNavigator } from './navigatorSwap'
+import { openBotsPage } from './openEntity'
 import { SettingsDialog } from './SettingsDialog'
 import { useBotCounts } from '../bots/botsStore'
 import { needYouText } from '../../shared/bots/botText'
@@ -10,7 +12,7 @@ const RAIL_TOP_ITEMS: ReadonlyArray<{ key: UniverseKey; label: string; Icon: typ
   { key: 'knowledge', label: 'Knowledge', Icon: BookOpen },
   { key: 'planning', label: 'Planning', Icon: ClipboardList },
   { key: 'factory', label: 'Factory', Icon: Factory },
-  { key: 'agents', label: 'Agents', Icon: Bot },
+  { key: 'agents', label: 'Bots', Icon: Bot },
   { key: 'code', label: 'Code', Icon: Code2 }
 ]
 
@@ -40,6 +42,11 @@ export const ActivityRail: FC = () => {
 
   function handleRailClick(key: UniverseKey): void {
     if (!api) return
+
+    if (activeUniverse === key && !hasNavigator(key)) {
+      openBotsPage()
+      return
+    }
 
     if (activeUniverse === key) {
       // Clicking the active icon collapses or expands the left dock.

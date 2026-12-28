@@ -1,6 +1,7 @@
 // Groups, orders and counts of bots, the same on every screen.
 
-import type { SessionInfo } from '../ipc'
+import type { BotLook, SessionInfo } from '../ipc'
+import { canRest } from './botText'
 
 export interface BotCounts {
   bots: number
@@ -24,4 +25,87 @@ export function needYouFirst<Session extends Pick<SessionInfo, 'need' | 'place' 
 export function countBots(sessions: readonly Pick<SessionInfo, 'agentType' | 'look' | 'need'>[]): BotCounts {
   const bots = sessions.filter((session) => isBot(session) && session.look !== 'ended')
   return { bots: bots.length, needYou: bots.filter((bot) => bot.need !== null).length }
+}
+
+export type CrewGroupKey = 'needs-you' | 'working' | 'resting' | 'not-connected'
+
+export interface CrewGroup {
+  key: CrewGroupKey
+  name: string
+  bots: SessionInfo[]
+}
+
+type Order = (one: SessionInfo, other: SessionInfo) => number
+const longestFirst: Order = (one, other) => one.since - other.since || byPlace(one, other)
+
+const GROUPS: { key: CrewGroupKey; name: string; has: (bot: SessionInfo) => boolean; order: Order }[] = [
+  { key: 'needs-you', name: 'Needs you', has: ({ need }) => need !== null, order: longestFirst },
+  { key: 'working', name: 'Working', has: ({ look }) => look === 'working', order: longestFirst },
+  { key: 'resting', name: 'Resting', has: ({ look }) => look === 'resting', order: longestFirst },
+  { key: 'not-connected', name: 'Not connected', has: ({ look }) => look === 'not-connected', order: byPlace }
+]
+
+/** The groups of Crew that have a bot. */
+export function crewGroups(sessions: readonly SessionInfo[]): CrewGroup[] {
+  const bots = sessions.filter(isBot)
+  return GROUPS.map(({ key, name, has, order }) => ({ key, name, bots: bots.filter(has).sort(order) })).filter((group) => group.bots.length > 0)
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+const FACES_SHOWN = 3
+const ENDED_SHOWN = 100
+
+const endOf = (session: SessionInfo): number => session.ended?.at ?? session.since
+
+export interface EndedLine {
+  text: string
+  link: string
+  /** The bots that ended last. */
+  faces: SessionInfo[]
+}
+
+/** The line below the groups; null while no bot has ever ended. */
+export function endedLine(ended: readonly SessionInfo[], now: number): EndedLine | null {
+  if (ended.length === 0) return null
+  const lately = ended.filter((bot) => now - endOf(bot) <= WEEK_MS).sort((one, other) => endOf(other) - endOf(one))
+  if (lately.length === 0) return { text: 'No bot ended this week.', link: 'Find an older one', faces: [] }
+  const count = lately.length === 1 ? '1 bot' : `${lately.length} bots`
+  return { text: `${count} ended this week.`, link: 'Find one and reopen it', faces: lately.slice(0, FACES_SHOWN) }
+}
+
+/** The first *pages* pages of the ended bots. */
+export function endedPage(ended: readonly SessionInfo[], pages: number): { bots: SessionInfo[]; hasMore: boolean } {
+  const shown = pages * ENDED_SHOWN
+  return { bots: ended.slice(0, shown), hasMore: ended.length > shown }
+}
+
+/** The face in the table of ended bots: how it ended stays true after the user has dealt with it. */
+export function tableLook({ ended }: Pick<SessionInfo, 'ended'>): BotLook {
+  return ended?.how === 'unexpected' && ended.cause !== 'gone' ? 'stopped' : 'ended'
+}
+
+function isOver({ look }: Pick<SessionInfo, 'look'>): boolean {
+  return look === 'ended' || look === 'stopped'
+}
+
+/** Whether its terminal can be shown here. */
+export function isOpenable(bot: Pick<SessionInfo, 'look'>): boolean {
+  return !isOver(bot) && bot.look !== 'not-connected'
+}
+
+export type BotAction = 'open' | 'wall' | 'pop-out' | 'reopen' | 'work' | 'rest' | 'end'
+
+const ACTIONS: { key: BotAction; label: string; fits: (bot: SessionInfo) => boolean }[] = [
+  { key: 'open', label: 'Open', fits: isOpenable },
+  { key: 'wall', label: 'Open on the Wall', fits: isOpenable },
+  { key: 'pop-out', label: 'Pop out', fits: isOpenable },
+  { key: 'reopen', label: 'Reopen', fits: (bot) => isOver(bot) && bot.canReopen },
+  { key: 'work', label: 'Go to its work', fits: ({ link }) => link?.here === true },
+  { key: 'rest', label: 'Set to resting', fits: ({ need }) => canRest(need) },
+  { key: 'end', label: 'End', fits: isOpenable }
+]
+
+/** What can be done with a bot, in the order of its menu. */
+export function botMenu(bot: SessionInfo): { key: BotAction; label: string }[] {
+  return ACTIONS.filter(({ fits }) => fits(bot)).map(({ key, label }) => ({ key, label }))
 }

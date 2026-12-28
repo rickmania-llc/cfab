@@ -13,6 +13,8 @@ import {
 } from '../../shared/runArtifacts'
 import type { ReportType } from '../../shared/types/planning'
 import type { RoadmapDetailTab, RoadmapItemsFilter, RoadmapItemsSort } from '../../shared/types/roadmap'
+import type { BotsView } from '../../shared/ipc'
+import { botsDocument } from './botsPage'
 import { openDocument } from './openDocument'
 import { useWorkbenchStore } from './workbenchStore'
 import { useFactoryStore } from '../factory/factoryStore'
@@ -338,6 +340,12 @@ export function openSourceCitation(
     title: baseName(relPath),
     navigate: { line, endLine }
   })
+}
+
+/** The page Bots, at one of its views. */
+export function openBotsPage(view?: BotsView): void {
+  const api = useWorkbenchStore.getState().dockviewApi
+  if (api) openDocument(api, botsDocument(view))
 }
 
 /** The Knowledge overview: project cards and integrations. */

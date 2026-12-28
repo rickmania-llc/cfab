@@ -1,10 +1,11 @@
 // Every dockview panel type by name. A saved layout stores these names, so a rename or removal breaks it: only add.
-// A removal is safe only with a `LAYOUT_SCHEMA_VERSION` bump (`shared/ipc.ts`), which discards every stored layout.
+// A removal needs the old name replaced in `shared/savedLayout.ts`, or a `LAYOUT_SCHEMA_VERSION` bump, which discards every
+// stored layout.
 import type { FC } from 'react'
 import type { DockviewIDisposable, DockviewPanelApi, IDockviewPanelProps } from 'dockview-react'
 import type { UniverseKey } from './workbenchStore'
 import { PlaceholderPanel } from './PlaceholderPanel'
-import { AgentsNavigator } from '../agents/AgentsNavigator'
+import { BotsPage } from '../bots/BotsPage'
 import { KnowledgeNavigator } from '../knowledge/KnowledgeNavigator'
 import { ProjectOverviewPanel } from '../knowledge/panels/ProjectOverviewPanel'
 import { CodeMapViewerPanel } from '../knowledge/panels/CodeMapViewerPanel'
@@ -34,7 +35,6 @@ export const PANEL_TYPE_NAMES = [
   'knowledge-navigator',
   'planning-navigator',
   'factory-navigator',
-  'agents-navigator',
   'code-navigator',
   'planning-board',
   'epic-detail',
@@ -52,7 +52,8 @@ export const PANEL_TYPE_NAMES = [
   'markdown-viewer',
   'git-branches',
   'git-file-diff',
-  'roadmap-detail'
+  'roadmap-detail',
+  'bots'
 ] as const
 
 export type PanelTypeName = (typeof PANEL_TYPE_NAMES)[number]
@@ -84,7 +85,6 @@ export const PANEL_UNIVERSE_OWNERS = {
   'knowledge-navigator': 'not-a-center-tab',
   'planning-navigator': 'not-a-center-tab',
   'factory-navigator': 'not-a-center-tab',
-  'agents-navigator': 'not-a-center-tab',
   'code-navigator': 'not-a-center-tab',
   'planning-board': 'planning',
   'planning-graph': 'planning',
@@ -98,6 +98,7 @@ export const PANEL_UNIVERSE_OWNERS = {
   'integration-detail': 'knowledge',
   'knowledge-graph': 'knowledge',
   'run-monitor': 'factory',
+  bots: 'agents',
   // A project's branches belong with its tree, wherever they are opened from.
   'git-branches': 'code',
   'markdown-viewer': 'opener',
@@ -133,7 +134,7 @@ export const PANEL_REGISTRY: Record<PanelTypeName, FC<IDockviewPanelProps>> = PA
   {} as Record<PanelTypeName, FC<IDockviewPanelProps>>
 )
 
-PANEL_REGISTRY['agents-navigator'] = AgentsNavigator
+PANEL_REGISTRY.bots = BotsPage
 
 PANEL_REGISTRY['knowledge-navigator'] = KnowledgeNavigator
 PANEL_REGISTRY['project-overview'] = ProjectOverviewPanel

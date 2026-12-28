@@ -4,23 +4,13 @@
 import { create } from 'zustand'
 import type { DockviewApi } from 'dockview-react'
 import type { UniverseKey, UniverseRecord, UniverseTabRecord } from '../../shared/ipc'
-import { swapLeftNavigator } from './navigatorSwap'
+import { ensureBotsPage } from './botsPage'
+import { hasNavigator, swapLeftNavigator } from './navigatorSwap'
 import { centerGroupPanels, placeCenterDocument } from './centerDocument'
 import { runWithSwitchSuppressed } from './saveSuppression'
 
 // Declared in `shared/ipc.ts` because they are part of the persisted layout.
 export type { UniverseKey, UniverseRecord, UniverseTabRecord } from '../../shared/ipc'
-
-/** In ActivityRail order. Saved layouts are validated by iterating this list, so it must hold every key. */
-export const UNIVERSE_KEYS = ['knowledge', 'planning', 'factory', 'agents', 'code'] as const satisfies
-  readonly UniverseKey[]
-
-/** Fails to compile if `UNIVERSE_KEYS` omits a universe; `satisfies` above catches an extra or misspelled one. */
-type UniverseKeysAreExhaustive = Exclude<UniverseKey, (typeof UNIVERSE_KEYS)[number]> extends never
-  ? true
-  : never
-const _universeKeysAreExhaustive: UniverseKeysAreExhaustive = true
-void _universeKeysAreExhaustive
 
 export function emptyUniverseRecord(): UniverseRecord {
   return { tabs: [], activeId: null }
@@ -103,7 +93,7 @@ export const useUniverseStore = create<UniverseStoreState>((set, get) => ({
 
     if (universe === activeUniverse) {
       swapLeftNavigator(api, universe)
-      expandLeftDock(api)
+      if (hasNavigator(universe)) expandLeftDock(api)
       return
     }
 
@@ -119,7 +109,8 @@ export const useUniverseStore = create<UniverseStoreState>((set, get) => ({
 
       swapLeftNavigator(api, universe)
       recreateUniverse(api, incoming)
-      expandLeftDock(api)
+      if (hasNavigator(universe)) expandLeftDock(api)
+      else ensureBotsPage(api)
     })
   },
 

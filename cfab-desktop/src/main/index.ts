@@ -154,7 +154,7 @@ const heldSessions = new HeldSessions({
   connect: connectToSocket,
   uid: account.uid,
   version: app.getVersion(),
-  showBots: () => void windowManager.createWorkbench(),
+  showBots: () => void windowManager.showBots(),
   onJoined: () => botDirectory.changed(),
   onInput: (id, since) => botDirectory.sawStop(id, since),
   onOpened: (id) => heldLauncher.viewOpened(id)
@@ -271,6 +271,7 @@ const watcherService = new WatcherService({
   },
   onEntityInvalidate: (topic) => {
     storeReader.invalidate(topic)
+    if (topic.startsWith('factory/runs')) botDirectory.runsChanged()
     if (topic === 'branch' || topic.startsWith('planning/')) botDirectory.storeChanged()
   },
   onManualRefresh: () => {

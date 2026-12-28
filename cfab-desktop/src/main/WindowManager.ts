@@ -3,7 +3,7 @@ import type { Rectangle, WebContents } from 'electron'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { APP_BUNDLE_URL } from './protocol'
-import type { NotificationNavigatePayload } from '../shared/ipc'
+import type { BotsView, NotificationNavigatePayload } from '../shared/ipc'
 import { DEFAULT_APPEARANCE, encodeAppearanceArg, type AppearanceSnapshot } from '../shared/appearance'
 import { THEMES } from '../shared/themes'
 import appIcon from '../../build/icon.png?asset'
@@ -22,7 +22,7 @@ const DEFAULT_SIZE: Record<WindowKind, { width: number; height: number }> = {
 }
 
 // A page's React effect subscribes some time after the load event, and an IPC event with no listener is dropped,
-// so the navigation is sent a few times. The Command Center ignores a repeat.
+// so the navigation is sent a few times. Each page ignores a repeat.
 const COLD_OPEN_NAV_ATTEMPTS = 4
 const COLD_OPEN_NAV_INTERVAL_MS = 150
 
@@ -95,8 +95,15 @@ export class WindowManager {
 
   /** Focuses the workbench and has it open the target: a notification about a run has no session to zoom. */
   async focusWorkbenchAndNavigate(payload: NotificationNavigatePayload): Promise<void> {
+    const existing = this.windows.get('workbench')
+    const wasOpen = Boolean(existing && !existing.isDestroyed())
     const workbench = await this.openOrFocus('workbench')
-    workbench.webContents.send('notification:navigate', payload)
+    if (wasOpen) workbench.webContents.send('notification:navigate', payload)
+    else WindowManager.replayNavigate(workbench, payload)
+  }
+
+  async showBots(view: BotsView = 'crew'): Promise<void> {
+    await this.focusWorkbenchAndNavigate({ bots: view })
   }
 
   /** Opens or focuses the pop-out for `sessionId` (already validated). `protocol.ts` ignores the URL query. */

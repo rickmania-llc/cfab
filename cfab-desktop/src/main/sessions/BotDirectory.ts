@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import type { WebContents } from 'electron'
 import type {
   AgentLaunchMetadata,
+  BotRun,
+  BotsPageNotes,
   EndFacts,
   EndResult,
   PixelSize,
@@ -20,7 +22,7 @@ import type {
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
 import { botStatus, isUnseenStop, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
-import { CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, startedAgainText } from '../../shared/bots/botText'
+import { CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, startedAgainText, unreadableText } from '../../shared/bots/botText'
 import { byPlace } from '../../shared/bots/crew'
 import type { BotRuns } from './botRuns'
 import { EndBots, type EndBotsDeps } from './endBots'
@@ -67,7 +69,7 @@ export interface CreateAgentSessionArgs {
 }
 
 export interface BotDirectoryDeps {
-  records: Pick<RecordStore, 'start' | 'stop' | 'readAll' | 'all' | 'get' | 'knownIds'>
+  records: Pick<RecordStore, 'start' | 'stop' | 'readAll' | 'all' | 'get' | 'knownIds' | 'refusedBecause' | 'unreadableCount'>
   app: AppSessions
   clock: Clock
   watch: StartWatch
@@ -81,7 +83,7 @@ export interface BotDirectoryDeps {
   endSessions: EndBotsDeps['endSessions']
   /** A held bot was ended from this app. */
   onEnded?: (id: string) => void
-  runs: Pick<BotRuns, 'activeOf'>
+  runs: Pick<BotRuns, 'activeOf' | 'shownOf'>
   processes: Processes
   views: ViewGate
   /** How many windows of a held session are this app's own. */
@@ -149,6 +151,8 @@ export class BotDirectory {
   private readonly worked = new Map<string, { startedAt: number; since: number }>()
   private readonly activity = new Map<string, { at: number; line: string }>()
   private readonly elsewhere = new Map<string, { written: string; windows: number }>()
+  /** The runs of the factory bots, read again only when one of them changed: that reads every run of the store. */
+  private readonly shownRuns = new Map<string, { asked: string; run: Promise<BotRun | undefined> }>()
   private readonly notes: LaunchNotes
   private readonly endings: EndBots
   private readonly reopenings = new Map<string, Promise<ReopenResult>>()
@@ -242,6 +246,13 @@ export class BotDirectory {
   /** A title may be another one now, or the store another store. */
   storeChanged(): void {
     this.titles.clear()
+    this.shownRuns.clear()
+    this.changed()
+  }
+
+  /** Something in a factory run of the app's store is different. */
+  runsChanged(): void {
+    this.shownRuns.clear()
     this.changed()
   }
 
@@ -297,6 +308,16 @@ export class BotDirectory {
   /** What the page of the bots says about all of them. */
   pageNote(): string | null {
     return this.deps.launcher?.isSwitchedOff() ? SESSIONS_ARE_OFF : null
+  }
+
+  /** Read when the page opens, so the records are settled then as well. */
+  pageNotes(): BotsPageNotes {
+    this.pageOpened()
+    const { records } = this.deps
+    const refusal = records.refusedBecause()
+    const count = records.unreadableCount()
+    const bottom = refusal ? `The session records are not read: ${refusal}.` : count > 0 ? unreadableText(count) : null
+    return { top: this.pageNote(), bottom }
   }
 
   async endFacts(ids: string[]): Promise<EndFacts[]> {
@@ -472,6 +493,7 @@ export class BotDirectory {
       const info: SessionInfo = {
         ...bot,
         ...status,
+        run: status.look === 'ended' ? undefined : await this.runOf(record, bot),
         openElsewhere: this.openElsewhere(record, bot),
         sameConversation: (shared.get(record.id) ?? []).map((id) => merged.get(id) ?? id),
         lastActivity: this.activityOf(record),
@@ -551,6 +573,17 @@ export class BotDirectory {
     const windows = Math.max(0, (typeof open === 'number' ? open : 0) - (this.deps.ownWindows?.(record.id) ?? 0) - (isStarting ? 1 : 0))
     this.elsewhere.set(record.id, { written, windows })
     return windows
+  }
+
+  /** Undefined where the run is not known: one that cannot be read costs the bot only its bars. */
+  private async runOf(record: SessionRecordFile, { job }: RecordedBot): Promise<BotRun | undefined> {
+    if (job !== 'factory') return undefined
+    const asked = JSON.stringify([record.link, record.conversation])
+    const known = this.shownRuns.get(record.id)
+    if (known?.asked === asked) return known.run
+    const run = this.deps.runs.shownOf(record).catch(() => undefined)
+    this.shownRuns.set(record.id, { asked, run })
+    return run
   }
 
   private activityOf(record: SessionRecordFile): string {

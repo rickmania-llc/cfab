@@ -22,6 +22,8 @@ import type {
   SessionViewRole,
   Settings,
   SettingsPatch,
+  BotsPageNotes,
+  BotsView,
   EndFacts,
   EndResult,
   ReopenResult,
@@ -132,7 +134,8 @@ const bridge: CfabBridge = {
     openCommandCenter: (sessionRef?: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.windowsOpenCommandCenter, sessionRef),
     openTerminalWindow: (sessionId: string): Promise<void> =>
-      ipcRenderer.invoke(IPC_CHANNELS.windowsOpenTerminalWindow, sessionId)
+      ipcRenderer.invoke(IPC_CHANNELS.windowsOpenTerminalWindow, sessionId),
+    showBots: (view?: BotsView): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.windowsShowBots, view)
   },
   store: {
     getProjects: (): Promise<ProjectListResponse> =>
@@ -247,6 +250,7 @@ const bridge: CfabBridge = {
     end: (ids: string[]): Promise<EndResult[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsEnd, ids),
     reopen: (ids: string[], view?: TerminalSize): Promise<ReopenResult[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsReopen, ids, view),
     rest: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsRest, id),
+    pageNotes: (): Promise<BotsPageNotes> => ipcRenderer.invoke(IPC_CHANNELS.sessionsPageNotes),
     memory: (): Promise<Record<string, number>> => ipcRenderer.invoke(IPC_CHANNELS.sessionsMemory),
     remove: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsRemove, id),
     getScrollback: (id: string): Promise<Uint8Array> =>
