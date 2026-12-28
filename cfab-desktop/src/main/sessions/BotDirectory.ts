@@ -16,15 +16,17 @@ import type {
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
 import { botStatus, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
+import { SESSIONS_ARE_OFF } from '../../shared/bots/botText'
 import { byPlace } from '../../shared/bots/crew'
-import { describeCorrelation, matchesAttachment } from './attachmentMatch'
+import { describeCorrelation, linkOfAttachment, matchesAttachment } from './attachmentMatch'
 import type { Clock } from './held/clock'
 import { FolderWatch, type StartWatch } from './held/folderWatch'
 import type { HeldLauncher } from './held/HeldLauncher'
 import type { RunningTerminal } from './held/HiddenTerminal'
 import { CHANGED_EVERY_MS } from './held/limits'
 import { homeOf, type Account } from './held/places'
-import { botOfRecord, isNotEnded, statusFactsOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
+import { botOfRecord, isNotEnded, isRecordOfProcess, statusFactsOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
+import type { ProcessIdentity, Processes } from './held/processes'
 import type { RecordStore, StoredRecord } from './held/RecordStore'
 import { SettlingRunner } from './held/settling'
 import { LaunchNotes } from './launchNotes'
@@ -35,6 +37,7 @@ export interface AppSessions extends AppViews {
   spawn(args: SessionSpawnArgs): Promise<SessionInfo>
   createAgentSession(args: CreateAgentSessionArgs): Promise<SessionInfo>
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void
+  processOf(id: string): number | undefined
   list(): Promise<SessionInfo[]>
   kill(id: string): Promise<void>
   remove(id: string): void
@@ -67,11 +70,14 @@ export interface BotDirectoryDeps {
   store: () => Promise<string>
   epicTitle: (epic: string) => Promise<string | undefined>
   settle: () => Promise<unknown>
+  /** `cfab sessions end` for held bots. */
+  endSessions: (ids: string[]) => Promise<unknown>
+  processes: Processes
   views: ViewGate
   /** How many windows of a held session are this app's own. */
   ownWindows?: (id: string) => number
   /** Left out where every agent is held by the app. */
-  launcher?: Pick<HeldLauncher, 'canHold' | 'start' | 'hasWindow'>
+  launcher?: Pick<HeldLauncher, 'canHold' | 'start' | 'hasWindow' | 'isSwitchedOff'>
   known?: (id: string) => Omit<KnownOfBot, 'worked'>
   /** Something that a screen shows is different. */
   onChanged: () => void
@@ -103,6 +109,13 @@ function factsOfApp(session: SessionInfo): StatusFacts {
   }
 }
 
+/** The app's bot stays what it is; the record says better how it is called and what it works on. */
+function withRecord(session: SessionInfo, { name, job, agentType, link, attachment, epicSlug }: RecordedBot): SessionInfo {
+  const named = { ...session, name }
+  if (job) Object.assign(named, { job, agentType })
+  return link ? { ...named, link, attachment, epicSlug } : named
+}
+
 /** The IDs of the running bots that share agent and conversation with each other. */
 function sharedConversations(live: SessionRecordFile[]): Map<string, string[]> {
   const byConversation = new Map<string, string[]>()
@@ -125,6 +138,8 @@ export class BotDirectory {
   private readonly activity = new Map<string, { at: number; line: string }>()
   private readonly elsewhere = new Map<string, { written: string; windows: number }>()
   private readonly notes: LaunchNotes
+  /** The processes of the agents that the app holds, kept from when they ran: a number can be given again later. */
+  private readonly processes = new Map<string, ProcessIdentity>()
   private lastStore = ''
   private lastSent = ''
   private lastSentAt = -Infinity
@@ -209,20 +224,20 @@ export class BotDirectory {
   }
 
   async spawn(args: SessionSpawnArgs): Promise<SessionInfo> {
-    return this.shownOfApp(await this.deps.app.spawn(args))
+    return this.fromApp(await this.deps.app.spawn(args))
   }
 
   async createAgentSession(args: CreateAgentSessionArgs): Promise<SessionInfo> {
     const { launcher } = this.deps
     const { client } = args.launchMetadata
-    if (!launcher || args.agentType === 'agent') return this.shownOfApp(await this.deps.app.createAgentSession(args))
+    if (!launcher || args.agentType === 'agent') return this.fromApp(await this.deps.app.createAgentSession(args))
     const { runtime, reason } = launcher.canHold(client)
-    if (!runtime) return this.shownOfApp(await this.deps.app.createAgentSession({ ...args, notHeld: reason }))
+    if (!runtime) return this.fromApp(await this.deps.app.createAgentSession({ ...args, notHeld: reason }))
     const { agentType: job, argv, cwd, attachment: work, view: size, beforeSpawn } = args
     const started = await launcher.start(runtime, { job, client, argv, cwd, work, size, beforeSpawn })
     if (started.by === 'app') {
       const { terminal: running, reason: notHeld } = started
-      return this.shownOfApp(await this.deps.app.createAgentSession({ ...args, running, notHeld }))
+      return this.fromApp(await this.deps.app.createAgentSession({ ...args, running, notHeld }))
     }
     this.notes.started(started.id, args.launchMetadata)
     this.changed()
@@ -230,6 +245,17 @@ export class BotDirectory {
     const bot = [...shown, ...ended].find(({ id }) => id === started.id)
     if (!bot) throw new Error('The agent stopped as soon as it had started.')
     return bot
+  }
+
+  /** What the page of the bots says about all of them. */
+  pageNote(): string | null {
+    return this.deps.launcher?.isSwitchedOff() ? SESSIONS_ARE_OFF : null
+  }
+
+  async end(ids: string[]): Promise<void> {
+    const own = ids.filter((id) => this.deps.app.has(id))
+    const held = ids.filter((id) => !own.includes(id))
+    await Promise.all([...own.map((id) => this.deps.app.kill(id)), ...(held.length > 0 ? [this.deps.endSessions(held)] : [])])
   }
 
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void {
@@ -268,6 +294,7 @@ export class BotDirectory {
 
   remove(id: string): void {
     this.deps.app.remove(id)
+    this.processes.delete(id)
   }
 
   getScrollback(id: string, webContents?: WebContents): Uint8Array {
@@ -320,18 +347,26 @@ export class BotDirectory {
 
   private async all(): Promise<{ shown: SessionInfo[]; held: SessionInfo[]; ended: SessionInfo[] }> {
     this.lastStore = await this.deps.store()
-    const held = (await this.deps.app.list()).map((session) => this.shownOfApp(session))
     const entries = this.deps.records.all()
     const titles = new Map<string, string | undefined>()
     for (const epic of new Set(entries.map((entry) => entry.record.link?.epic))) {
       if (typeof epic === 'string' && epic) titles.set(epic, await this.titleOf(epic))
+    }
+    const held: SessionInfo[] = []
+    const merged = new Map<string, string>()
+    for (const session of await this.deps.app.list()) {
+      const own = this.recordOfApp(session, entries)
+      if (own) merged.set(own.id, session.id)
+      const bot = own && botOfRecord(own, { store: this.lastStore, epicTitle: (epic) => titles.get(epic) })
+      const known = await this.withLink(session)
+      held.push(this.shownOfApp(bot ? withRecord(known, bot) : known))
     }
     const shared = sharedConversations(entries.filter((entry) => entry.live).map((entry) => entry.record))
     const shown: SessionInfo[] = []
     const ended: SessionInfo[] = []
     let next: number | null = null
     for (const { record, live } of entries) {
-      if (!live && isNotEnded(record)) continue
+      if ((!live && isNotEnded(record)) || merged.has(record.id)) continue
       const bot = botOfRecord(record, { store: this.lastStore, epicTitle: (epic) => titles.get(epic) })
       const facts = statusFactsOf(record)
       const known = this.knownOf(record)
@@ -343,7 +378,7 @@ export class BotDirectory {
         ...bot,
         ...status,
         openElsewhere: this.openElsewhere(record, bot),
-        sameConversation: shared.get(record.id) ?? [],
+        sameConversation: (shared.get(record.id) ?? []).map((id) => merged.get(id) ?? id),
         lastActivity: this.activityOf(record),
         ...this.notes.of(record.id)
       }
@@ -357,6 +392,20 @@ export class BotDirectory {
     return { shown, held, ended }
   }
 
+  /** What an agent of the app wrote about itself. One typed in a shell of the app is a bot of its own. */
+  private recordOfApp(session: SessionInfo, entries: StoredRecord[]): SessionRecordFile | undefined {
+    if (session.agentType === 'shell') return undefined
+    let who = this.processes.get(session.id)
+    const pid = this.deps.app.processOf(session.id)
+    if (!who && pid !== undefined && session.state !== 'exited') {
+      const start = this.deps.processes.facts(pid)?.start
+      if (start === undefined) return undefined
+      who = { pid, start, boot: this.deps.processes.bootId() }
+      this.processes.set(session.id, who)
+    }
+    return who && entries.find(({ record }) => isRecordOfProcess(record, who))?.record
+  }
+
   private knownOf(record: SessionRecordFile): KnownOfBot {
     const worked = this.worked.get(record.id)
     return { ...this.deps.known?.(record.id), worked: worked?.startedAt === timeOf(record.started_at) }
@@ -364,6 +413,15 @@ export class BotDirectory {
 
   private knownOfApp(session: SessionInfo): KnownOfBot {
     return this.deps.known?.(session.id) ?? {}
+  }
+
+  private async withLink(session: SessionInfo): Promise<SessionInfo> {
+    const { attachment, epicSlug } = session
+    return attachment ? { ...session, link: linkOfAttachment(attachment, epicSlug ? await this.titleOf(epicSlug) : undefined) } : session
+  }
+
+  private async fromApp(session: SessionInfo): Promise<SessionInfo> {
+    return this.shownOfApp(await this.withLink(session))
   }
 
   private shownOfApp(session: SessionInfo): SessionInfo {

@@ -111,7 +111,8 @@ export class StartLab {
   readonly terminals: MadeUpTerminal[] = []
   readonly account: Account
   private flow = 0
-  private nextPid = 500
+  /** The process that the next terminal gets. */
+  nextPid = 500
 
   constructor(throwaway: ThrowawayAccount, options: StartOptions = {}) {
     const settings: Settings = { ...DEFAULT_SETTINGS, agentLaunch: { ...DEFAULT_SETTINGS.agentLaunch, enabledClients: 'all' }, ...options.settings }

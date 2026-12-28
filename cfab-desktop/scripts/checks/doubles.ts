@@ -99,6 +99,7 @@ export function appSessions(sessions: SessionInfo[] = [], over: Partial<AppSessi
   return {
     spawn: refuse, createAgentSession: refuse, setLaunchDefaultsSave: refuse, write: refuse, resize: refuse, kill: refuse,
     remove: refuse, getScrollback: refuse, attachView: refuse, detachView: refuse, recordAck: refuse, killAll: refuse,
+    processOf: () => undefined,
     has: (id) => sessions.some((session) => session.id === id),
     list: async () => structuredClone(sessions), ...over
   }
@@ -189,6 +190,8 @@ export class Lab {
       store: async () => STORE,
       epicTitle: async (epic) => (epic === 'store-ops' ? 'Store Ops' : undefined),
       settle: async () => { this.settles += 1 },
+      endSessions: async () => { throw new Error('not expected here') },
+      processes: this.processes,
       ...options,
       launcher: this.launcher,
       namesFolder: this.names,

@@ -151,6 +151,12 @@ export function isNotEnded(record: SessionRecordFile): boolean {
   return !record.ended
 }
 
+/** An agent that this app started itself, seen by its own first command. */
+export function isRecordOfProcess(record: SessionRecordFile, who: ProcessIdentity): boolean {
+  const { agent } = record
+  return record.connection !== 'held' && agent?.pid === who.pid && agent?.start === who.start && agent?.boot === who.boot
+}
+
 /** What `botStatus` needs to know of a record. */
 export function statusFactsOf(record: SessionRecordFile): StatusFacts {
   const kind = record.status?.kind

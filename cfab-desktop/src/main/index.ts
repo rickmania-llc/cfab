@@ -181,6 +181,8 @@ const botDirectory = new BotDirectory({
   store: async () => resolveCfabDir(await settingsStore.get()),
   epicTitle: async (epic) => (await storeReader.getEpic(epic))?.name,
   settle: () => cliInvoker.settleSessions(),
+  endSessions: (ids) => cliInvoker.endSessions(ids),
+  processes,
   onChanged: () => broadcastSessionsChanged()
 })
 const capabilityService = new AgentCapabilityService({

@@ -1,7 +1,7 @@
 // The bar above an open session, the same in the drawer, over the Wall and in a window of its own.
 import { AppWindow, ChevronDown, ExternalLink, LayoutGrid, Square, Terminal as TerminalIcon, X } from 'lucide-react'
 import type { SessionInfo } from '../../shared/ipc'
-import { ENDS_WITH_APP, lookBadge, needInBar, openWhereInBar, workText } from '../../shared/bots/botText'
+import { lookBadge, needInBar, openWhereInBar, whereHeld, workText } from '../../shared/bots/botText'
 import { isBot } from '../../shared/bots/crew'
 import { StatusBadge } from '../components/shared'
 import { useViewState } from '../terminal/viewStore'
@@ -33,7 +33,7 @@ export function BotBar({ id, session, onEnd, onOpenOnWall, onShowBelow, onPopOut
           <span className="cfab-bot-bar__work">{workText(session)}</span>
           <StatusBadge status={session.look} showIcon={false} label={session.need ? needInBar(session.need) : lookBadge(session.look)} />
           <span className="cfab-bot-bar__where">
-            {session.hold === 'app' ? ENDS_WITH_APP : openWhereInBar(session.openElsewhere)}
+            {whereHeld(session) || openWhereInBar(session.openElsewhere)}
           </span>
         </>
       )}

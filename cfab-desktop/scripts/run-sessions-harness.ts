@@ -15,8 +15,9 @@ import { viewChecks } from './checks/views'
 import { watchingChecks } from './checks/watching'
 import { versionChecks } from './checks/versions'
 import { startingChecks } from './checks/starting'
+import { fallbackChecks } from './checks/fallback'
 
 const account = makeThrowawayAccount()
 guardHarness(account)
 
-void runHarness('sessions', [...fenceChecks(), ...readerChecks(account), ...directoryChecks(account), ...environmentChecks(), ...viewChecks(account), ...watchingChecks(account), ...versionChecks(account), ...startingChecks(account)], async () => account.remove())
+void runHarness('sessions', [...fenceChecks(), ...readerChecks(account), ...directoryChecks(account), ...environmentChecks(), ...viewChecks(account), ...watchingChecks(account), ...versionChecks(account), ...startingChecks(account), ...fallbackChecks(account)], async () => account.remove())

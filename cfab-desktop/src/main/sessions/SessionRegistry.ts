@@ -428,6 +428,11 @@ export class SessionRegistry {
     return record.ring.snapshot()
   }
 
+  /** The number of the process in a session's terminal. */
+  processOf(id: string): number | undefined {
+    return this.sessions.get(id)?.pty.pid
+  }
+
   has(id: string): boolean {
     return this.sessions.has(id)
   }

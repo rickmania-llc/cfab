@@ -2,7 +2,7 @@
 // command comes back as a typed result instead of a throw.
 
 import { randomUUID } from 'node:crypto'
-import { spawnCfab } from './spawn'
+import { spawnCfab, type SpawnResult } from './spawn'
 import { toCliResult, toQueryResult, toValidateResult, toDataResult, toRoadmapDataResult, diffValidateIssues, type DataResult } from './envelope'
 import { MutationQueue } from './queue'
 import {
@@ -77,6 +77,12 @@ export class CliInvoker {
     const cfabDir = await this.deps.getCfabDir()
     const raw = await this.spawn(['sessions', '--json'], { cfabDir, timeoutMs: SESSIONS_TIMEOUT_MS })
     if (raw.exitCode !== 0) throw new Error(`cfab sessions ended with ${raw.timedOut ? 'a time-out' : raw.exitCode}`)
+  }
+
+  /** `cfab sessions end` for held sessions. Never queued: a long export must not hold it up. */
+  async endSessions(ids: string[]): Promise<SpawnResult> {
+    const cfabDir = await this.deps.getCfabDir()
+    return this.spawn(['sessions', 'end', ...ids, '--yes', '--json'], { cfabDir, timeoutMs: SESSIONS_TIMEOUT_MS })
   }
 
   /** Read-only `setup --check`; never queued, so it answers while a write is running. */

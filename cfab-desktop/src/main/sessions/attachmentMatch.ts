@@ -1,7 +1,15 @@
 // Session attachment rules, kept free of node-pty and Electron so plain Node can load them.
 
-import type { SessionInfo } from '../../shared/ipc'
+import type { BotLink, SessionAttachment, SessionInfo } from '../../shared/ipc'
 import type { ActivityCorrelationInput, EntityRef } from '../../shared/types/topics'
+
+/** The work of a session that the app holds, in the form a record has it. A link cannot name a quest. */
+export function linkOfAttachment({ type, ref }: SessionAttachment, epicTitle: string | undefined): BotLink {
+  const [first, second] = ref.split('/')
+  if (type === 'project') return { kind: 'project', project: ref, title: null, epicTitle: null, here: true }
+  const link = { epic: first, title: null, epicTitle: epicTitle ?? first, here: true }
+  return type === 'feature' || type === 'roadmap' ? { ...link, kind: type, [type]: second } : { ...link, kind: 'epic' }
+}
 
 /** The epic a session belongs to, parsed from its attachment: the ref itself for an epic, its first segment for a child. */
 export function deriveEpicSlug(attachment: SessionInfo['attachment']): string | null {

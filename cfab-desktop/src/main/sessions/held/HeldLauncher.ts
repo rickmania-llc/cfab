@@ -10,7 +10,7 @@ import { START_LOOK_EVERY_MS, START_WAIT_MS, START_WINDOW_COUNTS_MS, START_WINDO
 import type { Account } from './places'
 import type { Processes } from './processes'
 import { isLive, type SessionRecordFile } from './record'
-import { canHold, heldStartLine, type CanHold, type HeldRuntime } from './runtime'
+import { canHold, heldStartLine, isSwitchedOff, type CanHold, type HeldRuntime } from './runtime'
 
 export interface TerminalSize {
   cols: number
@@ -63,6 +63,10 @@ export class HeldLauncher {
 
   canHold(client: AgentClient): CanHold {
     return canHold(this.deps.platform, client, this.deps.account)
+  }
+
+  isSwitchedOff(): boolean {
+    return isSwitchedOff(this.deps.account)
   }
 
   async start(runtime: HeldRuntime, start: HeldStart): Promise<HeldStarted> {

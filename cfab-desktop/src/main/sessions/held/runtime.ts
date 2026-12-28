@@ -40,6 +40,10 @@ function isNewEnough(version: string): boolean {
   return at < 0 || numbers[at] > HELPER_LEAST_VERSION[at]
 }
 
+export function isSwitchedOff(account: Account): boolean {
+  return existsSync(resolvePlaces(account).off) || account.env.CFAB_SESSIONS === 'off'
+}
+
 /** Asked before each start, because setup and the switch can change at any time. */
 export function canHold(platform: string, client: AgentClient, account: Account): CanHold {
   const no = (reason: string): CanHold => ({ runtime: null, reason })

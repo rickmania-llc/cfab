@@ -86,7 +86,14 @@ export function openWhereInBar(elsewhere: number): string {
   return elsewhere > 0 ? `Also open in ${terminals(elsewhere)}` : 'Not open anywhere else'
 }
 
-export const ENDS_WITH_APP = 'ends with the app'
+const ENDS_WITH_APP = 'ends with the app'
+export const SESSIONS_ARE_OFF = 'Sessions are off, so new bots end with their window.'
+
+/** What belongs to the work of a bot that this app holds; empty for any other. */
+export function whereHeld({ hold, client }: Pick<SessionInfo, 'hold' | 'client'>): string {
+  if (hold !== 'app') return ''
+  return client === 'codex' ? `Codex, ${ENDS_WITH_APP}` : ENDS_WITH_APP
+}
 
 export function folderName(folder: string): string {
   return folder.replace(/\/+$/, '').split('/').pop() || '/'
