@@ -1,5 +1,5 @@
-// The bottom drawer, showing one session at a time. Minimizing unmounts the TerminalView, which detaches and
-// never kills; reopening attaches again and replays the scrollback.
+// The bottom drawer, showing one session at a time. Hiding it unmounts the TerminalView, which lets go
+// and never ends; reopening attaches again and replays the scrollback.
 import { useEffect, type FC } from 'react'
 import { RotateCcw, X } from 'lucide-react'
 import { dragSashHandlers } from '../workbench/dragSash'
@@ -64,7 +64,7 @@ export const TerminalDrawer: FC = () => {
       .catch((err: unknown) => console.error('[terminal] restart failed:', err))
   }
 
-  /** Removes the record from every window; the drawer minimizes without waiting for that. */
+  /** Removes the record from every window; the drawer closes without waiting for that. */
   function handleClose(id: string): void {
     void window.cfab.sessions.remove(id).catch((err: unknown) => console.error('[terminal] remove failed:', err))
     closeDrawer()

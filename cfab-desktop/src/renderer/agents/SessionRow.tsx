@@ -25,7 +25,7 @@ export function SessionRow({ session, now, onJump, onEndRequest }: SessionRowPro
       action: () => void window.cfab.windows.openCommandCenter(session.id),
       disabled: isUnreachable
     },
-    { label: 'Kill session', action: onEndRequest, destructive: true, disabled: isUnreachable }
+    { label: 'End…', action: onEndRequest, destructive: true, disabled: isUnreachable }
   ]
 
   const durationSuffix =

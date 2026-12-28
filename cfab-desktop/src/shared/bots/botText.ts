@@ -86,6 +86,9 @@ export function openWhereInBar(elsewhere: number): string {
   return elsewhere > 0 ? `Also open in ${terminals(elsewhere)}` : 'Not open anywhere else'
 }
 
+/** Closing a view is one act and ending the session another, so their words have nothing in common. */
+export const BAR_WORDS = { hide: 'Hide', hideTitle: 'Hide. The session keeps running.', close: 'Close (Esc)', end: 'End' }
+
 const ENDS_WITH_APP = 'ends with the app'
 export const SESSIONS_ARE_OFF = 'Sessions are off, so new bots end with their window.'
 

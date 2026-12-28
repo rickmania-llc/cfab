@@ -257,7 +257,7 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
       unsubData()
       unsubState()
       unsubView()
-      // Detach, never kill: the session outlives this view.
+      // Detach, never end: the session outlives this view.
       if (isAsked) void window.cfab.sessions.detach(sessionId, key).catch(() => {})
       webglPolicy.dispose()
       terminal.dispose()

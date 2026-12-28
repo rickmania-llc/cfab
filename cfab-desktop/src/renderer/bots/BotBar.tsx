@@ -1,7 +1,7 @@
 // The bar above an open session, the same in the drawer, over the Wall and in a window of its own.
 import { AppWindow, ChevronDown, ExternalLink, LayoutGrid, Square, Terminal as TerminalIcon, X } from 'lucide-react'
 import type { SessionInfo } from '../../shared/ipc'
-import { lookBadge, needInBar, openWhereInBar, whereHeld, workText } from '../../shared/bots/botText'
+import { BAR_WORDS, lookBadge, needInBar, openWhereInBar, whereHeld, workText } from '../../shared/bots/botText'
 import { isBot } from '../../shared/bots/crew'
 import { StatusBadge } from '../components/shared'
 import { useViewState } from '../terminal/viewStore'
@@ -60,16 +60,16 @@ export function BotBar({ id, session, onEnd, onOpenOnWall, onShowBelow, onPopOut
           disabled={!isRunning || session.hold === 'none'}
           onClick={() => session && onEnd(session)}
         >
-          <Square size={11} /> End
+          <Square size={11} /> {BAR_WORDS.end}
         </button>
         {onHide && (
-          <button type="button" className="cfab-bot-bar__button" title="Hide. The session keeps running." onClick={onHide}>
-            <ChevronDown size={14} /> Hide
+          <button type="button" className="cfab-bot-bar__button" title={BAR_WORDS.hideTitle} onClick={onHide}>
+            <ChevronDown size={14} /> {BAR_WORDS.hide}
           </button>
         )}
         {onClose && (
           <button type="button" className="cfab-bot-bar__button" onClick={onClose}>
-            <X size={14} /> Close (Esc)
+            <X size={14} /> {BAR_WORDS.close}
           </button>
         )}
       </div>

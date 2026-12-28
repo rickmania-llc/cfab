@@ -1,4 +1,4 @@
-// Which session the terminal drawer shows and how tall it is. Nothing here kills a session.
+// Which session the terminal drawer shows and how tall it is. Nothing here ends a session.
 import { create } from 'zustand'
 
 export const DRAWER_HEIGHT_DEFAULT = 220
@@ -34,7 +34,7 @@ interface TerminalStoreState {
   activeSessionId: string | null
   drawerHeight: number
   openInDrawer: (id: string) => void
-  /** Minimizes; the session keeps running. */
+  /** Only hides it; the session keeps running. */
   closeDrawer: () => void
   setDrawerHeight: (height: number) => void
   /** Keeps the drawer on a restarted session, which has a new id. */

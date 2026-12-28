@@ -1,7 +1,7 @@
 // A read-only preview of one session: a real xterm at a fixed size, scaled with CSS to fit the tile. A click zooms it;
 // the footer buttons do not.
 import { useEffect, useRef, useState } from 'react'
-import { ExternalLink, Skull } from 'lucide-react'
+import { ExternalLink, Square } from 'lucide-react'
 import type { SessionInfo } from '../../shared/ipc'
 import { StatusBadge, EntityChip } from '../components/shared'
 import { attachmentToEntityRef } from '../terminal/attachmentToEntityRef'
@@ -187,15 +187,15 @@ function LiveTile({
             <button
               type="button"
               className="cfab-cc-tile__action"
-              title="Kill session"
-              aria-label="Kill session"
+              title={`End ${session.name}`}
+              aria-label={`End ${session.name}`}
               disabled={isExited || isUnreachable}
               onClick={(event) => {
                 event.stopPropagation()
                 onEndRequest(session)
               }}
             >
-              <Skull size={12} />
+              <Square size={11} />
             </button>
             {isExited && (
               <button
