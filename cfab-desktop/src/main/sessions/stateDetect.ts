@@ -3,6 +3,8 @@
 
 import { StringDecoder } from 'node:string_decoder'
 import type { SessionState, SessionStateMeta, WaitingDetectionThresholds } from '../../shared/ipc'
+import { TYPING_ECHO_MS } from '../../shared/sessionLimits'
+import { TypedInput } from './held/typedInput'
 
 /** Small against the default stall threshold, without polling hard. */
 const DEFAULT_POLL_INTERVAL_MS = 150
@@ -15,6 +17,9 @@ const BEGUN = /\x1b(?:\[[0-?]*[ -/]*|\][^\x07\x1b]*\x1b?|[PX^_][^\x1b]*\x1b?|[ -
 const MESSAGE = /^\x1b\]9;(?!4;)/
 /* eslint-enable no-control-regex */
 const KEPT_OF_BEGUN = 64
+/** Enter, Ctrl+C, Ctrl+D or Ctrl+Z, also as the end of a paste: the shell has it now, and what follows is its answer. */
+// eslint-disable-next-line no-control-regex
+const SENT = /[\r\n\x03\x04\x1a](?:\x1b\[201~)?$/
 
 export interface SessionStateDetectorOptions {
   isShell?: boolean
@@ -70,6 +75,24 @@ class ShellOutput {
   }
 }
 
+/** What the user has begun to type into a shell and not sent yet. */
+class ShellTyping {
+  private readonly input = new TypedInput()
+  private unfinishedAt: number | null = null
+
+  add(data: string, now: number): void {
+    const found = this.input.feed(Buffer.from(data), now)
+    // A lone Escape is held back in case more follows; the component gives sequences whole, so it is a key already.
+    found.push(...this.input.tick(this.input.deadline() ?? 0))
+    const last = found.findLast(({ kind }) => kind === 'key')
+    if (last) this.unfinishedAt = SENT.test(last.data.toString('latin1')) ? null : now
+  }
+
+  isEchoAt(now: number): boolean {
+    return this.unfinishedAt !== null && now - this.unfinishedAt <= TYPING_ECHO_MS
+  }
+}
+
 /** Polls on a timer, because waiting and idle are defined by the absence of output. */
 export class SessionStateDetector {
   private readonly getThresholds: () => Promise<WaitingDetectionThresholds>
@@ -86,11 +109,13 @@ export class SessionStateDetector {
   private timer: ReturnType<typeof setInterval> | null
   /** Null for an agent: one that sets its title and is silent has mostly stopped for the user. */
   private readonly shell: ShellOutput | null
+  private readonly typing: ShellTyping | null
 
   constructor(options: SessionStateDetectorOptions) {
     this.getThresholds = options.getThresholds
     this.onTransition = options.onTransition
     this.shell = options.isShell ? new ShellOutput() : null
+    this.typing = options.isShell ? new ShellTyping() : null
     const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
     this.timer = setInterval(() => {
       void this.reevaluate()
@@ -108,8 +133,17 @@ export class SessionStateDetector {
       const stripped = stripAnsi(rawLine).trim()
       if (stripped.length > 0) this.lastNonEmptyLine = stripped
     }
+    if (this.typing?.isEchoAt(this.lastOutputAt)) {
+      this.bellPending = false
+      this.lastNonEmptyLine = ''
+    }
 
     void this.reevaluate()
+  }
+
+  /** Changes nothing for an agent. */
+  typed(data: string): void {
+    if (this.state !== 'exited') this.typing?.add(data, Date.now())
   }
 
   markExited(exitCode: number): void {

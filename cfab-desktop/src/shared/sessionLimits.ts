@@ -63,6 +63,8 @@ export const QUIT_NOTICE_WAIT_MS = 1000
 /** An older question is sent again: a page that was loaded anew has lost it, and the app could not be closed. */
 export const QUIT_QUESTION_COUNTS_MS = 2000
 
+/** What a shell prints so soon after a key is its echo or its list of matches, not a question. */
+export const TYPING_ECHO_MS = 2000
 /** A guess needs this long a silence before it counts as a stop. */
 export const QUIET_AFTER_MS = 15_000
 export const NEW_FOR_MS = 30_000

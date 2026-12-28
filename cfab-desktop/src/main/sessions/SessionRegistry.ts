@@ -373,6 +373,8 @@ export class SessionRegistry {
     const record = this.sessions.get(id)
     if (!record) return
     this.assertInteractive(record, webContents, 'sessions.write')
+    // Before the write: a fast shell can echo within it.
+    record.stateDetector.typed(data)
     record.pty.write(data)
   }
 
