@@ -12,8 +12,9 @@ import { readerChecks } from './checks/readers'
 import { directoryChecks } from './checks/directory'
 import { viewChecks } from './checks/views'
 import { watchingChecks } from './checks/watching'
+import { versionChecks } from './checks/versions'
 
 const account = makeThrowawayAccount()
 guardHarness(account)
 
-void runHarness('sessions', [...fenceChecks(), ...readerChecks(account), ...directoryChecks(account), ...viewChecks(account), ...watchingChecks(account)], async () => account.remove())
+void runHarness('sessions', [...fenceChecks(), ...readerChecks(account), ...directoryChecks(account), ...viewChecks(account), ...watchingChecks(account), ...versionChecks(account)], async () => account.remove())

@@ -10,6 +10,7 @@ export const HELPER_PIECE = 64 * 1024
 export const HELPER_ESCAPE_WAIT_MS = 20
 export const HELPER_QUESTION_WAIT_MS = 1000
 export const HELPER_FACTS_WAIT_MS = 1000
+export const HELPER_PICTURE_WAIT_MS = 1000
 
 export const PROCESS_LOOK_EVERY_MS = 5000
 export const SETTLE_EVERY_MS = 10_000

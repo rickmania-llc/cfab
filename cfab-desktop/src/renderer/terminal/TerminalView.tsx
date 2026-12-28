@@ -10,7 +10,7 @@ import type { PixelSize, SessionAttached, SessionStatePayload, SessionViewPayloa
 import { getEffectiveAppearance, subscribeAppearance } from '../components/shared/appearanceRuntime'
 import { terminalOptionsFor } from './terminalAppearance'
 import { terminalFacts } from './terminalProbe'
-import { ViewNotice } from './ViewNotice'
+import { ParkedLayer, ViewNotice } from './ViewNotice'
 import { createWebglPolicy, type WebglPolicyHandle } from './webglPolicy'
 import { isAgentLaunchModalActive } from './modalActive'
 
@@ -65,6 +65,7 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
   const isVisibleRef = useRef(isVisible)
   const isPageShownRef = useRef(isPageShown)
   const [told, setTold] = useState<SessionViewPayload | null>(null)
+  const [parked, setParked] = useState<SessionViewPayload | null>(null)
 
   useEffect(() => {
     const container = containerRef.current
@@ -192,6 +193,7 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
       if (payload.id !== sessionId) return
       if (payload.what === 'opening' || payload.what === 'size') takeSize(payload)
       if (payload.what === 'opening') setTold(null)
+      if (payload.what !== 'notice' && payload.what !== 'size') setParked(payload.what === 'parked' ? payload : null)
       if (payload.what === 'ended' || payload.what === 'lost' || payload.what === 'refused') setTold(payload)
       if (payload.what === 'ended') onExited?.(undefined)
     })
@@ -282,6 +284,9 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
   return (
     <div className="cfab-terminal-place">
       <div ref={containerRef} className="cfab-terminal-view" />
+      {parked && (
+        <ParkedLayer told={parked} onUseThisSize={() => void window.cfab.sessions.takeControl(sessionId).catch(() => {})} />
+      )}
       {told && <ViewNotice told={told} onTryAgain={() => viewRef.current?.tryAgain()} />}
     </div>
   )

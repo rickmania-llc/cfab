@@ -9,7 +9,26 @@
   padding: 4px;
 }
 
+.cfab-view-parked {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: color-mix(in oklch, var(--cfab-terminal-bg) 88%, transparent);
+  color: var(--cfab-foreground);
+  font-size: 0.8125rem;
+}
+
+.cfab-view-parked p {
+  margin: 0;
+}
+
 .cfab-terminal-place {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;

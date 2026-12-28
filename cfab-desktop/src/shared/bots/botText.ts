@@ -199,6 +199,22 @@ export const CONNECTION_LOST = 'The connection to this bot was lost.'
 export const HELPER_STOPPED = 'Its helper stopped, and the bot with it.'
 export const CONNECTION_NOT_PRIVATE = "This bot can't be opened here: its connection is open to other users."
 
+const PLAIN_LINE = /[^\p{L}\p{N}\p{P}\p{S}\p{Zs}]/gu
+
+/** One line of a text that another program made, without what could steer a terminal or break the line. */
+export function plainLine(text: unknown): string {
+  return typeof text === 'string' ? text.replace(PLAIN_LINE, '').trim() : ''
+}
+
+export function refusedText(id: string, message: unknown): string {
+  const words = plainLine(message).replace(/\.$/, '')
+  return `This bot can't be opened here${words ? `: ${words}` : ''}. In a terminal: cfab sessions open ${id}`
+}
+
+export function parkedText(cols: number, rows: number): string {
+  return `This session is ${cols}×${rows} in another window.`
+}
+
 /** What a view says below the last picture when the agent is gone. */
 export function endOfView({ how, code, signal }: { how: 'ended' | 'unexpected'; code: number | null; signal: string | null }): string {
   if (how === 'ended') return 'This bot ended.'

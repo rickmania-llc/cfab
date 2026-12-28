@@ -55,6 +55,7 @@ export class HeldSessions {
       if (!window.isDestroyed()) window.send(channel, payload)
     }
     const view = new HeldView({
+      id,
       clock: this.deps.clock,
       connect: this.deps.connect,
       version: this.deps.version,

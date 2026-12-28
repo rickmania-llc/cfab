@@ -1,6 +1,6 @@
 // One view of a held session: it joins, comes back after a break, and leaves. It knows nothing about other views.
 
-import { CONNECTION_LOST, CONNECTION_NOT_PRIVATE, HELPER_STOPPED, endOfView } from '../../../shared/bots/botText'
+import { CONNECTION_LOST, CONNECTION_NOT_PRIVATE, HELPER_STOPPED, endOfView, plainLine, refusedText } from '../../../shared/bots/botText'
 import type { PixelSize, SessionViewPayload, SessionViewRole, TerminalFacts } from '../../../shared/ipc'
 import { PASSED_ON } from '../../../shared/terminalFacts'
 import type { Clock } from './clock'
@@ -10,6 +10,7 @@ import {
   CONNECTION_HOLDS_AFTER_MS,
   HELPER_FACTS_WAIT_MS,
   HELPER_MIN_PROTO,
+  HELPER_PICTURE_WAIT_MS,
   HELPER_PIECE,
   HELPER_PROTO,
   HELPER_QUESTION_WAIT_MS
@@ -19,6 +20,7 @@ import { ViewStream } from './ViewStream'
 import { message, sizeOf, type Message } from './wire'
 
 export interface HeldViewDeps {
+  id: string
   clock: Clock
   connect: Connect
   version: string
@@ -54,6 +56,8 @@ export class HeldView {
   private isOpen = false
   private connection: HelperConnection | null = null
   private typed = new TypedInput()
+  /** Set while keys go nowhere, because nobody saw what they would answer. */
+  private closed: { pictures: number | null; askAt: number } | null = null
   private readonly questions = new Map<string, () => void>()
   private stopWait: (() => void) | null = null
   private stopTick: (() => void) | null = null
@@ -96,6 +100,7 @@ export class HeldView {
 
   write(text: string): void {
     if (!this.drives || !this.isOpen) return
+    if (this.closed) return this.askForPicture()
     this.sort(this.typed.feed(Buffer.from(text, 'utf8'), this.deps.clock.now()))
   }
 
@@ -135,9 +140,9 @@ export class HeldView {
     this.typed = new TypedInput()
     this.connection = new HelperConnection(this.deps.connect, socket, this.hello(), this.deps.clock, {
       welcome: (told) => this.opened(told),
-      refused: () => this.finish('refused'),
+      refused: (told) => this.finish('refused', refusedText(this.deps.id, told.message)),
       told: (told) => this.told(told),
-      output: (data) => this.stream.add(data),
+      output: (data) => this.output(data),
       broken: () => this.broken()
     })
     this.deps.onJoined()
@@ -163,7 +168,30 @@ export class HeldView {
   private sayFocus(): void {
     this.connection?.say('focus', { focus: this.isFocused })
     // The wheel counts only from the window in control, also before anything was typed there.
-    if (this.isFocused) this.connection?.say('take_control')
+    // In a view that is too small it would change the size of the session, which only the button may do.
+    if (this.isFocused && !this.closed) this.connection?.say('take_control')
+  }
+
+  private closeKeys(pictures: number | null): void {
+    this.closed = { pictures, askAt: this.deps.clock.now() + HELPER_PICTURE_WAIT_MS }
+    this.typed = new TypedInput()
+    this.stopTick?.()
+    this.stopTick = null
+  }
+
+  /** The first output after a view fits again is only the settings; the picture comes with the second. */
+  private output(data: Buffer): void {
+    this.stream.add(data)
+    if (this.closed?.pictures === null || !this.closed) return
+    this.closed.pictures += 1
+    if (this.closed.pictures > 1) this.closed = null
+  }
+
+  private askForPicture(): void {
+    const now = this.deps.clock.now()
+    if (!this.closed || this.closed.pictures === null || now < this.closed.askAt) return
+    this.closed.askAt = now + HELPER_PICTURE_WAIT_MS
+    this.connection?.say('resume')
   }
 
   private told(told: Message): void {
@@ -184,8 +212,15 @@ export class HeldView {
         if (this.drives) this.deps.showBots()
         break
       case 'notice':
-        // eslint-disable-next-line no-control-regex
-        this.tell({ what: 'notice', text: String(told.text ?? '').replace(/[\x00-\x1f\x7f-\x9f]/g, '') })
+        this.tell({ what: 'notice', text: plainLine(told.text) })
+        break
+      case 'parked':
+        this.closeKeys(null)
+        this.tell({ what: 'parked', ...sizeOf(told) })
+        break
+      case 'unparked':
+        this.closeKeys(0)
+        this.tell({ what: 'unparked' })
         break
       case 'exit':
         this.finish('ended', endOfView({
@@ -261,6 +296,7 @@ export class HeldView {
     const wasJoined = this.connection !== null
     this.connection = null
     this.isOpen = false
+    this.closed = null
     this.stopTick?.()
     this.stopTick = null
     for (const kind of [...this.questions.keys()]) this.settle(kind)
