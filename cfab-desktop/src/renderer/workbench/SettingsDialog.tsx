@@ -12,7 +12,7 @@ import {
   setPersistedAppearance,
   setPreviewAppearance
 } from '../components/shared/appearanceRuntime'
-import { launchErrorText, withCapabilityTimeoutRetry } from '../terminal/agentLaunchForm'
+import { launchErrorText } from '../terminal/agentLaunchForm'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
 import { useSystemInfo } from '../hooks/useSystemInfo'
 import {
@@ -94,9 +94,7 @@ export function SettingsDialog({ isOpen, onClose, initialSection }: SettingsDial
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow)
 
   function loadCapability(client: AgentClient, refresh: boolean, isCurrent: () => boolean = () => true): void {
-    void withCapabilityTimeoutRetry(() =>
-      window.cfab.agentLaunch.capabilities({ scope: { kind: 'settingsDefault' }, client, refresh })
-    )
+    void window.cfab.agentLaunch.capabilities({ scope: { kind: 'settingsDefault' }, client, refresh })
       .then((capability) => {
         if (!isCurrent()) return
         setCapabilities((current) => ({ ...current, [client]: capability }))

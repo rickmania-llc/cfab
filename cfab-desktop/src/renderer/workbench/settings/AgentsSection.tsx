@@ -6,7 +6,7 @@ import {
   enabledClientList,
   hasMultipleEnabledClients
 } from '../../../shared/agentLaunch'
-import { formatCapabilityAge } from '../../terminal/agentLaunchForm'
+import { capabilityWords, formatCapabilityAge } from '../../terminal/agentLaunchForm'
 import type { SettingsSectionContext } from './sectionRegistry'
 import { settingsFieldId } from './settingsForm'
 
@@ -55,6 +55,7 @@ export function AgentsSection({ form, update, agentCapabilities }: SettingsSecti
         const modelKey = `${client}Model` as const
         const effortKey = `${client}Effort` as const
         const capability = capabilities[client]
+        const words = capabilityWords(client, capability, capabilityErrors[client])
         const models = capability?.models ?? []
         const model = form[modelKey]
           ? models.find((candidate) => candidate.id === form[modelKey])
@@ -98,15 +99,16 @@ export function AgentsSection({ form, update, agentCapabilities }: SettingsSecti
             </label>
             {capabilityErrors[client] && (
               <p className="cfab-settings-dialog__warning" role="alert">
-                Model check failed: {capabilityErrors[client]}. Stored choices are preserved; press Refresh to retry.
+                Model check failed: {capabilityErrors[client]}. Stored choices are preserved; press Try again to repeat it.
               </p>
             )}
             {!capability && !capabilityErrors[client] && (
               <p className="cfab-settings-dialog__help" role="status">Checking available models…</p>
             )}
-            {capability && (
+            {capability?.lastKnown && <p className="cfab-settings-dialog__help" role="status" title={words.why}>{words.line}</p>}
+            {capability && !capability.lastKnown && (
               <p className="cfab-settings-dialog__help" role="status">
-                Models checked {formatCapabilityAge(capability.ageMs)}; press Refresh after changing your account or CLI.
+                Models checked {formatCapabilityAge(capability.ageMs)}; press Refresh capabilities after changing your account or CLI.
               </p>
             )}
             <button
@@ -114,7 +116,7 @@ export function AgentsSection({ form, update, agentCapabilities }: SettingsSecti
               className="cfab-dialog__btn cfab-dialog__btn--secondary"
               onClick={() => refreshCapability(client)}
             >
-              Refresh capabilities
+              {words.button}
             </button>
           </fieldset>
         )

@@ -6,7 +6,6 @@ import {
   initialAgentLaunchForm,
   launchErrorText,
   preparedAgain,
-  withCapabilityTimeoutRetry,
   switchAgentClient,
   type AgentLaunchFormState
 } from './agentLaunchForm'
@@ -44,9 +43,9 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
     allowReprepare = true
   ): Promise<void> => {
     try {
-      const capability = await withCapabilityTimeoutRetry(() => window.cfab.agentLaunch.capabilities({
+      const capability = await window.cfab.agentLaunch.capabilities({
         scope: { kind: 'launchRequest', launchRequestId }, client, refresh
-      }))
+      })
       setActive((current) => current?.preparation?.launchRequestId === launchRequestId && current.form?.client === client
         ? { ...current, form: { ...current.form, capability, loadingCapabilities: false } }
         : current)

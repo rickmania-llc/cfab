@@ -483,7 +483,7 @@ export function quitNotice(staying: number): { title: string; body: string } {
   }
 }
 
-const CLIENT_NAMES: Record<AgentClient, string> = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity' }
+export const CLIENT_NAMES: Record<AgentClient, string> = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity' }
 
 export function whatEnds({ agentType, client }: Pick<SessionInfo, 'agentType' | 'client'>): string {
   return agentType === 'shell' || !client ? 'plain shell' : CLIENT_NAMES[client]

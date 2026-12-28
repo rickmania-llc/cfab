@@ -25,9 +25,10 @@ import { notConnectedChecks } from './checks/notConnected'
 import { stoppedChecks } from './checks/stopped'
 import { namingChecks } from './checks/naming'
 import { stripChecks } from './checks/strip'
+import { capabilityChecks } from './checks/capabilities'
 import { afterRestartChecks } from './checks/afterRestart'
 
 const account = makeThrowawayAccount()
 guardHarness(account)
 
-void runHarness('sessions', [...fenceChecks(), ...readerChecks(account), ...directoryChecks(account), ...environmentChecks(), ...viewChecks(account), ...resizingChecks(), ...watchingChecks(account), ...versionChecks(account), ...startingChecks(account), ...fallbackChecks(account), ...endingChecks(account), ...closingChecks(account), ...seeingChecks(account), ...crewRunChecks(account), ...notConnectedChecks(account), ...stoppedChecks(account), ...namingChecks(account), ...stripChecks(account), ...afterRestartChecks(account)], async () => account.remove())
+void runHarness('sessions', [...fenceChecks(), ...readerChecks(account), ...directoryChecks(account), ...environmentChecks(), ...viewChecks(account), ...resizingChecks(), ...watchingChecks(account), ...versionChecks(account), ...startingChecks(account), ...fallbackChecks(account), ...endingChecks(account), ...closingChecks(account), ...seeingChecks(account), ...crewRunChecks(account), ...notConnectedChecks(account), ...stoppedChecks(account), ...namingChecks(account), ...stripChecks(account), ...afterRestartChecks(account), ...capabilityChecks(account)], async () => account.remove())

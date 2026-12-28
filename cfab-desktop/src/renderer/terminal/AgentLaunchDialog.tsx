@@ -11,7 +11,7 @@ import {
 } from '../../shared/agentLaunch'
 import { madeName } from '../../shared/bots/appSessionName'
 import { shortPath } from '../../shared/bots/botText'
-import { agentLaunchDialogKeyAction, canSubmitAgentLaunch, formatCapabilityAge, type AgentLaunchFormState } from './agentLaunchForm'
+import { agentLaunchDialogKeyAction, canSubmitAgentLaunch, capabilityWords, factorySettingsNote, formatCapabilityAge, type AgentLaunchFormState } from './agentLaunchForm'
 import './agentLaunchDialog.css'
 
 export interface AgentLaunchDialogProps {
@@ -45,6 +45,8 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
     ? form?.capability?.models.find((model) => model.id === modelChoice.value)
     : form?.capability?.models.find((model) => model.id === form.capability?.defaultModel)
   const effortValues = selectedModel?.efforts ?? []
+  const words = form && capabilityWords(form.client, form.capability, form.loadingCapabilities ? undefined : form.error)
+  const factoryNote = preparation && factorySettingsNote(preparation.context.agentType)
   const canSubmit = Boolean(preparation && form && canSubmitAgentLaunch(form, preparation))
   const modelValues = useMemo(() => form?.capability?.models ?? [], [form?.capability])
 
@@ -169,6 +171,7 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
                   {effortValues.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
                 </select>
               </label>
+              {factoryNote && <p>{factoryNote}</p>}
               <label>Name (optional)
                 <input
                   id={NAME_FIELD}
@@ -209,6 +212,7 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
               {!form.loadingCapabilities && form.capability && (
                 <p role="status">Models checked {formatCapabilityAge(form.capability.ageMs)}.</p>
               )}
+              {form.capability?.lastKnown && <p role="status" title={words?.why}>{words?.line}</p>}
               {form.capability?.limitations.map((message) => <p key={message} role="status">{message}</p>)}
               <button
                 type="button"
@@ -216,7 +220,7 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
                 disabled={form.committing || form.loadingCapabilities}
                 onClick={props.onRefreshCapabilities}
               >
-                Refresh capabilities
+                {words?.button}
               </button>
               {form.error && <p className="cfab-agent-launch__error" role="alert">{form.error}</p>}
             </>

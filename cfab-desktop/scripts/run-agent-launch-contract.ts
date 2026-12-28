@@ -25,8 +25,7 @@ import { initialLaunchStartup, reduceLaunchStartup } from '../src/main/sessions/
 import {
   agentLaunchDialogKeyAction,
   canSubmitAgentLaunch,
-  launchErrorText,
-  withCapabilityTimeoutRetry
+  launchErrorText
 } from '../src/shared/agentLaunchForm'
 import { CapabilityCache } from '../src/main/agents/capabilityCache'
 import { AgentCapabilityService, type AgentCapabilityRecord } from '../src/main/agents/AgentCapabilityService'
@@ -280,27 +279,8 @@ async function contractChecks(): Promise<Check[]> {
         scope: { kind: 'launchRequest', launchRequestId: cancelled.launchRequestId }, client: 'claude'
       }), (error) => !isLaunchRequestClosedError(error), 'another window must not be told to re-prepare')
     }],
-    ['C25', 'a capability timeout retries once and errors read without the IPC wrapper', async () => {
+    ['C25', 'errors read without the IPC wrapper', () => {
       const ipc = (message: string) => new Error(`Error invoking remote method 'agentLaunch.capabilities': Error: ${message}`)
-      let calls = 0
-      assert.equal(await withCapabilityTimeoutRetry(async () => {
-        calls += 1
-        if (calls === 1) throw ipc('Capability discovery cancelled or timed out')
-        return 'ok'
-      }), 'ok')
-      assert.equal(calls, 2)
-      calls = 0
-      await assert.rejects(withCapabilityTimeoutRetry(async () => {
-        calls += 1
-        throw ipc('codex executable is unavailable')
-      }), /unavailable/)
-      assert.equal(calls, 1, 'non-timeout failures are not retried')
-      calls = 0
-      await assert.rejects(withCapabilityTimeoutRetry(async () => {
-        calls += 1
-        throw ipc('Capability discovery timed out after 5 seconds')
-      }), /timed out/)
-      assert.equal(calls, 2, 'a second timeout is reported, not retried again')
       assert.equal(launchErrorText(ipc('codex executable is unavailable')), 'codex executable is unavailable')
       assert.equal(launchErrorText(new Error('plain')), 'plain')
     }],

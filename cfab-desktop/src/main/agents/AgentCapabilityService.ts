@@ -9,6 +9,16 @@ import { parseAgyCapabilities } from './agyCapabilities'
 import { parseClaudeCapabilities } from './claudeCapabilities'
 import { parseCodexCapabilityPages } from './codexCapabilities'
 
+/** The whole discovery has to outlast both questions to Claude together. */
+export const CAPABILITY_LIMITS_MS = { command: 5_000, fastQuestion: 5_000, oldQuestion: 15_000, discovery: 25_000 } as const
+
+/** Leaves out hooks and plug-ins, which can take many seconds. Only for the question, never for the start of a bot. */
+const FAST = ['--bare', '--no-session-persistence']
+const MODEL_QUESTION = ['-p', '--output-format', 'json', '/model']
+
+/** The program ended with an error of its own: it did not run out of time and was not cancelled. */
+export class ClientRefusedError extends Error {}
+
 export interface AgentCapabilityRecord {
   capabilityRef: string
   scopeKey: string
@@ -44,6 +54,8 @@ export interface AgentCapabilityServiceDeps {
   discoveryTimeoutMs?: number
 }
 
+type ProbeInput = CapabilityDiscoveryInput & { executablePath: string; version: string; scopeKey: string }
+
 interface InFlightProbe {
   promise: Promise<AgentCapabilities>
   controller: AbortController
@@ -57,7 +69,7 @@ export class AgentCapabilityService {
   private readonly env: NodeJS.ProcessEnv
   private readonly runCommand: typeof runBoundedCommand
   private readonly runModelList: typeof runCodexModelList
-  private readonly discoveryTimeoutMs: number
+  readonly discoveryTimeoutMs: number
 
   constructor(deps: AgentCapabilityServiceDeps) {
     this.deps = deps
@@ -65,13 +77,13 @@ export class AgentCapabilityService {
     this.env = deps.env ?? process.env
     this.runCommand = deps.runCommand ?? runBoundedCommand
     this.runModelList = deps.runModelList ?? runCodexModelList
-    this.discoveryTimeoutMs = deps.discoveryTimeoutMs ?? 5_000
+    this.discoveryTimeoutMs = deps.discoveryTimeoutMs ?? CAPABILITY_LIMITS_MS.discovery
   }
 
   async availability(client: AgentClient, cwd: string, signal?: AbortSignal): Promise<AgentClientAvailability> {
     try {
       const executablePath = await resolveExecutable(client, this.env, signal)
-      const versionOutput = await this.runCommand(executablePath, ['--version'], cwd, this.env, signal)
+      const versionOutput = await this.runCommand(executablePath, ['--version'], cwd, this.env, signal, CAPABILITY_LIMITS_MS.command)
       return { available: true, executablePath, version: exactVersion(versionOutput.stdout) }
     } catch (error) {
       return { available: false, reason: error instanceof Error ? error.message : String(error) }
@@ -84,7 +96,7 @@ export class AgentCapabilityService {
     const deadlineSignal = AbortSignal.timeout(this.discoveryTimeoutMs)
     const signal = input.signal ? AbortSignal.any([input.signal, deadlineSignal]) : deadlineSignal
     const executablePath = await resolveExecutable(input.client, this.env, signal)
-    const versionOutput = await this.runCommand(executablePath, ['--version'], input.cwd, this.env, signal)
+    const versionOutput = await this.runCommand(executablePath, ['--version'], input.cwd, this.env, signal, CAPABILITY_LIMITS_MS.command)
     const version = exactVersion(versionOutput.stdout)
     // Evidence is reused across launch directories and settings saves until
     // the user refreshes or the executable, version, or Claude extras change.
@@ -95,6 +107,20 @@ export class AgentCapabilityService {
       contextGeneration: input.contextGeneration,
       claudeArgs: input.client === 'claude' ? input.claudeArgs ?? [] : []
     })).digest('hex')
+    try {
+      return await this.models({ ...input, executablePath, version, scopeKey }, signal, deadlineSignal)
+    } catch (error) {
+      if (input.signal?.aborted) throw error
+      const last = await this.deps.cache.latestOf(input.client)
+      if (!last) throw error
+      return this.project({
+        ...last, capabilityRef: randomUUID(), scopeKey, executablePath, version, contextGeneration: input.contextGeneration
+      }, { version: last.version, why: oneLine(error) })
+    }
+  }
+
+  private async models(input: ProbeInput, signal: AbortSignal, deadlineSignal: AbortSignal): Promise<AgentCapabilities> {
+    const { scopeKey } = input
     if (!input.refresh) {
       const cached = await waitForSignal(this.deps.cache.get(scopeKey), signal)
       if (cached) return this.project(cached)
@@ -102,16 +128,11 @@ export class AgentCapabilityService {
     const existing = this.inFlight.get(scopeKey)
     if (existing && !existing.controller.signal.aborted) return this.joinProbe(existing, signal)
     const controller = new AbortController()
-    const sharedSignal = AbortSignal.any([deadlineSignal, controller.signal])
-    const promise = this.probe({ ...input, signal: sharedSignal, executablePath, version, scopeKey })
+    const promise = this.probe({ ...input, signal: AbortSignal.any([deadlineSignal, controller.signal]) })
       .finally(() => {
         if (this.inFlight.get(scopeKey)?.controller === controller) this.inFlight.delete(scopeKey)
       })
-    const record: InFlightProbe = {
-      controller,
-      consumers: 0,
-      promise
-    }
+    const record: InFlightProbe = { controller, consumers: 0, promise }
     this.inFlight.set(scopeKey, record)
     return this.joinProbe(record, signal)
   }
@@ -126,29 +147,30 @@ export class AgentCapabilityService {
     }
   }
 
-  private async probe(
-    input: CapabilityDiscoveryInput & { executablePath: string; version: string; scopeKey: string }
-  ): Promise<AgentCapabilities> {
+  /** An older Claude Code does not know the fast question and refuses it at once. Any other failure would only come again. */
+  private async askClaude(input: ProbeInput): Promise<{ stdout: string; stderr: string }> {
+    const ask = (options: string[], limit: number): Promise<{ stdout: string; stderr: string }> => this.runCommand(
+      input.executablePath, [...(input.claudeArgs ?? []), ...options, ...MODEL_QUESTION], input.cwd, this.env, input.signal, limit
+    )
+    try {
+      return await ask(FAST, CAPABILITY_LIMITS_MS.fastQuestion)
+    } catch (error) {
+      if (!(error instanceof ClientRefusedError)) throw error
+      return ask([], CAPABILITY_LIMITS_MS.oldQuestion)
+    }
+  }
+
+  private async probe(input: ProbeInput): Promise<AgentCapabilities> {
     let parsed
     let source: AgentCapabilityRecord['source']
+    const run = (...argv: string[]): Promise<{ stdout: string; stderr: string }> =>
+      this.runCommand(input.executablePath, argv, input.cwd, this.env, input.signal, CAPABILITY_LIMITS_MS.command)
     if (input.client === 'claude') {
-      const [modelResponse, helpResponse] = await Promise.all([
-        this.runCommand(
-          input.executablePath,
-          [...(input.claudeArgs ?? []), '-p', '--output-format', 'json', '/model'],
-          input.cwd,
-          this.env,
-          input.signal
-        ),
-        this.runCommand(input.executablePath, ['--help'], input.cwd, this.env, input.signal)
-      ])
+      const [modelResponse, helpResponse] = await Promise.all([this.askClaude(input), run('--help')])
       parsed = parseClaudeCapabilities(modelResponse.stdout, helpResponse.stdout)
       source = 'claude-local-model'
     } else if (input.client === 'agy') {
-      const [modelResponse, helpResponse] = await Promise.all([
-        this.runCommand(input.executablePath, ['models'], input.cwd, this.env, input.signal),
-        this.runCommand(input.executablePath, ['--help'], input.cwd, this.env, input.signal)
-      ])
+      const [modelResponse, helpResponse] = await Promise.all([run('models'), run('--help')])
       parsed = parseAgyCapabilities(modelResponse.stdout, helpResponse.stdout || helpResponse.stderr)
       source = 'agy-cli-models'
     } else {
@@ -181,7 +203,7 @@ export class AgentCapabilityService {
     return this.project(record)
   }
 
-  private project(record: AgentCapabilityRecord): AgentCapabilities {
+  private project(record: AgentCapabilityRecord, lastKnown?: AgentCapabilities['lastKnown']): AgentCapabilities {
     const limitations = record.source === 'claude-local-model'
       ? ['Claude lists model aliases and one effort set for all models; a model may reject or clamp an effort.']
       : record.source === 'agy-cli-models'
@@ -190,7 +212,8 @@ export class AgentCapabilityService {
     return {
       ...structuredClone(record),
       ageMs: Math.max(0, this.now() - record.discoveredAt),
-      limitations
+      limitations,
+      ...(lastKnown ? { lastKnown } : {})
     }
   }
 }
@@ -273,11 +296,21 @@ async function runCodexModelList(
       if (!settled) finish(new Error(`Codex app-server exited ${code ?? 'unknown'} before model/list completed`))
     })
     const abort = (): void => finish(new Error('Capability probe cancelled'))
-    const timer = setTimeout(() => finish(new Error('Capability discovery timed out after 5 seconds')), 5_000)
+    const timer = setTimeout(() => finish(timedOut(CAPABILITY_LIMITS_MS.command)), CAPABILITY_LIMITS_MS.command)
     if (signal?.aborted) abort()
     else signal?.addEventListener('abort', abort, { once: true })
     if (!settled) send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'cfab-desktop', version: '1' } } })
   })
+}
+
+function timedOut(limitMs: number): Error {
+  const seconds = limitMs / 1000
+  return new Error(`Capability discovery timed out after ${seconds} second${seconds === 1 ? '' : 's'}`)
+}
+
+function oneLine(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
+  return text.split(/[\r\n]/).find((line) => line.trim())?.trim() ?? 'unknown'
 }
 
 function exactVersion(output: string): string {
@@ -311,7 +344,7 @@ export async function runBoundedCommand(
   cwd: string,
   env: NodeJS.ProcessEnv,
   signal?: AbortSignal,
-  stdin?: string
+  timeoutMs: number = CAPABILITY_LIMITS_MS.command
 ): Promise<{ stdout: string; stderr: string }> {
   if (signal?.aborted) throw new Error('Capability probe cancelled')
   return new Promise((resolve, reject) => {
@@ -338,21 +371,18 @@ export async function runBoundedCommand(
     child.stdout.on('data', capture(chunks))
     child.stderr.on('data', capture(errors))
     child.once('error', (error) => finish(error))
-    child.once('exit', (code) => finish(code === 0 ? undefined : new Error(`Capability probe exited ${code ?? 'unknown'}`)))
+    child.once('exit', (code) => finish(code === 0 ? undefined : new ClientRefusedError(`Capability probe exited ${code ?? 'unknown'}`)))
     const abort = (): void => {
       child.kill('SIGKILL')
       finish(new Error('Capability probe cancelled'))
     }
     const timer = setTimeout(() => {
       child.kill('SIGKILL')
-      finish(new Error('Capability discovery timed out after 5 seconds'))
-    }, 5_000)
+      finish(timedOut(timeoutMs))
+    }, timeoutMs)
     if (signal?.aborted) abort()
     else signal?.addEventListener('abort', abort, { once: true })
-    if (!settled) {
-      if (stdin !== undefined) child.stdin.end(stdin)
-      else child.stdin.end()
-    }
+    if (!settled) child.stdin.end()
   })
 }
 

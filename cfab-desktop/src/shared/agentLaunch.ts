@@ -126,6 +126,8 @@ export interface AgentCapabilityResponse {
   ageMs: number
   limitations: string[]
   status: 'available' | 'unverified' | 'unavailable'
+  /** There when no new list came: the version the older one is from, and the reason in one line. */
+  lastKnown?: { version: string; why: string }
 }
 
 export interface AgentLaunchAttachment {

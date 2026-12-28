@@ -32,6 +32,13 @@ export class CapabilityCache {
     return structuredClone(record)
   }
 
+  /** Unlike `get` it leaves the order alone, which decides which record is dropped first. */
+  async latestOf(client: AgentCapabilityRecord['client']): Promise<AgentCapabilityRecord | undefined> {
+    const records = (await this.load()).filter((record) => record.client === client)
+    if (records.length === 0) return undefined
+    return structuredClone(records.reduce((latest, record) => record.discoveredAt > latest.discoveredAt ? record : latest))
+  }
+
   async put(record: AgentCapabilityRecord): Promise<void> {
     return this.serialize(async () => {
       if (!isSafeRecord(record)) return

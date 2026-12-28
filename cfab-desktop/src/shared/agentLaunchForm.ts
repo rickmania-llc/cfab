@@ -3,9 +3,11 @@ import type {
   AgentChoices,
   AgentClient,
   AgentLaunchPreparation,
-  LaunchChoice
+  LaunchChoice,
+  NonShellAgentType
 } from './agentLaunch'
 import { cloneAgentChoices, initialClientFor } from './agentLaunch'
+import { CLIENT_NAMES } from './bots/botText'
 
 export interface AgentLaunchFormState {
   client: AgentClient
@@ -114,15 +116,29 @@ export function launchErrorText(error: unknown): string {
   return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
 }
 
-/**
- * A cold client start can exceed the bounded discovery deadline once;
- * one retry keeps each attempt bounded without surfacing a spurious failure.
- */
-export async function withCapabilityTimeoutRetry<T>(load: () => Promise<T>): Promise<T> {
-  try {
-    return await load()
-  } catch (error) {
-    if (!/timed out/i.test(launchErrorText(error))) throw error
-    return load()
+export interface CapabilityWords {
+  line?: string
+  /** For the tooltip of the line. */
+  why?: string
+  button: string
+}
+
+/** What a window says about the models that came, and about those that did not. */
+export function capabilityWords(client: AgentClient, capability?: Pick<AgentCapabilityResponse, 'lastKnown'>, error?: string): CapabilityWords {
+  const last = capability?.lastKnown
+  if (last) {
+    return {
+      line: `${CLIENT_NAMES[client]} did not say which models it has. This is the list of version ${last.version}.`,
+      why: last.why,
+      button: 'Try again'
+    }
   }
+  if (!capability && error) return { line: error, button: 'Try again' }
+  return { button: 'Refresh capabilities' }
+}
+
+export function factorySettingsNote(work: NonShellAgentType): string | undefined {
+  return work === 'factory'
+    ? "This is for the bot's own session. The factory's agents take their effort, and a model where one is set, from the factory's settings."
+    : undefined
 }
