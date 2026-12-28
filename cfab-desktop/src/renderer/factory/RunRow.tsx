@@ -138,7 +138,7 @@ export function RunRow({ run }: RunRowProps) {
           </span>
         )}
       </button>
-      <BotFaces bots={bots} />
+      <BotFaces bots={bots} size={18} />
 
       {menu && <ContextMenu items={menuItems} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
 

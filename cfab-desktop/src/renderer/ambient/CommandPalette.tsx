@@ -18,6 +18,7 @@ import { toCliToast } from '../cliError'
 /** Every source of rows is normalised into this, so traversal treats them alike. */
 export interface PaletteRow {
   id: string
+  icon?: ReactNode
   label: string
   breadcrumb?: string
   hint?: string
@@ -49,6 +50,7 @@ export function PaletteRowView({ row, active }: { row: PaletteRow; active: boole
         if (!row.disabled) row.onActivate()
       }}
     >
+      {row.icon && <span className="cfab-palette-row__icon">{row.icon}</span>}
       <span className="cfab-palette-row__label">{row.label}</span>
       {row.breadcrumb && <span className="cfab-palette-row__breadcrumb">{row.breadcrumb}</span>}
       {row.hint && <span className="cfab-palette-row__hint">{row.hint}</span>}

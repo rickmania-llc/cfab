@@ -97,6 +97,7 @@
   border: 1px solid var(--cfab-border);
   border-radius: 8px;
   background: var(--cfab-card);
+  --cfab-bot-gap: var(--cfab-card);
   cursor: pointer;
   /* Without this, `min-width: auto` lets nowrap content push the card past its grid track. */
   min-width: 0;

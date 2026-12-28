@@ -2,6 +2,7 @@
 import { useShallow } from 'zustand/react/shallow'
 import type { SessionInfo } from '../../shared/ipc'
 import { botsInRow, botsOn, isBeingUpdated, whyNoDelete, type Work } from '../../shared/bots/botWork'
+import { isOver } from '../../shared/bots/crew'
 import { useBotsStore } from '../bots/botsStore'
 
 export function useBotsOn(work: Work): readonly SessionInfo[] {
@@ -18,6 +19,19 @@ export function useWhyNoDelete(epic: string): string | null {
 
 export function useIsBeingUpdated(project: string): boolean {
   return useBotsStore((state) => isBeingUpdated(state.sessions, project))
+}
+
+export function sessionsForEpic(sessions: readonly SessionInfo[], epic: string): SessionInfo[] {
+  return botsOn(sessions, { kind: 'epic', epic })
+}
+
+/** These also count towards the epic. */
+export function sessionsForRoadmap(sessions: readonly SessionInfo[], epic: string, roadmap: string): SessionInfo[] {
+  return botsOn(sessions, { kind: 'roadmap', epic, roadmap })
+}
+
+export function runningCountForEpic(sessions: readonly SessionInfo[], epic: string): number {
+  return sessionsForEpic(sessions, epic).filter((bot) => !isOver(bot)).length
 }
 
 /** Built once per session list, so sorting does not filter the sessions again for every epic. */

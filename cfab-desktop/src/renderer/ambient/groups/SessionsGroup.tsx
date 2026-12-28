@@ -1,6 +1,8 @@
 // The palette's Sessions section: live sessions to jump to, and the new-session choices, which live here rather than
 // in the action registry because they spawn a session and have no CLI verb.
 import { useEffect, useMemo } from 'react'
+import { isBot } from '../../../shared/bots/crew'
+import { BotFace } from '../../bots/BotFace'
 import { useSessions } from '../../bots/botsStore'
 import { openBot } from '../../bots/openBot'
 import { useOpenTerminal, TERMINAL_SPAWN_OPTIONS } from '../../hooks/useOpenTerminal'
@@ -27,6 +29,7 @@ export function SessionsGroup({ query, activeRowId, onRowsChange, onClosePalette
       .filter((session) => !needle || session.name.toLowerCase().includes(needle))
       .map((session) => ({
         id: `session:${session.id}`,
+        icon: isBot(session) && <BotFace job={session.job} look={session.look} need={session.need} size={18} isHidden />,
         label: session.name,
         breadcrumb: AGENT_TYPE_LABELS[session.agentType],
         rightSlot: <StatusBadge status={session.look} showIcon={false} />,

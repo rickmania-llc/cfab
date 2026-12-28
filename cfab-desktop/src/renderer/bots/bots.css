@@ -4,6 +4,11 @@
   overflow: visible;
 }
 
+/* What a face stands on, for the gaps in it. A page is the plain ground, and what lies on it says so itself. */
+.dockview-theme-cfab {
+  --cfab-bot-gap: var(--cfab-background);
+}
+
 @keyframes cfab-bot-scan {
   0%,
   40% {
@@ -57,6 +62,7 @@
   flex-shrink: 0;
   min-height: 38px;
   padding: 4px 12px;
+  --cfab-bot-gap: var(--cfab-card);
   background: var(--cfab-card);
   border-bottom: 1px solid var(--cfab-border);
   color: var(--cfab-foreground);
@@ -230,6 +236,7 @@
 }
 
 .cfab-bot-faces__bot:hover {
+  --cfab-bot-gap: var(--cfab-accent);
   background: var(--cfab-accent);
 }
 
@@ -257,6 +264,7 @@
 
 .cfab-row-with-bots:hover,
 .cfab-row-with-bots:hover > button:hover {
+  --cfab-bot-gap: var(--cfab-muted);
   background: var(--cfab-muted);
 }
 
@@ -287,6 +295,7 @@
 }
 
 .cfab-bot-chip:hover {
+  --cfab-bot-gap: var(--cfab-muted);
   background: var(--cfab-muted);
 }
 

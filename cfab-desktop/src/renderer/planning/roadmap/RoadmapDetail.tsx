@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { AlertTriangle, FileQuestion, Flag, Play, RefreshCw, Route } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import type { EntityRef } from '../../../shared/entity'
 import type { RoadmapDetailTab, RoadmapItemsFilter, RoadmapProblem, RoadmapView } from '../../../shared/types/roadmap'
 import type { RoadmapDetailPanelParams } from '../../workbench/openEntity'
@@ -7,7 +8,8 @@ import { openPlanningBoardPanel } from '../../workbench/openEntity'
 import { EmptyState, MarkdownSkeleton, StatusBadge, Tab, TabPanel, Tabs, TabsList } from '../../components/shared'
 import { useRoadmap } from '../hooks/usePlanning'
 import { BotChips } from '../../bots/BotChips'
-import { useBotsOn } from '../planningSessions'
+import { useBotsStore } from '../../bots/botsStore'
+import { sessionsForRoadmap } from '../planningSessions'
 import { RelativeDate } from './RelativeDate'
 import { RoadmapGraph } from './RoadmapGraph'
 import { RoadmapGraphControls } from './RoadmapGraphControls'
@@ -64,7 +66,7 @@ export function ProblemsTable({ problems }: { problems: RoadmapProblem[] }) {
 
 export function RoadmapDetail({ epicSlug, slug, viewState, onViewStateChange, onOpenEntity }: RoadmapDetailProps) {
   const { read, data: view, refreshError, refetch } = useRoadmap(epicSlug, slug)
-  const bots = useBotsOn({ kind: 'roadmap', epic: epicSlug, roadmap: slug })
+  const bots = useBotsStore(useShallow((state) => sessionsForRoadmap(state.sessions, epicSlug, slug)))
   const launch = useRoadmapLaunch()
   const continueInPlanner = (): void => launch({ kind: 'continue', epic: epicSlug, slug })
   const selectedItem = viewState.selectedItem ?? null

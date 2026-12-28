@@ -410,6 +410,7 @@
 .cfab-page-header {
   padding: 16px 20px;
   border-bottom: 1px solid var(--cfab-border);
+  --cfab-bot-gap: color-mix(in oklch, var(--cfab-card) 50%, var(--cfab-background));
   background: color-mix(in oklch, var(--cfab-card) 50%, transparent);
   flex-shrink: 0;
 }

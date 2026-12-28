@@ -1,5 +1,5 @@
 import type { SessionInfo } from '../../shared/ipc'
-import { lookWords } from '../../shared/bots/botText'
+import { lookWords, stripLabel } from '../../shared/bots/botText'
 import { BotFace } from './BotFace'
 import { keepFromCard } from './keepFromCard'
 import { openBot, WORKBENCH } from './openBot'
@@ -21,6 +21,7 @@ function Chips({ bots }: { bots: readonly SessionInfo[] }) {
           type="button"
           className={`cfab-bot-chip${bot.need ? ' cfab-bot-chip--needs-you' : ''}`}
           title={tooltipOf(bot)}
+          aria-label={stripLabel(bot)}
           onClick={() => openBot(bot.id)}
           onContextMenu={(event) => menu.openMenu(event, bot)}
         >

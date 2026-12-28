@@ -286,6 +286,11 @@
   color: var(--cfab-destructive);
 }
 
+.cfab-palette-row__icon {
+  flex-shrink: 0;
+  line-height: 0;
+}
+
 .cfab-palette-row__label {
   font-size: 0.8125rem;
   color: var(--cfab-foreground);

@@ -108,6 +108,7 @@
   width: 48px;
   height: 100%;
   padding: 8px 4px;
+  --cfab-bot-gap: var(--cfab-card);
   background: var(--cfab-card);
   border-left: 1px solid var(--cfab-border);
 }
@@ -149,15 +150,18 @@
 }
 
 .cfab-right-rail__button:hover {
+  --cfab-bot-gap: var(--cfab-muted);
   background: var(--cfab-muted);
 }
 
 .cfab-right-rail__button--active {
+  --cfab-bot-gap: var(--cfab-primary);
   background: var(--cfab-primary);
   color: var(--cfab-primary-foreground);
 }
 
 .cfab-right-rail__button--active:hover {
+  --cfab-bot-gap: var(--cfab-primary);
   background: var(--cfab-primary);
 }
 

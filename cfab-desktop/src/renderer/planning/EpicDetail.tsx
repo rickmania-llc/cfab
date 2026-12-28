@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft, Compass, FileQuestion, Lightbulb, Mountain, Trash2, Zap } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import type { EntityRef } from '../../shared/entity'
 import {
   ConfirmDialog,
@@ -23,7 +24,8 @@ import { openPlanningBoardPanel } from '../workbench/openEntity'
 import { epicDescriptionFilePath } from './planningDocPath'
 import { botsHere } from '../../shared/bots/botWork'
 import { BotFaces } from '../bots/BotFaces'
-import { useBotsOn, useWhyNoDelete } from './planningSessions'
+import { useBotsStore } from '../bots/botsStore'
+import { sessionsForEpic, useWhyNoDelete } from './planningSessions'
 import { RoadmapStrip } from './roadmap/RoadmapStrip'
 import { roadmapDeleteNote } from '../../shared/roadmap/roadmapSummary'
 import { QuestCard } from './QuestCard'
@@ -53,7 +55,7 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
 
   const { data: epic, isLoading } = useEpic(epicSlug)
   const { capabilities } = useCliCapabilities()
-  const bots = useBotsOn({ kind: 'epic', epic: epicSlug })
+  const bots = useBotsStore(useShallow((state) => sessionsForEpic(state.sessions, epicSlug)))
   const whyNoDelete = useWhyNoDelete(epicSlug)
   const { updateEpicStatus, isPending: statusPending } = useUpdateEpicStatus()
   const { deleteEpic, isPending: deletePending } = useDeleteEpic()

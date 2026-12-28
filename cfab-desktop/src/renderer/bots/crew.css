@@ -3,6 +3,7 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  --cfab-bot-gap: var(--cfab-background);
   background: var(--cfab-background);
   color: var(--cfab-foreground);
   container-type: inline-size;
@@ -161,6 +162,7 @@
   padding: 16px;
   border: 1px solid var(--cfab-border);
   border-radius: 12px;
+  --cfab-bot-gap: var(--cfab-card);
   background: var(--cfab-card);
 }
 
@@ -168,7 +170,8 @@
   display: flex;
   gap: 16px;
   border-color: var(--cfab-status-waiting);
-  background: color-mix(in oklch, var(--cfab-status-waiting) 8%, var(--cfab-background));
+  --cfab-bot-gap: color-mix(in oklch, var(--cfab-status-waiting) 8%, var(--cfab-background));
+  background: var(--cfab-bot-gap);
 }
 
 .cfab-crew-card--working {
@@ -300,6 +303,7 @@
   gap: 0;
   border: 1px solid var(--cfab-border);
   border-radius: 12px;
+  --cfab-bot-gap: var(--cfab-card);
   background: var(--cfab-card);
 }
 

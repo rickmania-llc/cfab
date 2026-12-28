@@ -176,6 +176,7 @@
   border: 1px solid var(--cfab-border);
   border-radius: 8px;
   background: var(--cfab-card);
+  --cfab-bot-gap: var(--cfab-card);
   color: var(--cfab-card-foreground);
   font-size: 0.8125rem;
   min-width: 0;
