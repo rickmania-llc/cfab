@@ -13,6 +13,7 @@ export interface BotMenu extends Reopen {
   openMenu: (event: MouseEvent, bot: SessionInfo) => void
   act: (action: BotAction, bot: SessionInfo) => void
   requestEnd: (bots: readonly SessionInfo[]) => void
+  dismiss: (bots: readonly SessionInfo[]) => void
   /** The menu and the dialog, to be put once into the page. */
   layer: ReactNode
 }
@@ -45,6 +46,10 @@ export function useBotMenu(): BotMenu {
     void Promise.resolve(actions[action]()).catch((error: unknown) => console.error(`[bots] ${action} failed:`, error))
   }
 
+  function dismiss(bots: readonly SessionInfo[]): void {
+    void window.cfab.sessions.dismiss(bots.map(({ id }) => id)).catch((error: unknown) => console.error('[bots] dismissing failed:', error))
+  }
+
   function openMenu(event: MouseEvent, bot: SessionInfo): void {
     event.preventDefault()
     if (botMenu(bot).length > 0) setMenu({ x: event.clientX, y: event.clientY, bot })
@@ -63,5 +68,5 @@ export function useBotMenu(): BotMenu {
       {dialog}
     </>
   )
-  return { ...reopening, openMenu, act, requestEnd, layer }
+  return { ...reopening, openMenu, act, requestEnd, dismiss, layer }
 }

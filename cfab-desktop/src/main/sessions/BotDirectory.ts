@@ -207,6 +207,15 @@ export class BotDirectory {
     this.settling.ask()
   }
 
+  /** Takes these ends out of what needs the user. A later end of the same bot shows again. */
+  async dismiss(ids: string[]): Promise<void> {
+    for (const id of ids) {
+      const ended = this.deps.records.get(id)?.ended
+      if (ended?.how === 'unexpected' && typeof ended.at === 'string') this.deps.seen.dismiss(id, ended.at)
+    }
+    this.changed()
+  }
+
   /** The user has dealt with a stop; one that waits for an answer still waits. */
   async rest(id: string): Promise<void> {
     await this.all()
@@ -340,13 +349,18 @@ export class BotDirectory {
     return Object.fromEntries(bots.map(({ id }, index) => [id, sizes[index]]))
   }
 
-  /** Asked for twice, a bot is started once. */
+  /** One after the other: after a restart of the computer there can be many. */
   async reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]> {
-    return Promise.all([...new Set(ids)].map((id) => {
-      const running = this.reopenings.get(id) ?? this.reopenOne(id, view).finally(() => this.reopenings.delete(id))
-      this.reopenings.set(id, running)
-      return running
-    }))
+    const results: ReopenResult[] = []
+    for (const id of new Set(ids)) results.push(await this.reopenOnce(id, view))
+    return results
+  }
+
+  /** Asked for twice, a bot is started once. */
+  private reopenOnce(id: string, view?: TerminalSize): Promise<ReopenResult> {
+    const running = this.reopenings.get(id) ?? this.reopenOne(id, view).finally(() => this.reopenings.delete(id))
+    this.reopenings.set(id, running)
+    return running
   }
 
   private async reopenOne(id: string, view?: TerminalSize): Promise<ReopenResult> {

@@ -42,6 +42,7 @@ export interface SessionService {
   endFacts(ids: string[]): Promise<EndFacts[]>
   end(ids: string[]): Promise<EndResult[]>
   reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]>
+  dismiss(ids: string[]): Promise<void>
   rest(id: string): Promise<void>
   pageNotes(): BotsPageNotes
   memory(): Promise<Record<string, number>>
@@ -160,6 +161,7 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
     return results
   })
   ipcMain.handle(IPC_CHANNELS.sessionsReopen, (_event, ids: string[], view?: TerminalSize) => sessionService.reopen(ids, view))
+  ipcMain.handle(IPC_CHANNELS.sessionsDismiss, (_event, ids: string[]) => sessionService.dismiss(ids))
   ipcMain.handle(IPC_CHANNELS.sessionsRest, (_event, id: string) => sessionService.rest(id))
   ipcMain.handle(IPC_CHANNELS.sessionsPageNotes, () => sessionService.pageNotes())
   ipcMain.handle(IPC_CHANNELS.sessionsMemory, () => sessionService.memory())

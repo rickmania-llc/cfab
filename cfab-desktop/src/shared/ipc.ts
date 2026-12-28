@@ -550,6 +550,8 @@ export interface SessionsApi {
   end(ids: string[]): Promise<EndResult[]>
   /** Starts ended bots again; `view` is the likely size of the view that will show one. */
   reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]>
+  /** Takes unexpected ends out of what needs the user, for good. */
+  dismiss(ids: string[]): Promise<void>
   /** The user has dealt with a stop; a bot that waits for an answer still waits. */
   rest(id: string): Promise<void>
   pageNotes(): Promise<BotsPageNotes>
@@ -951,6 +953,7 @@ export const IPC_CHANNELS = {
   sessionsEnd: 'sessions.end',
   sessionsReopen: 'sessions.reopen',
   sessionsRest: 'sessions.rest',
+  sessionsDismiss: 'sessions.dismiss',
   sessionsMemory: 'sessions.memory',
   sessionsPageNotes: 'sessions.pageNotes',
   sessionsRemove: 'sessions.remove',

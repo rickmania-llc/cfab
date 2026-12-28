@@ -200,6 +200,12 @@ export function howItEnded(ended: NonNullable<SessionInfo['ended']>): string {
   }
 }
 
+/** Why a bot stopped unexpectedly, as a sentence. */
+export function stoppedReason({ ended }: Pick<SessionInfo, 'ended'>): string {
+  const words = ended ? howItEnded(ended) : 'it stopped'
+  return `${words[0].toUpperCase()}${words.slice(1)}.`
+}
+
 /** `isShared`: another window shows the session too, and the smallest one decides. */
 export function sizeText(cols: number, rows: number, isShared: boolean): string {
   return `${cols} × ${rows}${isShared ? ', the size of the smallest open window' : ''}`

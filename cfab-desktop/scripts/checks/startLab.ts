@@ -106,6 +106,8 @@ export const STOCK_ALERTS: AgentLaunchAttachment = { type: 'feature', ref: 'stor
 
 /** The app's whole way of starting an agent, with terminals that are moved by hand. */
 export class StartLab {
+  /** The changes of state that can raise a notification. */
+  readonly told: [string, string][] = []
   readonly lab: Lab
   readonly registry: SessionRegistry
   readonly launcher: HeldLauncher
@@ -129,7 +131,10 @@ export class StartLab {
     this.registry = new SessionRegistry({
       getSettings: async () => settings,
       startTerminal,
-      onSessionState: () => this.lab.directory.changed(),
+      onSessionState: (session, state) => {
+        this.told.push([session.id, state])
+        this.lab.directory.changed()
+      },
       onSessionRemoved: () => this.lab.directory.changed()
     })
     let account: Account | undefined

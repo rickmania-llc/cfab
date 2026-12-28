@@ -434,3 +434,18 @@
   outline: 2px solid var(--cfab-ring);
   outline-offset: 2px;
 }
+
+.cfab-crew-card--shared {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cfab-crew-card--shared .cfab-crew-card__name {
+  flex: none;
+}
+
+.cfab-crew-card__bot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

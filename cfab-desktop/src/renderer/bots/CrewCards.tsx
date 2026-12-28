@@ -1,5 +1,5 @@
 import type { SessionInfo } from '../../shared/ipc'
-import { canRest, duration, needCard, whereText, workingLine } from '../../shared/bots/botText'
+import { CONVERSATION_UNKNOWN, canRest, duration, needCard, stoppedReason, whereText, workingLine } from '../../shared/bots/botText'
 import { BotFace } from './BotFace'
 import { BotWork } from './BotWork'
 import { RunBars } from './RunBars'
@@ -28,13 +28,15 @@ export function NeedsYouCard({ bot, menu }: BotCardProps) {
         </header>
         <BotWork bot={bot} />
         <p className="cfab-crew-card__headline">{headline}</p>
-        <p className="cfab-crew-card__line">{menu.reasons[bot.id] ?? line}</p>
+        <p className="cfab-crew-card__line">{menu.reasons[bot.id] ?? (isStopped ? stoppedReason(bot) : line)}</p>
         <div className="cfab-crew-card__actions">
           {isStopped
             ? bot.canReopen && (
               <button type="button" className="cfab-crew-button cfab-crew-button--needs-you" disabled={menu.isPending} onClick={() => menu.act('reopen', bot)}>Reopen</button>
             )
             : <button type="button" className="cfab-crew-button cfab-crew-button--needs-you" onClick={() => menu.act('open', bot)}>Open</button>}
+          {isStopped && <button type="button" className="cfab-crew-button" onClick={() => menu.dismiss([bot])}>Dismiss</button>}
+          {isStopped && !bot.canReopen && <span className="cfab-crew-card__where">{CONVERSATION_UNKNOWN}</span>}
           {canRest(bot.need) && <button type="button" className="cfab-crew-button" onClick={() => menu.act('rest', bot)}>Set to resting</button>}
           {!isStopped && <span className="cfab-crew-card__where">{whereText(bot)}</span>}
         </div>

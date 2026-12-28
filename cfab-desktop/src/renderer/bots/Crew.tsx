@@ -3,10 +3,12 @@ import type { SessionInfo } from '../../shared/ipc'
 import { crewText } from '../../shared/bots/botText'
 import { crewGroups, endedLine, isBot, type CrewGroup } from '../../shared/bots/crew'
 import { searchBots } from '../../shared/bots/botSearch'
+import { cardsThatNeedYou } from '../../shared/bots/stoppedTogether'
 import { useWorkbenchStore } from '../workbench/workbenchStore'
 import { BotFace } from './BotFace'
 import { NeedsYouCard, WorkingCard } from './CrewCards'
 import { NotConnectedRow, RestingRow } from './CrewRows'
+import { StoppedTogetherCard } from './StoppedTogetherCard'
 import { useSessions, useBotsStore } from './botsStore'
 import { useCrewStore } from './crewStore'
 import { useBotMemory, useEndedBots, usePageNotes } from './crewData'
@@ -63,9 +65,11 @@ function Group({ group, menu }: { group: CrewGroup; menu: BotMenu }) {
         ? <ul className="cfab-crew-rows">{bots.map((bot) => <NotConnectedRow key={bot.id} bot={bot} menu={menu} />)}</ul>
         : (
           <div className="cfab-crew-cards">
-            {bots.map((bot) => (key === 'needs-you'
-              ? <NeedsYouCard key={bot.id} bot={bot} menu={menu} />
-              : <WorkingCard key={bot.id} bot={bot} menu={menu} />))}
+            {key === 'needs-you'
+              ? cardsThatNeedYou(bots).map((card) => ('bots' in card
+                ? <StoppedTogetherCard key={card.key} card={card} menu={menu} />
+                : <NeedsYouCard key={card.id} bot={card} menu={menu} />))
+              : bots.map((bot) => <WorkingCard key={bot.id} bot={bot} menu={menu} />)}
           </div>
         )}
     </section>

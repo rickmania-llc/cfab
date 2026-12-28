@@ -249,6 +249,7 @@ const bridge: CfabBridge = {
     endFacts: (ids: string[]): Promise<EndFacts[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsEndFacts, ids),
     end: (ids: string[]): Promise<EndResult[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsEnd, ids),
     reopen: (ids: string[], view?: TerminalSize): Promise<ReopenResult[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsReopen, ids, view),
+    dismiss: (ids: string[]): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsDismiss, ids),
     rest: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsRest, id),
     pageNotes: (): Promise<BotsPageNotes> => ipcRenderer.invoke(IPC_CHANNELS.sessionsPageNotes),
     memory: (): Promise<Record<string, number>> => ipcRenderer.invoke(IPC_CHANNELS.sessionsMemory),
