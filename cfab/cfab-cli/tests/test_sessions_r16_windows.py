@@ -645,7 +645,7 @@ def joined(held, **options):
 REDRAW = b"\x1b[H\x1b[2K"
 
 
-def test_fixes_R1_T64_the_order_of_the_opening(lab):
+def test_F1_T64_R1_T64_the_order_of_the_opening(lab):
     held = hold(lab)
     lines_of(held)
     client = joined(held, size=(100, 20))
@@ -659,7 +659,7 @@ def test_fixes_R1_T64_the_order_of_the_opening(lab):
     assert b"".join(seen[4:]).startswith(REDRAW)
 
 
-def test_fixes_R1_T65_no_size_when_nothing_changes(lab):
+def test_F1_T65_R1_T65_no_size_when_nothing_changes(lab):
     held = hold(lab)
     lines_of(held)
     client = joined(held)
@@ -669,7 +669,7 @@ def test_fixes_R1_T65_no_size_when_nothing_changes(lab):
 
 
 @pytest.mark.parametrize("rows", [7, 1])
-def test_fixes_R1_T66_the_history_is_pushed_out_of_sight(lab, rows):
+def test_F1_T66_R1_T66_the_history_is_pushed_out_of_sight(lab, rows):
     held = hold(lab)
     lines_of(held)
     client = joined(held, size=(100, rows))
@@ -682,7 +682,7 @@ def test_fixes_R1_T66_the_history_is_pushed_out_of_sight(lab, rows):
     assert found == [f"line {number:04}" for number in range(1, len(found) + 1)] and len(found) >= 56
 
 
-def test_fixes_R1_T72_windows_that_get_no_history(lab):
+def test_F1_T72_R1_T72_windows_that_get_no_history(lab):
     held = hold(lab)
     lines_of(held)
     for options in ({"history": False}, {"role": "watch", "history": True}):
@@ -691,7 +691,7 @@ def test_fixes_R1_T72_windows_that_get_no_history(lab):
         assert client.output and numbered_in(before) == []
 
 
-def test_fixes_R1_T73_a_full_history_is_not_slow(lab):
+def test_F1_T73_R1_T73_a_full_history_is_not_slow(lab):
     held = hold(lab)
     flooded(lab, held, 3 * 1024 * 1024)
     client = held.window()
@@ -722,7 +722,7 @@ def of_terminal(lab, size=(100, 30), last=60):
     return held
 
 
-def test_fixes_R1_T77_the_form_of_the_finished_lines(lab):
+def test_F1_T77_R1_T77_the_form_of_the_finished_lines(lab):
     held = of_terminal(lab)
     found = after(held.first, lambda: joined(held, size=(100, 12), client="terminal"))
     block, rest = found.split(b"\x1b[H\x1b8", 1)
@@ -732,13 +732,13 @@ def test_fixes_R1_T77_the_form_of_the_finished_lines(lab):
     assert rest.startswith(REDRAW) and b"\x1b7" not in rest
 
 
-def test_fixes_R1_T78_a_terminal_with_a_new_size_of_its_own(lab):
+def test_F1_T78_R1_T78_a_terminal_with_a_new_size_of_its_own(lab):
     held = of_terminal(lab)
     found = after(held.first, lambda: held.first.say("size", cols=100, rows=12, px=[1000, 240]))
     assert numbered_in(found[:found.index(REDRAW)]) == []
 
 
-def test_fixes_R1_T79_windows_they_are_not_meant_for(lab):
+def test_F1_T79_R1_T79_windows_they_are_not_meant_for(lab):
     held = hold(lab)
     lines_of(held)
     others = [joined(held, size=(100, 40), **options) for options in (
@@ -757,20 +757,20 @@ def test_fixes_R1_T79_windows_they_are_not_meant_for(lab):
         assert b"\x1b7" not in found and numbered_in(found.split(REDRAW)[0]) == []
 
 
-def test_fixes_R1_T80_nothing_when_no_line_was_finished(lab):
+def test_F1_T80_R1_T80_nothing_when_no_line_was_finished(lab):
     held = of_terminal(lab, last=3)
     found = after(held.first, lambda: joined(held, size=(100, 20), client="terminal"))
     assert found.startswith(REDRAW)
 
 
-def test_fixes_R1_T81_nothing_on_the_second_screen(lab):
+def test_F1_T81_R1_T81_nothing_on_the_second_screen(lab):
     lab.configure_agents(alternate=True)
     held = of_terminal(lab)
     found = after(held.first, lambda: joined(held, size=(100, 12), client="terminal"))
     assert found and b"\x1b7" not in found
 
 
-def test_fixes_R1_T82_the_session_stays_at_rest(lab):
+def test_F1_T82_R1_T82_the_session_stays_at_rest(lab):
     held = of_terminal(lab)
     before = held.info()["status"]
     joined(held, size=(100, 12), client="terminal")
@@ -779,7 +779,7 @@ def test_fixes_R1_T82_the_session_stays_at_rest(lab):
     assert held.info()["status"] == before
 
 
-def test_fixes_R1_T83_the_short_change_of_size(lab):
+def test_F1_T83_R1_T83_the_short_change_of_size(lab):
     held = of_terminal(lab)
     earlier = joined(held, client="terminal")
     second = []

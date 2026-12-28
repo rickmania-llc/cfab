@@ -112,14 +112,14 @@ async function judged(shell: Shell, typed: string, after: number, output: string
 
 export function typingChecks(): Definition[] {
   return [
-    ['[R3-T1] Tab with several matches raises no need', timed(async (open) => {
+    ['[R3-T1][F3-T1] Tab with several matches raises no need', timed(async (open) => {
       const shell = await open()
       shell.told.length = 0
       shell.type('ls /etc/s')
       assert.deepEqual(await judged(shell, '\t', 50, `\x07\r\nsecurity  shadow\r\n${PROMPT}ls /etc/s`), IDLE)
       assert.deepEqual(shell.told.map(([state]) => state), ['running', 'idle'])
     })],
-    ['[R3-T2] a typed text that ends with a colon raises no need', timed(async (open) => {
+    ['[R3-T2][F3-T2] a typed text that ends with a colon raises no need', timed(async (open) => {
       const shell = await open()
       for (const key of 'echo foo:') {
         shell.type(key)
@@ -130,18 +130,18 @@ export function typingChecks(): Definition[] {
       assert.deepEqual(shell.told.at(-1), IDLE)
       assert.equal(shell.everWaited, false)
     })],
-    ['[R3-T3] a password question after Enter waits', timed(async (open) => {
+    ['[R3-T3][F3-T3] a password question after Enter waits', timed(async (open) => {
       const shell = await open()
       assert.deepEqual(await judged(shell, 'sudo ls\r', 50, 'sudo ls\r\n[sudo] password for sam: '), waitsFor('[sudo] password for sam:'))
     })],
-    ['[R3-T4] a question of a command after Enter waits', timed(async (open) => {
+    ['[R3-T4][F3-T4] a question of a command after Enter waits', timed(async (open) => {
       const shell = await open()
       assert.deepEqual(await judged(shell, 'read -p "Continue? "\r', 50, '\r\nContinue? '), waitsFor('Continue?'))
     })],
-    ['[R3-T5] a question that comes long after one key waits', timed(async (open) => {
+    ['[R3-T5][F3-T5] a question that comes long after one key waits', timed(async (open) => {
       assert.deepEqual(await judged(await open(), 'x', 5000, 'Proceed? (y/n)'), waitsFor('Proceed? (y/n)'))
     })],
-    ['[R3-T6] an answer that is typed and not yet sent raises no need', timed(async (open) => {
+    ['[R3-T6][F3-T6] an answer that is typed and not yet sent raises no need', timed(async (open) => {
       const shell = await open()
       shell.say('\r\nOverwrite? (y/n)')
       assert.deepEqual(await shell.settles(), waitsFor('Overwrite? (y/n)'))
@@ -150,7 +150,7 @@ export function typingChecks(): Definition[] {
       await pass(5000)
       assert.deepEqual(shell.told.map(([state]) => state), ['running', 'idle'])
     })],
-    ['[R3-T7] the question from before the typing does not come back', timed(async (open) => {
+    ['[R3-T7][F3-T7] the question from before the typing does not come back', timed(async (open) => {
       const shell = await open()
       shell.say('\r\nOverwrite? (y/n)')
       await shell.settles()
@@ -159,38 +159,38 @@ export function typingChecks(): Definition[] {
       shell.say('\x1b[?25h')
       assert.deepEqual(await shell.settles(), IDLE)
     })],
-    ['[R3-T8] output 1.9 seconds after unfinished typing is still the echo', timed(async (open) => {
+    ['[R3-T8][F3-T8] output 1.9 seconds after unfinished typing is still the echo', timed(async (open) => {
       assert.deepEqual(await judged(await open(), 'a', 1900, '\x07\r\nName:'), IDLE)
     })],
-    ['[R3-T9] output 2.1 seconds after unfinished typing is judged as ever', timed(async (open) => {
+    ['[R3-T9][F3-T9] output 2.1 seconds after unfinished typing is judged as ever', timed(async (open) => {
       assert.deepEqual(await judged(await open(), 'a', 2100, '\x07\r\nName:'), waitsFor('Name:'))
     })],
-    ['[R3-T10] Enter after unfinished typing makes it sent', timed(async (open) => {
+    ['[R3-T10][F3-T10] Enter after unfinished typing makes it sent', timed(async (open) => {
       const shell = await open()
       shell.type('sudo')
       shell.say('sudo')
       await pass(100)
       assert.deepEqual(await judged(shell, ' ls\r', 0, '\r\n[sudo] password for sam: '), waitsFor('[sudo] password for sam:'))
     })],
-    ['[R3-T11] the control keys that end an input count as sent', timed(async (open) => {
+    ['[R3-T11][F3-T11] the control keys that end an input count as sent', timed(async (open) => {
       for (const key of ['\x03', '\x04', '\x1a']) {
         const shell = await open()
         shell.type('abc')
         assert.deepEqual(await judged(shell, key, 50, '\x07\r\nReally stop? (y/n)'), waitsFor('Really stop? (y/n)'), JSON.stringify(key))
       }
     })],
-    ['[R3-T12] the last key of one write decides', timed(async (open) => {
+    ['[R3-T12][F3-T12] the last key of one write decides', timed(async (open) => {
       assert.equal((await judged(await open(), 'ls\r', 50, '\x07'))[0], 'waiting-for-input')
       assert.deepEqual(await judged(await open(), '\rls', 50, '\x07'), IDLE)
     })],
-    ['[R3-T13] a paste that ends with a line end is sent and one that does not is unfinished', timed(async (open) => {
+    ['[R3-T13][F3-T13] a paste that ends with a line end is sent and one that does not is unfinished', timed(async (open) => {
       assert.equal((await judged(await open(), '\x1b[200~echo hi\n\x1b[201~', 50, '\x07'))[0], 'waiting-for-input')
       assert.deepEqual(await judged(await open(), '\x1b[200~echo hi\x1b[201~', 50, '\x07'), IDLE)
     })],
-    ['[R3-T14] a lone Escape and an arrow key are unfinished typing', timed(async (open) => {
+    ['[R3-T14][F3-T14] a lone Escape and an arrow key are unfinished typing', timed(async (open) => {
       for (const key of ['\x1b', '\x1b[A']) assert.deepEqual(await judged(await open(), key, 100, '\x07'), IDLE, JSON.stringify(key))
     })],
-    ['[R3-T15] reports of the terminal do not count as typing', timed(async (open) => {
+    ['[R3-T15][F3-T15] reports of the terminal do not count as typing', timed(async (open) => {
       for (const report of ['\x1b[I', '\x1b[<35;5;5M', '\x1b[?62;22;52c', '\x1b[10;1R', '\x1b[0n']) {
         assert.deepEqual(await judged(await open(), report, 100, '\x07\r\ndone'), waitsFor('done'), JSON.stringify(report))
       }
@@ -206,17 +206,17 @@ export function typingChecks(): Definition[] {
       shell.say('\x1b[?25h')
       assert.deepEqual(await shell.settles(), waitsFor('? Continue? (Y/n)'))
     })],
-    ['[R3-T16] typing changes nothing for an agent', timed(async (open) => {
+    ['[R3-T16][F3-T16] typing changes nothing for an agent', timed(async (open) => {
       assert.deepEqual(await judged(await open('planner'), 'y', 100, '\r\nApprove? (y/n)'), waitsFor('Approve? (y/n)'))
     })],
-    ['[R3-T17] the typing is known before the shell can echo it', timed(async (open) => {
+    ['[R3-T17][F3-T17] the typing is known before the shell can echo it', timed(async (open) => {
       const shell = await open()
       shell.echo = '\x07'
       shell.type('\t')
       assert.deepEqual(await shell.settles(), IDLE)
       assert.equal(shell.everWaited, false)
     })],
-    ['[R3-T18] a shell that is restored begins without typing', timed(async (open) => {
+    ['[R3-T18][F3-T18] a shell that is restored begins without typing', timed(async (open) => {
       const before = await open()
       before.type('a')
       await before.close()
@@ -226,7 +226,7 @@ export function typingChecks(): Definition[] {
       assert.deepEqual(await restored.settles(), waitsFor('done'))
       await restored.close()
     })],
-    ['[R3-T19] typing into a shell that has exited does nothing', async () => {
+    ['[R3-T19][F3-T19] typing into a shell that has exited does nothing', async () => {
       const told: unknown[] = []
       const detector = new SessionStateDetector({
         isShell: true,
@@ -238,7 +238,7 @@ export function typingChecks(): Definition[] {
       await Promise.resolve()
       assert.deepEqual(told, [['exited', { exitCode: 0 }]])
     }],
-    ['[R3-T20] what was typed is not among the words of a need', timed(async (open) => {
+    ['[R3-T20][F3-T20] what was typed is not among the words of a need', timed(async (open) => {
       const shell = await open()
       shell.type('hunter2')
       shell.say('hunter2')

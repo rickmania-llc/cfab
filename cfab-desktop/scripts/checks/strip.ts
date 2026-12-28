@@ -90,42 +90,42 @@ export function stripChecks(account: ThrowawayAccount): Definition[] {
 
 function groupChecks(): Definition[] {
   return [
-    ['[R7-T1] the faces stand in five groups', () => {
+    ['[R7-T1][F7-T1] the faces stand in five groups', () => {
       assert.deepEqual(grouped([
         aShell('shell', 8), at('lost', 9, { look: 'not-connected', hold: 'none' }), at('rests', 10), at('works', 11, working),
         at('asks', 12, { look: 'waiting', need: 'permission' })
       ]), [['asks'], ['works'], ['rests'], ['lost'], ['shell']])
     }],
-    ['[R7-T2] within a group the place decides and not the time of the last change', () => {
+    ['[R7-T2][F7-T2] within a group the place decides and not the time of the last change', () => {
       assert.deepEqual(grouped([
         at('10', 10, { ...working, since: T0 - 3 * HOUR }), at('8', 8, { ...working, since: T0 }), at('9', 9, { ...working, since: T0 - HOUR })
       ]), [['8', '9', '10']])
     }],
-    ['[R7-T3] a change of the look moves a face only to its new group', () => {
+    ['[R7-T3][F7-T3] a change of the look moves a face only to its new group', () => {
       const three = (over: Partial<SessionInfo> = {}): SessionInfo[] => [at('8', 8), at('9', 9), at('10', 10, over)]
       assert.deepEqual(grouped(three()), [['8', '9', '10']])
       assert.deepEqual(grouped(three(working)), [['10'], ['8', '9']])
     }],
-    ['[R7-T4] a bot that stopped unexpectedly stands with those that need the user', () => {
+    ['[R7-T4][F7-T4] a bot that stopped unexpectedly stands with those that need the user', () => {
       assert.deepEqual(grouped([at('9', 9, asking), at('8', 8, { look: 'stopped', need: 'stopped-unexpectedly' }), at('7', 7)]), [['8', '9'], ['7']])
     }],
-    ['[R7-T5] an ended bot the app held stands with those that are not connected', () => {
+    ['[R7-T5][F7-T5] an ended bot the app held stands with those that are not connected', () => {
       const ended = { look: 'ended', state: 'exited' } as const
       assert.deepEqual(grouped([
         at('own', 8, { ...ended, hold: 'app' }), at('held', 9, ended), at('lost', 10, { look: 'not-connected', hold: 'none' }), at('rests', 11)
       ]), [['rests'], ['own', 'lost']])
     }],
-    ['[R7-T6] a shell that waits for input stays among the shells', () => {
+    ['[R7-T6][F7-T6] a shell that waits for input stays among the shells', () => {
       assert.deepEqual(grouped([aShell('shell', 8, { look: 'waiting', state: 'waiting-for-input' }), at('rests', 9)]), [['rests'], ['shell']])
     }],
-    ['[R7-T7] no face is lost and none stands twice', () => {
+    ['[R7-T7][F7-T7] no face is lost and none stands twice', () => {
       const looks: BotLook[] = ['working', 'waiting', 'resting', 'not-connected', 'stopped', 'ended']
       const needs: (BotNeed | null)[] = [null, 'permission', 'question', 'auth', 'stopped-turn', 'quiet', 'stopped-unexpectedly']
       const all = looks.flatMap((look) => needs.map((need) => at(`${look} ${need}`, 9, { look, need, hold: 'app' })))
       all.push(aShell('one', 8), aShell('other', 9))
       assert.deepEqual(ids(all).sort(), all.map(({ id }) => id).sort())
     }],
-    ['[R7-T8] only groups with a face are there, so a line stands only between two of them', () => {
+    ['[R7-T8][F7-T8] only groups with a face are there, so a line stands only between two of them', () => {
       const [bot, shell] = [at('works', 8, working), aShell('shell', 9)]
       assert.deepEqual([[bot, shell], [bot], []].map((sessions) => strip(sessions).length), [2, 1, 0])
     }]
@@ -136,37 +136,37 @@ function busyChecks(): Definition[] {
   const [a, b, c] = [at('a', 8, working), at('b', 9), at('c', 10)]
   const never = { pointerMovedAt: null, hasFocus: false, isMenuOpen: false }
   return [
-    ['[R7-T9] the order holds still while the user is busy in the bar', () => {
+    ['[R7-T9][F7-T9] the order holds still while the user is busy in the bar', () => {
       const held = stripHeld(strip([a, b, c]), strip([a, b, { ...c, ...asking }]))
       assert.deepEqual(idsOf(held), ['a', 'b', 'c'])
       const last = held.flatMap(({ sessions }) => sessions)[2]
       assert.deepEqual([last.look, last.need], ['waiting', 'question'])
     }],
-    ['[R7-T10] a face that is gone leaves while the order holds still', () => {
+    ['[R7-T10][F7-T10] a face that is gone leaves while the order holds still', () => {
       assert.deepEqual(idsOf(stripHeld(strip([a, b, c]), strip([a, c]))), ['a', 'c'])
       assert.deepEqual(stripHeld(strip([a, b]), strip([b])).length, 1)
     }],
-    ['[R7-T11] a new face comes at the end while the order holds still', () => {
+    ['[R7-T11][F7-T11] a new face comes at the end while the order holds still', () => {
       const shell = aShell('shell', 7)
       const d = at('d', 6, asking)
       assert.deepEqual(idsOf(stripHeld(strip([a, b, shell]), strip([a, b, shell, d]))), ['a', 'b', 'shell', 'd'])
       assert.deepEqual(idsOf(stripHeld([], strip([d]))), ['d'])
     }],
-    ['[R7-T12] afterwards the new order is taken at once', () => {
+    ['[R7-T12][F7-T12] afterwards the new order is taken at once', () => {
       const now = [a, b, { ...c, ...asking }]
       assert.deepEqual(idsOf(stripHeld(strip([a, b, c]), strip(now))), ['a', 'b', 'c'])
       assert.deepEqual(ids(now), ['c', 'a', 'b'])
     }],
-    ['[R7-T13] the user is busy for five seconds after the last move of the pointer', () => {
+    ['[R7-T13][F7-T13] the user is busy for five seconds after the last move of the pointer', () => {
       assert.deepEqual([4900, 5100].map((ms) => isStripBusy({ ...never, pointerMovedAt: T0 }, T0 + ms)), [true, false])
     }],
-    ['[R7-T14] the keyboard focus alone makes the user busy', () => {
+    ['[R7-T14][F7-T14] the keyboard focus alone makes the user busy', () => {
       assert.deepEqual([true, false].map((hasFocus) => isStripBusy({ ...never, hasFocus }, T0)), [true, false])
     }],
-    ['[R7-T15] the open menu of a bot alone makes the user busy', () => {
+    ['[R7-T15][F7-T15] the open menu of a bot alone makes the user busy', () => {
       assert.deepEqual([true, false].map((isMenuOpen) => isStripBusy({ pointerMovedAt: T0 - HOUR, hasFocus: false, isMenuOpen }, T0)), [true, false])
     }],
-    ['[R7-T16] without pointer, focus and menu the user is not busy', () => {
+    ['[R7-T16][F7-T16] without pointer, focus and menu the user is not busy', () => {
       assert.equal(isStripBusy(never, T0), false)
     }]
   ]
@@ -176,13 +176,13 @@ function markChecks(): Definition[] {
   const cart = aBot({ id: 'cart', name: 'Cart bot', job: 'factory', look: 'waiting', need: 'permission' })
   const inWindow = { ...cart, inOtherWindow: true } as const
   return [
-    ['[R7-T17] the label says that a bot is open in its own window', () => {
+    ['[R7-T17][F7-T17] the label says that a bot is open in its own window', () => {
       assert.equal(stripLabel(inWindow), 'Cart bot, Factory bot, waiting for you: permission, open in its own window')
     }],
-    ['[R7-T18] the label of other bots says nothing about a window', () => {
+    ['[R7-T18][F7-T18] the label of other bots says nothing about a window', () => {
       assert.equal(stripLabel(cart), 'Cart bot, Factory bot, waiting for you: permission')
     }],
-    ['[R7-T19] open here and in another window has the mark of here and both words', () => {
+    ['[R7-T19][F7-T19] open here and in another window has the mark of here and both words', () => {
       assert.deepEqual([stripMark(inWindow, 'cart'), stripMark(cart, 'cart'), stripMark(inWindow, 'stock'), stripMark(cart, null)],
         ['here', 'here', 'elsewhere', null])
       assert.ok(stripLabel(inWindow).endsWith(', open in its own window'))
@@ -235,14 +235,14 @@ async function someWindows(account: ThrowawayAccount, options: ConstructorParame
 
 function otherWindowChecks(account: ThrowawayAccount): Definition[] {
   return [
-    ['[R7-T20] a pop-out makes its session one that is open in another window', async () => {
+    ['[R7-T20][F7-T20] a pop-out makes its session one that is open in another window', async () => {
       const windows = await someWindows(account)
       assert.equal(await windows.isMarked(), false)
       await windows.open(windows.popOut)
       assert.equal(await windows.isMarked(), true)
       assert.ok(await windows.told() > 0)
     }],
-    ['[R7-T21] closing the pop-out takes the mark away', async () => {
+    ['[R7-T21][F7-T21] closing the pop-out takes the mark away', async () => {
       const windows = await someWindows(account)
       const view = await windows.open(windows.popOut)
       assert.equal(await windows.isMarked(), true)
@@ -251,24 +251,24 @@ function otherWindowChecks(account: ThrowawayAccount): Definition[] {
       assert.equal(await windows.isMarked(), false)
       assert.ok(await windows.told() > 0)
     }],
-    ["[R7-T22] the Wall's own window counts as another window", async () => {
+    ["[R7-T22][F7-T22] the Wall's own window counts as another window", async () => {
       const windows = await someWindows(account)
       const wall = new HandWindow()
       await windows.open(wall, { key: 'tile', role: 'passive' })
       await windows.open(wall, { key: 'open' })
       assert.equal(await windows.isMarked(), true)
     }],
-    ['[R7-T23] a view in the workbench is no other window', async () => {
+    ['[R7-T23][F7-T23] a view in the workbench is no other window', async () => {
       const windows = await someWindows(account)
       await windows.open(windows.workbench)
       assert.equal(await windows.isMarked(), false)
     }],
-    ['[R7-T24] a tile that only watches is no open bot', async () => {
+    ['[R7-T24][F7-T24] a tile that only watches is no open bot', async () => {
       const windows = await someWindows(account)
       await windows.open(new HandWindow(), { role: 'passive' })
       assert.equal(await windows.isMarked(), false)
     }],
-    ['[R7-T25] sessions of the app and shells have the field too', async () => {
+    ['[R7-T25][F7-T25] sessions of the app and shells have the field too', async () => {
       const app = appSessions([aBot({ id: 'agent', hold: 'app' }), aShell('shell', 9)], { attachView: () => {}, detachView: () => {} })
       const windows = await someWindows(account, { app })
       for (const id of ['agent', 'shell']) {
@@ -281,7 +281,7 @@ function otherWindowChecks(account: ThrowawayAccount): Definition[] {
         assert.ok(await windows.told() > 0, id)
       }
     }],
-    ['[R7-T26] a minimised pop-out still counts', async () => {
+    ['[R7-T26][F7-T26] a minimised pop-out still counts', async () => {
       const windows = await someWindows(account)
       const view = await windows.open(windows.popOut)
       windows.lab.gate.windowSeen(windows.popOut.contents, false)
@@ -289,7 +289,7 @@ function otherWindowChecks(account: ThrowawayAccount): Definition[] {
       assert.equal(view.side.isClosed, true)
       assert.equal(await windows.isMarked(), true)
     }],
-    ['[R7-T27] a window that is destroyed takes its mark with it and says so', async () => {
+    ['[R7-T27][F7-T27] a window that is destroyed takes its mark with it and says so', async () => {
       const windows = await someWindows(account)
       await windows.open(windows.popOut)
       assert.equal(await windows.isMarked(), true)
@@ -298,7 +298,7 @@ function otherWindowChecks(account: ThrowawayAccount): Definition[] {
       assert.equal(await windows.isMarked(), false)
       assert.ok(await windows.told() > 0)
     }],
-    ['[R7-T28] of two pop-outs the last one decides', async () => {
+    ['[R7-T28][F7-T28] of two pop-outs the last one decides', async () => {
       const windows = await someWindows(account)
       const [first, second] = [await windows.open(windows.popOut), await windows.open(new HandWindow())]
       first.detach()
@@ -306,12 +306,12 @@ function otherWindowChecks(account: ThrowawayAccount): Definition[] {
       second.detach()
       assert.equal(await windows.isMarked(), false)
     }],
-    ['[R7-T29] without a workbench every window is another one', async () => {
+    ['[R7-T29][F7-T29] without a workbench every window is another one', async () => {
       const windows = await someWindows(account, { workbench: null })
       await windows.open(windows.popOut)
       assert.equal(await windows.isMarked(), true)
     }],
-    ['[R7-T30] nothing is told when the answer stays the same', async () => {
+    ['[R7-T30][F7-T30] nothing is told when the answer stays the same', async () => {
       const windows = await someWindows(account)
       await windows.open(windows.popOut, { key: 'one' })
       await windows.told()
@@ -324,7 +324,7 @@ function otherWindowChecks(account: ThrowawayAccount): Definition[] {
       windows.popOut.destroy()
       assert.deepEqual(changes, [HELD])
     }],
-    ['[R7-T31] a reload of the workbench makes no bot open elsewhere', async () => {
+    ['[R7-T31][F7-T31] a reload of the workbench makes no bot open elsewhere', async () => {
       const windows = await someWindows(account)
       const marks: boolean[] = []
       const before = await windows.open(windows.workbench, { key: 'before' })
@@ -335,7 +335,7 @@ function otherWindowChecks(account: ThrowawayAccount): Definition[] {
       marks.push(await windows.isMarked())
       assert.deepEqual(marks, [false, false, false])
     }],
-    ['[R7-T32] a view that is refused marks nothing', async () => {
+    ['[R7-T32][F7-T32] a view that is refused marks nothing', async () => {
       const windows = await someWindows(account)
       const lost = windows.lab.live()
       windows.lab.put(IDS[1], { ...lost, connection: 'not_connected', helper: null })

@@ -130,7 +130,7 @@ def test_R13_T4_the_conversation_once(lab, cols):
     expect_once(second, 1, 200)
 
 
-def test_fixes_R4_T13_the_comparison_names_every_line():
+def test_F4_T13_R4_T13_the_comparison_names_every_line():
     shown = SimpleNamespace(screen=Screen(20, 6))
     shown.screen.feed("line 0001\r\nline 0002\r\nline 0002\r\nline 0005")
     with pytest.raises(AssertionError) as told:
@@ -138,7 +138,7 @@ def test_fixes_R4_T13_the_comparison_names_every_line():
     assert "doubled: line 0002; missing: line 0003, line 0004" in str(told.value)
 
 
-def test_fixes_R4_T14_every_line_once_at_every_height(lab):
+def test_F4_T14_R4_T14_every_line_once_at_every_height(lab):
     first, live = begin(lab, cols=100, rows=7)
     numbered(lab, first, live, 1, 60)
     for rows in (7, 20, 7, 50, 12):
@@ -154,7 +154,7 @@ def test_fixes_R4_T14_every_line_once_at_every_height(lab):
         settled_value(lambda: len(first.output))
 
 
-def test_R13_T5_fixes_R1_T69_after_a_resize_of_the_session(lab):
+def test_R13_T5_F1_T69_R1_T69_after_a_resize_of_the_session(lab):
     first, live = begin(lab)
     numbered(lab, first, live, 1, 50)
     first.resize(80, 30)
@@ -179,7 +179,7 @@ def test_R13_T6_a_narrower_window(lab):
     assert all(re.fullmatch(r"line \d{4}", line) for line in numbers(second))
 
 
-def test_R13_T7_fixes_R1_T71_more_than_is_kept(lab):
+def test_R13_T7_F1_T71_R1_T71_more_than_is_kept(lab):
     first, live = begin(lab)
     first.line(f"flood {3 * 1024 * 1024}")
     lab.wait_agent("flooded", limit=30)
@@ -389,13 +389,13 @@ def join(lab, live, terminal=None, **size):
     return made
 
 
-def test_fixes_R1_T67_a_lower_window(lab):
+def test_F1_T67_R1_T67_a_lower_window(lab):
     first, live = begin(lab)
     numbered(lab, first, live, 1, 60)
     expect_once(join(lab, live, cols=100, rows=7), 1, 60)
 
 
-def test_fixes_R1_T68_a_higher_window(lab):
+def test_F1_T68_R1_T68_a_higher_window(lab):
     first, live = begin(lab, cols=100, rows=12)
     numbered(lab, first, live, 1, 60)
     second = join(lab, live, cols=100, rows=40)
@@ -403,7 +403,7 @@ def test_fixes_R1_T68_a_higher_window(lab):
     expect_once(second, 1, 60)
 
 
-def test_fixes_R1_T70_long_lines_in_a_narrower_window(lab):
+def test_F1_T70_R1_T70_long_lines_in_a_narrower_window(lab):
     lab.configure_agents(line_text=" " + "x" * 89 + "!")
     first, live = begin(lab, cols=120)
     numbered(lab, first, live, 1, 40)
@@ -414,7 +414,7 @@ def test_fixes_R1_T70_long_lines_in_a_narrower_window(lab):
     assert {shown[index][9:] + shown[index + 1] for index in found} == {" " + "x" * 89 + "!"}
 
 
-def test_fixes_R1_T74_a_terminal_as_high_as_the_session(lab):
+def test_F1_T74_R1_T74_a_terminal_as_high_as_the_session(lab):
     first, live = begin(lab)
     numbered(lab, first, live, 1, 60)
     join(lab, live, first, cols=100, rows=12)
@@ -436,7 +436,7 @@ def resized(lab, live, terminal, rows, *others):
     settled_value(lambda: [len(each.output) for each in (terminal, *others)], 0.2)
 
 
-def test_fixes_R1_T75_a_terminal_higher_than_the_session(lab):
+def test_F1_T75_R1_T75_a_terminal_higher_than_the_session(lab):
     tall, live = begin(lab, cols=100, rows=60, pixels=(1000, 1200))
     low = join(lab, live, tall, cols=100, rows=20)
     numbered(lab, tall, live, 1, 60)
@@ -450,7 +450,7 @@ def test_fixes_R1_T75_a_terminal_higher_than_the_session(lab):
 BLOCK = re.compile(rb"\x1b7\x1b\[r\x1b\[H\x1b\[J(.*?)\n+\x1b\[H\x1b8", re.S)
 
 
-def test_fixes_R1_T76_no_line_twice_to_an_open_terminal(lab):
+def test_F1_T76_R1_T76_no_line_twice_to_an_open_terminal(lab):
     tall, live = begin(lab, cols=100, rows=60, pixels=(1000, 1200))
     low = join(lab, live, tall, cols=100, rows=20)
     numbered(lab, tall, live, 1, 60)
@@ -463,7 +463,7 @@ def test_fixes_R1_T76_no_line_twice_to_an_open_terminal(lab):
     expect_all(tall, 1, 60)
 
 
-def test_fixes_R1_T84_one_of_several_leaves(lab):
+def test_F1_T84_R1_T84_one_of_several_leaves(lab):
     a, live = begin(lab)
     numbered(lab, a, live, 1, 60)
     b = join(lab, live, a, cols=100, rows=20)
@@ -481,7 +481,7 @@ def test_fixes_R1_T84_one_of_several_leaves(lab):
     expect_all(b, 1, 80)
 
 
-def test_fixes_R1_T85_a_change_while_lines_come(lab):
+def test_F1_T85_R1_T85_a_change_while_lines_come(lab):
     first, live = begin(lab)
     first.send("".join(f"lines {start} {start + 9}\r" for start in range(1, 500, 10)))
     lab.wait_agent("wrote", count=15)
@@ -492,7 +492,7 @@ def test_fixes_R1_T85_a_change_while_lines_come(lab):
     expect_all(join(lab, live, cols=100, rows=12), 1, 500)
 
 
-def test_fixes_R1_T86_earlier_lines_are_in_no_file(lab):
+def test_F1_T86_R1_T86_earlier_lines_are_in_no_file(lab):
     first, live = begin(lab)
     first.line("raw " + b"\r\x1b[2A\x1b[Jmarker-7f3a\r\n[100x30]\r\n> \r\n".hex())
     lab.wait_agent("wrote")

@@ -51,109 +51,109 @@ const sourcesOf = (folder: string): { name: string; text: string }[] =>
 
 export function openBotChecks(): Definition[] {
   return [
-    ['[R6-T1] opening shows the bot', () => {
+    ['[R6-T1][F6-T1] opening shows the bot', () => {
       assert.equal(after(NONE, { what: 'open', id: 'a' }), 'a')
     }],
-    ['[R6-T2] opening another bot takes the place of the first', () => {
+    ['[R6-T2][F6-T2] opening another bot takes the place of the first', () => {
       assert.equal(after(A, { what: 'open', id: 'b' }), 'b')
     }],
-    ['[R6-T3] opening the open bot again keeps it open', () => {
+    ['[R6-T3][F6-T3] opening the open bot again keeps it open', () => {
       assert.equal(after(A, { what: 'open', id: 'a' }), 'a')
     }],
-    ['[R6-T4] a bot that is not in the list yet opens by its ID alone', () => {
+    ['[R6-T4][F6-T4] a bot that is not in the list yet opens by its ID alone', () => {
       assert.equal(after(NONE, { what: 'open', id: 'z' }), 'z')
     }],
-    ['[R6-T5] a click on the face of the open bot goes back', () => {
+    ['[R6-T5][F6-T5] a click on the face of the open bot goes back', () => {
       assert.equal(after(A, { what: 'face', id: 'a' }), null)
     }],
-    ['[R6-T6] a click on another face opens that bot', () => {
+    ['[R6-T6][F6-T6] a click on another face opens that bot', () => {
       assert.deepEqual([A, NONE].map((view) => after(view, { what: 'face', id: 'b' })), ['b', 'b'])
     }],
-    ['[R6-T7] going back closes the view', () => {
+    ['[R6-T7][F6-T7] going back closes the view', () => {
       assert.equal(after(A, { what: 'back' }), null)
     }],
-    ['[R6-T8] a page the user opens closes the view', () => {
+    ['[R6-T8][F6-T8] a page the user opens closes the view', () => {
       assert.equal(after(A, { what: 'page', by: 'user' }), null)
     }],
-    ['[R6-T9] a page the app opens leaves the view', () => {
+    ['[R6-T9][F6-T9] a page the app opens leaves the view', () => {
       assert.equal(after(A, { what: 'page', by: 'app' }), 'a')
     }],
-    ['[R6-T10] the end, the removal and the pop-out of the open bot close the view', () => {
+    ['[R6-T10][F6-T10] the end, the removal and the pop-out of the open bot close the view', () => {
       for (const what of ['ended', 'removed', 'popped-out'] as const) assert.equal(after(A, { what, id: 'a' }), null, what)
     }],
-    ['[R6-T11] the end, the removal and the pop-out of another bot change nothing', () => {
+    ['[R6-T11][F6-T11] the end, the removal and the pop-out of another bot change nothing', () => {
       for (const what of ['ended', 'removed', 'popped-out'] as const) assert.equal(after(A, { what, id: 'b' }), 'a', what)
     }],
-    ['[R6-T12] a restart shows the bot under its new ID', () => {
+    ['[R6-T12][F6-T12] a restart shows the bot under its new ID', () => {
       assert.equal(after(A, { what: 'replaced', id: 'a', next: 'a2' }), 'a2')
     }],
-    ['[R6-T13] a restart of another bot changes nothing', () => {
+    ['[R6-T13][F6-T13] a restart of another bot changes nothing', () => {
       assert.deepEqual([A, NONE].map((view) => after(view, { what: 'replaced', id: 'b', next: 'b2' })), ['a', null])
     }],
-    ['[R6-T14] with nothing open only an opening or a face opens something', () => {
+    ['[R6-T14][F6-T14] with nothing open only an opening or a face opens something', () => {
       const events: OpenViewEvent[] = [
         { what: 'back' }, { what: 'page', by: 'user' }, { what: 'page', by: 'app' }, { what: 'ended', id: 'a' }, { what: 'removed', id: 'a' },
         { what: 'popped-out', id: 'a' }, { what: 'replaced', id: 'a', next: 'a2' }
       ]
       for (const event of events) assert.equal(after(NONE, event), null, event.what)
     }],
-    ['[R6-T15] an event does not change the view it was given', () => {
+    ['[R6-T15][F6-T15] an event does not change the view it was given', () => {
       const view = Object.freeze({ id: 'a' })
       for (const event of [{ what: 'open', id: 'b' }, { what: 'back' }] as const) {
         assert.notEqual(after(view, event), 'a')
         assert.deepEqual(view, { id: 'a' })
       }
     }],
-    ['[R6-T16] Shift+Esc goes back', () => {
+    ['[R6-T16][F6-T16] Shift+Esc goes back', () => {
       assert.equal(takesKeyForBack({ key: 'Escape', shiftKey: true }, above()), true)
       assert.equal(takesKeyForBack({ key: 'a', shiftKey: true }, above()), false)
     }],
-    ['[R6-T17] Esc alone belongs to the agent', () => {
+    ['[R6-T17][F6-T17] Esc alone belongs to the agent', () => {
       for (const over of [above(), above({ dialog: true })]) assert.equal(takesKeyForBack({ key: 'Escape', shiftKey: false }, over), false)
     }],
-    ['[R6-T18] Shift+Esc is left to a dialog, a menu and the palette', () => {
+    ['[R6-T18][F6-T18] Shift+Esc is left to a dialog, a menu and the palette', () => {
       for (const what of ['dialog', 'menu', 'palette']) assert.equal(takesKeyForBack({ key: 'Escape', shiftKey: true }, above({ [what]: true })), false, what)
     }],
-    ['[R6-T19] the menu of a running bot no longer leads to the Wall', () => {
+    ['[R6-T19][F6-T19] the menu of a running bot no longer leads to the Wall', () => {
       const link = { kind: 'feature', epic: 'checkout-v2', feature: 'cart-sync', title: 'Cart sync', epicTitle: 'Checkout v2', here: true } as const
       assert.deepEqual(labels(aBot({ job: 'planner', link, look: 'waiting', need: 'stopped-turn' })),
         ['Open', 'Pop out', 'Go to its work', 'Rename', 'Set to resting', 'End'])
     }],
-    ['[R6-T20] a bot that cannot be shown is not offered to be opened', () => {
+    ['[R6-T20][F6-T20] a bot that cannot be shown is not offered to be opened', () => {
       for (const bot of [LOST, STOPPED]) assert.deepEqual(labels(bot).filter((label) => label === 'Open' || label === 'Pop out'), [])
     }],
-    ['[R6-T21] the bar of an open bot has the agreed words', () => {
+    ['[R6-T21][F6-T21] the bar of an open bot has the agreed words', () => {
       const { back, backTitle, end } = BAR_WORDS
       assert.deepEqual([back, backTitle, end], ['Back', 'Back to the page (Shift+Esc). The session keeps running.', 'End'])
     }],
-    ['[R6-T22] the words of the old places are gone from the screens', () => {
+    ['[R6-T22][F6-T22] the words of the old places are gone from the screens', () => {
       const files = [...sourcesOf('src/renderer'), ...sourcesOf('src/shared')]
       assert.ok(files.length > 150)
       const old = /Open on the Wall|Show below|Close \(Esc\)|Hide\. The session keeps running\.|Open below|(['"`>])Zoomed['"`<]/
       assert.deepEqual(files.filter(({ text }) => old.test(text)).map(({ name }) => name), [])
     }],
-    ['[R6-T23] a click on a face leads to the terminal or to Crew', () => {
+    ['[R6-T23][F6-T23] a click on a face leads to the terminal or to Crew', () => {
       const endedHere = aBot({ look: 'ended', state: 'exited', hold: 'app' })
       assert.deepEqual([aBot({ look: 'resting' }), endedHere, LOST, STOPPED].map(placeOfClick), ['open', 'open', 'crew', 'crew'])
     }],
-    ['[R6-T24] a layout of 1.1.0 is accepted with all its tabs', () => {
+    ['[R6-T24][F6-T24] a layout of 1.1.0 is accepted with all its tabs', () => {
       const taken = withoutOldNames(aLayout({ drawer: { height: 220 } }))
       assert.ok(isUsable(taken))
       const { planning, factory, code } = (taken as WorkbenchSessionState).universes
       assert.deepEqual({ planning: planning.tabs, factory: factory.tabs, code: code.tabs }, TABS)
     }],
-    ['[R6-T25] a layout without a drawer is accepted', () => {
+    ['[R6-T25][F6-T25] a layout without a drawer is accepted', () => {
       assert.equal(isUsable(aLayout()), true)
     }],
-    ['[R6-T26] a broken drawer does not matter any more', () => {
+    ['[R6-T26][F6-T26] a broken drawer does not matter any more', () => {
       for (const drawer of [null, 5, {}, { height: 'x' }]) assert.equal(isUsable(aLayout({ drawer })), true, JSON.stringify(drawer))
     }],
-    ['[R6-T27] a layout that is broken elsewhere is still refused', () => {
+    ['[R6-T27][F6-T27] a layout that is broken elsewhere is still refused', () => {
       const unknown = { planning: { tabs: [tab('x', 'nobody-knows')], activeId: null } }
       assert.equal(isUsable(aLayout({ rightRail: undefined })), false)
       assert.equal(isUsable(aLayout({ universes: { ...(aLayout().universes as Json), ...unknown } })), false)
     }],
-    ['[R6-T28] a layout is written without a drawer', () => {
+    ['[R6-T28][F6-T28] a layout is written without a drawer', () => {
       assert.equal('drawer' in standardLayout, false)
       assert.equal(isUsableLayout(standardLayout, () => true), true)
       const written = readFileSync(join(DESKTOP_ROOT, 'src/renderer/workbench/layoutPersistence.ts'), 'utf8')
@@ -181,14 +181,14 @@ async function aCoveredWall(account: ThrowawayAccount): Promise<{ lab: Lab; tile
 
 export function coveredPageChecks(account: ThrowawayAccount): Definition[] {
   return [
-    ['[R6-T29] the tiles below an open bot watch no longer than two seconds', async () => {
+    ['[R6-T29][F6-T29] the tiles below an open bot watch no longer than two seconds', async () => {
       const { lab, tile } = await aCoveredWall(account)
       await lab.clock.advance(1.9 * SECOND)
       assert.deepEqual(roles(tile.helper), ['watch'])
       await lab.clock.advance(0.2 * SECOND)
       assert.deepEqual(roles(tile.helper), [])
     }],
-    ['[R6-T30] the tiles watch again after going back', async () => {
+    ['[R6-T30][F6-T30] the tiles watch again after going back', async () => {
       const { lab, tile, open, showPage } = await aCoveredWall(account)
       await lab.clock.advance(3 * SECOND)
       assert.deepEqual(roles(tile.helper), [])
@@ -197,7 +197,7 @@ export function coveredPageChecks(account: ThrowawayAccount): Definition[] {
       await settled()
       assert.deepEqual(roles(tile.helper), ['watch'])
     }],
-    ['[R6-T31] a covered view offers no size', async () => {
+    ['[R6-T31][F6-T31] a covered view offers no size', async () => {
       const lab = await new Lab(account).begin()
       const window = new HandWindow()
       const seen = { isShown: true, isPageShown: false, isDocumentVisible: true }

@@ -57,16 +57,16 @@ async function drawn(rows: number): Promise<Terminal> {
 
 export function resizingChecks(): Definition[] {
   return [
-    ['[R1-T87] before a growth with a scrollback the cursor goes to the last row', () => {
+    ['[R1-T87][F1-T87] before a growth with a scrollback the cursor goes to the last row', () => {
       assert.equal(beforeResize({ rows: 10, above: 5, lastText: 6 }, { rows: 20 }), 10)
     }],
-    ['[R1-T88] before a growth without a scrollback it goes below the last text', () => {
+    ['[R1-T88][F1-T88] before a growth without a scrollback it goes below the last text', () => {
       assert.equal(beforeResize({ rows: 10, above: 0, lastText: 3 }, { rows: 20 }), 4)
     }],
-    ['[R1-T89] before a shrink it goes below the last text, at most to the last row', () => {
+    ['[R1-T89][F1-T89] before a shrink it goes below the last text, at most to the last row', () => {
       assert.deepEqual([10, 5, 0].map((lastText) => beforeResize({ rows: 10, above: 5, lastText }, { rows: 7 })), [10, 6, 1])
     }],
-    ['[R1-T90] after the change the cursor is back on its line, in its column', async () => {
+    ['[R1-T90][F1-T90] after the change the cursor is back on its line, in its column', async () => {
       assert.equal(afterResize({ rows: 10, above: 9 }, 12), 4)
       const terminal = await drawn(30)
       await write(terminal, '\x1b[5;9H')
@@ -75,14 +75,14 @@ export function resizingChecks(): Definition[] {
       const { baseY, cursorX, cursorY } = terminal.buffer.active
       assert.deepEqual([baseY + cursorY, cursorX], [line, 8])
     }],
-    ['[R1-T91] a line that has left the screen puts it on the first row, in its column', async () => {
+    ['[R1-T91][F1-T91] a line that has left the screen puts it on the first row, in its column', async () => {
       assert.equal(afterResize({ rows: 10, above: 9 }, 3), 1)
       const terminal = await drawn(30)
       await write(terminal, '\x1b[2;9H')
       await resize(terminal, 7)
       assert.deepEqual([terminal.buffer.active.cursorY, terminal.buffer.active.cursorX], [0, 8])
     }],
-    ['[R1-T92] with xterm.js itself every line stands once at every height', async () => {
+    ['[R1-T92][F1-T92] with xterm.js itself every line stands once at every height', async () => {
       for (const cursor of ['', INTO_PROMPT]) {
         const terminal = await drawn(7)
         await write(terminal, cursor)
@@ -93,20 +93,20 @@ export function resizingChecks(): Definition[] {
         }
       }
     }],
-    ['[R1-T92] the cursor keeps its line when the oldest lines are dropped', async () => {
+    ['the cursor keeps its line when the oldest lines are dropped', async () => {
       const terminal = new Terminal({ cols: 100, rows: 30, scrollback: 10, allowProposedApi: true })
       await write(terminal, `${SIXTY.join('\r\n')}\r\nprompt\r\n\x1b[1A`)
       await resize(terminal, 12)
       const { baseY, cursorY } = terminal.buffer.active
       assert.equal(terminal.buffer.active.getLine(baseY + cursorY)?.translateToString(true), 'prompt')
     }],
-    ['[R1-T93] two changes of size right after each other find the cursor where the last one left it', async () => {
+    ['[R1-T93][F1-T93] two changes of size right after each other find the cursor where the last one left it', async () => {
       const terminal = await drawn(30)
       await write(terminal, INTO_PROMPT)
       await Promise.all([resize(terminal, 12), resize(terminal, 20), write(terminal, redraw(20))])
       assert.deepEqual(shown(terminal), SIXTY)
     }],
-    ['[R1-T94] a size that comes after the history does as well as one before it', async () => {
+    ['[R1-T94][F1-T94] a size that comes after the history does as well as one before it', async () => {
       // 17 lines, the size and the prompt stand on the 20 rows; the others are finished.
       const pushed = (rows: number): string => `${SIXTY.slice(0, 43).join('\r\n')}\r\n\x1b[${rows};1H${'\n'.repeat(rows - 1)}`
       const [before, after] = [terminalOf(30), terminalOf(30)]
@@ -114,7 +114,7 @@ export function resizingChecks(): Definition[] {
       await Promise.all([write(after, pushed(30)), resize(after, 20), write(after, redraw(20))])
       for (const terminal of [before, after]) assert.deepEqual(shown(terminal), SIXTY)
     }],
-    ['[R1-T95] a plain shell keeps the plain change of size', () => {
+    ['[R1-T95][F1-T95] a plain shell keeps the plain change of size', () => {
       assert.deepEqual([movesCursor('helper', false), movesCursor('app', false), movesCursor('app', true)], [true, true, false])
     }]
   ]

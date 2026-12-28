@@ -77,17 +77,17 @@ def lines(*texts):
     return "\r\n".join(texts)
 
 
-def test_fixes_R1_T1_text_and_line_ends():
+def test_F1_T1_R1_T1_text_and_line_ends():
     page = Followed(10, 4, "ab\r\ncd")
     assert page.rows == ["ab", "cd", "", ""] and page.cursor == (2, 3) and page.done == []
 
 
-def test_fixes_R1_T2_a_wide_character():
+def test_F1_T2_R1_T2_a_wide_character():
     page = Followed(10, 4, "a漢b")
     assert page.rows[0] == "a漢b" and page.cursor == (1, 5)
 
 
-def test_fixes_R1_T3_a_mark_stays_with_its_character():
+def test_F1_T3_R1_T3_a_mark_stays_with_its_character():
     page = Followed(10, 4, "abcdefghi", "e\u0301")
     assert page.page.grid[0].chars == [*"abcdefghi", "e\u0301"]
     assert page.rows[1] == ""
@@ -98,25 +98,25 @@ def test_a_mark_after_a_wide_character_and_one_without_any():
     assert page.page.grid[0].chars[0].startswith("漢\u0301") and len(page.page.grid[0].chars[0]) < 20
 
 
-def test_fixes_R1_T4_tab():
+def test_F1_T4_R1_T4_tab():
     page = Followed(10, 4, "\t")
     assert page.cursor == (1, 9)
     assert page.feed("\t").cursor == (1, 10)
 
 
-def test_fixes_R1_T5_the_edge():
+def test_F1_T5_R1_T5_the_edge():
     page = Followed(10, 4, "0123456789")
     assert page.rows[1] == "" and page.cursor[0] == 1
     page.feed("x")
     assert page.rows[1] == "x" and page.cursor == (2, 2)
 
 
-def test_fixes_R1_T6_back_over_text():
+def test_F1_T6_R1_T6_back_over_text():
     page = Followed(10, 4, "abc\bX\r\nabc\rX\r\n\bz")
     assert page.rows == ["abX", "Xbc", "z", ""]
 
 
-def test_fixes_R1_T7_vt_and_ff():
+def test_F1_T7_R1_T7_vt_and_ff():
     assert Followed(10, 4, "a\x0bb\x0cc").rows == ["a", " b", "  c", ""]
 
 
@@ -124,7 +124,7 @@ def test_fixes_R1_T7_vt_and_ff():
     ("A", (2, 4)), ("0A", (2, 4)), ("9A", (1, 4)), ("B", (4, 4)), ("99B", (6, 4)), ("C", (3, 5)), ("99C", (3, 10)),
     ("D", (3, 3)), ("99D", (3, 1)), ("2E", (5, 1)), ("2F", (1, 1)), ("7G", (3, 7)), ("7`", (3, 7)), ("2a", (3, 6)),
     ("2d", (2, 4)), ("2e", (5, 4)), ("2;5H", (2, 5)), ("2;5f", (2, 5)), ("H", (1, 1)), ("99;99H", (6, 10))])
-def test_fixes_R1_T8_the_moves(sequence, place):
+def test_F1_T8_R1_T8_the_moves(sequence, place):
     assert Followed(10, 6, "\x1b[3;4H\x1b[" + sequence).cursor == place
 
 
@@ -132,24 +132,24 @@ def test_fixes_R1_T8_the_moves(sequence, place):
     ("J", ["abcdef", "gh", ""]), ("1J", ["", "   jkl", "mnopqr"]), ("2J", ["", "", ""]),
     ("K", ["abcdef", "gh", "mnopqr"]), ("1K", ["abcdef", "   jkl", "mnopqr"]), ("2K", ["abcdef", "", "mnopqr"]),
     ("7J", ["abcdef", "ghijkl", "mnopqr"]), ("7K", ["abcdef", "ghijkl", "mnopqr"])])
-def test_fixes_R1_T9_erasing(sequence, rows):
+def test_F1_T9_R1_T9_erasing(sequence, rows):
     page = Followed(10, 3, lines("abcdef", "ghijkl", "mnopqr"), "\x1b[2;3H\x1b[" + sequence)
     assert page.rows == rows and page.cursor == (2, 3)
 
 
 @pytest.mark.parametrize("sequence, row", [("K", "gh"), ("1K", "   jkl"), ("2K", "")])
-def test_fixes_R1_T10_erasing_in_the_row(sequence, row):
+def test_F1_T10_R1_T10_erasing_in_the_row(sequence, row):
     page = Followed(10, 3, lines("abcdef", "ghijkl", "mnopqr"), "\x1b[2;3H\x1b[" + sequence)
     assert page.rows == ["abcdef", row, "mnopqr"]
 
 
 @pytest.mark.parametrize("sequence, row", [("2P", "abef"), ("2X", "ab  ef"), ("2@", "ab  cdef"), ("4@", "ab    cd")])
-def test_fixes_R1_T11_characters(sequence, row):
+def test_F1_T11_R1_T11_characters(sequence, row):
     assert Followed(8, 2, "abcdef\x1b[1;3H\x1b[" + sequence).rows[0] == row
 
 
 @pytest.mark.parametrize("sequence, rows", [("L", ["a", "b", "", "c", "e"]), ("M", ["a", "b", "d", "", "e"])])
-def test_fixes_R1_T12_rows_in_the_region(sequence, rows):
+def test_F1_T12_R1_T12_rows_in_the_region(sequence, rows):
     page = Followed(10, 5, lines(*"abcde"), "\x1b[2;4r\x1b[3;4H\x1b[" + sequence)
     assert page.rows == rows and page.cursor == (3, 1)
     outside = Followed(10, 5, lines(*"abcde"), "\x1b[2;4r\x1b[5;1H\x1b[" + sequence)
@@ -158,83 +158,83 @@ def test_fixes_R1_T12_rows_in_the_region(sequence, rows):
 
 @pytest.mark.parametrize("save", ["\x1b7", "\x1b[s"])
 @pytest.mark.parametrize("restore", ["\x1b8", "\x1b[u"])
-def test_fixes_R1_T13_saved_and_restored(save, restore):
+def test_F1_T13_R1_T13_saved_and_restored(save, restore):
     assert Followed(10, 6, "\x1b[3;4H" + save + "\x1b[H" + restore).cursor == (3, 4)
 
 
-def test_fixes_R1_T14_the_keyboard_protocol_moves_nothing():
+def test_F1_T14_R1_T14_the_keyboard_protocol_moves_nothing():
     assert Followed(10, 6, "\x1b[s\x1b[3;4H\x1b[>1u\x1b[=1u\x1b[<u").cursor == (3, 4)
 
 
 @pytest.mark.parametrize("letter, place", [("D", (3, 2)), ("E", (3, 1)), ("M", (1, 2))])
-def test_fixes_R1_T15_one_row(letter, place):
+def test_F1_T15_R1_T15_one_row(letter, place):
     page = Followed(10, 3, lines(*"abc"), "\x1b[2;2H\x1b" + letter)
     assert page.cursor == place and page.rows == [*"abc"]
     assert Followed(10, 3, lines(*"abc"), "\x1b[1;2H\x1bM").rows == ["", "a", "b"]
 
 
 @pytest.mark.parametrize("sequence", ["\x1b[T", "\x1b[H\x1bM", "\x1b[H\x1b[L"])
-def test_fixes_R1_T16_out_at_the_bottom(sequence):
+def test_F1_T16_R1_T16_out_at_the_bottom(sequence):
     page = Followed(10, 3, lines(*"abc"), sequence)
     assert page.rows == ["", "a", "b"] and page.done == [] and page.page.finished == 0
 
 
-def test_fixes_R1_T17_anew():
+def test_F1_T17_R1_T17_anew():
     page = Followed(10, 4, "\x1b[31m", lines(*"abcd"), "\x1b[2;3r\x1b[31m\x1bcx")
     assert page.rows == ["x", "", "", ""] and not page.page.grid[0].styled
     assert page.feed("\x1b[4;1H\n").done == ["x"]
 
 
-def test_fixes_R1_T18_no_wrapping():
+def test_F1_T18_R1_T18_no_wrapping():
     assert Followed(10, 4, "\x1b[?7l0123456789KL").rows[:2] == ["012345678L", ""]
     assert Followed(10, 4, "\x1b[?7l0123456789KL漢").rows[:2] == ["012345678L", ""]
 
 
-def test_fixes_R1_T19_a_line_feed_on_the_last_row():
+def test_F1_T19_R1_T19_a_line_feed_on_the_last_row():
     page = Followed(10, 3, lines(*"abc"), "\n")
     assert page.rows == ["b", "c", ""] and page.done == ["a"] and page.page.finished == 1
 
 
-def test_fixes_R1_T20_a_blank_row():
+def test_F1_T20_R1_T20_a_blank_row():
     page = Followed(10, 1, "a\r\n\r\nb\r\n")
     assert page.done == ["a", "", "b"] and page.page.finished == 3
 
 
-def test_fixes_R1_T21_a_region_from_the_first_row():
+def test_F1_T21_R1_T21_a_region_from_the_first_row():
     page = Followed(10, 4, lines(*"abcd"), "\x1b[1;3r\x1b[3;1H\n")
     assert page.rows == ["b", "c", "", "d"] and page.done == ["a"]
 
 
 @pytest.mark.parametrize("act", ["\x1b[4;1H\n", "\x1b[1S"])
-def test_fixes_R1_T22_a_region_lower_down(act):
+def test_F1_T22_R1_T22_a_region_lower_down(act):
     page = Followed(10, 4, lines(*"abcd"), "\x1b[2;4r" + act)
     assert page.rows == ["a", "c", "d", ""] and page.done == []
 
 
-def test_fixes_R1_T23_scrolled_up():
+def test_F1_T23_R1_T23_scrolled_up():
     page = Followed(10, 3, lines(*"abc"), "\x1b[2S")
     assert page.rows == ["c", "", ""] and page.done == ["a", "b"]
 
 
-def test_fixes_R1_T24_below_the_region():
+def test_F1_T24_R1_T24_below_the_region():
     page = Followed(10, 4, lines(*"abcd"), "\x1b[1;2r\x1b[4;1H\n")
     assert page.rows == [*"abcd"] and page.cursor[0] == 4 and page.done == []
 
 
-def test_fixes_R1_T25_erasing_finishes_nothing():
+def test_F1_T25_R1_T25_erasing_finishes_nothing():
     page = Followed(10, 3, lines(*"abc"), "\x1b[H\x1b[2Jx")
     assert page.rows == ["x", "", ""] and page.done == []
 
 
-def test_fixes_R1_T26_no_break_in_a_long_line():
+def test_F1_T26_R1_T26_no_break_in_a_long_line():
     assert Followed(5, 2, "abcdefgh\r\nx\r\ny\r\n").done == ["abcdefgh", "x"]
 
 
-def test_fixes_R1_T27_a_row_that_is_just_full():
+def test_F1_T27_R1_T27_a_row_that_is_just_full():
     assert Followed(5, 2, "abcde\r\nfgh\r\nx\r\n").done == ["abcde", "fgh"]
 
 
-def test_fixes_R1_T28_erased_to_its_end():
+def test_F1_T28_R1_T28_erased_to_its_end():
     page = Followed(5, 3, "abcdefg", "\x1b[1;3H\x1b[K\x1b[3;1H\n\n")
     assert page.done == ["ab", "fg"]
 
@@ -246,7 +246,7 @@ def test_a_long_line_ends_where_its_rest_is_erased():
     assert above.done == ["abcde", "now"]
 
 
-def test_fixes_R1_T29_a_colour_and_plain_text():
+def test_F1_T29_R1_T29_a_colour_and_plain_text():
     line = Followed(20, 1, "\x1b[31mred\x1b[0m plain\r\n").page.lines()[0]
     assert SETTING.sub(b"", line) == b"red plain"
     drawn = Drawn(20, 2, line + b"!")
@@ -254,7 +254,7 @@ def test_fixes_R1_T29_a_colour_and_plain_text():
     assert all(style == "" for _char, style, _link in drawn.cells[3:])
 
 
-def test_fixes_R1_T30_a_colour_over_several_lines():
+def test_F1_T30_R1_T30_a_colour_over_several_lines():
     found = Followed(20, 1, "\x1b[32mone\r\ntwo\r\nthree\r\n\x1b[m").page.lines()
     assert len(found) == 3
     for line in found:
@@ -265,7 +265,7 @@ def test_fixes_R1_T30_a_colour_over_several_lines():
 SETTINGS = ["1", "3", "4", "4:3", "7", "9", "38;5;208", "48;2;10;20;30", "38:2::10:20:30"]
 
 
-def test_fixes_R1_T31_every_kind_of_setting():
+def test_F1_T31_R1_T31_every_kind_of_setting():
     found = Followed(20, 1, "".join(f"\x1b[{each}mx\x1b[m\r\n" for each in SETTINGS)).page.lines()
     assert [Drawn(20, 2, line).cells for line in found] == [[("x", f"\x1b[{each}m", "")] for each in SETTINGS]
 
@@ -288,12 +288,12 @@ def test_a_malformed_setting_is_passed_over(params):
     assert page.rows == ["x", "y"]
 
 
-def test_fixes_R1_T32_the_ground_colour_of_erased_cells():
+def test_F1_T32_R1_T32_the_ground_colour_of_erased_cells():
     drawn = Drawn(10, 2, Followed(10, 1, "\x1b[44mab\x1b[K\x1b[m\r\n").page.lines()[0])
     assert len(drawn.cells) == 10 and {style for _char, style, _link in drawn.cells} == {"\x1b[44m"}
 
 
-def test_fixes_R1_T33_a_link():
+def test_F1_T33_R1_T33_a_link():
     text = "\x1b]8;;http://x.test\x1b\\li\r\nnk\x1b]8;;\x1b\\ after\r\n"
     drawn = [Drawn(20, 2, line) for line in Followed(20, 1, text).page.lines()]
     assert ["".join(char for char, _style, link in each.cells if link == "http://x.test") for each in drawn] == ["li", "nk"]
@@ -301,7 +301,7 @@ def test_fixes_R1_T33_a_link():
     assert "".join(char for char, _style, link in drawn[1].cells if not link) == " after"
 
 
-def test_fixes_R1_T34_no_effect_is_kept():
+def test_F1_T34_R1_T34_no_effect_is_kept():
     page = Followed(20, 1, "a\x07\x1b]0;title\x07\x1b]52;c;aGk=\x07\x1b]9;note\x07\x1b[6n\x1b[C\x1b[Db\r\n")
     assert page.scanner.history() == [b"ab"]
 
@@ -311,17 +311,17 @@ def test_a_link_with_a_control_character_is_none():
 
 
 @pytest.mark.parametrize("column, row", [(2, " xb"), (1, "x b")])
-def test_fixes_R1_T35_half_a_wide_character(column, row):
+def test_F1_T35_R1_T35_half_a_wide_character(column, row):
     assert Followed(10, 2, f"漢b\x1b[1;{column}Hx").rows[0] == row
 
 
-def test_fixes_R1_T36_a_wide_character_that_does_not_fit():
+def test_F1_T36_R1_T36_a_wide_character_that_does_not_fit():
     page = Followed(5, 3, "abcd漢")
     assert page.rows == ["abcd", "漢", ""]
     assert page.feed("\r\n\n\n").done == ["abcd漢"]
 
 
-def test_fixes_R1_T37_what_is_not_followed():
+def test_F1_T37_R1_T37_what_is_not_followed():
     page = Followed(10, 3, lines(*"abc"), "\x1b[2;2H")
     for each in ("5b", "?25l", "2 q", "5;2r", "9" * 20 + "A"):
         page.feed("\x1b[" + each)
@@ -329,7 +329,7 @@ def test_fixes_R1_T37_what_is_not_followed():
     assert page.feed("\x1b[3;1H\n").done == ["a"]
 
 
-def test_fixes_R1_T38_bytes_that_are_no_text():
+def test_F1_T38_R1_T38_bytes_that_are_no_text():
     page = Followed(20, 1, b"ok\xff\xfe\r\nnext\r\n")
     assert page.scanner.history()[1] == b"next"
 
@@ -339,33 +339,33 @@ def test_a_character_that_a_sequence_breaks_off():
     assert page.done[0].startswith("a\ufffd") and "b" in page.done[0]
 
 
-def test_fixes_R1_T39_a_lower_screen():
+def test_F1_T39_R1_T39_a_lower_screen():
     page = Followed(10, 6, lines(*"abc")).resize(10, 2)
     assert page.done == ["a"] and page.rows == ["b", "c"] and page.cursor == (2, 2)
 
 
-def test_fixes_R1_T40_the_row_below_the_text():
+def test_F1_T40_R1_T40_the_row_below_the_text():
     page = Followed(10, 6, "a\r\nb\r\nc\r\n").resize(10, 2)
     assert page.done == ["a", "b"] and page.rows == ["c", ""] and page.cursor == (2, 1)
 
 
-def test_fixes_R1_T41_a_prompt_with_blank_rows_below():
+def test_F1_T41_R1_T41_a_prompt_with_blank_rows_below():
     page = Followed(10, 6, "a\r\nb\r\n>\r\n\r\n\x1b[2A").resize(10, 3)
     assert page.done == ["a"] and page.rows == ["b", ">", ""]
 
 
-def test_fixes_R1_T42_the_cursor_above_the_text():
+def test_F1_T42_R1_T42_the_cursor_above_the_text():
     page = Followed(10, 6, lines(*"abc"), "\x1b[2A").resize(10, 2)
     assert page.done == ["a"] and page.rows == ["b", "c"] and page.cursor[0] == 1
 
 
-def test_fixes_R1_T43_a_cursor_that_was_placed():
+def test_F1_T43_R1_T43_a_cursor_that_was_placed():
     page = Followed(10, 10, lines(*"abc"), "\x1b[8;1H").resize(10, 3)
     assert page.done == [] and page.rows == [*"abc"]
 
 
 @pytest.mark.parametrize("text", ["", lines(*"abc")])
-def test_fixes_R1_T44_room_enough(text):
+def test_F1_T44_R1_T44_room_enough(text):
     assert Followed(10, 10, text).resize(10, 5).done == []
 
 
@@ -376,39 +376,39 @@ def two_done():
     return page
 
 
-def test_fixes_R1_T45_a_higher_screen(two_done):
+def test_F1_T45_R1_T45_a_higher_screen(two_done):
     two_done.resize(10, 3)
     assert two_done.rows == ["b", "c", "d"] and two_done.cursor[0] == 3 and two_done.done == ["a"]
 
 
-def test_fixes_R1_T46_no_more_than_there_is(two_done):
+def test_F1_T46_R1_T46_no_more_than_there_is(two_done):
     two_done.resize(10, 6)
     assert two_done.rows == ["a", "b", "c", "d", "", ""] and two_done.done == []
 
 
-def test_fixes_R1_T47_with_the_cursor_on_the_first_row():
+def test_F1_T47_R1_T47_with_the_cursor_on_the_first_row():
     page = Followed(10, 3, lines(*"abcde"), "\x1b[H").resize(10, 5)
     assert page.rows == [*"abcde"] and page.cursor[0] == 3
 
 
-def test_fixes_R1_T48_the_count_only_grows(two_done):
+def test_F1_T48_R1_T48_the_count_only_grows(two_done):
     counts = [two_done.resize(10, rows).page.finished for rows in (2, 3, 2)]
     assert counts == [2, 2, 3] and two_done.done == ["a", "b"]
 
 
-def test_fixes_R1_T49_the_lines_since_a_number():
+def test_F1_T49_R1_T49_the_lines_since_a_number():
     page = Followed(10, 1, "a\r\nb\r\nc\r\nd\r\ne\r\n")
     assert [page.page.lines(since) for since in (0, 3, 5)] == [[b"a", b"b", b"c", b"d", b"e"], [b"d", b"e"], []]
     page.feed("x").resize(10, 2)
     assert page.rows == ["e", "x"] and page.page.lines(4) == []
 
 
-def test_fixes_R1_T50_a_narrower_screen():
+def test_F1_T50_R1_T50_a_narrower_screen():
     page = Followed(10, 3, lines("one", "abcdefgh", "x")).resize(5, 3)
     assert page.done == ["one"] and page.rows == ["abcde", "fgh", "x"]
 
 
-def test_fixes_R1_T51_a_wider_screen():
+def test_F1_T51_R1_T51_a_wider_screen():
     page = Followed(5, 3, lines("ab", "cd")).resize(10, 3)
     assert page.rows == ["ab", "cd", ""] and page.done == []
 
@@ -440,7 +440,7 @@ def claude_adds(new, cols, rows):
     return "\r\x1b[2A\x1b[J" + "".join(row + "\r\n" for row in new) + f"[{cols}x{rows}]\r\n> \r\n"
 
 
-def test_fixes_R1_T52_claudes_redraw_at_any_height():
+def test_F1_T52_R1_T52_claudes_redraw_at_any_height():
     chance = random.Random(SEED)
     for run in range(300):
         rows, conversation = chance.randint(4, 60), []
@@ -457,7 +457,7 @@ def test_fixes_R1_T52_claudes_redraw_at_any_height():
             assert found == conversation, f"seed {SEED}, run {run}, step {step}, {wrong}"
 
 
-def test_fixes_R1_T52_the_lowest_height():
+def test_F1_T52_R1_T52_the_lowest_height():
     conversation = [f"line {number:04}" for number in range(1, 31)]
     page = Followed(40, 20, "[40x20]\r\n> \r\n", claude_adds(conversation, 40, 20))
     for rows in (3, 9, 3, 40, 3):
@@ -473,7 +473,7 @@ MIXED = "".join([
     "\x1b[3;5H\x1b[44mhere\x1b[K\x1b[m\x1b7\x1b[H\x1b[2L\x1b8\x1b[2P\t漢\x1b[2A\x1bM"]).encode()
 
 
-def test_fixes_R1_T53_the_cuts_do_not_matter():
+def test_F1_T53_R1_T53_the_cuts_do_not_matter():
     whole = Followed(40, 10, MIXED).state()
     assert whole[4] > 190
     for size in (1, 7, 4096):
@@ -502,7 +502,7 @@ def random_output(chance):
     return "".join(parts)
 
 
-def test_fixes_R1_T54_the_fast_way_gives_the_same(monkeypatch):
+def test_F1_T54_R1_T54_the_fast_way_gives_the_same(monkeypatch):
     chance = random.Random(SEED)
     for run in range(300):
         size, text = (chance.randint(2, 60), chance.randint(1, 30)), random_output(chance)
@@ -510,12 +510,12 @@ def test_fixes_R1_T54_the_fast_way_gives_the_same(monkeypatch):
 
 
 @pytest.mark.parametrize("count", [63, 64, 65, 200])
-def test_fixes_R1_T55_where_the_fast_way_begins(monkeypatch, count):
+def test_F1_T55_R1_T55_where_the_fast_way_begins(monkeypatch, count):
     given = 40, 10, "\x1b[4;1Hhalf a line", "".join(f"plain {number}\r\n" for number in range(count))
     assert Followed(*given).state() == without_the_fast_way(monkeypatch, *given).state()
 
 
-def test_fixes_R1_T56_the_limit():
+def test_F1_T56_R1_T56_the_limit():
     data = b"".join(b"\x1b[3%dm%08d text\x1b[0m\r\n" % (number % 8, number) for number in range(140000))
     assert len(data) > 3 * MIB
     page = Followed(120, 40)
@@ -527,7 +527,7 @@ def test_fixes_R1_T56_the_limit():
     assert numbers == list(range(numbers[0], 140000 - 39))
 
 
-def test_fixes_R1_T57_a_line_without_an_end():
+def test_F1_T57_R1_T57_a_line_without_an_end():
     page = Followed(80, 24)
     for _ in range(48):
         page.feed("x" * 65536)
@@ -538,17 +538,17 @@ def test_fixes_R1_T57_a_line_without_an_end():
     assert not any(b"x" in line for line in history), "a line is kept whole or not at all"
 
 
-def test_fixes_R1_T58_the_scrollback_is_cleared(two_done):
+def test_F1_T58_R1_T58_the_scrollback_is_cleared(two_done):
     two_done.feed("\x1b[3J")
     assert two_done.done == [] and two_done.rows == ["c", "d"] and two_done.page.finished == 2
 
 
-def test_fixes_R1_T59_the_second_screen_leaves_no_trace():
+def test_F1_T59_R1_T59_the_second_screen_leaves_no_trace():
     page = Followed(10, 4, lines(*"abc"), "\x1b[?1049h", "second\r\n" * 20, "\x1b[?1049l\x1b[4;1H\n\n\n\n")
     assert page.done == ["a", "b", "c", ""]
 
 
-def test_fixes_R1_T60_a_change_of_height_during_the_second_screen():
+def test_F1_T60_R1_T60_a_change_of_height_during_the_second_screen():
     page = Followed(10, 4, lines(*"abc"), "\x1b[?1049hsecond").resize(10, 2).feed("\x1b[?1049l")
     assert page.scanner.history() == [b"a"] and page.rows == ["b", "c"]
 
@@ -558,13 +558,13 @@ def test_a_full_reset_ends_the_second_screen():
     assert page.scanner.history() == [b"a"]
 
 
-def test_fixes_R1_T61_no_history_on_the_second_screen():
+def test_F1_T61_R1_T61_no_history_on_the_second_screen():
     page = Followed(10, 1, "1\r\n2\r\n3\r\n4\r\n5\r\n")
     assert page.feed("\x1b[?1049h").scanner.history() == []
     assert page.feed("\x1b[?1049l").scanner.history() == [b"1", b"2", b"3", b"4", b"5"]
 
 
-def test_fixes_R1_T62_a_scanner_without_a_page():
+def test_F1_T62_R1_T62_a_scanner_without_a_page():
     data = b"\x1b]0;title\x07\x1b[c" + b"".join(b"\x1b[32m%d\x1b[m\r\n" % number for number in range(500))
     found = []
     for limit in (0, MIB):
@@ -590,7 +590,7 @@ KINDS = {
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_fixes_R1_T63_it_keeps_up(kind):
+def test_F1_T63_R1_T63_it_keeps_up(kind):
     goal, make = KINDS[kind]
     data, scanner, slowest = make().encode(), screen.Scanner(120, 40), 0.0
     begun = time.process_time()

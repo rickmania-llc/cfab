@@ -210,7 +210,7 @@ export function quittingChecks(account: ThrowawayAccount): Definition[] {
       await settled()
       assert.deepEqual([app.notices, app.isGone], [['CFAB is closed. 2 bots keep running.'], true])
     }],
-    ['[R2-T26] the app goes without waiting for its notice', async () => {
+    ['[R2-T26][F2-T26] the app goes without waiting for its notice', async () => {
       const service = new MadeUpService(null)
       const app = new MadeUpApp(held(2), { clock: service.clock, notify: ({ title, body }) => service.notices.showDetached(title, body) })
       const askedAt = app.clock.now()
@@ -218,7 +218,7 @@ export function quittingChecks(account: ThrowawayAccount): Definition[] {
       await settled()
       assert.deepEqual([app.isGone, app.goneAt, service.of('Notify').length], [true, askedAt, 1])
     }],
-    ['[R2-T27] a notice that cannot be started does not keep the app open', () => noRejection(async () => {
+    ['[R2-T27][F2-T27] a notice that cannot be started does not keep the app open', () => noRejection(async () => {
       const service = new MadeUpService(null)
       service.refuses = 'throws'
       const notices = [({ title, body }: { title: string; body: string }) => service.notices.showDetached(title, body), () => { throw new Error('It did not start') }]
@@ -229,7 +229,7 @@ export function quittingChecks(account: ThrowawayAccount): Definition[] {
         assert.equal(app.isGone, true)
       }
     })],
-    ['[R2-T28] a list that comes in time is used', async () => {
+    ['[R2-T28][F2-T28] a list that comes in time is used', async () => {
       let known = 0
       const clock = new HandClock()
       const app = new MadeUpApp([], { clock, sessions: after(clock, 900, [shell, ...held(2)]), lastKnown: () => { known += 1; return [] } })
@@ -237,7 +237,7 @@ export function quittingChecks(account: ThrowawayAccount): Definition[] {
       await clock.advance(5 * SECOND)
       assert.deepEqual([named(app), known], [[['storefront', 2]], 0])
     }],
-    ['[R2-T29] a list that is late is replaced by what is known after one second', async () => {
+    ['[R2-T29][F2-T29] a list that is late is replaced by what is known after one second', async () => {
       const clock = new HandClock()
       const app = new MadeUpApp([], { clock, sessions: after(clock, 3000, []), lastKnown: () => [shell, ...held(2)] })
       app.quit()
@@ -246,20 +246,20 @@ export function quittingChecks(account: ThrowawayAccount): Definition[] {
       await clock.advance(1)
       assert.deepEqual(named(app), [['storefront', 2]])
     }],
-    ['[R2-T30] a list that fails does not end the app\'s own sessions without a question', async () => {
+    ['[R2-T30][F2-T30] a list that fails does not end the app\'s own sessions without a question', async () => {
       const app = new MadeUpApp([shell], { sessions: async () => { throw new Error('The disk is away') } })
       app.quit()
       await settled()
       assert.deepEqual([named(app), app.ended, app.isGone], [[['storefront', 0]], [], false])
     }],
-    ['[R2-T31] a list that never comes lets an app go that holds nothing', async () => {
+    ['[R2-T31][F2-T31] a list that never comes lets an app go that holds nothing', async () => {
       const app = new MadeUpApp(held(3), { sessions: never })
       const askedAt = app.clock.now()
       app.quit()
       await app.clock.advance(5 * SECOND)
       assert.deepEqual([app.isGone, app.goneAt, app.notices], [true, askedAt + 1000, ['CFAB is closed. 3 bots keep running.']])
     }],
-    ['[R2-T32] a list that comes after its second changes nothing any more', async () => {
+    ['[R2-T32][F2-T32] a list that comes after its second changes nothing any more', async () => {
       const clock = new HandClock()
       const app = new MadeUpApp([shell], { clock, sessions: after(clock, 3000, []) })
       app.quit()
@@ -269,7 +269,7 @@ export function quittingChecks(account: ThrowawayAccount): Definition[] {
       await clock.advance(10 * SECOND)
       assert.deepEqual([app.questions.length, app.ended, app.isGone], [1, [], false])
     }],
-    ['[R2-T33] starts and list together take at most three seconds', async () => {
+    ['[R2-T33][F2-T33] starts and list together take at most three seconds', async () => {
       const app = new MadeUpApp([], { sessions: never, startsDecided: never })
       app.close('workbench')
       await app.clock.advance(2999)
@@ -277,13 +277,13 @@ export function quittingChecks(account: ThrowawayAccount): Definition[] {
       await app.clock.advance(1)
       assert.equal(app.isGone, true)
     }],
-    ['[R2-T34] without a window for the question the app goes on as today', async () => {
+    ['[R2-T34][F2-T34] without a window for the question the app goes on as today', async () => {
       const app = new MadeUpApp([shell], { sessions: never, ask: () => false })
       app.quit()
       await app.clock.advance(SECOND)
       assert.deepEqual([app.ended, app.isGone], [['shell'], true])
     }],
-    ['[R2-T35] what is known without the disk is the present of the app and the last list of the held bots', async () => {
+    ['[R2-T35][F2-T35] what is known without the disk is the present of the app and the last list of the held bots', async () => {
       const own = [aBot({ id: 'ended', agentType: 'shell', job: null, hold: 'app', state: 'running' })]
       const lab = new Lab(account, { sessions: own })
       const [a, b] = TWO
@@ -299,7 +299,7 @@ export function quittingChecks(account: ThrowawayAccount): Definition[] {
       const plan = quitPlan(known)
       assert.deepEqual(plan.kind === 'ask' && [plan.question.ending.map(({ id }) => id), plan.question.staying], [['new'], 2])
     }],
-    ['[R2-T36] before the first list only the app\'s own sessions are known', () => {
+    ['[R2-T36][F2-T36] before the first list only the app\'s own sessions are known', () => {
       const lab = new Lab(account, { sessions: [shell] })
       assert.deepEqual(lab.directory.lastKnown().map(({ id }) => id), ['shell'])
     }],

@@ -119,7 +119,7 @@ async function started(lab: CapabilityLab): Promise<{ answer: AgentCapabilities;
 export function capabilityChecks(account: ThrowawayAccount): Definition[] {
   const saved = aRecord('claude', '2.1.278', 200)
   return [
-    ['[R5-T1] the first question to Claude is the fast one', async () => {
+    ['[R5-T1][F5-T1] the first question to Claude is the fast one', async () => {
       const lab = new CapabilityLab(account)
       const answer = await lab.discover()
       assert.deepEqual(lab.asked.map(({ argv }) => argv).sort(), ['--version', '--help', FAST].sort())
@@ -127,12 +127,12 @@ export function capabilityChecks(account: ThrowawayAccount): Definition[] {
       assert.equal(answer.version, '2.1.358')
       assert.equal('lastKnown' in answer, false)
     }],
-    ['[R5-T2] the user\'s extra arguments come before the fast question', async () => {
+    ['[R5-T2][F5-T2] the user\'s extra arguments come before the fast question', async () => {
       const lab = new CapabilityLab(account)
       await lab.discover({ claudeArgs: ['--verbose', '--dangerously-skip-permissions'] })
       assert.deepEqual(lab.questions, [`--verbose --dangerously-skip-permissions ${FAST}`])
     }],
-    ['[R5-T3] extra arguments that already hold --bare do no harm', async () => {
+    ['[R5-T3][F5-T3] extra arguments that already hold --bare do no harm', async () => {
       const lab = new CapabilityLab(account)
       lab.program('claude', `echo "$*" >> '${lab.root}/log'
 case "$*" in
@@ -145,7 +145,7 @@ esac`)
       const questions = readFileSync(join(lab.root, 'log'), 'utf8').split('\n').filter((line) => line.includes('/model'))
       assert.deepEqual(questions, [`--bare --no-session-persistence ${FAST}`])
     }],
-    ['[R5-T4] after a refusal the old question is asked once', async () => {
+    ['[R5-T4][F5-T4] after a refusal the old question is asked once', async () => {
       const lab = new CapabilityLab(account)
       lab.program('claude', `echo "$*" >> '${lab.root}/log'
 case "$*" in
@@ -169,26 +169,26 @@ esac`)
         assert.equal(stdout, 'the whole answer\n')
       }
     }],
-    ['[R5-T5] after a timeout the old question is not asked', async () => {
+    ['[R5-T5][F5-T5] after a timeout the old question is not asked', async () => {
       const lab = new CapabilityLab(account)
       lab.fast = TIMED_OUT
       await assert.rejects(lab.discover(), /timed out/)
       assert.deepEqual(lab.questions, [FAST])
     }],
-    ['[R5-T6] an answer that cannot be read does not lead to the old question', async () => {
+    ['[R5-T6][F5-T6] an answer that cannot be read does not lead to the old question', async () => {
       const lab = new CapabilityLab(account)
       lab.fast = 'not json'
       await assert.rejects(lab.discover())
       assert.deepEqual(lab.questions, [FAST])
     }],
-    ['[R5-T7] a refusal of both questions is not tried a third time', async () => {
+    ['[R5-T7][F5-T7] a refusal of both questions is not tried a third time', async () => {
       const lab = new CapabilityLab(account)
       lab.fast = REFUSED
       lab.old = new ClientRefusedError('the second reason')
       await assert.rejects(lab.discover(), /the second reason/)
       assert.deepEqual(lab.questions, [FAST, OLD])
     }],
-    ['[R5-T8] each question has its own limit', async () => {
+    ['[R5-T8][F5-T8] each question has its own limit', async () => {
       const lab = new CapabilityLab(account)
       lab.fast = REFUSED
       await lab.discover()
@@ -197,20 +197,20 @@ esac`)
       await lab.discover({ client: 'agy' })
       assert.deepEqual(lab.asked.map(({ limit }) => limit), [5000, 5000, 5000])
     }],
-    ['[R5-T9] the limit for the whole question is 25 seconds', () => {
+    ['[R5-T9][F5-T9] the limit for the whole question is 25 seconds', () => {
       assert.equal(new CapabilityLab(account).service.discoveryTimeoutMs, 25_000)
       const together = CAPABILITY_LIMITS_MS.fastQuestion + CAPABILITY_LIMITS_MS.oldQuestion
       assert.equal(together, 20_000)
       assert.ok(together < CAPABILITY_LIMITS_MS.discovery)
     }],
-    ['[R5-T10] the message of a timeout names the limit that was used', async () => {
+    ['[R5-T10][F5-T10] the message of a timeout names the limit that was used', async () => {
       const lab = new CapabilityLab(account)
       lab.program('claude', `echo $$ > '${lab.root}/pid'; exec sleep 60`)
       await assert.rejects(runBoundedCommand(join(lab.root, 'claude'), [], lab.root, { PATH: '/usr/bin:/bin' }, undefined, 1000), /timed out after 1 second$/)
       const pid = Number(readFileSync(join(lab.root, 'pid'), 'utf8'))
       await lab.until(() => isGone(pid))
     }],
-    ['[R5-T11] a cancel ends the question that runs and gives no last list', async () => {
+    ['[R5-T11][F5-T11] a cancel ends the question that runs and gives no last list', async () => {
       for (const during of ['fast', 'old']) {
         const lab = new CapabilityLab(account, [saved])
         lab.program('claude', `echo "$*" >> '${lab.root}/log'
@@ -232,7 +232,7 @@ esac`)
         assert.deepEqual(questions, during === 'fast' ? [FAST] : [FAST, OLD])
       }
     }],
-    ['[R5-T12] the last list of the same agent is given when none comes', async () => {
+    ['[R5-T12][F5-T12] the last list of the same agent is given when none comes', async () => {
       const lab = new CapabilityLab(account, [saved, aRecord('agy', '1.6.3', 300), aRecord('claude', '2.1.269', 100)])
       lab.fast = TIMED_OUT
       const answer = await lab.discover()
@@ -241,14 +241,14 @@ esac`)
       lab.fast = new Error('\nfirst\nsecond')
       assert.equal((await lab.discover()).lastKnown?.why, 'first')
     }],
-    ['[R5-T13] all other fields of such an answer describe the present program', async () => {
+    ['[R5-T13][F5-T13] all other fields of such an answer describe the present program', async () => {
       const lab = new CapabilityLab(account, [saved])
       lab.fast = TIMED_OUT
       const { version, executablePath, contextGeneration, status, capabilityRef } = await lab.discover()
       assert.deepEqual([version, executablePath, contextGeneration, status], ['2.1.358', join(lab.root, 'claude'), 'now', 'available'])
       assert.notEqual(capabilityRef, saved.capabilityRef)
     }],
-    ['[R5-T14] the last list is not written to the cache as a new one', async () => {
+    ['[R5-T14][F5-T14] the last list is not written to the cache as a new one', async () => {
       const lab = new CapabilityLab(account, [saved])
       const before = readFileSync(lab.cacheFile, 'utf8')
       lab.fast = TIMED_OUT
@@ -259,7 +259,7 @@ esac`)
       assert.deepEqual([ids(next), next.lastKnown], [['opus'], undefined])
       assert.equal(lab.questions.length, 2)
     }],
-    ['[R5-T15] a refresh that fails gives the saved list with its reason', async () => {
+    ['[R5-T15][F5-T15] a refresh that fails gives the saved list with its reason', async () => {
       const lab = new CapabilityLab(account)
       await lab.discover()
       lab.fast = TIMED_OUT
@@ -268,12 +268,12 @@ esac`)
       assert.equal(again.lastKnown?.version, '2.1.358')
       assert.equal((await lab.discover()).lastKnown, undefined)
     }],
-    ['[R5-T16] without a record of the same agent the error is given', async () => {
+    ['[R5-T16][F5-T16] without a record of the same agent the error is given', async () => {
       const lab = new CapabilityLab(account, [aRecord('agy', '1.6.3', 300)])
       lab.fast = TIMED_OUT
       await assert.rejects(lab.discover(), /timed out/)
     }],
-    ['[R5-T17] without a path or a version there is no last list', async () => {
+    ['[R5-T17][F5-T17] without a path or a version there is no last list', async () => {
       const lab = new CapabilityLab(account, [saved])
       const empty = join(lab.root, 'empty')
       mkdirSync(empty)
@@ -282,19 +282,19 @@ esac`)
       lab.version = 'no number'
       await assert.rejects(lab.discover(), /exact semantic version/)
     }],
-    ['[R5-T18] a damaged cache file counts as empty', async () => {
+    ['[R5-T18][F5-T18] a damaged cache file counts as empty', async () => {
       const lab = new CapabilityLab(account, '{ broken')
       lab.fast = TIMED_OUT
       await assert.rejects(lab.discover(), /timed out after 5 seconds/)
     }],
-    ['[R5-T19] every caller of one question gets the last list', async () => {
+    ['[R5-T19][F5-T19] every caller of one question gets the last list', async () => {
       const lab = new CapabilityLab(account, [saved])
       lab.fast = () => new Promise((_resolve, reject) => setTimeout(() => reject(TIMED_OUT), 50))
       const both = await Promise.all([lab.discover(), lab.discover()])
       assert.deepEqual(both.map(({ lastKnown }) => lastKnown?.version), ['2.1.278', '2.1.278'])
       assert.equal(lab.questions.length, 1)
     }],
-    ['[R5-T20] the cancel of one caller does not take the last list from another', async () => {
+    ['[R5-T20][F5-T20] the cancel of one caller does not take the last list from another', async () => {
       const lab = new CapabilityLab(account, [saved])
       let fail = (): void => {}
       lab.fast = () => new Promise((_resolve, reject) => { fail = () => reject(TIMED_OUT) })
@@ -310,7 +310,7 @@ esac`)
       assert.equal((await second).lastKnown?.version, '2.1.278')
       assert.equal(lab.questions.length, 1)
     }],
-    ['[R5-T21] the last list is there for the other agents too, whose questions stay as they are', async () => {
+    ['[R5-T21][F5-T21] the last list is there for the other agents too, whose questions stay as they are', async () => {
       const lab = new CapabilityLab(account, [aRecord('agy', '1.6.3', 300)])
       lab.version = '1.6.4'
       lab.agyModels = REFUSED
@@ -319,7 +319,7 @@ esac`)
       assert.deepEqual(lab.questions, ['models'])
       assert.equal(lab.asked.some(({ argv }) => argv.includes('--bare')), false)
     }],
-    ['[R5-T22] looking for the latest record does not change which one is dropped', async () => {
+    ['[R5-T22][F5-T22] looking for the latest record does not change which one is dropped', async () => {
       const others = Array.from({ length: 15 }, (_each, index) => aRecord('claude', `2.0.${index}`, index))
       const lab = new CapabilityLab(account, [saved, ...others])
       const cache = new CapabilityCache(lab.cacheFile)
@@ -328,7 +328,7 @@ esac`)
       const { records } = JSON.parse(readFileSync(lab.cacheFile, 'utf8')) as { records: AgentCapabilityRecord[] }
       assert.deepEqual(records.map(({ version }) => version), [...others.map(({ version }) => version), '2.1.358'])
     }],
-    ['[R5-T23] a start with a choice from the last list is accepted', async () => {
+    ['[R5-T23][F5-T23] a start with a choice from the last list is accepted', async () => {
       const lab = new CapabilityLab(account, [{ ...saved, models: [{ id: 'opus', label: 'opus', efforts: ['high'] }] }])
       lab.fast = TIMED_OUT
       const { answer, argv, kind } = await started(lab)
@@ -336,23 +336,23 @@ esac`)
       assert.equal(kind, 'created')
       assert.deepEqual(argv, ['--model', 'opus', '--effort', 'high'])
     }],
-    ['[R5-T24] the start of a bot never has the arguments of the question', async () => {
+    ['[R5-T24][F5-T24] the start of a bot never has the arguments of the question', async () => {
       const lab = new CapabilityLab(account)
       const { argv, kind } = await started(lab)
       assert.equal(kind, 'created')
       assert.deepEqual(lab.questions, [FAST])
       assert.deepEqual(argv, ['--model', 'opus', '--effort', 'high'])
     }],
-    ['[R5-T25] the window says that it shows an older list', () => {
+    ['[R5-T25][F5-T25] the window says that it shows an older list', () => {
       assert.deepEqual(capabilityWords('claude', { lastKnown: { version: '2.1.278', why: 'it timed out' } }), {
         line: 'Claude Code did not say which models it has. This is the list of version 2.1.278.', why: 'it timed out', button: 'Try again'
       })
     }],
-    ['[R5-T26] the button of the window follows what came', () => {
+    ['[R5-T26][F5-T26] the button of the window follows what came', () => {
       assert.deepEqual(capabilityWords('claude', {}), { button: 'Refresh capabilities' })
       assert.deepEqual(capabilityWords('claude', undefined, 'claude executable is unavailable'), { line: 'claude executable is unavailable', button: 'Try again' })
     }],
-    ['[R5-T27] only a factory bot gets the line about the factory\'s settings', () => {
+    ['[R5-T27][F5-T27] only a factory bot gets the line about the factory\'s settings', () => {
       const kinds: NonShellAgentType[] = ['planner', 'knowledge', 'factory', 'review']
       assert.deepEqual(kinds.map(factorySettingsNote), [
         undefined, undefined,
