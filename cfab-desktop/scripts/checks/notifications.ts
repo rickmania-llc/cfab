@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import { NotificationService, type SystemNotification } from '../../src/main/notifications/NotificationService'
+import { SessionStateDetector } from '../../src/main/sessions/stateDetect'
 import { waitNotice } from '../../src/shared/bots/botText'
-import { DEFAULT_SETTINGS, type NotificationNavigatePayload, type NotificationPolicyMode, type SessionInfo, type Settings } from '../../src/shared/ipc'
+import { DEFAULT_SETTINGS, type NotificationNavigatePayload, type NotificationPolicyMode, type SessionInfo, type SessionState, type Settings } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { Lab, settled } from './doubles'
 import { a_link, aBot, SECOND, SID, stamp, T0 } from './fixtures'
@@ -119,6 +120,21 @@ async function aGuessedWait(account: ThrowawayAccount, check: (start: StartLab, 
   })
 }
 
+/** What the app guesses once the output has stopped, and the words it found. */
+async function guessOf(agentType: SessionInfo['agentType'], ...output: string[]): Promise<[SessionState, string | undefined]> {
+  let guess: [SessionState, string | undefined] = ['running', undefined]
+  const detector = new SessionStateDetector({
+    isShell: agentType === 'shell',
+    getThresholds: async () => ({ ...DEFAULT_SETTINGS.waitingDetectionThresholds, idleMs: 0 }),
+    onTransition: (state, meta) => { guess = [state, meta?.promptExcerpt] },
+    pollIntervalMs: 60_000
+  })
+  for (const part of output) detector.recordChunk(Buffer.from(part))
+  await settled()
+  detector.stop()
+  return guess
+}
+
 export function notificationChecks(account: ThrowawayAccount): Definition[] {
   return [
     ['[R14-T1] a bot that begins to wait raises one notification with its name, its work and its question\'s kind', async () => {
@@ -221,6 +237,24 @@ export function notificationChecks(account: ThrowawayAccount): Definition[] {
       await notices.service.botsChanged()
       assert.equal(notices.cleared.length, 1)
       assert.equal(waitNotice({ ...shell, guessedWords: undefined }).body, 'It waits for input.')
+    }],
+    ['a prompt that sets the title of the terminal does not make a shell wait', async () => {
+      const title = '\x1b]0;me@host: ~\x07'
+      const prompt = `\x1b[?2004h${title}\x1b[01;32mme@host\x1b[00m:\x1b[01;34m~\x1b[00m$ `
+      assert.deepEqual(await guessOf('shell', prompt), ['idle', undefined])
+      for (let cut = 1; cut < prompt.length; cut += 1) {
+        assert.deepEqual(await guessOf('shell', prompt.slice(0, cut), prompt.slice(cut)), ['idle', undefined], `cut at ${cut}`)
+      }
+      assert.deepEqual(await guessOf('shell', `\x1b]52;c;${'QUJD'.repeat(400)}`, 'QUJD\x07', '\x1b]9;4;1;50\x07~$ '), ['idle', undefined])
+    }],
+    ['a shell waits after a bell, a message or a question, and its words have no control sequences', async () => {
+      const title = '\x1b]0;me@host: ~\x07'
+      assert.deepEqual(await guessOf('shell', `${title}done\x07`), ['waiting-for-input', 'done'])
+      assert.deepEqual(await guessOf('shell', 'build\n\x1b]9;Approval', ' requested\x07'), ['waiting-for-input', 'build'])
+      assert.deepEqual(await guessOf('shell', `${title}\x1b[?25h\x1b[1mOverwrite? (y/n)\x1b[0m\x1b[?25h `), ['waiting-for-input', 'Overwrite? (y/n)'])
+    }],
+    ['an agent of the app that sets its title and is silent still waits', async () => {
+      assert.equal((await guessOf('planner', '\x1b]0;Approve?\x07'))[0], 'waiting-for-input')
     }],
     ['[R14-T13] one bot is never notified from two sources', () => aGuessedWait(account, async (start, notices) => {
       const pid = start.terminal.pid

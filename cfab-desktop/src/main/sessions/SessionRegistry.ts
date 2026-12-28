@@ -215,6 +215,7 @@ export class SessionRegistry {
 
     // `onTransition` is the one place where `info.state` is written and broadcast, exit included.
     const stateDetector = new SessionStateDetector({
+      isShell: args.agentType === 'shell',
       getThresholds: async () => (await this.deps.getSettings()).waitingDetectionThresholds,
       onTransition: (state, meta) => {
         if (state !== info.state) info.since = Date.now()

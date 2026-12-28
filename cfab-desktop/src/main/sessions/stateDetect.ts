@@ -1,13 +1,23 @@
 // Works from how recently the raw pty output arrived, read before it fans out to views, so a slow view never
 // affects detection.
 
+import { StringDecoder } from 'node:string_decoder'
 import type { SessionState, SessionStateMeta, WaitingDetectionThresholds } from '../../shared/ipc'
 
 /** Small against the default stall threshold, without polling hard. */
 const DEFAULT_POLL_INTERVAL_MS = 150
 const BELL_BYTE = 0x07
 
+/* eslint-disable no-control-regex */
+const CONTROL = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_][^\x1b]*\x1b\\|\x1b[ -/]*[0-~]/g
+const BEGUN = /\x1b(?:\[[0-?]*[ -/]*|\][^\x07\x1b]*\x1b?|[PX^_][^\x1b]*\x1b?|[ -/]*)$/
+/** A message for the user. The same number with a 4 is the progress of a command. */
+const MESSAGE = /^\x1b\]9;(?!4;)/
+/* eslint-enable no-control-regex */
+const KEPT_OF_BEGUN = 64
+
 export interface SessionStateDetectorOptions {
+  isShell?: boolean
   /** Read on every tick, so a settings change applies to running sessions. */
   getThresholds: () => Promise<WaitingDetectionThresholds>
   onTransition: (state: SessionState, meta?: SessionStateMeta) => void
@@ -40,6 +50,26 @@ export function stripAnsi(line: string): string {
   return line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
 }
 
+/** The output of a shell in plain words. The bell byte also ends a title, which most prompts set: that calls nobody. */
+class ShellOutput {
+  private readonly decoder = new StringDecoder('utf8')
+  private begun = ''
+
+  read(chunk: Buffer): { text: string; isCall: boolean } {
+    const all = this.begun + this.decoder.write(chunk)
+    const end = BEGUN.exec(all)?.index ?? all.length
+    const begun = all.slice(end)
+    // How it begins is enough to know it by: a picture or a copied text can be long.
+    this.begun = begun.length > KEPT_OF_BEGUN ? begun.slice(0, KEPT_OF_BEGUN) + (begun.endsWith('\x1b') ? '\x1b' : '') : begun
+    let isCall = false
+    const words = all.slice(0, end).replace(CONTROL, (sequence) => {
+      isCall ||= MESSAGE.test(sequence)
+      return ''
+    })
+    return { text: words.replaceAll('\x07', ''), isCall: isCall || words.includes('\x07') }
+  }
+}
+
 /** Polls on a timer, because waiting and idle are defined by the absence of output. */
 export class SessionStateDetector {
   private readonly getThresholds: () => Promise<WaitingDetectionThresholds>
@@ -54,10 +84,13 @@ export class SessionStateDetector {
   /** The last non-empty line, so a trailing blank line or cursor reset never hides the prompt. */
   private lastNonEmptyLine = ''
   private timer: ReturnType<typeof setInterval> | null
+  /** Null for an agent: one that sets its title and is silent has mostly stopped for the user. */
+  private readonly shell: ShellOutput | null
 
   constructor(options: SessionStateDetectorOptions) {
     this.getThresholds = options.getThresholds
     this.onTransition = options.onTransition
+    this.shell = options.isShell ? new ShellOutput() : null
     const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
     this.timer = setInterval(() => {
       void this.reevaluate()
@@ -68,9 +101,9 @@ export class SessionStateDetector {
   recordChunk(chunk: Buffer): void {
     if (this.state === 'exited') return
     this.lastOutputAt = Date.now()
-    this.bellPending = chunk.includes(BELL_BYTE)
+    const { text, isCall } = this.shell?.read(chunk) ?? { text: chunk.toString('utf8'), isCall: chunk.includes(BELL_BYTE) }
+    this.bellPending = isCall
 
-    const text = chunk.toString('utf8')
     for (const rawLine of text.split(/\r?\n/)) {
       const stripped = stripAnsi(rawLine).trim()
       if (stripped.length > 0) this.lastNonEmptyLine = stripped
