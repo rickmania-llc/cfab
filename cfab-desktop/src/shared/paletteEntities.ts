@@ -39,11 +39,16 @@ export function planningEntities(epics: readonly Epic[], query: string): Palette
   ])
 }
 
+const MOST_KNOWLEDGE_ROWS = 20
+
+/** Asked of the index: its short planning rows rank high, and the default number could hold nothing else. */
+export const KNOWLEDGE_QUERY_LIMIT = 200
+
 /** The index names a document by its path below `knowledge/`. Its planning rows are left to `planningEntities`. */
 export function knowledgeEntities(results: readonly QueryResultItem[]): PaletteEntity[] {
   return results.flatMap((item): PaletteEntity[] => {
     const ref = item.entity_type ? null : resolveEntityRef(`${KNOWLEDGE_DIRNAME}/${item.path}`)
     if (!ref) return []
     return [{ id: `entity:${item.path}`, label: item.title, breadcrumb: [item.project_id, item.doc_type].filter(Boolean).join(' › '), ref }]
-  })
+  }).slice(0, MOST_KNOWLEDGE_ROWS)
 }

@@ -41,6 +41,13 @@ export function paletteChecks(): Definition[] {
     ['planning rows of the index are not offered, since they can name what is gone', () => {
       const row = indexed('planning/store-ops/features/gone/feature.json', { entity_type: 'feature', doc_type: 'planning' })
       assert.deepEqual(knowledgeEntities([row]), [])
+    }],
+    ['planning rows that rank first take no place from the knowledge documents, which are at most 20', () => {
+      const planning = Array.from({ length: 25 }, (_, n) => indexed(`planning/e/features/f${n}/feature.json`, { entity_type: 'feature' }))
+      const documents = Array.from({ length: 30 }, (_, n) => indexed(`projects/shop/systems/s${n}.md`))
+      const rows = knowledgeEntities([...planning, ...documents])
+      assert.equal(rows.length, 20)
+      assert.equal(rows[0].id, 'entity:projects/shop/systems/s0.md')
     }]
   ]
 }

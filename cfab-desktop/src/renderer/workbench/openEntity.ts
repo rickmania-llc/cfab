@@ -134,7 +134,8 @@ export function openEntity(ref: EntityRef): void {
       return
     }
     case 'code-map-node': {
-      const navigate: Partial<CodeMapViewerPanelParams> = { selectedPath: ref.ref.path || 'code-map' }
+      // A ref's path starts below `code-map/`; the viewer's tree and documents start at it.
+      const navigate: Partial<CodeMapViewerPanelParams> = { selectedPath: ref.ref.path ? `code-map/${ref.ref.path}` : 'code-map' }
       const params: CodeMapViewerPanelParams = { projectId: ref.ref.project, ...navigate }
       openDocument(api, {
         id: `code-map-viewer:${ref.ref.project}`,

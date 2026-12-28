@@ -1,9 +1,10 @@
 // The palette's Entities section: a debounced keyword search of the knowledge, plus planning entities and factory runs,
 // which the index does not keep up to date and which are therefore matched here. A degraded search shows a hint.
 import { useEffect, useMemo, useState } from 'react'
-import { knowledgeEntities, planningEntities, type PaletteEntity } from '../../../shared/paletteEntities'
+import { KNOWLEDGE_QUERY_LIMIT, knowledgeEntities, planningEntities, type PaletteEntity } from '../../../shared/paletteEntities'
 import type { EntityRef } from '../../../shared/entity'
 import type { Epic } from '../../../shared/types/planning'
+import type { FactoryRunSummary } from '../../../shared/types/factory'
 import { getRuns } from '../../factory/factoryApi'
 import { getEpic, getEpics } from '../../planning/planningStore'
 import { PaletteRowView, type PaletteRow } from '../CommandPalette'
@@ -17,6 +18,12 @@ async function readEpics(): Promise<Epic[]> {
   return read.filter((epic) => epic !== null)
 }
 
+interface SearchAnswer {
+  query: string
+  entities: readonly PaletteEntity[]
+  hint: string | null
+}
+
 export interface EntitiesGroupProps {
   query: string
   activeRowId: string | null
@@ -25,96 +32,79 @@ export interface EntitiesGroupProps {
 }
 
 export function EntitiesGroup({ query, activeRowId, onRowsChange, onOpenEntity }: EntitiesGroupProps) {
-  const [searchRows, setSearchRows] = useState<PaletteRow[]>([])
-  const [planningRows, setPlanningRows] = useState<PaletteRow[]>([])
-  const [runRows, setRunRows] = useState<PaletteRow[]>([])
-  const [hint, setHint] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
+  const trimmed = query.trim()
+  const [epics, setEpics] = useState<readonly Epic[] | null>(null)
+  const [runs, setRuns] = useState<readonly FactoryRunSummary[]>([])
+  const [answer, setAnswer] = useState<SearchAnswer | null>(null)
+
+  // Read once for as long as something is typed, and matched below, so that these rows never lag behind the text.
+  useEffect(() => {
+    let cancelled = false
+    void readEpics()
+      .catch(() => [])
+      .then((read) => {
+        if (!cancelled) setEpics(read)
+      })
+    void getRuns()
+      .then((read) => {
+        if (!cancelled) setRuns(read.runs)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
-    const trimmed = query.trim()
-    if (!trimmed) {
-      // Reset when the query is cleared.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSearchRows([])
-      setPlanningRows([])
-      setRunRows([])
-      setHint(null)
-      setIsLoading(false)
-      return
-    }
+    if (!trimmed) return
     let cancelled = false
-    setIsLoading(true)
+    const answerWith = (entities: PaletteEntity[], hint: string | null): void => {
+      if (!cancelled) setAnswer({ query: trimmed, entities, hint })
+    }
     const timer = window.setTimeout(() => {
-      const needle = trimmed.toLowerCase()
-      const toRow = ({ id, label, breadcrumb, ref }: PaletteEntity): PaletteRow => ({
-        id, label, breadcrumb, onActivate: () => onOpenEntity(ref, label)
-      })
-
-      void readEpics()
-        .then((epics) => {
-          if (!cancelled) setPlanningRows(planningEntities(epics, trimmed).map(toRow))
-        })
-        .catch(() => {
-          if (!cancelled) setPlanningRows([])
-        })
-
-      void getRuns()
-        .then(({ runs }) => {
-          if (cancelled) return
-          const matches = runs.filter(
-            (run) => run.run_id.toLowerCase().includes(needle) || run.project_name.toLowerCase().includes(needle)
-          )
-          setRunRows(
-            matches.map((run) => ({
-              id: `run:${run.run_id}`,
-              label: run.run_id,
-              breadcrumb: `${run.project_name} › ${run.status}`,
-              onActivate: () => onOpenEntity({ entityType: 'run', ref: { run: run.run_id } }, run.run_id)
-            }))
-          )
-        })
-        .catch(() => {
-          if (!cancelled) setRunRows([])
-        })
-
       // Without `allowDeepSearch` the query always runs in keyword mode. Keep it so: the other modes are too slow
       // for typeahead.
       void window.cfab.cli
-        .query(trimmed, { mode: 'keyword' })
+        .query(trimmed, { mode: 'keyword', limit: KNOWLEDGE_QUERY_LIMIT })
         .then((result) => {
-          if (cancelled) return
-          setIsLoading(false)
-          if (result.degraded) {
-            setHint(result.degraded_reason ?? 'Entity index unavailable')
-            setSearchRows([])
-            return
-          }
-          setHint(null)
-          setSearchRows(knowledgeEntities(result.results).map(toRow))
+          if (result.degraded) answerWith([], result.degraded_reason ?? 'Entity index unavailable')
+          else answerWith(knowledgeEntities(result.results), null)
         })
-        .catch(() => {
-          if (cancelled) return
-          setIsLoading(false)
-          setHint('Search unavailable')
-          setSearchRows([])
-        })
+        .catch(() => answerWith([], 'Search unavailable'))
     }, DEBOUNCE_MS)
     return () => {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [query, onOpenEntity])
+  }, [trimmed])
+
+  // An answer to an earlier text is not shown: Enter would open what no longer matches.
+  const current = answer?.query === trimmed ? answer : null
+  const hint = current?.hint ?? null
+  const isLoading = current === null || epics === null
 
   // Memoized: a new array on every render would make `onRowsChange` loop without end.
-  const rows = useMemo(() => [...planningRows, ...runRows, ...searchRows], [planningRows, runRows, searchRows])
+  const rows = useMemo((): PaletteRow[] => {
+    const needle = trimmed.toLowerCase()
+    const runEntities = runs
+      .filter((run) => run.run_id.toLowerCase().includes(needle) || run.project_name.toLowerCase().includes(needle))
+      .map((run): PaletteEntity => ({
+        id: `run:${run.run_id}`,
+        label: run.run_id,
+        breadcrumb: `${run.project_name} › ${run.status}`,
+        ref: { entityType: 'run', ref: { run: run.run_id } }
+      }))
+    return [...planningEntities(epics ?? [], trimmed), ...(trimmed ? runEntities : []), ...(current?.entities ?? [])].map(
+      ({ id, label, breadcrumb, ref }) => ({ id, label, breadcrumb, onActivate: () => onOpenEntity(ref, label) })
+    )
+  }, [epics, runs, current, trimmed, onOpenEntity])
 
   useEffect(() => {
     onRowsChange(rows)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows])
 
-  if (!query.trim()) return null
+  if (!trimmed) return null
 
   return (
     <div className="cfab-palette-group">
