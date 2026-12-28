@@ -279,6 +279,15 @@ def test_a_setting_is_switched_off(on, off, left):
     assert line == (f"\x1b[{left}mx\x1b[m" if left else "x").encode()
 
 
+@pytest.mark.parametrize("params", ["1;?2", "1>", "0?", "3=", "1;<", "38;5;?", "38:?", "1:?", "1;" + "9" * 20 + "?"])
+def test_a_malformed_setting_is_passed_over(params):
+    page = Followed(10, 1, f"\x1b[31m\x1b[{params}mx\r\n")
+    assert page.page.lines() == [b"\x1b[31mx\x1b[m"]
+    assert page.resize(10, 2).rows == ["x", ""]
+    page.feed("\x1b[32my")
+    assert page.rows == ["x", "y"]
+
+
 def test_fixes_R1_T32_the_ground_colour_of_erased_cells():
     drawn = Drawn(10, 2, Followed(10, 1, "\x1b[44mab\x1b[K\x1b[m\r\n").page.lines()[0])
     assert len(drawn.cells) == 10 and {style for _char, style, _link in drawn.cells} == {"\x1b[44m"}

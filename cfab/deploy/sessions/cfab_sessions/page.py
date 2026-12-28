@@ -442,8 +442,10 @@ class Page:
         if private or between or self.second:
             return
         if final == b"m":
-            self._now = _settings(self._now, params.decode("ascii", "replace"))
-            self._restyle()
+            # Any other byte would end the helper, or stand in a finished line as text.
+            if not params.strip(b"0123456789;:"):
+                self._now = _settings(self._now, params.decode("ascii"))
+                self._restyle()
             return
         numbers = [0 if not part else int(part) if part.isdigit() and len(part) <= LONGEST_NUMBER else None
                    for part in params.split(b";")]
