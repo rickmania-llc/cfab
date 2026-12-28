@@ -93,6 +93,37 @@ export function fallbackChecks(account: ThrowawayAccount): Definition[] {
       assert.deepEqual([bot.name, bot.job, bot.link?.feature], ['factory: cart-sync', 'factory', 'cart-sync'])
       assert.deepEqual(bot.attachment, { type: 'feature', ref: 'store-ops/cart-sync' })
     })],
+    ['the run of a factory bot that the app holds is found through its record', async () => {
+      const run = { id: 'r1', paused: false, done: 4, total: 9, steps: [] }
+      const active = { run: { run_id: 'r1', phase: 'execute', testing_pause: null, requirements_completed: 4, requirements_total: 9 } }
+      const asked: string[] = []
+      const runs = {
+        shownOf: async ({ id }: { id: string }) => (id === SID ? run : undefined),
+        activeOf: async ({ id }: { id: string }) => { asked.push(id); return [active] }
+      } as unknown as NonNullable<StartOptions['lab']>['runs']
+      await withStarts(account, { ...OFF, lab: { runs } }, async (start) => {
+        const { id } = await fallbackPlanner(start)
+        registers(start, 700, 1000)
+        const bot = await only(start)
+        assert.deepEqual([bot.id, bot.hold, bot.run], [id, 'app', run])
+        assert.deepEqual((await start.lab.directory.endFacts([id]))[0].runs.map((each) => each.id), ['r1'])
+        assert.deepEqual(asked, [SID])
+      })
+    }],
+    ['a restart repeats the job it was started with, whatever the record says by now', () => withStarts(account, OFF, async (start) => {
+      const { id } = await fallbackPlanner(start)
+      registers(start, 700, 1000)
+      assert.equal((await only(start)).job, 'factory')
+      start.terminals[0].end(0)
+      const { context } = await start.coordinator.prepare(1, { flowId: 'again', source: { kind: 'restart', sessionId: id } })
+      assert.deepEqual([context.agentType, context.attachment], ['planner', STOCK_ALERTS])
+    })],
+    ['a start answers its launcher with what the view that will show it can do', () => withStarts(account, {}, async (start) => {
+      const background = '\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\'
+      await start.start({ view: { facts: { background } } })
+      start.terminal.say('\x1b]11;?\x1b\\')
+      assert.deepEqual(start.terminal.written, [background])
+    })],
     ['[R12-T7] an agent of the app is never shown as not connected', () => withStarts(account, OFF, async (start) => {
       await fallbackPlanner(start)
       registers(start, 700, 1000)

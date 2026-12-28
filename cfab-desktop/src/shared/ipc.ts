@@ -439,6 +439,8 @@ export interface SessionInfo {
   link?: BotLink
   /** How many windows outside this app show it. */
   openElsewhere: number
+  /** A view of this app that takes typing shows it. Only for a session that a helper holds. */
+  openHere?: boolean
   /** Never changes for a bot: its place in the strip. */
   place: number
   /** The IDs of other running bots with the same conversation. */
@@ -573,9 +575,9 @@ export interface SessionsApi {
   write(id: string, data: string): Promise<void>
   /**
    * Takes `(cols, rows)`; swapped values silently transpose the terminal. Interactive views only. To a helper this is
-   * an offer: `session:view` says what size the session has.
+   * an offer: `session:view` says what size the session has. `key` says which view of the window it is of.
    */
-  resize(id: string, cols: number, rows: number, px?: PixelSize): Promise<void>
+  resize(id: string, cols: number, rows: number, px?: PixelSize, key?: string): Promise<void>
   /** A helper is asked for output only while the view can be seen; main joins and leaves by itself. */
   show(id: string, key: string, seen: ViewSeen): Promise<void>
   /** The terminal of the view has gained or lost the focus. */
@@ -588,8 +590,8 @@ export interface SessionsApi {
   endFacts(ids: string[]): Promise<EndFacts[]>
   /** Ends sessions, whoever holds them; `session:removed` follows for each that is gone. */
   end(ids: string[]): Promise<EndResult[]>
-  /** Starts ended bots again; `view` is the likely size of the view that will show one. */
-  reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]>
+  /** Starts ended bots again; `view` is the likely view that will show one. */
+  reopen(ids: string[], view?: SessionViewArgs): Promise<ReopenResult[]>
   /** Null takes the name given in CFAB away. Answers with nothing or the reason. */
   rename(id: string, name: string | null): Promise<string | null>
   /** Takes unexpected ends out of what needs the user, for good. */
@@ -893,6 +895,8 @@ export interface AppearanceBridge {
 }
 
 export interface CfabBridge {
+  /** The home folder, for paths as a person writes them. */
+  home: string
   settings: SettingsApi
   appearance: AppearanceBridge
   agentLaunch: AgentLaunchApi

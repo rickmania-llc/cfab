@@ -208,6 +208,20 @@ export function notificationChecks(account: ThrowawayAccount): Definition[] {
     ['[R14-T12] a bot the app holds is notified from the app\'s guess, with the words it found', () => aGuessedWait(account, async (_, notices) => {
       assert.deepEqual(notices.shown.map(({ body }) => body), ['Proceed? (y/n)'])
     })],
+    ['a shell of the app that waits for an answer is notified once, with its own words', async () => {
+      const shell = aBot({ id: 'shell-1', name: 'storefront', agentType: 'shell', job: null, hold: 'app', state: 'running', look: 'working' })
+      let now: SessionInfo = shell
+      const notices = new Notices(async () => [now])
+      await notices.service.botsChanged()
+      now = { ...shell, state: 'waiting-for-input', since: T0 + SECOND, look: 'waiting', guessedWords: 'Overwrite? (y/n)' }
+      await notices.service.botsChanged()
+      await notices.service.botsChanged()
+      assert.deepEqual(notices.shown.map(({ title, body }) => [title, body]), [['storefront needs you', 'Overwrite? (y/n)']])
+      now = shell
+      await notices.service.botsChanged()
+      assert.equal(notices.cleared.length, 1)
+      assert.equal(waitNotice({ ...shell, guessedWords: undefined }).body, 'It waits for input.')
+    }],
     ['[R14-T13] one bot is never notified from two sources', () => aGuessedWait(account, async (start, notices) => {
       const pid = start.terminal.pid
       start.lab.write(SID, {

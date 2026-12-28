@@ -50,6 +50,9 @@ export function stripChecks(account: ThrowawayAccount): Definition[] {
         at('s', 11, { look: 'stopped', need: 'stopped-unexpectedly' }), at('e', 12, { look: 'ended', state: 'exited' })
       ]), ['w', 'r', 'n', 's'])
     }],
+    ['an agent of the app that ended stays in the strip, where it can be restarted or closed', () => {
+      assert.deepEqual(ids([at('held', 8, { look: 'ended', state: 'exited' }), at('own', 9, { look: 'ended', state: 'exited', hold: 'app' })]), ['own'])
+    }],
     ['[R21-T5] a bot that is dismissed leaves the strip, and one that is reopened stays', () => withStarts(account, {}, async (start) => {
       const { lab } = start
       for (const id of IDS.slice(0, 2)) lab.write(id, crashed(HOUR))
@@ -65,6 +68,9 @@ export function stripChecks(account: ThrowawayAccount): Definition[] {
     ['[R21-T6] each button names its bot and its look', () => {
       const label = stripLabel(aBot({ name: 'Cart bot', look: 'waiting', need: 'permission' }))
       assert.ok(label.includes('Cart bot') && label.includes('waiting for you'), label)
+    }],
+    ['the label of a button with a face says the job of a bot with a name of its own', () => {
+      assert.equal(stripLabel(aBot({ name: 'Cart bot', job: 'factory', look: 'waiting', need: 'permission' })), 'Cart bot, Factory bot, waiting for you: permission')
     }]
   ]
 }

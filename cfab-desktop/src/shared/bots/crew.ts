@@ -114,8 +114,8 @@ export function hasAnswer(bot: Pick<SessionInfo, 'need' | 'look'>): boolean {
   return bot.need !== null && botRule(bot).isOpenable
 }
 
-/** Every bot at the place it got when it first registered, whatever it does now, and then the shells. */
+/** Every bot at its first place, then the shells. An ended one of the app stays: only here can it be restarted or closed. */
 export function strip(sessions: readonly SessionInfo[]): SessionInfo[] {
-  return sessions.filter((session) => !isBot(session) || session.look !== 'ended')
+  return sessions.filter((session) => !isBot(session) || session.look !== 'ended' || session.hold === 'app')
     .sort((one, other) => Number(!isBot(one)) - Number(!isBot(other)) || byPlace(one, other))
 }

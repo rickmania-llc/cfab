@@ -343,8 +343,8 @@ export function faceLabel(job: BotJob | null, look: BotLook, need: BotNeed | nul
 }
 
 /** What a screen reader says for a button that opens a bot. */
-export function stripLabel({ name, look }: Pick<SessionInfo, 'name' | 'look'>): string {
-  return `${name}, ${lookWords(look)}`
+export function stripLabel({ name, job, look, need }: Pick<SessionInfo, 'name' | 'job' | 'look' | 'need'>): string {
+  return `${name}, ${faceLabel(job, look, need)}`
 }
 
 /** The words of `cfab sessions`, so that the two can be compared. */
@@ -383,10 +383,10 @@ export function canRest(need: BotNeed | null): boolean {
   return need === 'stopped-turn' || need === 'quiet'
 }
 
-type Timed = Pick<SessionInfo, 'since' | 'openElsewhere' | 'hold' | 'client'>
+type Timed = Pick<SessionInfo, 'since' | 'openElsewhere' | 'openHere' | 'hold' | 'client'>
 
 export function whereText(bot: Omit<Timed, 'since'>): string {
-  return whereHeld(bot) || openWhere(bot.openElsewhere)
+  return whereHeld(bot) || openWhere(bot.openElsewhere, bot.openHere)
 }
 
 export function workingLine(bot: Timed, now: number): string {
@@ -458,8 +458,8 @@ const QUESTION_WORDS: Partial<Record<BotNeed, string>> = {
 }
 
 /** A notification can be read by whoever looks at the screen, so of a held bot it has only the kind of its question. */
-export function waitNotice(bot: Pick<SessionInfo, 'name' | 'need' | 'link' | 'hold' | 'guessedWords'>): { title: string; body: string } {
-  const kind = (bot.need && QUESTION_WORDS[bot.need]) ?? ''
+export function waitNotice(bot: Pick<SessionInfo, 'name' | 'agentType' | 'need' | 'link' | 'hold' | 'guessedWords'>): { title: string; body: string } {
+  const kind = bot.agentType === 'shell' ? 'It waits for input.' : ((bot.need && QUESTION_WORDS[bot.need]) ?? '')
   const body = tileGuess(bot) ?? (bot.link ? `${titleOfLink(bot.link)}. ${kind}` : kind)
   return { title: `${bot.name} needs you`, body }
 }

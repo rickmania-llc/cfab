@@ -33,6 +33,7 @@ import type { HeldLauncher } from './held/HeldLauncher'
 import type { RunningTerminal } from './held/HiddenTerminal'
 import { CHANGED_EVERY_MS, NAME_WAIT_MS } from './held/limits'
 import { homeOf, type Account } from './held/places'
+import { isSize } from './held/wire'
 import { botOfRecord, isNotEnded, isRecordOfProcess, statusFactsOf, textOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
 import type { ProcessIdentity, Processes } from './held/processes'
 import type { RecordStore, StoredRecord } from './held/RecordStore'
@@ -63,8 +64,8 @@ export interface CreateAgentSessionArgs {
   argv: string[]
   launchMetadata: AgentLaunchMetadata
   beforeSpawn?: () => Promise<void>
-  /** The likely size of the view that will show it. */
-  view?: TerminalSize
+  /** The likely view that will show it. */
+  view?: TerminalSize | SessionViewArgs
   running?: RunningTerminal
   notHeld?: string
   /** The name that the user chose for it. */
@@ -189,6 +190,7 @@ export class BotDirectory {
     this.endings = new EndBots({
       app: deps.app,
       record: (id) => deps.records.get(id),
+      recordOf: (id) => deps.records.get(this.recordIds.get(id) ?? id),
       refresh: () => deps.records.readAll(),
       processes: deps.processes,
       runs: deps.runs,
@@ -196,7 +198,7 @@ export class BotDirectory {
       onEnded: (id) => deps.onEnded?.(id)
     })
     this.settling = new SettlingRunner(() => this.settle(), deps.clock)
-    this.names = new FolderWatch(deps.namesFolder, deps.watch, {
+    this.names = new FolderWatch(deps.namesFolder, deps.watch, deps.clock, {
       onName: () => this.settling.ask(),
       onWhole: () => this.settling.ask()
     })
@@ -317,6 +319,8 @@ export class BotDirectory {
   }
 
   async createAgentSession(args: CreateAgentSessionArgs): Promise<SessionInfo> {
+    const { view } = args
+    if (view && 'facts' in view && view.facts) this.deps.views.setFacts(view.facts)
     const start = this.create(args)
     this.starts.add(start)
     try {
@@ -385,7 +389,9 @@ export class BotDirectory {
   }
 
   /** One after the other: after a restart of the computer there can be many. */
-  async reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]> {
+  async reopen(ids: string[], given?: SessionViewArgs): Promise<ReopenResult[]> {
+    const view = given && isSize(given.cols, given.rows) ? given : undefined
+    if (given?.facts) this.deps.views.setFacts(given.facts)
     const results: ReopenResult[] = []
     for (const id of new Set(ids)) results.push(await this.reopenOnce(id, view))
     return results
@@ -477,8 +483,8 @@ export class BotDirectory {
     if (since !== undefined) this.sawStop(id, since)
   }
 
-  resize(id: string, webContents: WebContents, cols: number, rows: number, px?: PixelSize): void {
-    this.deps.views.resize(id, webContents, cols, rows, px)
+  resize(id: string, webContents: WebContents, cols: number, rows: number, px?: PixelSize, key?: string): void {
+    this.deps.views.resize(id, webContents, cols, rows, px, key)
   }
 
   show(id: string, webContents: WebContents, key: string, seen: ViewSeen): void {
@@ -574,7 +580,8 @@ export class BotDirectory {
       }
       const bot = own && this.botOf(own, titles)
       const known = await this.withLink(session)
-      held.push(this.shownOfApp(bot ? withRecord(known, bot) : known, stops))
+      const info = this.shownOfApp(bot ? withRecord(known, bot) : known, stops)
+      held.push(own && info.look !== 'ended' ? { ...info, run: await this.runOf(own, info) } : info)
     }
     const shared = sharedConversations(entries.filter((entry) => entry.live).map((entry) => entry.record))
     const shown: SessionInfo[] = []
@@ -595,6 +602,7 @@ export class BotDirectory {
         ...status,
         run: status.look === 'ended' ? undefined : await this.runOf(record, bot),
         openElsewhere: this.openElsewhere(record, bot),
+        openHere: this.deps.views.isOpenHere(record.id) || undefined,
         sameConversation: (shared.get(record.id) ?? []).map((id) => merged.get(id) ?? id),
         lastActivity: this.activityOf(record),
         ...this.notes.of(record.id)
@@ -676,7 +684,7 @@ export class BotDirectory {
   }
 
   /** Undefined where the run is not known: one that cannot be read costs the bot only its bars. */
-  private async runOf(record: SessionRecordFile, { job }: RecordedBot): Promise<BotRun | undefined> {
+  private async runOf(record: SessionRecordFile, { job }: Pick<SessionInfo, 'job'>): Promise<BotRun | undefined> {
     if (job !== 'factory') return undefined
     const asked = JSON.stringify([record.link, record.conversation])
     const known = this.shownRuns.get(record.id)

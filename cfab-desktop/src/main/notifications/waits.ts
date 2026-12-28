@@ -4,6 +4,11 @@ import type { BotNeed, SessionInfo } from '../../shared/ipc'
 /** A turn that ended is no question, and only Crew shows it. */
 const QUESTIONS: (BotNeed | null)[] = ['permission', 'question', 'auth']
 
+/** A shell needs nobody as a bot does, but a command in it can wait for an answer. */
+function isWaiting({ need, agentType, state }: SessionInfo): boolean {
+  return QUESTIONS.includes(need) || (agentType === 'shell' && state === 'waiting-for-input')
+}
+
 export interface WaitsChange {
   began: SessionInfo[]
   /** The IDs of the sessions whose wait is over. */
@@ -17,7 +22,7 @@ export class Waits {
 
   /** The first list is what was there before the app, and nothing in it is new. */
   next(sessions: readonly SessionInfo[]): WaitsChange {
-    const waiting = sessions.filter(({ need }) => QUESTIONS.includes(need))
+    const waiting = sessions.filter(isWaiting)
     const now = new Map(waiting.map(({ id, since }) => [id, since]))
     const before = this.open
     this.open = now

@@ -9,6 +9,8 @@ import type { SessionRecordFile } from './held/record'
 export interface EndBotsDeps {
   app: { has(id: string): boolean; kill(id: string): Promise<void>; processOf(id: string): number | undefined }
   record: (id: string) => SessionRecordFile | undefined
+  /** The record that names the bot's run; for one that the app holds, what its agent wrote under another ID. */
+  recordOf: (id: string) => SessionRecordFile | undefined
   /** Reads every record again, because the watch may be a moment behind. */
   refresh: () => void
   processes: Processes
@@ -32,7 +34,8 @@ export class EndBots {
       const record = this.deps.record(session.id)
       const agent = record ? record.agent?.pid : this.deps.app.processOf(session.id)
       const { id, name, agentType, hold, look, need, canReopen } = session
-      const runs = record ? await this.deps.runs.activeOf(record) : []
+      const written = this.deps.recordOf(session.id)
+      const runs = written ? await this.deps.runs.activeOf(written) : []
       return {
         id, name, agentType, hold, look, need,
         runs: runs.map(({ run }) => ({

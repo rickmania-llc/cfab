@@ -57,9 +57,10 @@ export class RecordStore {
   constructor(deps: RecordStoreDeps) {
     this.deps = deps
     this.files = deps.files ?? systemFiles
-    this.folder = new FolderWatch(deps.records, deps.watch, {
+    this.folder = new FolderWatch(deps.records, deps.watch, deps.clock, {
       onName: (name) => this.changed(name),
-      onWhole: () => this.readAll()
+      onWhole: () => this.readAll(),
+      onUnwatched: () => this.readAll()
     })
   }
 

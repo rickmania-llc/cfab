@@ -7,8 +7,9 @@ import type { AgentCapabilityService } from '../../src/main/agents/AgentCapabili
 import { AgentLaunchCoordinator } from '../../src/main/sessions/AgentLaunchCoordinator'
 import { madeName } from '../../src/shared/bots/appSessionName'
 import { claudeSessionsFolder } from '../../src/main/sessions/BotDirectory'
-import { FolderWatch, systemWatch } from '../../src/main/sessions/held/folderWatch'
-import { systemFiles } from '../../src/main/sessions/held/RecordStore'
+import { systemClock } from '../../src/main/sessions/held/clock'
+import { FolderWatch, systemWatch, type StartWatch } from '../../src/main/sessions/held/folderWatch'
+import { RecordStore, systemFiles } from '../../src/main/sessions/held/RecordStore'
 import { SettlingRunner } from '../../src/main/sessions/held/settling'
 import { byPlace, countBots } from '../../src/shared/bots/crew'
 import { countsText, unreadableText, workText } from '../../src/shared/bots/botText'
@@ -522,7 +523,7 @@ export function directoryChecks(account: ThrowawayAccount): Definition[] {
       mkdirSync(folder, { recursive: true })
       const names: string[] = []
       let whole = 0
-      const watch = new FolderWatch(folder, systemWatch, { onName: (name) => names.push(name), onWhole: () => { whole += 1 } })
+      const watch = new FolderWatch(folder, systemWatch, systemClock, { onName: (name) => names.push(name), onWhole: () => { whole += 1 } })
       const until = async (what: string, isTrue: () => boolean): Promise<void> => {
         for (let turn = 0; turn < 200 && !isTrue(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 10))
         assert.ok(isTrue(), what)
@@ -542,6 +543,46 @@ export function directoryChecks(account: ThrowawayAccount): Definition[] {
       } finally {
         watch.close()
       }
+    }],
+    ['a folder that cannot be watched is read every few seconds until a watch holds', async () => {
+      const lab = new Lab(account)
+      const said: unknown[][] = []
+      const warn = console.warn
+      const { start } = lab.watch
+      let isFull = true
+      const watch: StartWatch = (folder, onEvent, onError) => {
+        if (isFull) throw Object.assign(new Error('full'), { code: 'ENOSPC' })
+        return start(folder, onEvent, onError)
+      }
+      const store = new RecordStore({
+        records: lab.records, uid: process.getuid?.() ?? 0, processes: lab.processes, clock: lab.clock, watch, onChanged: () => {}, onGone: () => {}
+      })
+      console.warn = (...words) => void said.push(words)
+      try {
+        store.start()
+        lab.put(ONE, lab.live())
+        await lab.clock.advance(5 * SECOND)
+        assert.deepEqual(store.all().map(({ record }) => record.id), [ONE])
+        await lab.clock.advance(20 * SECOND)
+        assert.deepEqual([said.length, String(said[0]).includes('ENOSPC')], [1, true])
+        isFull = false
+        await lab.clock.advance(5 * SECOND)
+        assert.deepEqual(lab.watch.watched(), [lab.records])
+        lab.put(TWO, lab.live())
+        lab.watch.tell(lab.path(TWO))
+        assert.equal(store.all().length, 2)
+      } finally {
+        console.warn = warn
+        store.stop()
+      }
+      isFull = true
+      const waiting = lab.clock.pending()
+      const names = new FolderWatch(lab.records, watch, lab.clock, { onName: () => {}, onWhole: () => {} })
+      console.warn = () => {}
+      names.refresh()
+      console.warn = warn
+      names.close()
+      assert.equal(lab.clock.pending(), waiting)
     }],
     ['a list that cannot be made sends nothing and keeps the app running', async () => {
       let broken = false
