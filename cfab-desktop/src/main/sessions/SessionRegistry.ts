@@ -399,6 +399,11 @@ export class SessionRegistry {
 
   /** In spawn order. A session that exited by itself stays listed until it is removed. */
   async list(): Promise<SessionInfo[]> {
+    return this.present()
+  }
+
+  /** The same without waiting. */
+  present(): SessionInfo[] {
     return Array.from(this.sessions.values()).map((record) => ({
       ...record.info,
       lastActivity: computeLastActivity(record)

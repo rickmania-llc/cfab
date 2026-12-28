@@ -31,7 +31,7 @@ EXECUTABLE=cfab-desktop
 PRODUCT="CFAB Desktop"
 CLI_DIR="$INSTALL_ROOT/resources/cfab-cli"
 MODEL_DIR="$CLI_DIR/_internal/cfab_cli/models/all-MiniLM-L6-v2"
-DEPENDS=(libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libuuid1 libsecret-1-0 libgbm1 'libasound2t64|libasound2' python3)
+DEPENDS=(libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libuuid1 libsecret-1-0 libgbm1 'libasound2t64|libasound2' libglib2.0-bin python3)
 MAX_GLIBC=2.35
 MAX_GLIBCXX=3.4.30
 

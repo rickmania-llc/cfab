@@ -26,6 +26,8 @@ deb:
     - libgbm1
     # Renamed in Ubuntu 24.04; the old name alone could be satisfied there by an unrelated OSS package.
     - libasound2t64 | libasound2
+    # For gdbus, which sends a notification when the desktop's service is slow. Every Ubuntu desktop has it.
+    - libglib2.0-bin
     - python3
   # Written by build-deb.sh: electron-builder's after-install template followed by the setup block.
   afterInstall: build/after-install.sh

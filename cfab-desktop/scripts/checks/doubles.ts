@@ -102,7 +102,7 @@ export function appSessions(sessions: SessionInfo[] = [], over: Partial<AppSessi
     remove: refuse, getScrollback: refuse, attachView: refuse, detachView: refuse, recordAck: refuse, killAll: refuse,
     processOf: () => undefined,
     has: (id) => sessions.some((session) => session.id === id),
-    list: async () => structuredClone(sessions), ...over
+    list: async () => structuredClone(sessions), present: () => structuredClone(sessions), ...over
   }
 }
 

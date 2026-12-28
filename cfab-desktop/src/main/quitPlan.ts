@@ -2,7 +2,7 @@
 // last window, each of which sets off the other.
 import { quitNotice, whatEnds } from '../shared/bots/botText'
 import type { QuitRequestedPayload, SessionInfo } from '../shared/ipc'
-import { QUIT_NOTICE_WAIT_MS, QUIT_QUESTION_COUNTS_MS, QUIT_START_WAIT_MS } from '../shared/sessionLimits'
+import { QUIT_LIST_WAIT_MS, QUIT_QUESTION_COUNTS_MS, QUIT_START_WAIT_MS } from '../shared/sessionLimits'
 import type { Clock } from './sessions/held/clock'
 
 export type QuitPlan = { kind: 'go'; notice: { title: string; body: string } | null } | { kind: 'ask'; question: QuitRequestedPayload }
@@ -18,12 +18,14 @@ export function quitPlan(sessions: readonly SessionInfo[]): QuitPlan {
 export interface QuittingDeps {
   clock: Clock
   sessions: () => Promise<readonly SessionInfo[]>
+  /** What is known at once, for when the list does not come. */
+  lastKnown: () => readonly SessionInfo[]
   /** Resolves when it is known of every start what became of it. */
   startsDecided: () => Promise<void>
   /** Puts the question in the role window that is there; false when there is none. */
   ask: (question: QuitRequestedPayload) => boolean
-  /** Resolves when the system shows it. */
-  notify: (notice: { title: string; body: string }) => Promise<void>
+  /** Only starts the notice, which has to get there without the app. */
+  notify: (notice: { title: string; body: string }) => void
   /** Ends what the app holds. */
   endOwn: () => Promise<void>
   quit: () => void
@@ -70,14 +72,14 @@ export class Quitting {
   /** Whatever fails here, the app must not become one that nobody can close. */
   private async decide(): Promise<void> {
     try {
-      await this.atMost(QUIT_START_WAIT_MS, this.deps.startsDecided())
-      const plan = quitPlan(await this.deps.sessions())
+      await this.atMost(QUIT_START_WAIT_MS, this.deps.startsDecided(), () => undefined)
+      const plan = quitPlan(await this.atMost(QUIT_LIST_WAIT_MS, this.deps.sessions(), this.deps.lastKnown))
       if (plan.kind === 'ask') {
         if (!this.deps.ask(plan.question)) return await this.confirmed()
         this.askedAt = this.deps.clock.now()
         return
       }
-      if (plan.notice) await this.atMost(QUIT_NOTICE_WAIT_MS, this.deps.notify(plan.notice))
+      if (plan.notice) this.tell(plan.notice)
       this.leave()
     } catch (error) {
       console.error('[quit] asking about the sessions failed:', error)
@@ -92,13 +94,26 @@ export class Quitting {
     this.deps.quit()
   }
 
-  private atMost(ms: number, wait: Promise<void>): Promise<void> {
-    return new Promise((resolve) => {
-      const stop = this.deps.clock.after(ms, resolve)
-      void wait.catch(() => {}).then(() => {
-        stop()
-        resolve()
-      })
+  private tell(notice: { title: string; body: string }): void {
+    try {
+      this.deps.notify(notice)
+    } catch (error) {
+      console.error('[quit] the notice could not be started:', error)
+    }
+  }
+
+  /** What *wait* gives, or *instead* when it fails or is late. */
+  private atMost<T>(ms: number, wait: Promise<T>, instead: () => T): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const giveUp = (): void => {
+        try {
+          resolve(instead())
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)))
+        }
+      }
+      const stop = this.deps.clock.after(ms, giveUp)
+      wait.finally(stop).then(resolve, giveUp)
     })
   }
 }

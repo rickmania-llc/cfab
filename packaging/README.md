@@ -16,8 +16,9 @@ Builds the single `.deb` that installs the whole CFAB system on Ubuntu 22.04, 24
 | `/usr/bin/cfab-desktop` | The launcher link (electron-builder's default install script) |
 | `/var/log/cfab-desktop-setup.log` | What the install script's setup did |
 
-The package is named `cfab-desktop` and depends on `python3` (factory bookkeeping runs under it) besides the
-libraries Electron needs. After the default install steps, its install script runs
+The package is named `cfab-desktop` and depends on `python3` (factory bookkeeping runs under it) and
+`libglib2.0-bin` (its `gdbus` sends a notification when the desktop's own service is slow) besides the libraries
+Electron needs. After the default install steps, its install script runs
 `cfab setup` as the account that ran `sudo apt install` (from `SUDO_USER`, or `PKEXEC_UID`),
 with a fixed `PATH` and no profile script of that account. Accounts it cannot reach are set up
 by the app at their first launch. A failed setup never fails the install: it prints one line

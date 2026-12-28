@@ -51,6 +51,7 @@ export interface AppSessions extends AppViews {
   processOf(id: string): number | undefined
   rename(id: string, name: string | null): void
   list(): Promise<SessionInfo[]>
+  present(): SessionInfo[]
   kill(id: string): Promise<void>
   remove(id: string): void
   getScrollback(id: string, webContents?: WebContents): ReplayPiece[]
@@ -180,6 +181,7 @@ export class BotDirectory {
   /** The processes of the agents that the app holds, kept from when they ran: a number can be given again later. */
   private readonly processes = new Map<string, ProcessIdentity>()
   private lastStore = ''
+  private last: { shown: SessionInfo[]; held: SessionInfo[] } = { shown: [], held: [] }
   private lastSent = ''
   private lastSentAt = -Infinity
   private stopCheck: (() => void) | null = null
@@ -298,6 +300,16 @@ export class BotDirectory {
   async list(): Promise<SessionInfo[]> {
     const { shown, held } = await this.all()
     return [...shown, ...held].sort(byPlace)
+  }
+
+  /** For when `list` does not come in time: what the app holds now, and the other bots as they were last listed. */
+  lastKnown(): SessionInfo[] {
+    const now = this.deps.clock.now()
+    const own = this.deps.app.present().map((session) => {
+      const name = this.last.held.find(({ id }) => id === session.id)?.name ?? session.name
+      return { ...session, name, ...botStatus(factsOfApp(session), this.knownOfApp(session), now) }
+    })
+    return [...this.last.shown, ...own]
   }
 
   /** The ended records that `list` leaves out, the latest first. */
@@ -616,6 +628,7 @@ export class BotDirectory {
     }
     this.checkAt(next)
     this.stops = stops
+    this.last = { shown, held }
     this.deps.watchInput?.(heldStops)
     return { shown, held, ended }
   }

@@ -3,12 +3,13 @@ import { quitPlan, Quitting, type QuittingDeps } from '../../src/main/quitPlan'
 import { quitWords } from '../../src/shared/bots/botText'
 import type { QuitRequestedPayload, SessionInfo } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
-import { HandClock, settled, wait } from './doubles'
+import { HandClock, Lab, settled, wait } from './doubles'
 import { aBot, SECOND } from './fixtures'
 import { HandWindow } from './madeUpHelper'
 import type { Definition } from './runner'
 import { withStarts, type StartLab } from './startLab'
 import { openView } from './viewLab'
+import { MadeUpService } from './systemNotices'
 
 const TWO = ['1111111111111111', '2222222222222222']
 const held = (count: number): SessionInfo[] => Array.from({ length: count }, (_, index) => aBot({ id: `held-${index}`, look: index % 2 ? 'working' : 'resting' }))
@@ -44,13 +45,14 @@ class MadeUpApp {
     this.clock = over.clock ?? new HandClock()
     this.quitting = new Quitting({
       sessions: async () => sessions,
+      lastKnown: () => sessions,
       startsDecided: async () => {},
       ask: (question) => {
         const [to] = this.roles
         if (to) this.questions.push({ to, question })
         return to !== undefined
       },
-      notify: async ({ title }) => void this.notices.push(title),
+      notify: ({ title }) => void this.notices.push(title),
       endOwn: async () => void this.ended.push(...sessions.filter(({ hold }) => hold === 'app').map(({ id }) => id)),
       quit: () => this.quit(),
       ...over,
@@ -87,11 +89,19 @@ async function noRejection(check: () => Promise<void>): Promise<void> {
   assert.deepEqual(unhandled, [])
 }
 
+const never = (): Promise<never> => new Promise(() => {})
+/** A list that comes once *clock* has moved so far. */
+const after = (clock: HandClock, ms: number, sessions: SessionInfo[]) => (): Promise<SessionInfo[]> =>
+  new Promise((resolve) => clock.after(ms, () => resolve(sessions)))
+/** What was asked: the names of what ends, and how many stay. */
+const named = ({ questions }: MadeUpApp): unknown[] => questions.map(({ question }) => [...question.ending.map(({ name }) => name), question.staying])
+
 /** The real way of starting bots, and an app that quits over it. */
 function quittingOver(start: StartLab): MadeUpApp {
   return new MadeUpApp([], {
     clock: start.lab.clock,
     sessions: () => start.lab.directory.list(),
+    lastKnown: () => start.lab.directory.lastKnown(),
     startsDecided: () => start.lab.directory.startsDecided(),
     endOwn: () => start.lab.directory.killAll()
   })
@@ -200,14 +210,98 @@ export function quittingChecks(account: ThrowawayAccount): Definition[] {
       await settled()
       assert.deepEqual([app.notices, app.isGone], [['CFAB is closed. 2 bots keep running.'], true])
     }],
-    ['[R9-T14] a notice that never appears holds the app for at most one second', async () => {
-      const app = new MadeUpApp(held(2), { notify: () => new Promise(() => {}) })
+    ['[R2-T26] the app goes without waiting for its notice', async () => {
+      const service = new MadeUpService(null)
+      const app = new MadeUpApp(held(2), { clock: service.clock, notify: ({ title, body }) => service.notices.showDetached(title, body) })
       const askedAt = app.clock.now()
       app.quit()
-      await app.clock.advance(SECOND - 1)
+      await settled()
+      assert.deepEqual([app.isGone, app.goneAt, service.of('Notify').length], [true, askedAt, 1])
+    }],
+    ['[R2-T27] a notice that cannot be started does not keep the app open', () => noRejection(async () => {
+      const service = new MadeUpService(null)
+      service.refuses = 'throws'
+      const notices = [({ title, body }: { title: string; body: string }) => service.notices.showDetached(title, body), () => { throw new Error('It did not start') }]
+      for (const notify of notices) {
+        const app = new MadeUpApp(held(2), { notify })
+        app.quit()
+        await settled()
+        assert.equal(app.isGone, true)
+      }
+    })],
+    ['[R2-T28] a list that comes in time is used', async () => {
+      let known = 0
+      const clock = new HandClock()
+      const app = new MadeUpApp([], { clock, sessions: after(clock, 900, [shell, ...held(2)]), lastKnown: () => { known += 1; return [] } })
+      app.quit()
+      await clock.advance(5 * SECOND)
+      assert.deepEqual([named(app), known], [[['storefront', 2]], 0])
+    }],
+    ['[R2-T29] a list that is late is replaced by what is known after one second', async () => {
+      const clock = new HandClock()
+      const app = new MadeUpApp([], { clock, sessions: after(clock, 3000, []), lastKnown: () => [shell, ...held(2)] })
+      app.quit()
+      await clock.advance(999)
+      assert.deepEqual([named(app), app.isGone], [[], false])
+      await clock.advance(1)
+      assert.deepEqual(named(app), [['storefront', 2]])
+    }],
+    ['[R2-T30] a list that fails does not end the app\'s own sessions without a question', async () => {
+      const app = new MadeUpApp([shell], { sessions: async () => { throw new Error('The disk is away') } })
+      app.quit()
+      await settled()
+      assert.deepEqual([named(app), app.ended, app.isGone], [[['storefront', 0]], [], false])
+    }],
+    ['[R2-T31] a list that never comes lets an app go that holds nothing', async () => {
+      const app = new MadeUpApp(held(3), { sessions: never })
+      const askedAt = app.clock.now()
+      app.quit()
+      await app.clock.advance(5 * SECOND)
+      assert.deepEqual([app.isGone, app.goneAt, app.notices], [true, askedAt + 1000, ['CFAB is closed. 3 bots keep running.']])
+    }],
+    ['[R2-T32] a list that comes after its second changes nothing any more', async () => {
+      const clock = new HandClock()
+      const app = new MadeUpApp([shell], { clock, sessions: after(clock, 3000, []) })
+      app.quit()
+      await clock.advance(SECOND)
+      assert.equal(app.questions.length, 1)
+      app.quitting.cancelled()
+      await clock.advance(10 * SECOND)
+      assert.deepEqual([app.questions.length, app.ended, app.isGone], [1, [], false])
+    }],
+    ['[R2-T33] starts and list together take at most three seconds', async () => {
+      const app = new MadeUpApp([], { sessions: never, startsDecided: never })
+      app.close('workbench')
+      await app.clock.advance(2999)
       assert.equal(app.isGone, false)
       await app.clock.advance(1)
-      assert.deepEqual([app.isGone, app.goneAt], [true, askedAt + SECOND])
+      assert.equal(app.isGone, true)
+    }],
+    ['[R2-T34] without a window for the question the app goes on as today', async () => {
+      const app = new MadeUpApp([shell], { sessions: never, ask: () => false })
+      app.quit()
+      await app.clock.advance(SECOND)
+      assert.deepEqual([app.ended, app.isGone], [['shell'], true])
+    }],
+    ['[R2-T35] what is known without the disk is the present of the app and the last list of the held bots', async () => {
+      const own = [aBot({ id: 'ended', agentType: 'shell', job: null, hold: 'app', state: 'running' })]
+      const lab = new Lab(account, { sessions: own })
+      const [a, b] = TWO
+      lab.bot(a)
+      lab.bot(b)
+      await lab.begin()
+      await lab.directory.list()
+      own[0] = { ...own[0], state: 'exited' }
+      own.push(aBot({ id: 'new', agentType: 'shell', job: null, hold: 'app', state: 'running', name: 'storefront' }))
+      lab.store.all = () => { throw new Error('the records were read') }
+      const known = lab.directory.lastKnown()
+      assert.deepEqual(known.map(({ id }) => id).sort(), [a, b, 'ended', 'new'].sort())
+      const plan = quitPlan(known)
+      assert.deepEqual(plan.kind === 'ask' && [plan.question.ending.map(({ id }) => id), plan.question.staying], [['new'], 2])
+    }],
+    ['[R2-T36] before the first list only the app\'s own sessions are known', () => {
+      const lab = new Lab(account, { sessions: [shell] })
+      assert.deepEqual(lab.directory.lastKnown().map(({ id }) => id), ['shell'])
     }],
     ['[R9-T15] when a question was asked there is no notice', async () => {
       const app = new MadeUpApp([shell, ...held(2)])

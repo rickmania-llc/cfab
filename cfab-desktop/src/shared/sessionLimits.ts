@@ -57,9 +57,9 @@ export const SESSIONS_ENDED_AT_ONCE = 8
 export const SESSIONS_END_WAIT_MS = 11_000
 export const SESSIONS_END_MARGIN_MS = 10_000
 
-/** Quitting waits so long for a start that is not decided, and for its own notification. */
+/** Quitting waits so long for a start that is not decided, and then for the list of sessions. */
 export const QUIT_START_WAIT_MS = 2000
-export const QUIT_NOTICE_WAIT_MS = 1000
+export const QUIT_LIST_WAIT_MS = 1000
 /** An older question is sent again: a page that was loaded anew has lost it, and the app could not be closed. */
 export const QUIT_QUESTION_COUNTS_MS = 2000
 
@@ -73,4 +73,8 @@ export const UNEXPECTED_FOR_MS = 7 * 24 * 60 * 60 * 1000
 export const STOPPED_TOGETHER_MS = 2 * 60 * 1000
 
 export const NOTICE_SHOWN_MS = 8000
+/** How long the desktop's notification service has to answer, and how long its answer then holds. */
+export const NOTICE_ANSWER_WAIT_MS = 500
+export const NOTICE_ANSWER_COUNTS_MS = 1000
+export const NOTICE_CLOSE_AGAIN_MS = 5000
 export const MEMORY_EVERY_MS = 10_000

@@ -1,4 +1,5 @@
 import { app, BrowserWindow, Menu, Notification } from 'electron'
+import { spawn } from 'node:child_process'
 import { constants as fsConstants, statSync } from 'node:fs'
 import { access, readFile, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -27,6 +28,7 @@ import { broadcastCliProgress } from './ipc/cliHandlers'
 import { fireWarmupPing } from './cli/warmup'
 import { SessionSetupService } from './sessions/SessionSetupService'
 import { SessionRegistry } from './sessions/SessionRegistry'
+import { makeSystemNotices } from './notifications/systemNotices'
 import { spawnSessionPty } from './sessions/spawn'
 import { BotDirectory, claudeSessionsFolder } from './sessions/BotDirectory'
 import { systemClock } from './sessions/held/clock'
@@ -112,12 +114,18 @@ const storeReader = new StoreReader({
   testConfigViewSource: cliInvoker,
   roadmapViewSource: cliInvoker
 })
+const systemNotices = makeSystemNotices({
+  start: spawn,
+  electron: (words) => (Notification.isSupported() ? new Notification(words) : null),
+  clock: systemClock,
+  platform: process.platform
+})
 // Built before SessionRegistry and WatcherService, whose hooks call it.
 const notificationService = new NotificationService({
   getSettings: () => settingsStore.get(),
   windowManager,
   bots: () => botDirectory.list(),
-  make: (words) => (Notification.isSupported() ? new Notification(words) : null)
+  make: systemNotices.make
 })
 notificationService.onRecordFired((record) => broadcastNotificationFired(record))
 notificationService.onRecordCleared((id) => broadcastNotificationCleared(id))
@@ -214,22 +222,18 @@ const botDirectory = new BotDirectory({
 const capabilityService = new AgentCapabilityService({
   cache: new CapabilityCache(join(app.getPath('userData'), 'agent-capabilities.json'))
 })
-/** Held, or it could be gone before it was shown. */
-let lastNotice: Notification | null = null
 const quitting: Quitting = new Quitting({
   clock: systemClock,
   sessions: () => botDirectory.list(),
+  lastKnown: () => botDirectory.lastKnown(),
   startsDecided: () => botDirectory.startsDecided(),
   ask: (question) => windowManager.askToQuit(question),
-  notify: (notice) => new Promise((resolve) => {
-    if (!Notification.isSupported()) return resolve()
-    lastNotice = new Notification(notice)
-    lastNotice.on('show', () => resolve())
-    lastNotice.on('failed', () => resolve())
-    lastNotice.show()
-  }),
+  notify: ({ title, body }) => systemNotices.showDetached(title, body),
   endOwn: () => botDirectory.killAll(),
-  quit: () => app.quit()
+  quit: () => {
+    systemNotices.stop()
+    app.quit()
+  }
 })
 const agentLaunchCoordinator = new AgentLaunchCoordinator({
   settingsStore,
