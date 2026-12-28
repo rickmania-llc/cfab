@@ -29,6 +29,8 @@ export const REOPEN_PROVES_MS = 2000
 export const LAUNCH_OBSERVATION_MS = 30_000
 
 export const PROCESS_LOOK_EVERY_MS = 5000
+/** How often a folder that cannot be watched is read instead. */
+export const WATCH_AGAIN_EVERY_MS = 5000
 /** How often the helper of a stopped bot is asked whether somebody typed. */
 export const INPUT_LOOK_EVERY_MS = 5000
 export const SETTLE_EVERY_MS = 10_000
@@ -47,3 +49,26 @@ export const WATCHING_VIEW_FLUSH_MS = 300
 /** Each join makes the agent draw again, so a tile that is only scrolled past is not let go at once. */
 export const WATCHING_VIEW_STAYS_MS = 2000
 export const WATCHING_VIEW_MOST_BYTES = 512 * 1024
+
+/** Settling waits for locks and looks at every record. */
+export const SESSIONS_TIMEOUT_MS = 30_000
+/** The runtime ends so many sessions at a time, and waits so long for each: for the answer, the end and the last output. */
+export const SESSIONS_ENDED_AT_ONCE = 8
+export const SESSIONS_END_WAIT_MS = 11_000
+export const SESSIONS_END_MARGIN_MS = 10_000
+
+/** Quitting waits so long for a start that is not decided, and for its own notification. */
+export const QUIT_START_WAIT_MS = 2000
+export const QUIT_NOTICE_WAIT_MS = 1000
+/** An older question is sent again: a page that was loaded anew has lost it, and the app could not be closed. */
+export const QUIT_QUESTION_COUNTS_MS = 2000
+
+/** A guess needs this long a silence before it counts as a stop. */
+export const QUIET_AFTER_MS = 15_000
+export const NEW_FOR_MS = 30_000
+export const UNEXPECTED_FOR_MS = 7 * 24 * 60 * 60 * 1000
+/** Counted from one end to the next: after a restart they are written when somebody first looks. */
+export const STOPPED_TOGETHER_MS = 2 * 60 * 1000
+
+export const NOTICE_SHOWN_MS = 8000
+export const MEMORY_EVERY_MS = 10_000

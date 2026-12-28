@@ -2,6 +2,7 @@
 // last window, each of which sets off the other.
 import { quitNotice, whatEnds } from '../shared/bots/botText'
 import type { QuitRequestedPayload, SessionInfo } from '../shared/ipc'
+import { QUIT_NOTICE_WAIT_MS, QUIT_QUESTION_COUNTS_MS, QUIT_START_WAIT_MS } from '../shared/sessionLimits'
 import type { Clock } from './sessions/held/clock'
 
 export type QuitPlan = { kind: 'go'; notice: { title: string; body: string } | null } | { kind: 'ask'; question: QuitRequestedPayload }
@@ -13,11 +14,6 @@ export function quitPlan(sessions: readonly SessionInfo[]): QuitPlan {
   if (ending.length === 0) return { kind: 'go', notice: staying > 0 ? quitNotice(staying) : null }
   return { kind: 'ask', question: { ending: ending.map((session) => ({ id: session.id, name: session.name, what: whatEnds(session), job: session.job })), staying } }
 }
-
-const START_WAIT_MS = 2000
-const NOTICE_WAIT_MS = 1000
-/** An older question is sent again: a page that was loaded anew has lost it, and the app could not be closed. */
-const QUESTION_COUNTS_MS = 2000
 
 export interface QuittingDeps {
   clock: Clock
@@ -68,20 +64,20 @@ export class Quitting {
   }
 
   private isAsked(): boolean {
-    return this.askedAt !== null && this.deps.clock.now() - this.askedAt < QUESTION_COUNTS_MS
+    return this.askedAt !== null && this.deps.clock.now() - this.askedAt < QUIT_QUESTION_COUNTS_MS
   }
 
   /** Whatever fails here, the app must not become one that nobody can close. */
   private async decide(): Promise<void> {
     try {
-      await this.atMost(START_WAIT_MS, this.deps.startsDecided())
+      await this.atMost(QUIT_START_WAIT_MS, this.deps.startsDecided())
       const plan = quitPlan(await this.deps.sessions())
       if (plan.kind === 'ask') {
         if (!this.deps.ask(plan.question)) return await this.confirmed()
         this.askedAt = this.deps.clock.now()
         return
       }
-      if (plan.notice) await this.atMost(NOTICE_WAIT_MS, this.deps.notify(plan.notice))
+      if (plan.notice) await this.atMost(QUIT_NOTICE_WAIT_MS, this.deps.notify(plan.notice))
       this.leave()
     } catch (error) {
       console.error('[quit] asking about the sessions failed:', error)

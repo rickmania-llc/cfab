@@ -1,10 +1,8 @@
 // The cards of bots that stopped unexpectedly: what brought several of them down at once is told once.
 
 import type { SessionInfo } from '../ipc'
+import { STOPPED_TOGETHER_MS } from '../sessionLimits'
 import { stoppedReason } from './botText'
-
-/** Counted from one end to the next: after a restart they are written when somebody first looks. */
-const TOGETHER_MS = 2 * 60 * 1000
 
 export interface StoppedCard {
   key: string
@@ -32,7 +30,7 @@ export function stoppedTogether(sessions: readonly SessionInfo[]): StoppedCard[]
     const reason = stoppedReason(bot)
     const chain = chains.filter((each) => each.reason === reason).at(-1)
     const last = chain?.bots.at(-1)
-    if (chain && last && endOf(bot) - endOf(last) <= TOGETHER_MS) chain.bots.push(bot)
+    if (chain && last && endOf(bot) - endOf(last) <= STOPPED_TOGETHER_MS) chain.bots.push(bot)
     else chains.push({ reason, bots: [bot] })
   }
   return chains.map(({ bots, reason }) => cardOf(bots, reason))

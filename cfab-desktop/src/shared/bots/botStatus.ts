@@ -1,6 +1,7 @@
 // The one place that decides how a bot looks and whether it needs the user.
 
 import type { BotJob, BotLook, BotNeed, SessionHold } from '../ipc'
+import { NEW_FOR_MS, QUIET_AFTER_MS, UNEXPECTED_FOR_MS } from '../sessionLimits'
 
 export type RecordedState = 'working' | 'waiting' | 'idle' | 'ended' | 'unknown'
 export type StatusSource = 'agent' | 'screen' | 'none' | 'app'
@@ -30,11 +31,6 @@ export interface BotStatus {
   need: BotNeed | null
   since: number
 }
-
-/** A guess needs this long a silence before it counts as a stop. */
-export const QUIET_AFTER_MS = 15_000
-export const NEW_FOR_MS = 30_000
-export const UNEXPECTED_FOR_MS = 7 * 24 * 60 * 60 * 1000
 
 const JOBS_THAT_ASK: (BotJob | null)[] = ['planner', 'review']
 

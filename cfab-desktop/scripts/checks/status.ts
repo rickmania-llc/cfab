@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { botStatus, nextStatusChange, UNEXPECTED_FOR_MS, type KnownOfBot, type StatusFacts } from '../../src/shared/bots/botStatus'
+import { botStatus, nextStatusChange, type KnownOfBot, type StatusFacts } from '../../src/shared/bots/botStatus'
+import { UNEXPECTED_FOR_MS } from '../../src/shared/sessionLimits'
 import { countBots } from '../../src/shared/bots/crew'
 import type { BotJob } from '../../src/shared/ipc'
 import { aBot, DAY, facts, HOUR, MINUTE, SECOND, stamp, T0 } from './fixtures'

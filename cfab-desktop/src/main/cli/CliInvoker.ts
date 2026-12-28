@@ -28,6 +28,7 @@ import type {
   VerbCapabilityMap
 } from '../../shared/types/cli'
 import type { CliProgressPayload } from '../../shared/ipc'
+import { SESSIONS_ENDED_AT_ONCE, SESSIONS_END_MARGIN_MS, SESSIONS_END_WAIT_MS, SESSIONS_TIMEOUT_MS } from '../../shared/sessionLimits'
 import type { ContextOverviewData, ContextStatusData } from './contextTypes'
 import type { CliProjectListEntry } from './projectTypes'
 import { isEpicArg, isFeatureArg, isRoadmapSlug } from '../../shared/roadmap/roadmapIds'
@@ -40,14 +41,6 @@ const LONG_OP_TIMEOUT_MS = 600_000
 
 /** Semantic and hybrid search load the embedding model on every call, which takes seconds, so they get longer. */
 const DEEP_SEARCH_TIMEOUT_MS = 15_000
-
-/** Settling waits for locks and looks at every record. */
-export const SESSIONS_TIMEOUT_MS = 30_000
-
-/** The runtime ends so many sessions at a time, and waits so long for each: for the answer, the end and the last output. */
-const SESSIONS_ENDED_AT_ONCE = 8
-const SESSIONS_END_WAIT_MS = 11_000
-const SESSIONS_END_MARGIN_MS = 10_000
 
 /** `setup --check` reads every deployed file; a slow disk must not be mistaken for a hang. */
 export const SETUP_CHECK_TIMEOUT_MS = 30_000

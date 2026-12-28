@@ -1,8 +1,7 @@
 // What Crew reads besides the list of bots.
 import { useEffect, useState } from 'react'
 import type { BotsPageNotes, SessionInfo } from '../../shared/ipc'
-
-const MEMORY_EVERY_MS = 10_000
+import { MEMORY_EVERY_MS } from '../../shared/sessionLimits'
 
 /** Null until they were read for the first time. */
 export function useEndedBots(): readonly SessionInfo[] | null {

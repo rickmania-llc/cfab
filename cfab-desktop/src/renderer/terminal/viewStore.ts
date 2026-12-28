@@ -1,8 +1,7 @@
 // What the helper last said about each view of this window, for the bar and the line around the picture.
 import { create } from 'zustand'
 import type { SessionViewPayload } from '../../shared/ipc'
-
-const NOTICE_SHOWN_MS = 8000
+import { NOTICE_SHOWN_MS } from '../../shared/sessionLimits'
 
 export interface ViewState {
   /** The size of the session, which is not always the size of the view. */
@@ -26,6 +25,12 @@ window.cfab.events.on('session:view', ({ id, what, cols, rows, text }: SessionVi
     if (useViewStore.getState()[id]?.notice === text) change(id, { notice: null })
   }, NOTICE_SHOWN_MS)
 })
+
+/** A session that the app holds has the size of its view, and nobody else says it. */
+export function noteOwnSize(id: string, cols: number, rows: number): void {
+  const known = useViewStore.getState()[id]?.size
+  if (known?.cols !== cols || known.rows !== rows) change(id, { size: { cols, rows } })
+}
 
 export function useViewState(id: string): ViewState {
   return useViewStore((all) => all[id] ?? NOTHING)
