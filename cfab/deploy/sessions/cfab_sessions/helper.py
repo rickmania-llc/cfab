@@ -888,7 +888,9 @@ class Helper:
             # The size comes first: the history is then made for the size that stays.
             drawn = self._take_control(window, attaching=True)
             if hello["history"]:
-                window.show(screen.pushed_up(self.scanner.history(), window.size, above=1), screen.CLEAN, counted=False)
+                # A view of the app is drawn at the session's size, a terminal always at its own.
+                size = window.size if window.is_terminal else self.size
+                window.show(screen.pushed_up(self.scanner.history(), size, above=1), screen.CLEAN, counted=False)
             window.told = self.scanner.page.finished
             self._refresh(window, drawn)
         elif window.fits(self.size):
