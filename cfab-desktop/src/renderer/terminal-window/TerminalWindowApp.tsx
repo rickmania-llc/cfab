@@ -10,6 +10,9 @@ import TerminalView from '../terminal/TerminalView'
 import './terminal-window.css'
 import { LaunchConfigurationDetails } from '../terminal/LaunchConfigurationDetails'
 
+/** This window has neither a drawer nor a Wall. */
+const NOWHERE = {}
+
 export function TerminalWindowApp() {
   const sessionId = new URLSearchParams(window.location.search).get('session')
   if (!sessionId) {
@@ -42,7 +45,7 @@ function TerminalWindow({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="cfab-tw-app">
-      <BotBar id={sessionId} session={session} onEnd={(each) => requestEnd([each])} />
+      <BotBar id={sessionId} session={session} places={NOWHERE} onEnd={(each) => requestEnd([each])} />
       <div className="cfab-tw-body">
         <TerminalView key={viewKey} sessionId={sessionId} isVisible />
       </div>

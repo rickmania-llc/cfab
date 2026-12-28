@@ -12,6 +12,7 @@ import { StoppedTogetherCard } from './StoppedTogetherCard'
 import { useSessions, useBotsStore } from './botsStore'
 import { useCrewStore } from './crewStore'
 import { useBotMemory, useEndedBots, usePageNotes } from './crewData'
+import { tooltipOf } from './tooltip'
 import type { BotMenu } from './useBotMenu'
 
 export interface CrewProps {
@@ -49,7 +50,7 @@ export function Crew({ query, menu, onShowEnded }: CrewProps) {
       )}
       {text && <p className="cfab-crew__empty">{text}</p>}
       {crewGroups(found).map((group) => <Group key={group.key} group={group} menu={menu} />)}
-      <EndedLine onShowEnded={onShowEnded} />
+      <EndedLine menu={menu} onShowEnded={onShowEnded} />
       {notes.bottom && <p className="cfab-crew__note">{notes.bottom}</p>}
     </div>
   )
@@ -110,14 +111,18 @@ function RestingGroup({ group: { name, bots }, menu }: { group: CrewGroup; menu:
   )
 }
 
-function EndedLine({ onShowEnded }: { onShowEnded: () => void }) {
+function EndedLine({ menu, onShowEnded }: { menu: BotMenu; onShowEnded: () => void }) {
   const [openedAt] = useState(() => Date.now())
   const ended = useEndedBots()
   const line = ended && endedLine(ended, Math.max(openedAt, ended[0]?.ended?.at ?? 0))
   if (!line) return null
   return (
     <div className="cfab-crew-ended">
-      {line.faces.map((bot) => <BotFace key={bot.id} job={bot.job} look="ended" size={24} isHidden />)}
+      {line.faces.map((bot) => (
+        <span key={bot.id} title={tooltipOf(bot)} onContextMenu={(event) => menu.openMenu(event, bot)}>
+          <BotFace job={bot.job} look="ended" size={24} isHidden />
+        </span>
+      ))}
       <span>{line.text}</span>
       <button type="button" className="cfab-crew-link" onClick={onShowEnded}>{line.link}</button>
     </div>

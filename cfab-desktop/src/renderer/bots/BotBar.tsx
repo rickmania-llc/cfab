@@ -8,12 +8,15 @@ import { StatusBadge } from '../components/shared'
 import { useViewState } from '../terminal/viewStore'
 import { BotFace } from './BotFace'
 import { BotWork } from './BotWork'
-import { useRenameBot } from './useRenameBot'
+import { tooltipOf } from './tooltip'
+import { useBotMenu, type BotPlaces } from './useBotMenu'
 
 /** Where the bar can lead, passed in because two of the three pages have no workbench. */
 export interface BotBarProps {
   id: string
   session: SessionInfo | undefined
+  /** Where the menu of its face leads. */
+  places: BotPlaces
   onEnd: (session: SessionInfo) => void
   onOpenOnWall?: () => void
   onShowBelow?: () => void
@@ -22,21 +25,25 @@ export interface BotBarProps {
   onClose?: () => void
 }
 
-export function BotBar({ id, session, onEnd, onOpenOnWall, onShowBelow, onPopOut, onHide, onClose }: BotBarProps) {
+export function BotBar({ id, session, places, onEnd, onOpenOnWall, onShowBelow, onPopOut, onHide, onClose }: BotBarProps) {
   const { notice } = useViewState(id)
-  const { requestRename, dialog } = useRenameBot()
+  const menu = useBotMenu(places)
   const rule = session && botRule(session)
   return (
     <div className="cfab-bot-bar">
       {session && (isBot(session)
-        ? <BotFace job={session.job} look={session.look} need={session.need} size={26} />
+        ? (
+          <span title={tooltipOf(session)} onContextMenu={(event) => menu.openMenu(event, session)}>
+            <BotFace job={session.job} look={session.look} need={session.need} size={24} />
+          </span>
+        )
         : <TerminalIcon size={14} aria-hidden="true" />)}
       {session && isBot(session) ? (
-        <button type="button" className="cfab-bot-bar__name cfab-bot-bar__name--button" title="Rename" onClick={() => requestRename(session)}>
+        <button type="button" className="cfab-bot-bar__name cfab-bot-bar__name--button" title="Rename" onClick={() => menu.act('rename', session)}>
           {session.name}
         </button>
       ) : <span className="cfab-bot-bar__name" title={session?.name ?? id}>{session?.name ?? id}</span>}
-      {dialog}
+      {menu.layer}
       {session && isBot(session) && (
         <>
           <span className="cfab-bot-bar__work"><BotWork bot={session} /></span>

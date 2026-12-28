@@ -5,7 +5,7 @@ import { create } from 'zustand'
 import type { DockviewApi } from 'dockview-react'
 import type { UniverseKey, UniverseRecord, UniverseTabRecord } from '../../shared/ipc'
 import { ensureBotsPage } from './botsPage'
-import { hasNavigator, swapLeftNavigator } from './navigatorSwap'
+import { hasNavigator, isNavigatorPanelId, swapLeftNavigator } from './navigatorSwap'
 import { centerGroupPanels, placeCenterDocument } from './centerDocument'
 import { runWithSwitchSuppressed } from './saveSuppression'
 
@@ -61,7 +61,9 @@ function closeCenterDocuments(api: DockviewApi): void {
 
 /** Rebuilds the tabs in order. An empty record leaves the center empty, which shows `EmptyWatermark`. */
 function recreateUniverse(api: DockviewApi, record: UniverseRecord): void {
-  for (const tab of record.tabs) {
+  // A list that an old layout has among its tabs belongs to the left dock.
+  const tabs = record.tabs.filter((tab) => !isNavigatorPanelId(tab.id))
+  for (const tab of tabs) {
     placeCenterDocument(api, {
       id: tab.id,
       component: tab.panelType,
@@ -70,12 +72,12 @@ function recreateUniverse(api: DockviewApi, record: UniverseRecord): void {
     })
   }
   // `activeId` comes from disk and may name no tab; the first tab is then activated.
-  const activePanel = record.activeId ? api.getPanel(record.activeId) : undefined
+  const activePanel = record.activeId && !isNavigatorPanelId(record.activeId) ? api.getPanel(record.activeId) : undefined
   if (activePanel) {
     activePanel.api.setActive()
     return
   }
-  const firstTab = record.tabs[0]
+  const firstTab = tabs[0]
   if (firstTab) api.getPanel(firstTab.id)?.api.setActive()
 }
 

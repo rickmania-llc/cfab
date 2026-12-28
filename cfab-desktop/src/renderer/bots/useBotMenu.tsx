@@ -8,10 +8,10 @@ import { useEndBots } from './useEndBots'
 import { useRenameBot } from './useRenameBot'
 import { useReopen, type Reopen } from './useReopen'
 
-/** Where the menu can lead, passed in because the Wall's own window has no workbench. What is missing is not offered. */
+/** Where the menu can lead, passed in because only one of the windows has a workbench. What is missing is not offered. */
 export interface BotPlaces {
   open?: (id: string) => void
-  openOnWall: (id: string) => void
+  openOnWall?: (id: string) => void
 }
 
 export interface BotMenu extends Reopen {
@@ -31,13 +31,13 @@ export function useBotMenu({ open, openOnWall }: BotPlaces): BotMenu {
 
   async function reopenAndShow(bot: SessionInfo): Promise<void> {
     const [running] = await reopening.reopen([bot.id])
-    if (running) (open ?? openOnWall)(running.id)
+    if (running) (open ?? openOnWall)?.(running.id)
   }
 
   function act(action: BotAction, bot: SessionInfo): void {
     const actions: Record<BotAction, () => unknown> = {
       open: () => open?.(bot.id),
-      wall: () => openOnWall(bot.id),
+      wall: () => openOnWall?.(bot.id),
       'pop-out': () => window.cfab.windows.openTerminalWindow(bot.id),
       reopen: () => reopenAndShow(bot),
       work: () => showWork(bot.link),
@@ -53,7 +53,7 @@ export function useBotMenu({ open, openOnWall }: BotPlaces): BotMenu {
   }
 
   function itemsOf(bot: SessionInfo): ReturnType<typeof botMenu> {
-    return botMenu(bot).filter(({ key }) => key !== 'open' || open)
+    return botMenu(bot).filter(({ key }) => (key !== 'open' || open) && (key !== 'wall' || openOnWall))
   }
 
   function openMenu(event: MouseEvent, bot: SessionInfo): void {

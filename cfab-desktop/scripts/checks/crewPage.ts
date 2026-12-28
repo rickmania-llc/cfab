@@ -262,6 +262,10 @@ export function crewPageChecks(): Definition[] {
         assert.equal(isUsableLayout(after, (name) => KNOWN.includes(name)), true)
       }
     }],
+    ['among the tabs of a section the new name stands in the place of the old one', () => {
+      const after = withoutOldNames(aLayout('planning-navigator', [OLD, 'run-monitor'])) as { universes: { agents: Json } }
+      assert.deepEqual([(after.universes.agents.tabs as Json[]).map(({ id }) => id), after.universes.agents.activeId], [['planning-navigator', 'run-monitor'], 'planning-navigator'])
+    }],
     ['[R18-T37] a layout without the old name is not changed', () => {
       for (const left of ['planning-navigator', null]) assert.deepEqual(withoutOldNames(aLayout(left)), aLayout(left))
     }],

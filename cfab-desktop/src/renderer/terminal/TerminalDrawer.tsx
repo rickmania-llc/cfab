@@ -5,7 +5,7 @@ import { RotateCcw, X } from 'lucide-react'
 import { dragSashHandlers } from '../workbench/dragSash'
 import { useViewportSize } from '../workbench/useViewportSize'
 import { BotBar } from '../bots/BotBar'
-import { openOnWall } from '../bots/openBot'
+import { openOnWall, WORKBENCH } from '../bots/openBot'
 import { ReopenBar } from '../bots/ReopenBar'
 import { useOpenSession, useViewKey } from '../bots/botsStore'
 import { useEndBots } from '../bots/useEndBots'
@@ -96,6 +96,7 @@ export const TerminalDrawer: FC = () => {
       <BotBar
         id={activeSessionId}
         session={session}
+        places={WORKBENCH}
         onEnd={(each) => requestEnd([each])}
         onOpenOnWall={() => openOnWall(activeSessionId)}
         onPopOut={() => handlePopOut(activeSessionId)}

@@ -17,6 +17,7 @@ export interface ZoomedSessionViewProps {
 export function ZoomedSessionView({ isPageShown, onShowBelow }: ZoomedSessionViewProps) {
   const zoomedSessionId = useCommandCenterStore((state) => state.zoomedSessionId)
   const closeZoom = useCommandCenterStore((state) => state.closeZoom)
+  const zoomSession = useCommandCenterStore((state) => state.zoomSession)
   const overlay = useRef<HTMLDivElement>(null)
   // The list may not have this id yet (after a notification click). The terminal works from the id alone.
   const session = useOpenSession(zoomedSessionId)
@@ -38,6 +39,7 @@ export function ZoomedSessionView({ isPageShown, onShowBelow }: ZoomedSessionVie
       if (event.key !== 'Escape') return
       // The drawer and the dialogs of the same window have an Escape of their own.
       if (event.target !== document.body && !overlay.current?.contains(event.target as Node)) return
+      if (event.target instanceof Element && event.target.closest('.cfab-context-menu')) return
       event.preventDefault()
       event.stopPropagation()
       // Stopping the event here also keeps it from the dialog's own Escape listener, so dismiss the dialog.
@@ -72,6 +74,7 @@ export function ZoomedSessionView({ isPageShown, onShowBelow }: ZoomedSessionVie
       <BotBar
         id={zoomedSessionId}
         session={session}
+        places={{ open: onShowBelow, openOnWall: zoomSession }}
         onEnd={(each) => requestEnd([each])}
         onShowBelow={onShowBelow && (() => onShowBelow(zoomedSessionId))}
         onPopOut={() =>

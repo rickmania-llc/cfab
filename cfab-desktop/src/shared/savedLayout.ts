@@ -33,26 +33,11 @@ function dockWithoutOldList(dock: unknown): unknown {
   return renamed({ ...asObject(dock), panels: { ...panels, [OLD_LIST]: { ...asObject(panels[OLD_LIST]), title: NEW_LIST_TITLE } } })
 }
 
-/** A list is no document, so among the tabs of a section it goes instead of getting another name. */
-function sectionWithoutOldList(section: unknown): unknown {
-  const record = asObject(section)
-  if (!record || !Array.isArray(record.tabs)) return section
-  const tabs = record.tabs.filter((tab) => asObject(tab)?.panelType !== OLD_LIST && asObject(tab)?.id !== OLD_LIST)
-  return { ...record, tabs, activeId: record.activeId === OLD_LIST ? null : record.activeId }
-}
-
 /** One name that no panel has any more would otherwise throw away the open tabs of every section. */
 export function withoutOldNames(state: unknown): unknown {
   const stored = asObject(state)
   if (!stored || !JSON.stringify(stored).includes(`"${OLD_LIST}"`)) return state
-  const sections = asObject(stored.universes)
-  return {
-    ...stored,
-    dock: dockWithoutOldList(stored.dock),
-    universes: sections
-      ? Object.fromEntries(Object.entries(sections).map(([key, section]) => [key, sectionWithoutOldList(section)]))
-      : stored.universes
-  }
+  return { ...stored, dock: dockWithoutOldList(stored.dock), universes: renamed(stored.universes) }
 }
 
 /**
