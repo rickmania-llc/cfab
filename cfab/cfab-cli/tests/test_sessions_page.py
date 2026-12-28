@@ -323,10 +323,60 @@ def test_F1_T36_R1_T36_a_wide_character_that_does_not_fit():
 
 def test_F1_T37_R1_T37_what_is_not_followed():
     page = Followed(10, 3, lines(*"abc"), "\x1b[2;2H")
-    for each in ("5b", "?25l", "2 q", "5;2r", "9" * 20 + "A"):
+    for each in ("4h", "?25l", "2 q", "5;2r", "9" * 20 + "A"):
         page.feed("\x1b[" + each)
         assert page.rows == [*"abc"] and page.done == [], each
     assert page.feed("\x1b[3;1H\n").done == ["a"]
+
+
+@pytest.mark.parametrize("text, row, column", [
+    ("-\x1b[9b|", "-" * 10 + "|", 12),
+    ("a \x1b[3bb", "a    b", 7),
+    ("x\x1b[b", "xx", 3),
+    ("-\x1b[31m\x1b[2b", "---", 4),
+    ("e\u0301\x1b[b", "e\u0301e", 3),
+    ("漢\x1b[2b", "漢漢漢", 7),
+    ("\x1b[5b", "", 1),
+    ("x\x1bc\x1b[5b", "", 1),
+])
+def test_F8_a_repeated_character(text, row, column):
+    page = Followed(20, 2, text)
+    assert page.rows == [row, ""] and page.cursor == (1, column)
+
+
+def test_F8_a_repeat_runs_over_the_edge_and_is_never_longer_than_a_row():
+    assert Followed(5, 3, "abc-\x1b[3b").rows == ["abc--", "--", ""]
+    assert Followed(5, 3, "-\x1b[999999999b").rows == ["-----", "-", ""]
+
+
+def test_F8_the_character_before_a_repeat_can_be_in_many_plain_lines(monkeypatch):
+    given = 40, 10, "a\r\n" * 200 + "\r\n" * 3 + "\x1b[4b"
+    page = Followed(*given)
+    assert page.rows[-1] == "aaaa" and page.state() == without_the_fast_way(monkeypatch, *given).state()
+
+
+@pytest.mark.parametrize("text, column", [
+    ("a\x1b[I", 9), ("a\x1b[2I", 17), ("\x1b[99I", 20), ("\x1b[10G\x1b[Z", 9), ("\x1b[9G\x1b[Z", 1), ("\x1b[18G\x1b[2Z", 9),
+    ("abc\x1b[99Z", 1), ("x" * 20 + "\x1b[Z", 17),
+])
+def test_F8_tabs_forward_and_back(text, column):
+    assert Followed(20, 2, text).cursor == (1, column)
+
+
+def test_F8_a_tab_forward_at_the_edge_changes_nothing():
+    assert Followed(5, 2, "abcde\x1b[If").rows == ["abcde", "f"]
+
+
+def test_F8_line_drawing():
+    page = Followed(20, 4, "\x1b(0lqqk\x1b(B lq\r\n\x1b(0x\x1b[2Cx\x1b(B\r\n\x1b(0mq\x1b[bj\x1b(B")
+    assert page.rows == ["┌──┐ lq", "│  │", "└──┘", ""]
+    assert page.feed("\x1b7\x1b(0q\x1b8q").rows[2] == "└──┘q"
+
+
+def test_F8_line_drawing_in_many_plain_lines_and_across_the_second_screen(monkeypatch):
+    given = 40, 10, "\x1b(0" + "q\r\n" * 200
+    assert Followed(*given).done[-1] == "─" and Followed(*given).state() == without_the_fast_way(monkeypatch, *given).state()
+    assert Followed(10, 1, "\x1b(0\x1b[?1049h\x1b(B\x1b[?1049lq").rows == ["q"]
 
 
 def test_F1_T38_R1_T38_bytes_that_are_no_text():

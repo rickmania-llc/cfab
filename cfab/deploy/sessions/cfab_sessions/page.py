@@ -24,6 +24,8 @@ _PLAIN = re.compile(r"(?:[ -~]*\r\n){%d,}" % PLAIN_FROM)
 _SETTING_OR_TEXT = re.compile(r"\x1b\[([0-9;:]*)m|(\x1b\]8;[^\x07\x1b]*(?:\x07|\x1b\\))|([^\x1b]+)")
 _LINK = re.compile(r"\x1b\]8;[^;\x00-\x1f\x7f-\x9f]*;([^\x00-\x1f\x7f-\x9f]*)(?:\x07|\x1b\\)")
 _SECOND = {b"47", b"1047", b"1049"}
+# What ESC ( 0 makes of the characters from "_" to "~".
+_LINE_DRAWING = dict(zip(range(0x5F, 0x7F), " ◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·"))
 
 # Which setting each number belongs to; a number that switches off names what it ends.
 _ON = {1: "bold", 2: "dim", 3: "italic", 4: "underline", 5: "blink", 6: "blink", 7: "inverse", 8: "hidden",
@@ -155,13 +157,16 @@ class Page:
         self._link = ""
         self._style = self._ground = PLAIN
         self._wraps = True
+        self._draws_lines = False
+        # The last character that was written, for CSI b.
+        self._last = ""
         self.region = (0, self.rows - 1)
         self.grid = [self._blank() for _ in range(self.rows)]
         self.x = self.y = 0
         self._at_edge = False
         # The lowest row the cursor reached by itself since CSI H placed it, or -1.
         self._low = -1
-        self._saved: tuple = (0, 0, (), "")
+        self._saved: tuple = (0, 0, (), "", False)
 
     def _blank(self) -> Row:
         return Row([BLANK] * self.cols, [self._ground] * self.cols, self._ground is not PLAIN)
@@ -228,7 +233,7 @@ class Page:
     def _pieces(self, text: str) -> None:
         for piece in _PIECE.findall(text):
             if piece >= " " and not "\x7f" <= piece < "\xa0":
-                self._put(piece)
+                self._put(piece.translate(_LINE_DRAWING) if self._draws_lines else piece)
             else:
                 self._control(piece)
 
@@ -239,7 +244,7 @@ class Page:
         self._pieces("\r\n".join(lines[:first]) + "\r\n")
         lines = lines[first:]
         if (self.region != (0, self.rows - 1) or self._style is not PLAIN or not self._wraps
-                or self.y != self.rows - 1 or self.grid[-1].used()):
+                or self._draws_lines or self.y != self.rows - 1 or self.grid[-1].used()):
             self._pieces("\r\n".join(lines) + "\r\n" if lines else "")
             return
         rows: list[tuple[str, bool]] = []
@@ -258,12 +263,14 @@ class Page:
         for line, runs_on in rows[max(0, len(rows) - stay):]:
             self.grid.append(Row([*line, *[BLANK] * (self.cols - len(line))], [PLAIN] * self.cols, False, runs_on))
         self.grid.append(bottom)
+        self._last = text.rstrip("\r\n")[-1:] or self._last
 
     def _put(self, text: str) -> None:
         if not text.isascii() and any(_width(char) != 1 for char in text):
             for char in text:
                 self._put_one(char)
             return
+        self._last = text[-1]
         position = 0
         while position < len(text):
             if self._at_edge:
@@ -283,6 +290,7 @@ class Page:
         if size == 0:
             self._mark(char)
             return
+        self._last = char
         if self._at_edge and self._wraps:
             self._run_on()
         if size == 2 and self.x == self.cols - 1:
@@ -391,6 +399,9 @@ class Page:
         if whole == b"\x1bc":
             self.second = False
             self._begin()
+        elif whole[1:2] == b"(":
+            # Both screens share it.
+            self._draws_lines = whole == b"\x1b(0"
         elif self.second:
             return
         elif whole == b"\x1b7":
@@ -409,10 +420,10 @@ class Page:
                 self.y = max(0, self.y - 1)
 
     def _save(self) -> None:
-        self._saved = (self.x + self._at_edge, self.y, self._now, self._link)
+        self._saved = (self.x + self._at_edge, self.y, self._now, self._link, self._draws_lines)
 
     def _restore(self) -> None:
-        x, y, self._now, self._link = self._saved
+        x, y, self._now, self._link, self._draws_lines = self._saved
         self.x, self.y, self._at_edge = min(x, self.cols - 1), min(y, self.rows - 1), x >= self.cols
         self._restyle()
 
@@ -431,7 +442,7 @@ class Page:
         self._ground = _style(tuple(each for each in self._now if each[0] == "ground"), "")
 
     def sequence(self, private: bytes, params: bytes, between: bytes, final: bytes) -> None:
-        """A CSI sequence. What does not move or change text is passed over."""
+        """A CSI sequence. Passed over: what changes no text or place, and insert mode, which no known agent uses."""
         self._end_text()
         if private == b"?" and final in b"hl" and not between:
             self._modes(params.split(b";"), final == b"h")
@@ -458,6 +469,11 @@ class Page:
             self._erase_row(self.y, first)
         elif final in b"PX@":
             self._shift(final, max(1, first))
+        elif final == b"b" and self._last:
+            # One row at most: a few bytes must not keep the helper busy for long.
+            self._put(self._last * min(self.cols, max(1, first)))
+        elif final == b"I":
+            self.x = self.x if self._at_edge else min(self.cols - 1, (self.x // TAB + max(1, first)) * TAB)
         elif final in b"LM":
             self._shift_rows(final, max(1, first))
         elif final == b"S":
@@ -484,7 +500,8 @@ class Page:
             self._low = max(self._low, min(self.rows - 1, y + count))
         return {b"A": (x, y - count), b"B": (x, y + count), b"C": (x + count, y), b"D": (x - count, y),
                 b"E": (0, y + count), b"F": (0, y - count), b"G": (count - 1, y), b"`": (count - 1, y),
-                b"a": (x + count, y), b"d": (x, count - 1), b"e": (x, y + count)}.get(final)
+                b"a": (x + count, y), b"d": (x, count - 1), b"e": (x, y + count),
+                b"Z": (((x - 1) // TAB + 1 - count) * TAB, y)}.get(final)
 
     def _set_region(self, top: int, bottom: int) -> None:
         bottom = min(bottom, self.rows)
