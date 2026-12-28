@@ -14,7 +14,13 @@ const WORDS: Partial<Record<TerminalSpawnOption['agentType'], string>> = {
 
 export type BotToSend = { agentType: 'shell' } | { agentType: WorkflowName; intent: InitialIntent }
 
-export function SendBotMenu({ onSend }: { onSend: (bot: BotToSend) => Promise<unknown> }) {
+export interface SendBotMenuProps {
+  onSend: (bot: BotToSend) => Promise<unknown>
+  /** Shows only the plus, in a button of this look. */
+  buttonClass?: string
+}
+
+export function SendBotMenu({ onSend, buttonClass }: SendBotMenuProps) {
   const button = useRef<HTMLButtonElement>(null)
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
 
@@ -30,9 +36,17 @@ export function SendBotMenu({ onSend }: { onSend: (bot: BotToSend) => Promise<un
 
   return (
     <>
-      <button ref={button} type="button" className="cfab-crew-button cfab-crew-button--primary" onClick={open}>
-        <Plus size={14} /> Send a bot
-      </button>
+      {buttonClass
+        ? (
+          <button ref={button} type="button" className={buttonClass} title="Send a bot" aria-label="Send a bot" onClick={open}>
+            <Plus size={18} />
+          </button>
+        )
+        : (
+          <button ref={button} type="button" className="cfab-crew-button cfab-crew-button--primary" onClick={open}>
+            <Plus size={14} /> Send a bot
+          </button>
+        )}
       {at && (
         <ContextMenu
           x={at.x}

@@ -1,119 +1,67 @@
-// The permanent right rail: the Activity toggle, a spawn menu, and one icon per session, whichever universe is active.
-import { useRef, useState, type FC } from 'react'
-import { Activity, Plus } from 'lucide-react'
-import { ContextMenu, type ContextMenuItem } from '../components/shared'
-import type { SessionState } from '../../shared/ipc'
+// The permanent right rail, the same in every section: the activity panel's button, a face for each bot, the shells, and "+".
+import { useMemo, type FC } from 'react'
+import { Activity } from 'lucide-react'
+import { stripLabel } from '../../shared/bots/botText'
+import { isBot, strip } from '../../shared/bots/crew'
+import { BotFace } from '../bots/BotFace'
 import { useSessions } from '../bots/botsStore'
-import { openBot } from '../bots/openBot'
-import { useOpenTerminal, TERMINAL_SPAWN_OPTIONS, type TerminalSpawnOption } from '../hooks/useOpenTerminal'
+import { openBot, WORKBENCH } from '../bots/openBot'
+import { SendBotMenu } from '../bots/SendBotMenu'
+import { tooltipOf } from '../bots/tooltip'
+import { useBotMenu } from '../bots/useBotMenu'
+import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
 import { useTerminalStore } from '../terminal/terminalStore'
 import { useWorkbenchStore } from './workbenchStore'
 import './chrome.css'
 
-function dotClassName(state: SessionState): string {
-  switch (state) {
-    case 'waiting-for-input':
-      return 'cfab-right-rail__dot cfab-right-rail__dot--waiting'
-    case 'exited':
-      return 'cfab-right-rail__dot cfab-right-rail__dot--exited'
-    case 'idle':
-      return 'cfab-right-rail__dot cfab-right-rail__dot--idle'
-    default:
-      return 'cfab-right-rail__dot cfab-right-rail__dot--running'
-  }
-}
-
 export const RightRail: FC = () => {
   const activityExpanded = useWorkbenchStore((state) => state.activityExpanded)
   const setActivityExpanded = useWorkbenchStore((state) => state.setActivityExpanded)
   const sessions = useSessions()
-  const activeSessionId = useTerminalStore((state) => state.activeSessionId)
-  const drawerOpen = useTerminalStore((state) => state.drawerOpen)
-  const openTerminal = useOpenTerminal()
-  const [spawnMenuAnchor, setSpawnMenuAnchor] = useState<{ x: number; y: number } | null>(null)
-  const spawnButtonRef = useRef<HTMLButtonElement>(null)
-
-  function openSpawnMenu(): void {
-    const rect = spawnButtonRef.current?.getBoundingClientRect()
-    // ContextMenu clamps itself to the viewport, so the button's corner is enough.
-    setSpawnMenuAnchor({ x: rect?.left ?? 0, y: rect?.top ?? 0 })
-  }
-
-  function handleSpawn(option: TerminalSpawnOption): void {
-    void openTerminal(option.agentType === 'shell'
-      ? { agentType: 'shell' }
-      : { agentType: option.agentType, intent: option.intent! }).catch(
-      (err: unknown) => console.error('[terminal] spawn failed:', err)
-    )
-  }
-
-  const spawnMenuItems: ContextMenuItem[] = TERMINAL_SPAWN_OPTIONS.map((option) => ({
-    label: option.label,
-    icon: AGENT_TYPE_ICONS[option.agentType],
-    action: () => handleSpawn(option)
-  }))
+  const shown = useMemo(() => strip(sessions), [sessions])
+  const inDrawer = useTerminalStore((state) => (state.drawerOpen ? state.activeSessionId : null))
+  const menu = useBotMenu(WORKBENCH)
+  const send = useOpenTerminal()
+  const ShellIcon = AGENT_TYPE_ICONS.shell
 
   return (
     <div className="cfab-right-rail">
-      <div className="cfab-right-rail__group">
-        <button
-          type="button"
-          title="Activity"
-          aria-label="Toggle the activity panel"
-          aria-pressed={activityExpanded}
-          className={
-            'cfab-right-rail__button' + (activityExpanded ? ' cfab-right-rail__button--active' : '')
-          }
-          onClick={() => setActivityExpanded(!activityExpanded)}
-        >
-          <Activity size={18} />
-        </button>
+      <button
+        type="button"
+        title="Activity"
+        aria-label="Toggle the activity panel"
+        aria-pressed={activityExpanded}
+        className={'cfab-right-rail__button' + (activityExpanded ? ' cfab-right-rail__button--active' : '')}
+        onClick={() => setActivityExpanded(!activityExpanded)}
+      >
+        <Activity size={18} />
+      </button>
+      <div className="cfab-right-rail__rule" />
+      <div className="cfab-right-rail__strip">
+        {shown.map((session) => (
+          <button
+            key={session.id}
+            type="button"
+            title={isBot(session) ? tooltipOf(session) : session.name}
+            aria-label={isBot(session) ? stripLabel(session) : session.name}
+            aria-pressed={session.id === inDrawer}
+            className={
+              'cfab-right-rail__button cfab-right-rail__bot' +
+              (session.id === inDrawer ? ' cfab-right-rail__button--active' : '') +
+              (!isBot(session) && session.state === 'exited' ? ' cfab-right-rail__bot--exited' : '')
+            }
+            onClick={() => openBot(session.id)}
+            onContextMenu={(event) => isBot(session) && menu.openMenu(event, session)}
+          >
+            {isBot(session)
+              ? <BotFace job={session.job} look={session.look} need={session.need} size={30} isHidden />
+              : <ShellIcon size={18} aria-hidden="true" />}
+          </button>
+        ))}
       </div>
-
-      <div className="cfab-right-rail__group cfab-right-rail__terminals">
-        {sessions.map((session) => {
-          const Icon = AGENT_TYPE_ICONS[session.agentType]
-          const isShowing = drawerOpen && session.id === activeSessionId
-          return (
-            <button
-              key={session.id}
-              type="button"
-              title={session.name}
-              aria-label={`Open ${session.name} in the terminal drawer`}
-              aria-pressed={isShowing}
-              className={
-                'cfab-right-rail__button cfab-right-rail__session' +
-                (isShowing ? ' cfab-right-rail__button--active' : '') +
-                (session.state === 'exited' ? ' cfab-right-rail__session--exited' : '')
-              }
-              onClick={() => openBot(session.id)}
-            >
-              <Icon size={18} />
-              <span className={dotClassName(session.state)} aria-hidden="true" />
-            </button>
-          )
-        })}
-        <button
-          ref={spawnButtonRef}
-          type="button"
-          className="cfab-right-rail__button"
-          title="New session"
-          aria-label="New session"
-          onClick={openSpawnMenu}
-        >
-          <Plus size={18} />
-        </button>
-      </div>
-
-      {spawnMenuAnchor && (
-        <ContextMenu
-          x={spawnMenuAnchor.x}
-          y={spawnMenuAnchor.y}
-          items={spawnMenuItems}
-          onClose={() => setSpawnMenuAnchor(null)}
-        />
-      )}
+      <SendBotMenu onSend={send} buttonClass="cfab-right-rail__button" />
+      {menu.layer}
     </div>
   )
 }

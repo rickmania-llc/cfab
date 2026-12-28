@@ -346,6 +346,11 @@ export function faceLabel(job: BotJob | null, look: BotLook, need: BotNeed | nul
   return `${job ? JOB_BOTS[job] : 'Bot without a job yet'}, ${lookWords(look)}${reason ? `: ${reason}` : ''}`
 }
 
+/** What a screen reader says for a button that opens a bot. */
+export function stripLabel({ name, look }: Pick<SessionInfo, 'name' | 'look'>): string {
+  return `${name}, ${lookWords(look)}`
+}
+
 /** The words of `cfab sessions`, so that the two can be compared. */
 const RECORDED: Record<SessionState, string> = {
   running: 'working',

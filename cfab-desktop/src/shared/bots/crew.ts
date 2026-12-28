@@ -113,3 +113,9 @@ export function wallOrder(sessions: readonly SessionInfo[]): SessionInfo[] {
 export function hasAnswer(bot: Pick<SessionInfo, 'need' | 'look'>): boolean {
   return bot.need !== null && botRule(bot).isOpenable
 }
+
+/** Every bot at the place it got when it first registered, whatever it does now, and then the shells. */
+export function strip(sessions: readonly SessionInfo[]): SessionInfo[] {
+  return sessions.filter((session) => !isBot(session) || session.look !== 'ended')
+    .sort((one, other) => Number(!isBot(one)) - Number(!isBot(other)) || byPlace(one, other))
+}
