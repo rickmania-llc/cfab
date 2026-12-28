@@ -27,7 +27,7 @@ export interface BotBarProps {
 
 export function BotBar({ id, session, places, onEnd, onOpenOnWall, onShowBelow, onPopOut, onHide, onClose }: BotBarProps) {
   const { notice } = useViewState(id)
-  const menu = useBotMenu(places)
+  const menu = useBotMenu({ ...places, onEnd })
   const rule = session && botRule(session)
   return (
     <div className="cfab-bot-bar">

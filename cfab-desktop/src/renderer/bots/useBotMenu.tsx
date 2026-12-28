@@ -14,6 +14,11 @@ export interface BotPlaces {
   openOnWall?: (id: string) => void
 }
 
+export interface BotMenuOptions extends BotPlaces {
+  /** Asks in the page's own dialog, for a page that takes Escape before a dialog can. */
+  onEnd?: (bot: SessionInfo) => void
+}
+
 export interface BotMenu extends Reopen {
   openMenu: (event: MouseEvent, bot: SessionInfo) => void
   act: (action: BotAction, bot: SessionInfo) => void
@@ -23,7 +28,7 @@ export interface BotMenu extends Reopen {
   layer: ReactNode
 }
 
-export function useBotMenu({ open, openOnWall }: BotPlaces): BotMenu {
+export function useBotMenu({ open, openOnWall, onEnd }: BotMenuOptions): BotMenu {
   const [menu, setMenu] = useState<{ x: number; y: number; bot: SessionInfo } | null>(null)
   const { requestEnd, dialog } = useEndBots()
   const { requestRename, dialog: renameDialog } = useRenameBot()
@@ -43,7 +48,7 @@ export function useBotMenu({ open, openOnWall }: BotPlaces): BotMenu {
       work: () => showWork(bot.link),
       rename: () => requestRename(bot),
       rest: () => window.cfab.sessions.rest(bot.id),
-      end: () => requestEnd([bot])
+      end: () => (onEnd ? onEnd(bot) : requestEnd([bot]))
     }
     void Promise.resolve(actions[action]()).catch((error: unknown) => console.error(`[bots] ${action} failed:`, error))
   }
