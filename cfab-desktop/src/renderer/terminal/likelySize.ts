@@ -14,7 +14,10 @@ export function likelyView(): SessionViewArgs | undefined {
   const facts = terminalFacts()
   const cell = terminalCell()
   if (!cell) return undefined
-  const open = document.querySelector('.cfab-terminal-drawer__body')?.getBoundingClientRect()
+  // The zoom goes first: a bot can be reopened in it, and it is never wider than the drawer. On a hidden page it has no size.
+  const open = ['.cfab-cc-zoom-overlay__body', '.cfab-terminal-drawer__body']
+    .map((place) => document.querySelector(place)?.getBoundingClientRect())
+    .find((place) => place && place.width > 0 && place.height > 0)
   const height = fitDrawerHeight(useTerminalStore.getState().drawerHeight, window.innerHeight) - DRAWER_BARS_PX
   // Only the workbench has a drawer; in a window of the Wall the terminal is as wide as the window.
   const width = document.querySelector('.cfab-terminal-column')?.clientWidth ?? window.innerWidth
