@@ -37,8 +37,10 @@ export function ZoomedSessionView({ isPageShown, onShowBelow }: ZoomedSessionVie
     function handleKeyDown(event: KeyboardEvent): void {
       if (isAgentLaunchModalActive()) return
       if (event.key !== 'Escape') return
-      // The drawer and the dialogs of the same window have an Escape of their own.
-      if (event.target !== document.body && !overlay.current?.contains(event.target as Node)) return
+      // The drawer and the dialogs of the same window have an Escape of their own. What the overlay stands in has
+      // none: a click beside the terminal, or a question that closes, gives the focus to the page around it.
+      const target = event.target as Node
+      if (!target.contains(overlay.current) && !overlay.current?.contains(target)) return
       if (event.target instanceof Element && event.target.closest('.cfab-context-menu')) return
       event.preventDefault()
       event.stopPropagation()
