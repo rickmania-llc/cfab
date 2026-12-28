@@ -120,6 +120,8 @@ export interface LabOptions extends Omit<Partial<BotDirectoryDeps>, 'launcher'> 
   sessions?: SessionInfo[]
   files?: RecordStoreDeps['files']
   uid?: number
+  /** The files and helpers of an earlier start of the app. */
+  after?: Lab
   /** Leaves the folders of the records out. */
   bare?: boolean
   held?: Partial<HeldSessionsDeps>
@@ -155,7 +157,8 @@ export class Lab {
   private nextPid = 5000
 
   constructor(account: ThrowawayAccount, options: LabOptions = {}) {
-    this.root = mkdtempSync(join(account.root, 'l'))
+    this.root = options.after?.root ?? mkdtempSync(join(account.root, 'l'))
+    for (const [socket, helper] of options.after?.helpers ?? []) this.helpers.set(socket, helper)
     this.records = join(this.root, 's/cfab/sessions/records')
     this.names = options.namesFolder ?? join(this.root, 'cc/sessions')
     this.proc = join(this.root, 'p')
@@ -174,7 +177,7 @@ export class Lab {
       onGone: () => this.directory.processGone()
     })
     this.seenFile = join(this.root, 'data/bots.json')
-    mkdirSync(join(this.root, 'data'))
+    mkdirSync(join(this.root, 'data'), { recursive: true })
     if (options.seenText !== undefined) writeFileSync(this.seenFile, options.seenText)
     this.seen = new SeenStops({ file: this.seenFile, rename: options.rename })
     this.held = new HeldSessions({

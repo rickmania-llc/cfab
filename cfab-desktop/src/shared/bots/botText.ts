@@ -157,10 +157,6 @@ function inZone(at: number, timeZone: string): CalendarDay {
   }
 }
 
-export function clockTime(at: number, timeZone: string): string {
-  return inZone(at, timeZone).time
-}
-
 /** Days are counted on the calendar, because one can have 23 or 25 hours. */
 export function dayAndTime(at: number, now: number, timeZone: string): string {
   const then = inZone(at, timeZone)

@@ -6,8 +6,8 @@
       Backup CSP -- must stay byte-identical to CONTENT_SECURITY_POLICY in
       src/main/protocol.ts, which sets the same policy as a response header
       on every app:// response. This <meta> is a fallback in case a resource
-      is ever served without that header attached. Identical to the W1 and
-      Command Center copies -- one shared CSP for every window.
+      is ever served without that header attached. Identical to the copies
+      of the other windows -- one shared CSP for every window.
     -->
     <meta
       http-equiv="Content-Security-Policy"
@@ -20,7 +20,7 @@
     <div id="root"></div>
     <!--
       Root-relative to the electron-vite renderer source root (src/renderer/),
-      same as the Command Center entry, so this resolves to
+      same as the entries of the other windows, so this resolves to
       src/renderer/terminal-window/main.tsx. The session id arrives as
       `?session=<id>` on this page's URL (WindowManager.openTerminalWindow).
     -->

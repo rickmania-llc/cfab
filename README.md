@@ -116,6 +116,9 @@ connection to the computer is lost, and you can open it again from any other ter
 - **Going to a session.** `cfab sessions` lists what runs, those that wait for you first. Enter opens one. Inside a
   session, `/cfab-sessions` opens the same list. `cfab sessions open NAME` goes there directly. A session that is open
   in several terminals is drawn at the size of the smallest.
+- **In the desktop app.** The page **Bots** shows every session on the account and what it works on, also those started
+  in a terminal. Open one there, watch several on the **Wall**, answer, name, end or reopen them. The agents you start in
+  the app are held too, so they go on when you quit it.
 - **Leaving.** Close the terminal, or press Ctrl+\. The session goes on once you have used CFAB in it, or left it with
   the shortcut. `cfab sessions config --leave-key KEY` changes the shortcut.
 - **Ending.** Leave the agent as always, or `cfab sessions end NAME`.
@@ -128,7 +131,8 @@ connection to the computer is lost, and you can open it again from any other ter
   in place of the new name takes that name away. The name you gave last counts.
 - **The work.** Each session is linked to what you do in it. `cfab sessions link NAME --feature EPIC/FEATURE` corrects
   it.
-- **Turning it off.** `cfab sessions off`, or `CFAB_SESSIONS=off claude` for one start.
+- **Turning it off.** `cfab sessions off`, the switch in the app's **Settings > Sessions**, or
+  `CFAB_SESSIONS=off claude` for one start.
 
 A session ends when your last login on the computer does. If you only reach it over SSH and want a session to outlive
 a lost line, run `loginctl enable-linger` once. `cfab doctor` says what is wrong when something does not work.

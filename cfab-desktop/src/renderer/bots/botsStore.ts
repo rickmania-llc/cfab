@@ -69,11 +69,6 @@ export function useViewKey(id: string | null, session: SessionInfo | undefined):
   return `${id}:${seen.runs}`
 }
 
-/** The sessions that *isWanted* picks; the same list as long as none of them changed. */
-export function useSessionsWhere(isWanted: (session: SessionInfo) => boolean): readonly SessionInfo[] {
-  return useBotsStore(useShallow((state) => state.sessions.filter(isWanted)))
-}
-
 /** Null while the list could not be read. */
 export function useBotCounts(): BotCounts | null {
   return useBotsStore(useShallow((state) => (state.failed || state.isLoading ? null : countBots(state.sessions))))

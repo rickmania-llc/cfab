@@ -25,10 +25,13 @@ npm run dev
 | `npm run typecheck`, `npm run lint` | The type check and the linter |
 | `npm run harness:system` | Logic checks of the system layer: which `cfab` the app runs, account setup, About |
 | `npm run harness:roadmap` | Logic checks of the roadmap views |
+| `npm run harness:sessions` | Logic checks of the sessions: reading the records, views, starting, ending, quitting |
+| `npm run harness:bots` | Logic checks of what the app shows of the bots: words, faces, groups, runs |
 | `npm run build:linux` | A `.deb` and an AppImage without the bundled `cfab` command |
 | `npm run build:win` | A Windows installer; run it on Windows |
 
-The harnesses run in plain Node and start nothing.
+The harnesses run in plain Node and start nothing. Where one needs the helper of a held session, a made-up one inside
+the harness answers.
 
 node-pty is a native module, so each package has to be built on its own operating system. Only Linux is
 built and tested. The Windows and macOS settings in `electron-builder.yml` are there as a starting point.
@@ -52,8 +55,8 @@ changes are never included and a running `npm run dev` isn't disturbed. See
 - **Versions.** The package, the app and the command share one version, `MAJOR.MINOR.BUILD`. `VERSION` at
   the top of the repository holds `MAJOR.MINOR`, and git tags hold the build number. `package.json` keeps
   the placeholder `0.0.0-dev`.
-- **Quit the app before you upgrade.** `install-deb.sh` stops if it is running. Terminal sessions end when
-  the app quits and are not restored; `claude --resume` picks a Claude session back up.
+- **Quit the app before you upgrade.** `install-deb.sh` stops if it is running. Held sessions keep running
+  when the app quits. Plain shells, Codex and other sessions that the app holds itself end with it.
 
 ## How the app behaves
 
@@ -61,6 +64,16 @@ changes are never included and a running `npm run dev` isn't disturbed. See
   and puts that folder first on the `PATH` of every terminal and agent it starts. A development run uses
   `cfab` by name; set `CFAB_DESKTOP_CLI=/abs/path` to make it use another one as if it were bundled.
   `claude` and `git` are found on the `PATH` the app was started with.
+- **Bots.** Every agent session on the account is a bot, also one that was started in a terminal. The page **Bots**
+  lists them, those that need you first, and the **Wall** shows their screens side by side. A face says which job a
+  bot has and how it stands.
+- **Sessions and quitting.** Claude Code and Antigravity agents that the app starts are held by the session helper, as
+  those of a terminal are. Closing a view or quitting the app leaves them running, and they are in the list when the
+  app is opened again, also after a crash. When something would end with the app, it asks first. **Settings >
+  Sessions** turns this on and off, like `cfab sessions on` and `cfab sessions off`. Without the helper the app holds
+  the agent itself.
+- **What it writes.** The app writes no session record. It ends and names held sessions through `cfab sessions`, and
+  keeps which stops you have seen in `bots.json` in its own folder.
 - **Settings.** The installed app and `npm run dev` share `~/.config/cfab-desktop/`, and nothing stops both
   from running, so don't run them together. For a separate run, pass
   `cfab-desktop --user-data-dir=/path/to/folder`.
