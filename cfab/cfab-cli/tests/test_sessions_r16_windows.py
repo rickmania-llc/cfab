@@ -682,9 +682,10 @@ def test_F1_T66_R1_T66_the_history_is_pushed_out_of_sight(lab, rows):
     assert found == [f"line {number:04}" for number in range(1, len(found) + 1)] and len(found) >= 56
 
 
-@pytest.mark.parametrize("client, drawn_at", [("desktop", 12), ("terminal", 42)])
-def test_a_larger_window_gets_the_history_without_blank_rows(lab, client, drawn_at):
-    held = hold(lab, size=(100, 12))
+@pytest.mark.parametrize("client, height, drawn_at, blank", [
+    ("desktop", 12, 12, 0), ("desktop", 42, 42, 0), ("terminal", 12, 42, 1), ("terminal", 42, 42, 1)])
+def test_a_larger_window_gets_the_history_without_blank_rows(lab, client, height, drawn_at, blank):
+    held = hold(lab, size=(100, height))
     lines_of(held)
     history = next(each for each in told(joined(held, size=(100, 42), client=client)) if isinstance(each, bytes))
     # A view of the app is as high as the session, a terminal as high as itself.
@@ -693,7 +694,7 @@ def test_a_larger_window_gets_the_history_without_blank_rows(lab, client, drawn_
     assert not any(fresh.lines()) and numbered_in("\n".join(fresh.scrollback).encode())[:3] == [1, 2, 3]
     text = [line.strip() for line in fresh.scrollback]
     last = max(index for index, line in enumerate(text) if line.startswith("line"))
-    assert all(text[text.index("line 0001"):last]) and len(text) - 1 - last <= 1
+    assert all(text[text.index("line 0001"):last]) and len(text) - 1 - last <= blank
 
 
 def test_F1_T72_R1_T72_windows_that_get_no_history(lab):
