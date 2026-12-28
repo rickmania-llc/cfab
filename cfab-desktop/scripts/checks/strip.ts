@@ -22,7 +22,6 @@ const stripOf = async (lab: Lab): Promise<string[]> => ids(await lab.directory.l
 const working = { look: 'working' } as const
 const asking = { look: 'waiting', need: 'question' } as const
 const aShell = (id: string, hour: number, over: Partial<SessionInfo> = {}): SessionInfo => at(id, hour, { agentType: 'shell', job: null, hold: 'app', ...over })
-const placesOf = async (lab: Lab): Promise<string[]> => (await lab.directory.list()).map(({ id }) => id)
 const crashed = (ago: number): Record<string, unknown> => ({ ended: { at: stamp(T0 - ago), how: 'unexpected', cause: 'crash', exit_code: 1, signal: null } })
 
 export function stripChecks(account: ThrowawayAccount): Definition[] {
@@ -38,25 +37,27 @@ export function stripChecks(account: ThrowawayAccount): Definition[] {
     }],
     ['[R21-T3] a bot keeps its place through a reopening and a restart of the app', async () => {
       const lab = new Lab(account)
-      const registered = (index: number): Record<string, unknown> => ({ registered_at: stamp(EIGHT + index * HOUR), started_at: stamp(EIGHT + index * HOUR) })
+      // All work, so that they share one group and only the place orders them.
+      const status = { state: 'working', kind: null, source: 'hook', since: stamp(T0) }
+      const registered = (index: number): Record<string, unknown> => ({ registered_at: stamp(EIGHT + index * HOUR), started_at: stamp(EIGHT + index * HOUR), status })
       // Written the other way round, so that neither the files nor their IDs give the order.
       const [first, second, third] = [IDS[2], IDS[1], IDS[0]]
       for (const [index, id] of [first, second, third].entries()) lab.put(id, { ...lab.live(), ...registered(index) })
       await lab.begin()
       lab.write(first, { ...registered(0), ended: { at: stamp(T0), how: 'ended', cause: 'end', exit_code: 0, signal: null }, revision: 2 })
       lab.write(first, { ...lab.live(), ...registered(0), started_at: stamp(EIGHT + 4 * HOUR), revision: 3 })
-      assert.deepEqual(await placesOf(lab), [first, second, third])
+      assert.deepEqual(await stripOf(lab), [first, second, third])
 
       const again = new Lab(account)
       for (const id of IDS) again.put(id, { ...JSON.parse(readFileSync(lab.path(id), 'utf8')) as object, ...pick(again.live()) })
       await again.begin()
-      assert.deepEqual(await placesOf(again), [first, second, third])
+      assert.deepEqual(await stripOf(again), [first, second, third])
     }],
     ['[R21-T4] every bot is in the strip, also those Crew cannot open', () => {
       assert.deepEqual(ids([
         at('w', 8, { look: 'working' }), at('r', 9), at('n', 10, { look: 'not-connected', hold: 'none' }),
         at('s', 11, { look: 'stopped', need: 'stopped-unexpectedly' }), at('e', 12, { look: 'ended', state: 'exited' })
-      ]).sort(), ['n', 'r', 's', 'w'])
+      ]), ['s', 'w', 'r', 'n'])
     }],
     ['an agent of the app that ended stays in the strip, where it can be restarted or closed', () => {
       assert.deepEqual(ids([at('held', 8, { look: 'ended', state: 'exited' }), at('own', 9, { look: 'ended', state: 'exited', hold: 'app' })]), ['own'])
