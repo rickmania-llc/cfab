@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { placeOfClick } from '../../src/shared/bots/botStatus'
 import { BAR_WORDS } from '../../src/shared/bots/botText'
 import { botMenu } from '../../src/shared/bots/crew'
-import { openViewAfter, takesKeyForBack, type Above, type OpenView as OpenBot, type OpenViewEvent } from '../../src/shared/bots/openView'
+import { isAppShortcut, openViewAfter, takesKeyForBack, type Above, type OpenView as OpenBot, type OpenViewEvent } from '../../src/shared/bots/openView'
 import { isUsableLayout, withoutOldNames } from '../../src/shared/savedLayout'
 import type { SessionInfo, WorkbenchSessionState } from '../../src/shared/ipc'
 import standardLayout from '../../src/renderer/workbench/standardLayout.json'
@@ -113,6 +113,12 @@ export function openBotChecks(): Definition[] {
     }],
     ['[R6-T18][F6-T18] Shift+Esc is left to a dialog, a menu and the palette', () => {
       for (const what of ['dialog', 'menu', 'palette']) assert.equal(takesKeyForBack({ key: 'Escape', shiftKey: true }, above({ [what]: true })), false, what)
+    }],
+    ['a shortcut of the app gets out of a chip, and what the card around it acts on does not', () => {
+      const key = (name: string, over: object = {}): object => ({ key: name, ctrlKey: false, metaKey: false, ...over })
+      for (const event of [key('P', { ctrlKey: true }), key('p', { metaKey: true })]) assert.equal(isAppShortcut(event), true)
+      for (const event of [key('Enter'), key(' '), key('ArrowDown'), key('Escape'), key('Enter', { ctrlKey: true }), key(' ', { ctrlKey: true })]) assert.equal(isAppShortcut(event), false)
+      assert.equal(isAppShortcut({ ctrlKey: true, metaKey: false }), false, 'a click')
     }],
     ['[R6-T19][F6-T19] the menu of a running bot no longer leads to the Wall', () => {
       const link = { kind: 'feature', epic: 'checkout-v2', feature: 'cart-sync', title: 'Cart sync', epicTitle: 'Checkout v2', here: true } as const

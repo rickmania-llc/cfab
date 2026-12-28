@@ -45,3 +45,9 @@ export interface Above {
 export function takesKeyForBack({ key, shiftKey }: { key: string; shiftKey: boolean }, { dialog, menu, palette }: Above): boolean {
   return key === 'Escape' && shiftKey && !dialog && !menu && !palette
 }
+
+/** Such as Ctrl+Shift+P. Not Enter or the space bar, which act on a card with a modifier too, and not a click. */
+export function isAppShortcut(event: object): boolean {
+  if (!('key' in event && 'ctrlKey' in event && 'metaKey' in event)) return false
+  return Boolean(event.ctrlKey || event.metaKey) && event.key !== 'Enter' && event.key !== ' '
+}
