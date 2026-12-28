@@ -1,6 +1,6 @@
 /**
- * Logic checks for the bots on the screens: status, faces, words, search, groups, notifications, quitting and
- * Settings. Plain Node with stand-ins: it starts no process and works only in a made-up account of its own.
+ * Logic checks for the bots on the screens: status, faces, words, search, groups, notifications, quitting, the
+ * palette and Settings. Plain Node with stand-ins: it starts no process and works only in a made-up account of its own.
  *
  * Usage: npx tsx scripts/run-bots-harness.ts [part of a check's name]    (exit 0 = every check passed)
  */
@@ -19,8 +19,9 @@ import { quittingChecks } from './checks/quitting'
 import { systemNoticeChecks } from './checks/systemNotices'
 import { typingChecks } from './checks/typing'
 import { settingsChecks } from './checks/settings'
+import { paletteChecks } from './checks/palette'
 
 const account = makeThrowawayAccount()
 guardHarness(account)
 
-void runHarness('bots', [...statusChecks(), ...wordChecks(), ...faceChecks(), ...crewPageChecks(), ...openBotChecks(), ...wallChecks(), ...workChecks(), ...notificationChecks(account), ...typingChecks(), ...systemNoticeChecks(), ...quittingChecks(account), ...settingsChecks()], async () => account.remove())
+void runHarness('bots', [...statusChecks(), ...wordChecks(), ...faceChecks(), ...crewPageChecks(), ...openBotChecks(), ...wallChecks(), ...workChecks(), ...notificationChecks(account), ...typingChecks(), ...systemNoticeChecks(), ...quittingChecks(account), ...settingsChecks(), ...paletteChecks()], async () => account.remove())

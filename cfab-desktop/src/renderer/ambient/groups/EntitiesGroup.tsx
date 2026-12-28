@@ -1,12 +1,21 @@
-// The palette's Entities section: a debounced keyword search of the store, plus factory runs, which the entity index
-// does not cover and which are therefore matched here by run id or project name. A degraded search shows a hint.
+// The palette's Entities section: a debounced keyword search of the knowledge, plus planning entities and factory runs,
+// which the index does not keep up to date and which are therefore matched here. A degraded search shows a hint.
 import { useEffect, useMemo, useState } from 'react'
-import { resolveEntityRef } from '../../../shared/resolveEntityRef'
+import { knowledgeEntities, planningEntities, type PaletteEntity } from '../../../shared/paletteEntities'
 import type { EntityRef } from '../../../shared/entity'
+import type { Epic } from '../../../shared/types/planning'
 import { getRuns } from '../../factory/factoryApi'
+import { getEpic, getEpics } from '../../planning/planningStore'
 import { PaletteRowView, type PaletteRow } from '../CommandPalette'
 
 const DEBOUNCE_MS = 200
+
+/** An epic that cannot be read is left out, so that it does not hide the others. */
+async function readEpics(): Promise<Epic[]> {
+  const { epics } = await getEpics()
+  const read = await Promise.all(epics.map(({ slug }) => getEpic(slug).catch(() => null)))
+  return read.filter((epic) => epic !== null)
+}
 
 export interface EntitiesGroupProps {
   query: string
@@ -17,6 +26,7 @@ export interface EntitiesGroupProps {
 
 export function EntitiesGroup({ query, activeRowId, onRowsChange, onOpenEntity }: EntitiesGroupProps) {
   const [searchRows, setSearchRows] = useState<PaletteRow[]>([])
+  const [planningRows, setPlanningRows] = useState<PaletteRow[]>([])
   const [runRows, setRunRows] = useState<PaletteRow[]>([])
   const [hint, setHint] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -27,6 +37,7 @@ export function EntitiesGroup({ query, activeRowId, onRowsChange, onOpenEntity }
       // Reset when the query is cleared.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSearchRows([])
+      setPlanningRows([])
       setRunRows([])
       setHint(null)
       setIsLoading(false)
@@ -36,6 +47,17 @@ export function EntitiesGroup({ query, activeRowId, onRowsChange, onOpenEntity }
     setIsLoading(true)
     const timer = window.setTimeout(() => {
       const needle = trimmed.toLowerCase()
+      const toRow = ({ id, label, breadcrumb, ref }: PaletteEntity): PaletteRow => ({
+        id, label, breadcrumb, onActivate: () => onOpenEntity(ref, label)
+      })
+
+      void readEpics()
+        .then((epics) => {
+          if (!cancelled) setPlanningRows(planningEntities(epics, trimmed).map(toRow))
+        })
+        .catch(() => {
+          if (!cancelled) setPlanningRows([])
+        })
 
       void getRuns()
         .then(({ runs }) => {
@@ -69,21 +91,7 @@ export function EntitiesGroup({ query, activeRowId, onRowsChange, onOpenEntity }
             return
           }
           setHint(null)
-          const nextRows: PaletteRow[] = []
-          for (const item of result.results) {
-            const ref = resolveEntityRef(item.path)
-            if (!ref) continue
-            const breadcrumb = [item.project_id, item.doc_type ?? item.entity_type]
-              .filter((part): part is string => Boolean(part))
-              .join(' › ')
-            nextRows.push({
-              id: `entity:${item.path}`,
-              label: item.title,
-              breadcrumb,
-              onActivate: () => onOpenEntity(ref, item.title)
-            })
-          }
-          setSearchRows(nextRows)
+          setSearchRows(knowledgeEntities(result.results).map(toRow))
         })
         .catch(() => {
           if (cancelled) return
@@ -99,7 +107,7 @@ export function EntitiesGroup({ query, activeRowId, onRowsChange, onOpenEntity }
   }, [query, onOpenEntity])
 
   // Memoized: a new array on every render would make `onRowsChange` loop without end.
-  const rows = useMemo(() => [...runRows, ...searchRows], [runRows, searchRows])
+  const rows = useMemo(() => [...planningRows, ...runRows, ...searchRows], [planningRows, runRows, searchRows])
 
   useEffect(() => {
     onRowsChange(rows)

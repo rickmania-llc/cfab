@@ -1,6 +1,6 @@
 // The `Ctrl+Shift+P` overlay. This file owns keyboard traversal and the chained pickers; each group fetches its own
 // rows and reports them through `onRowsChange`, so there is one flat list to move through.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { ConfirmDialog, toastCliError, toastCliSuccess } from '../components/shared'
 import type { EntityRef } from '../../shared/entity'
@@ -71,6 +71,16 @@ function firstEnabledId(rows: readonly PaletteRow[]): string | null {
   return rows.find((row) => !row.disabled)?.id ?? null
 }
 
+function closePalette(): void {
+  usePaletteStore.getState().close()
+}
+
+function handleOpenEntity(ref: EntityRef, label: string): void {
+  openEntity(ref)
+  usePaletteStore.getState().addRecentEntity(ref, label)
+  closePalette()
+}
+
 interface PendingConfirm {
   title: string
   message: ReactNode
@@ -103,7 +113,7 @@ export function CommandPalette() {
   }
 
   const inputRef = useRef<HTMLInputElement>(null)
-  const resume = useResumeInTerminal()
+  const { requestResume, confirmDialog: resumeDialog } = useResumeInTerminal()
 
   useEffect(() => {
     function handleKeydown(event: KeyboardEvent): void {
@@ -136,8 +146,9 @@ export function CommandPalette() {
     setPromptValue('')
   }, [topPicker])
 
-  function makeActionContext(action: ActionDefinition): ActionRunContext {
-    return {
+  // The groups build their rows from these handlers and report them back: a new one on every render would never settle.
+  const runAction = useCallback((action: ActionDefinition): void => {
+    const context: ActionRunContext = {
       pushListPicker: (opts) => usePaletteStore.getState().pushPicker({ kind: 'list', ...opts }),
       pushPrompt: (opts) => usePaletteStore.getState().pushPicker({ kind: 'prompt', ...opts }),
       clearPickers: () => usePaletteStore.getState().clearPickers(),
@@ -155,14 +166,11 @@ export function CommandPalette() {
       resumeInTerminal: (run) => {
         usePaletteStore.getState().addRecentAction(action.id, action.label)
         usePaletteStore.getState().close()
-        resume.requestResume(run)
+        requestResume(run)
       }
     }
-  }
-
-  function runAction(action: ActionDefinition): void {
-    void Promise.resolve(action.run(makeActionContext(action))).catch((err: unknown) => toastCliError(toCliToast(err)))
-  }
+    void Promise.resolve(action.run(context)).catch((err: unknown) => toastCliError(toCliToast(err)))
+  }, [requestResume])
 
   function handleConfirm(): void {
     if (!pendingConfirm) return
@@ -179,12 +187,6 @@ export function CommandPalette() {
         setPendingConfirm(null)
         usePaletteStore.getState().close()
       })
-  }
-
-  function handleOpenEntity(ref: EntityRef, label: string): void {
-    openEntity(ref)
-    usePaletteStore.getState().addRecentEntity(ref, label)
-    usePaletteStore.getState().close()
   }
 
   const recentRows: PaletteRow[] = useMemo(
@@ -207,8 +209,7 @@ export function CommandPalette() {
           onActivate: () => action && runAction(action)
         }
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [recentItems]
+    [recentItems, runAction]
   )
 
   const pickerRows: PaletteRow[] = useMemo(() => {
@@ -286,7 +287,7 @@ export function CommandPalette() {
     }
   }
 
-  if (!isOpen) return resume.confirmDialog
+  if (!isOpen) return resumeDialog
 
   const inputValue = mode === 'picker-list' ? pickerFilter : mode === 'picker-prompt' ? promptValue : query
   const inputPlaceholder =
@@ -372,7 +373,7 @@ export function CommandPalette() {
                 query={query}
                 activeRowId={activeRowId}
                 onRowsChange={setSessionsRows}
-                onClosePalette={() => usePaletteStore.getState().close()}
+                onClosePalette={closePalette}
               />
             </>
           )}
@@ -390,7 +391,7 @@ export function CommandPalette() {
       onConfirm={handleConfirm}
       onClose={() => setPendingConfirm(null)}
     />
-    {resume.confirmDialog}
+    {resumeDialog}
     </>
   )
 }
