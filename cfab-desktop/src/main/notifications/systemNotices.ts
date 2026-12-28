@@ -8,14 +8,13 @@ import type { SystemNotification } from './NotificationService'
 export interface Words { title: string; body: string }
 
 /** `spawn` of Node, without a shell. */
-export type StartProcess = (file: string, args: string[], options: SpawnOptions) => ChildProcess
+export type RunProcess = (file: string, args: string[], options: SpawnOptions) => ChildProcess
 
 export interface SystemNoticesDeps {
-  start: StartProcess
+  run: RunProcess
   /** Null where the system shows no notifications. Asks the service itself, so it is called only when that answers. */
   electron: (words: Words) => SystemNotification | null
   clock: Clock
-  platform: NodeJS.Platform
 }
 
 export interface SystemNotices {
@@ -80,7 +79,7 @@ class ServiceQuestion {
     return new Promise((resolve) => {
       let child: ChildProcess
       try {
-        child = this.deps.start('gdbus', call('GetServerInformation', 1), { shell: false, stdio: 'ignore' })
+        child = this.deps.run('gdbus', call('GetServerInformation', 1), { shell: false, stdio: 'ignore' })
       } catch {
         return resolve('missing')
       }
@@ -100,9 +99,9 @@ class ServiceQuestion {
 }
 
 /** Starts a call that nobody waits for and that lives on without the app. */
-function startApart(start: StartProcess, args: string[], stdout: 'ignore' | 'pipe' = 'ignore'): ChildProcess | null {
+function startApart(run: RunProcess, args: string[], stdout: 'ignore' | 'pipe' = 'ignore'): ChildProcess | null {
   try {
-    const child = start('gdbus', args, { shell: false, detached: true, stdio: ['ignore', stdout, 'ignore'] })
+    const child = run('gdbus', args, { shell: false, detached: true, stdio: ['ignore', stdout, 'ignore'] })
     child.on('error', (error) => console.warn(`[notifications] gdbus could not be started: ${error.message}`))
     child.unref()
     return child
@@ -112,12 +111,11 @@ function startApart(start: StartProcess, args: string[], stdout: 'ignore' | 'pip
   }
 }
 
-/** The number that the service gave the notification, or null. */
 function numberOf(child: ChildProcess | null): Promise<string | null> {
   return new Promise((resolve) => {
     if (!child?.stdout) return resolve(null)
     let text = ''
-    // Not to keep the app alive for it; `net.Socket` has this, the type of a stream does not.
+    // Unreferenced, or it keeps the app alive; `net.Socket` has this, the type of a stream does not.
     ;(child.stdout as unknown as { unref?: () => void }).unref?.()
     child.stdout.on('data', (chunk: Buffer) => { text += chunk.toString() })
     child.on('error', () => resolve(null))
@@ -154,7 +152,7 @@ class SystemNotice implements SystemNotification {
     this.isShown = true
     void this.question.ask().then((answer) => {
       if (this.isClosed) return
-      if (answer === 'late') this.number = numberOf(startApart(this.deps.start, notifyCall(this.words), 'pipe'))
+      if (answer === 'late') this.number = numberOf(startApart(this.deps.run, notifyCall(this.words), 'pipe'))
       else this.showElectrons()
     })
   }
@@ -164,7 +162,7 @@ class SystemNotice implements SystemNotification {
     this.isClosed = true
     if (this.electron) this.closeElectrons(this.electron)
     void this.number?.then((number) => {
-      if (number !== null) startApart(this.deps.start, call('CloseNotification', PATIENT, `uint32 ${number}`))
+      if (number !== null) startApart(this.deps.run, call('CloseNotification', PATIENT, `uint32 ${number}`))
     })
   }
 
@@ -184,11 +182,11 @@ class SystemNotice implements SystemNotification {
   }
 }
 
-export function makeSystemNotices(deps: SystemNoticesDeps): SystemNotices {
+export function makeSystemNotices(deps: SystemNoticesDeps, platform = process.platform): SystemNotices {
   const question = new ServiceQuestion(deps)
   let isStopped = false
   const nothing: SystemNotification = { on: () => nothing, show: () => {}, close: () => {} }
-  if (deps.platform !== 'linux') {
+  if (platform !== 'linux') {
     return {
       make: (words) => deps.electron(words) ?? nothing,
       showDetached: (title, body) => deps.electron({ title, body })?.show(),
@@ -197,7 +195,7 @@ export function makeSystemNotices(deps: SystemNoticesDeps): SystemNotices {
   }
   return {
     make: (words) => new SystemNotice(words, deps, question, () => isStopped),
-    showDetached: (title, body) => void startApart(deps.start, notifyCall({ title, body })),
+    showDetached: (title, body) => void startApart(deps.run, notifyCall({ title, body })),
     stop: () => { isStopped = true }
   }
 }

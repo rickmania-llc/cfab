@@ -115,10 +115,9 @@ const storeReader = new StoreReader({
   roadmapViewSource: cliInvoker
 })
 const systemNotices = makeSystemNotices({
-  start: spawn,
+  run: spawn,
   electron: (words) => (Notification.isSupported() ? new Notification(words) : null),
-  clock: systemClock,
-  platform: process.platform
+  clock: systemClock
 })
 // Built before SessionRegistry and WatcherService, whose hooks call it.
 const notificationService = new NotificationService({

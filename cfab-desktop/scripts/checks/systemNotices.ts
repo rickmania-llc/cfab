@@ -79,15 +79,14 @@ export class MadeUpService {
   constructor(answersAfter: number | null, platform: NodeJS.Platform = 'linux') {
     this.answersAfter = answersAfter
     this.notices = makeSystemNotices({
-      start: (file, args, options) => this.start(file, args, options) as unknown as ChildProcess,
+      run: (file, args, options) => this.start(file, args, options) as unknown as ChildProcess,
       electron: (words) => {
         const made = new MadeUpElectronNotice(words)
         this.shown.push(made)
         return made as unknown as SystemNotification
       },
-      clock: this.clock,
-      platform
-    })
+      clock: this.clock
+    }, platform)
   }
 
   private start(file: string, args: string[], options: SpawnOptions): MadeUpCall {
@@ -183,6 +182,26 @@ export function systemNoticeChecks(): Definition[] {
         await service.clock.advance(1000)
         assert.deepEqual([service.shows, service.of('Notify').length], [1, 0], refuses)
       }
+    }],
+    ['a notification that was shown without gdbus is closed at once', async () => {
+      for (const refuses of ['missing', 'throws'] as const) {
+        const service = new MadeUpService(null)
+        service.refuses = refuses
+        const notice = service.show()
+        await settled()
+        await service.clock.advance(10_000)
+        notice.close()
+        await settled()
+        assert.deepEqual([service.shows, service.closes, service.of('CloseNotification').length], [1, 1, 0], refuses)
+      }
+    }],
+    ['a notification that is closed while the missing gdbus is looked for never appears', async () => {
+      const service = new MadeUpService(null)
+      service.refuses = 'missing'
+      service.show().close()
+      await settled()
+      await service.clock.advance(1000)
+      assert.equal(service.shown.length, 0)
     }],
     ['[R2-T7] on another system than Linux nothing is asked', () => {
       const service = new MadeUpService(null, 'darwin')
