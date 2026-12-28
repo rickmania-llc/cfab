@@ -198,8 +198,12 @@
   height: 44px;
 }
 
-.cfab-right-rail__bot--here {
+/* Darker than an active button, or the blue faces and the frame would not stand out from it. */
+.cfab-right-rail__bot--here,
+.cfab-right-rail__bot--here:hover {
+  --cfab-bot-gap: color-mix(in srgb, var(--cfab-primary) 40%, var(--cfab-card));
   border: 2px solid var(--cfab-primary);
+  background: var(--cfab-bot-gap);
 }
 
 .cfab-right-rail__bot--elsewhere {

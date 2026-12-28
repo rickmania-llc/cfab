@@ -37,7 +37,7 @@ export const RightRail: FC = () => {
         aria-pressed={mark === 'here'}
         className={
           'cfab-right-rail__button cfab-right-rail__bot' +
-          (mark === 'here' ? ' cfab-right-rail__button--active cfab-right-rail__bot--here' : '') +
+          (mark === 'here' ? ' cfab-right-rail__bot--here' : '') +
           (mark === 'elsewhere' ? ' cfab-right-rail__bot--elsewhere' : '') +
           (!isBot(session) && session.state === 'exited' ? ' cfab-right-rail__bot--exited' : '')
         }
