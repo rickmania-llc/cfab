@@ -5,6 +5,7 @@ import { Search } from 'lucide-react'
 import { ConfirmDialog, toastCliError, toastCliSuccess } from '../components/shared'
 import type { EntityRef } from '../../shared/entity'
 import { openEntity } from '../workbench/openEntity'
+import { useOpenBotStore } from '../bots/openBotStore'
 import { usePaletteStore, type ChainedPicker } from './paletteStore'
 import { findAction, type ActionDefinition, type ActionRunContext } from './actionRegistry'
 import { EntitiesGroup } from './groups/EntitiesGroup'
@@ -126,8 +127,15 @@ export function CommandPalette() {
     return () => window.removeEventListener('keydown', handleKeydown)
   }, [])
 
+  // Over an open bot the focus goes back to it, or what is typed next is lost. A page that was opened has its own.
   useEffect(() => {
-    if (isOpen) inputRef.current?.focus()
+    if (!isOpen) return
+    const origin = document.activeElement
+    inputRef.current?.focus()
+    return () => {
+      const isFree = document.activeElement === null || document.activeElement === document.body
+      if (isFree && useOpenBotStore.getState().id !== null && origin instanceof HTMLElement) origin.focus()
+    }
   }, [isOpen])
 
   const topPicker: ChainedPicker | undefined = pickerStack[pickerStack.length - 1]
@@ -306,7 +314,14 @@ export function CommandPalette() {
 
   return (
     <>
-    <div className="cfab-palette-overlay" onMouseDown={() => usePaletteStore.getState().close()}>
+    <div
+      className="cfab-palette-overlay"
+      onMouseDown={(event) => {
+        // The click would take the focus away again.
+        event.preventDefault()
+        closePalette()
+      }}
+    >
       <div
         className="cfab-palette"
         role="dialog"
