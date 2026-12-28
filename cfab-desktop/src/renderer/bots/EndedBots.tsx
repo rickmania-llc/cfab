@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { SessionInfo } from '../../shared/ipc'
-import { dayAndTime, howItEnded, workText } from '../../shared/bots/botText'
+import { dayAndTime, howItEnded } from '../../shared/bots/botText'
 import { endedPage, tableLook } from '../../shared/bots/crew'
 import { searchBots } from '../../shared/bots/botSearch'
 import { BotFace } from './BotFace'
+import { BotWork } from './BotWork'
 import { Ticking } from './botClock'
 import { TIME_ZONE } from './tooltip'
 import { useEndedBots } from './crewData'
@@ -46,7 +47,7 @@ function EndedRow({ bot, menu }: { bot: SessionInfo; menu: BotMenu }) {
   return (
     <tr onContextMenu={(event) => menu.openMenu(event, bot)}>
       <td><span className="cfab-ended__bot"><BotFace job={bot.job} look={look} size={30} isHidden /> <strong>{bot.name}</strong></span></td>
-      <td>{workText(bot)}</td>
+      <td><BotWork bot={bot} /></td>
       <td>{bot.ended && <Ticking text={(now) => dayAndTime(bot.ended?.at ?? now, now, TIME_ZONE)} />}</td>
       <td className={look === 'stopped' ? 'cfab-ended__unexpected' : undefined}>{menu.reasons[bot.id] ?? (bot.ended && howItEnded(bot.ended))}</td>
       <td className="cfab-ended__action">

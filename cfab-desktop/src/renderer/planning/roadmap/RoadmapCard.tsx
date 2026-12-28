@@ -1,16 +1,14 @@
 import { AlertTriangle, Flag, Play, Route, SquareArrowOutUpRight } from 'lucide-react'
 import type { EntityRef } from '../../../shared/entity'
-import type { SessionInfo } from '../../../shared/ipc'
 import type { RoadmapListEntry, RoadmapSummary } from '../../../shared/types/roadmap'
 import { ROADMAP_STATUSES, roadmapStatusStyle } from '../../../shared/roadmap/roadmapStatus'
-import { RunningAgentIndicator } from '../RunningAgentIndicator'
-import { sessionsForRoadmap } from '../planningSessions'
+import { BotFaces } from '../../bots/BotFaces'
+import { useBotsOn } from '../planningSessions'
 import { RelativeDate } from './RelativeDate'
 import './roadmap.css'
 
 export interface RoadmapCardProps {
   entry: RoadmapListEntry
-  sessions: readonly SessionInfo[]
   onOpenEntity: (ref: EntityRef) => void
   onContinue: (slug: string) => void
 }
@@ -34,7 +32,8 @@ function StatusBar({ entry }: { entry: RoadmapSummary }) {
   )
 }
 
-export function RoadmapCard({ entry, sessions, onOpenEntity, onContinue }: RoadmapCardProps) {
+export function RoadmapCard({ entry, onOpenEntity, onContinue }: RoadmapCardProps) {
+  const bots = useBotsOn({ kind: 'roadmap', epic: entry.epic, roadmap: entry.slug })
   const open = (): void => onOpenEntity({ entityType: 'roadmap', ref: { epic: entry.epic, roadmap: entry.slug } })
   const actions = (
     <div className="cfab-roadmap-card__actions">
@@ -54,6 +53,7 @@ export function RoadmapCard({ entry, sessions, onOpenEntity, onContinue }: Roadm
         <div className="cfab-roadmap-card__title">
           <AlertTriangle size={14} className="cfab-roadmap-warning" aria-hidden="true" />
           <span>{entry.slug}</span>
+          <BotFaces bots={bots} />
         </div>
         <div className="cfab-roadmap-muted">Can&apos;t read this roadmap: {n} problem{n === 1 ? '' : 's'}</div>
         {actions}
@@ -61,13 +61,12 @@ export function RoadmapCard({ entry, sessions, onOpenEntity, onContinue }: Roadm
     )
   }
 
-  const running = sessionsForRoadmap(sessions, entry.epic, entry.slug).length
   return (
     <div className="cfab-roadmap-card">
       <div className="cfab-roadmap-card__title" title={entry.summary ?? undefined}>
         <Route size={14} aria-hidden="true" />
         <span className="cfab-roadmap-ellipsis">{entry.name}</span>
-        <RunningAgentIndicator count={running} />
+        <BotFaces bots={bots} />
       </div>
       <StatusBar entry={entry} />
       <div className="cfab-roadmap-card__meta">

@@ -1,3 +1,4 @@
+import type { EntityRef } from '../../shared/entity'
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS, type BotsView, type GitApi, type Settings, type SettingsPatch } from '../../shared/ipc'
 import { registerStoreIpcHandlers, type StoreReaderService } from './storeHandlers'
@@ -20,6 +21,7 @@ export interface SettingsService {
 export interface WindowService {
   openCommandCenter(): void | Promise<void>
   openTerminalWindow(sessionId: string, title?: string): void | Promise<void>
+  showWork(work: EntityRef): void | Promise<void>
   showBots(view?: BotsView, id?: string): void | Promise<void>
 }
 
@@ -71,6 +73,7 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
     return windowService.openTerminalWindow(sessionId, info.name)
   })
 
+  ipcMain.handle(IPC_CHANNELS.windowsShowWork, (_event, work: EntityRef) => windowService.showWork(work))
   ipcMain.handle(IPC_CHANNELS.windowsShowBots, (_event, view?: BotsView, id?: string) => windowService.showBots(view, id))
 
   registerStoreIpcHandlers({ storeReader })

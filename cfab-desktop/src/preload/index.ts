@@ -1,3 +1,4 @@
+import type { EntityRef } from '../shared/entity'
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
 import type {
   AgentCapabilityResponse,
@@ -134,6 +135,7 @@ const bridge: CfabBridge = {
     openCommandCenter: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.windowsOpenCommandCenter),
     openTerminalWindow: (sessionId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.windowsOpenTerminalWindow, sessionId),
+    showWork: (work: EntityRef): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.windowsShowWork, work),
     showBots: (view?: BotsView, id?: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.windowsShowBots, view, id)
   },
   store: {

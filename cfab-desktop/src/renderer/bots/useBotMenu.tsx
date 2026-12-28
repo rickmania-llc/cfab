@@ -3,6 +3,7 @@ import { useState, type MouseEvent, type ReactNode } from 'react'
 import type { SessionInfo } from '../../shared/ipc'
 import { botMenu, type BotAction } from '../../shared/bots/crew'
 import { ContextMenu } from '../components/shared'
+import { showWork } from './showWork'
 import { useEndBots } from './useEndBots'
 import { useRenameBot } from './useRenameBot'
 import { useReopen, type Reopen } from './useReopen'
@@ -11,7 +12,6 @@ import { useReopen, type Reopen } from './useReopen'
 export interface BotPlaces {
   open?: (id: string) => void
   openOnWall: (id: string) => void
-  goToWork?: (bot: SessionInfo) => void
 }
 
 export interface BotMenu extends Reopen {
@@ -23,7 +23,7 @@ export interface BotMenu extends Reopen {
   layer: ReactNode
 }
 
-export function useBotMenu({ open, openOnWall, goToWork }: BotPlaces): BotMenu {
+export function useBotMenu({ open, openOnWall }: BotPlaces): BotMenu {
   const [menu, setMenu] = useState<{ x: number; y: number; bot: SessionInfo } | null>(null)
   const { requestEnd, dialog } = useEndBots()
   const { requestRename, dialog: renameDialog } = useRenameBot()
@@ -40,7 +40,7 @@ export function useBotMenu({ open, openOnWall, goToWork }: BotPlaces): BotMenu {
       wall: () => openOnWall(bot.id),
       'pop-out': () => window.cfab.windows.openTerminalWindow(bot.id),
       reopen: () => reopenAndShow(bot),
-      work: () => goToWork?.(bot),
+      work: () => showWork(bot.link),
       rename: () => requestRename(bot),
       rest: () => window.cfab.sessions.rest(bot.id),
       end: () => requestEnd([bot])
@@ -53,7 +53,7 @@ export function useBotMenu({ open, openOnWall, goToWork }: BotPlaces): BotMenu {
   }
 
   function itemsOf(bot: SessionInfo): ReturnType<typeof botMenu> {
-    return botMenu(bot).filter(({ key }) => (key !== 'open' || open) && (key !== 'work' || goToWork))
+    return botMenu(bot).filter(({ key }) => key !== 'open' || open)
   }
 
   function openMenu(event: MouseEvent, bot: SessionInfo): void {

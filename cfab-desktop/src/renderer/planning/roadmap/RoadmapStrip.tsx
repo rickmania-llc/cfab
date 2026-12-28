@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Archive, Plus, RefreshCw } from 'lucide-react'
 import type { EntityRef } from '../../../shared/entity'
-import type { SessionInfo } from '../../../shared/ipc'
 import type { RoadmapListEntry } from '../../../shared/types/roadmap'
 import { stripEntries } from '../../../shared/roadmap/roadmapSummary'
 import type { RoadmapQueryResult } from '../hooks/usePlanning'
@@ -12,11 +11,10 @@ import './roadmap.css'
 export interface RoadmapStripProps {
   epicSlug: string
   roadmaps: RoadmapQueryResult<RoadmapListEntry[]>
-  sessions: readonly SessionInfo[]
   onOpenEntity: (ref: EntityRef) => void
 }
 
-export function RoadmapStrip({ epicSlug, roadmaps, sessions, onOpenEntity }: RoadmapStripProps) {
+export function RoadmapStrip({ epicSlug, roadmaps, onOpenEntity }: RoadmapStripProps) {
   const [showArchived, setShowArchived] = useState(false)
   const launch = useRoadmapLaunch()
   const { data, read, refetch } = roadmaps
@@ -41,7 +39,7 @@ export function RoadmapStrip({ epicSlug, roadmaps, sessions, onOpenEntity }: Roa
   return (
     <div className="cfab-roadmap-strip">
       {shown.map((entry) => (
-        <RoadmapCard key={entry.slug} entry={entry} sessions={sessions} onOpenEntity={onOpenEntity} onContinue={onContinue} />
+        <RoadmapCard key={entry.slug} entry={entry} onOpenEntity={onOpenEntity} onContinue={onContinue} />
       ))}
       {cards.length === 0 && (
         <button type="button" className="cfab-roadmap-strip__start" onClick={start}>

@@ -6,14 +6,14 @@ import type { EntityRef } from '../../shared/entity'
 import { ProgressBadge, StatusBadge } from '../components/shared'
 import { cx } from '../components/shared/classNames'
 import type { EpicRoadmapSummary } from '../../shared/roadmap/roadmapSummary'
-import { RunningAgentIndicator } from './RunningAgentIndicator'
+import { BotFaces } from '../bots/BotFaces'
+import { useBotsOn } from './planningSessions'
 import { RoadmapBadge } from './roadmap/RoadmapBadge'
 import './planning.css'
 import './planningBoard.css'
 
 export interface EpicCardProps {
   epic: EpicSummary
-  runningCount: number
   roadmapSummary: EpicRoadmapSummary | null
   onOpenEntity: (ref: EntityRef) => void
   onExport: (epic: EpicSummary) => void
@@ -45,8 +45,9 @@ function useProgressFlash(epic: EpicSummary): boolean {
   return flash
 }
 
-export function EpicCard({ epic, runningCount, roadmapSummary, onOpenEntity, onExport, canExport }: EpicCardProps) {
+export function EpicCard({ epic, roadmapSummary, onOpenEntity, onExport, canExport }: EpicCardProps) {
   const flash = useProgressFlash(epic)
+  const bots = useBotsOn({ kind: 'epic', epic: epic.slug })
 
   function handleOpen(): void {
     onOpenEntity({ entityType: 'epic', ref: { epic: epic.slug } })
@@ -129,7 +130,7 @@ export function EpicCard({ epic, runningCount, roadmapSummary, onOpenEntity, onE
 
       <div className="cfab-epic-card__footer">
         {roadmapSummary && <RoadmapBadge epicSlug={epic.slug} summary={roadmapSummary} onOpenEntity={onOpenEntity} />}
-        <RunningAgentIndicator count={runningCount} />
+        <BotFaces bots={bots} />
         <span className="cfab-card-view">View →</span>
       </div>
     </div>

@@ -237,35 +237,6 @@
   font-size: 0.75rem;
 }
 
-.cfab-bot-work {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  gap: 5px;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.cfab-bot-work svg {
-  flex-shrink: 0;
-  color: var(--cfab-muted-foreground);
-}
-
-.cfab-bot-work .cfab-bot-work__feature {
-  color: var(--cfab-status-warning);
-}
-
-.cfab-bot-work__epic,
-.cfab-bot-work__slash {
-  color: var(--cfab-muted-foreground);
-}
-
-.cfab-bot-work__epic,
-.cfab-bot-work__title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .cfab-run-bars {
   display: flex;
   gap: 6px;

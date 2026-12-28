@@ -5,6 +5,7 @@ import type { FeatureSummary } from '../../shared/types/planning'
 import type { EntityRef } from '../../shared/entity'
 import { ProgressBadge, StatusBadge, toastCliError } from '../components/shared'
 import { cx } from '../components/shared/classNames'
+import { FeatureBots } from './FeatureBots'
 import { useFeature } from './hooks/usePlanning'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import './planning.css'
@@ -112,6 +113,10 @@ export function FeatureCard({ epicSlug, feature, onOpenEntity }: FeatureCardProp
           {moreQuests > 0 && <span className="cfab-planning-pill cfab-planning-pill--more">+{moreQuests} more</span>}
         </div>
       )}
+
+      <div className="cfab-feature-card__bots">
+        <FeatureBots epicSlug={epicSlug} feature={detail ?? { ...feature, plans: [], factory_runs: [] }} />
+      </div>
 
       <div className="cfab-feature-card__footer">
         <div className="cfab-feature-card__footer-actions">

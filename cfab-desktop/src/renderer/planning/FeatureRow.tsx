@@ -6,6 +6,8 @@ import type { VerbCapabilityMap } from '../../shared/types/cli'
 import { ContextMenu, type ContextMenuItem, toastCliError } from '../components/shared'
 import { statusConfig } from '../components/shared/StatusBadge'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { BotFaces } from '../bots/BotFaces'
+import { useBotsOn } from './planningSessions'
 import './planning.css'
 
 export interface FeatureRowProps {
@@ -27,6 +29,7 @@ function reportSpawnFailure(err: unknown): void {
 export function FeatureRow({ epicSlug, feature, capabilities, onOpenEntity }: FeatureRowProps) {
   const [menu, setMenu] = useState<MenuState | null>(null)
   const openTerminal = useOpenTerminal()
+  const bots = useBotsOn({ kind: 'feature', epic: epicSlug, feature: feature.slug })
   const dotColor = statusConfig[feature.status]?.color ?? 'var(--cfab-status-neutral)'
   const archiveAvailable = capabilities?.['archive-feature']?.available ?? false
   const attachment = { type: 'feature' as const, ref: `${epicSlug}/${feature.slug}` }
@@ -72,7 +75,7 @@ export function FeatureRow({ epicSlug, feature, capabilities, onOpenEntity }: Fe
   ]
 
   return (
-    <div className="cfab-planning-row__leaf-wrap">
+    <div className="cfab-planning-row__leaf-wrap cfab-row-with-bots">
       <button
         type="button"
         className="cfab-planning-row__leaf"
@@ -84,6 +87,7 @@ export function FeatureRow({ epicSlug, feature, capabilities, onOpenEntity }: Fe
         <span className="cfab-planning-row__name">{feature.name}</span>
         {feature.type === 'dev_frd' && <span className="cfab-planning-row__tag">Dev FRD</span>}
       </button>
+      <BotFaces bots={bots} />
       {menu && <ContextMenu items={menuItems} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
     </div>
   )

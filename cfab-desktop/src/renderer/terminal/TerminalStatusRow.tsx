@@ -1,7 +1,4 @@
 import type { SessionInfo } from '../../shared/ipc'
-import { EntityChip } from '../components/shared'
-import { attachmentToEntityRef } from './attachmentToEntityRef'
-import { openEntity } from '../workbench/openEntity'
 import { useNowTick } from './uptime'
 import { useViewState } from './viewStore'
 import { duration, sizeText } from '../../shared/bots/botText'
@@ -14,7 +11,6 @@ export interface TerminalStatusRowProps {
 export function TerminalStatusRow({ session }: TerminalStatusRowProps) {
   const now = useNowTick()
   const { size } = useViewState(session.id)
-  const entityRef = attachmentToEntityRef(session.attachment)
   const defaultsSave = session.defaultsSave
 
   return (
@@ -22,9 +18,6 @@ export function TerminalStatusRow({ session }: TerminalStatusRowProps) {
       <span className="cfab-terminal-status-row__cwd" title={session.cwd}>
         {session.cwd}
       </span>
-      {entityRef && (
-        <EntityChip target={entityRef} onOpenEntity={openEntity} className="cfab-terminal-status-row__chip" />
-      )}
       <span className="cfab-terminal-status-row__uptime">{duration(now - session.spawnedAt)}</span>
       {session.launchStartup?.state === 'queued-at-launch' && (
         <span className="cfab-terminal-status-row__hint">initial request queued</span>

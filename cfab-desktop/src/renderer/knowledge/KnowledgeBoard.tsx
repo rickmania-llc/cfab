@@ -5,6 +5,7 @@ import type { DockviewPanelApi } from 'dockview-react'
 import type { EntityRef } from '../../shared/entity'
 import { NO_PROJECTS_BOARD_HINT } from '../../shared/projectIndexState'
 import { EmptyState, ViewToggle, toastCliError } from '../components/shared'
+import { isBeingUpdated } from '../../shared/bots/botWork'
 import { cx } from '../components/shared/classNames'
 import { useIntegrations, useProjects } from './hooks/useKnowledge'
 import { useSessions } from '../bots/botsStore'
@@ -53,16 +54,6 @@ export function KnowledgeBoard({ panelApi, onOpenEntity }: KnowledgeBoardProps) 
     } catch {
       /* persistence is best-effort */
     }
-  }
-
-  function isProjectUpdating(projectId: string): boolean {
-    return sessions.some(
-      (session) =>
-        session.agentType === 'knowledge' &&
-        session.state !== 'exited' &&
-        session.attachment?.type === 'project' &&
-        session.attachment.ref === projectId
-    )
   }
 
   function handleUpdateProject(projectId: string): void {
@@ -131,7 +122,7 @@ export function KnowledgeBoard({ panelApi, onOpenEntity }: KnowledgeBoardProps) 
                   <ProjectCard
                     key={project.id}
                     project={project}
-                    isUpdating={isProjectUpdating(project.id)}
+                    isUpdating={isBeingUpdated(sessions, project.id)}
                     onUpdate={() => handleUpdateProject(project.id)}
                     onOpenEntity={onOpenEntity}
                   />

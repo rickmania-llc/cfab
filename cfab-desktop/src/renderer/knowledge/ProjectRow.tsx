@@ -10,7 +10,6 @@ import {
 } from 'lucide-react'
 import type { Integration, ProjectSummary } from '../../shared/types/knowledge'
 import type { EntityRef } from '../../shared/entity'
-import type { SessionInfo } from '../../shared/ipc'
 import type { VerbCapabilityMap } from '../../shared/types/cli'
 import { ContextMenu, type ContextMenuItem, ConfirmDialog } from '../components/shared'
 import { statusConfig } from '../components/shared/StatusBadge'
@@ -20,6 +19,8 @@ import { useStaleness } from './hooks/useKnowledge'
 import { StalenessBadge } from './StalenessBadge'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { indexLaunchArgs, isNotIndexed } from '../../shared/projectIndexState'
+import { BotFaces } from '../bots/BotFaces'
+import { useBotsOn, useIsBeingUpdated } from '../planning/planningSessions'
 import './knowledge.css'
 
 /** Only a key into the capability map: the app maps no CLI verb for archiving a project. */
@@ -37,12 +38,11 @@ interface ContextMenuState {
 export interface ProjectRowProps {
   project: ProjectSummary
   integrations: readonly Integration[]
-  sessions: readonly SessionInfo[]
   capabilities: VerbCapabilityMap | null
   onOpenEntity: (ref: EntityRef) => void
 }
 
-export function ProjectRow({ project, integrations, sessions, capabilities, onOpenEntity }: ProjectRowProps) {
+export function ProjectRow({ project, integrations, capabilities, onOpenEntity }: ProjectRowProps) {
   const [expanded, setExpanded] = useState(false)
   const [menu, setMenu] = useState<ContextMenuState | null>(null)
   const [archiveTarget, setArchiveTarget] = useState<string | null>(null)
@@ -51,13 +51,8 @@ export function ProjectRow({ project, integrations, sessions, capabilities, onOp
   const openTerminal = useOpenTerminal()
 
   const projectIntegrations = integrations.filter((integration) => integration.projects.includes(project.id))
-  const isReindexing = sessions.some(
-    (session) =>
-      session.agentType === 'knowledge' &&
-      session.state !== 'exited' &&
-      session.attachment?.type === 'project' &&
-      session.attachment.ref === project.id
-  )
+  const isReindexing = useIsBeingUpdated(project.id)
+  const bots = useBotsOn({ kind: 'project', project: project.id })
   const archiveAvailable = capabilities?.[ARCHIVE_PROJECT_VERB]?.available ?? false
 
   function handleContextMenu(event: ReactMouseEvent): void {
@@ -111,32 +106,35 @@ export function ProjectRow({ project, integrations, sessions, capabilities, onOp
   return (
     <div className="cfab-project-row">
       {/* A click on the row opens the project and expands it; the chevron toggles without opening. */}
-      <button
-        type="button"
-        className="cfab-project-row__header"
-        onClick={() => {
-          setExpanded(true)
-          handleOpen()
-        }}
-        onContextMenu={handleContextMenu}
-        aria-expanded={expanded}
-      >
-        <span
-          className="cfab-planning-row__chevron-hit"
-          title={expanded ? 'Collapse' : 'Expand'}
-          onClick={(event) => {
-            event.stopPropagation()
-            setExpanded((value) => !value)
+      <div className="cfab-row-with-bots">
+        <button
+          type="button"
+          className="cfab-project-row__header"
+          onClick={() => {
+            setExpanded(true)
+            handleOpen()
           }}
+          onContextMenu={handleContextMenu}
+          aria-expanded={expanded}
         >
-          {expanded ? <ChevronDown size={13} className="cfab-project-row__chevron" /> : <ChevronRight size={13} className="cfab-project-row__chevron" />}
-        </span>
-        <span className="cfab-project-row__dot" style={{ background: statusDotColor(project.status) }} aria-hidden="true" />
-        <Folder size={13} className="cfab-project-row__icon" aria-hidden="true" />
-        <span className="cfab-project-row__name">{project.display_name}</span>
-        {isReindexing && <span className="cfab-project-row__reindexing" title="Re-index in progress">●</span>}
-        <StalenessBadge staleness={staleness} isLoading={stalenessLoading} className="cfab-project-row__staleness" />
-      </button>
+          <span
+            className="cfab-planning-row__chevron-hit"
+            title={expanded ? 'Collapse' : 'Expand'}
+            onClick={(event) => {
+              event.stopPropagation()
+              setExpanded((value) => !value)
+            }}
+          >
+            {expanded ? <ChevronDown size={13} className="cfab-project-row__chevron" /> : <ChevronRight size={13} className="cfab-project-row__chevron" />}
+          </span>
+          <span className="cfab-project-row__dot" style={{ background: statusDotColor(project.status) }} aria-hidden="true" />
+          <Folder size={13} className="cfab-project-row__icon" aria-hidden="true" />
+          <span className="cfab-project-row__name">{project.display_name}</span>
+          {isReindexing && <span className="cfab-project-row__reindexing" title="Re-index in progress">●</span>}
+          <StalenessBadge staleness={staleness} isLoading={stalenessLoading} className="cfab-project-row__staleness" />
+        </button>
+        <BotFaces bots={bots} />
+      </div>
 
       {expanded && (
         <div className="cfab-project-row__sections">

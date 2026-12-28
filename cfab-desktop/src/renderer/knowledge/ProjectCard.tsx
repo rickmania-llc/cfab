@@ -5,13 +5,15 @@ import type { ProjectSummary } from '../../shared/types/knowledge'
 import type { EntityRef } from '../../shared/entity'
 import { cx } from '../components/shared/classNames'
 import { isNotIndexed, offersUpdate, projectStatusDisplay, type ProjectStatusTone } from '../../shared/projectIndexState'
+import { BotFaces } from '../bots/BotFaces'
+import { useBotsOn } from '../planning/planningSessions'
 import { useStaleness } from './hooks/useKnowledge'
 import { StalenessBadge } from './StalenessBadge'
 import './knowledgeBoard.css'
 
 export interface ProjectCardProps {
   project: ProjectSummary
-  /** True while a knowledge session is attached to this project (the board computes it from the live session list). */
+  /** The board computes it from the list of bots. */
   isUpdating: boolean
   onUpdate: () => void
   onOpenEntity: (ref: EntityRef) => void
@@ -27,6 +29,7 @@ const TONE_PILL: Record<ProjectStatusTone, { className: string; icon: LucideIcon
 export function ProjectCard({ project, isUpdating, onUpdate, onOpenEntity }: ProjectCardProps) {
   const { data: staleness, isLoading: stalenessLoading } = useStaleness(project.id)
 
+  const bots = useBotsOn({ kind: 'project', project: project.id })
   const display = projectStatusDisplay(project.status)
   const pill = TONE_PILL[display.tone]
   const PillIcon = pill.icon
@@ -107,6 +110,7 @@ export function ProjectCard({ project, isUpdating, onUpdate, onOpenEntity }: Pro
         ) : (
           <span />
         )}
+        <BotFaces bots={bots} />
         <span className="cfab-card-view">View →</span>
       </div>
     </div>

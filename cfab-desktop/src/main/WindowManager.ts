@@ -1,4 +1,5 @@
 import { app, BrowserWindow, screen } from 'electron'
+import type { EntityRef } from '../shared/entity'
 import type { Rectangle, WebContents } from 'electron'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -87,6 +88,10 @@ export class WindowManager {
     const workbench = await this.openOrFocus('workbench')
     if (wasOpen) workbench.webContents.send('notification:navigate', payload)
     else WindowManager.replayNavigate(workbench, payload)
+  }
+
+  async showWork(entityRef: EntityRef): Promise<void> {
+    await this.focusWorkbenchAndNavigate({ entityRef })
   }
 
   async showBots(view: BotsView = 'crew', id?: string): Promise<void> {

@@ -5,7 +5,6 @@ import { EmptyState, CardSkeleton, type StatusFilterMode } from '../components/s
 import { useEpics, useRoadmaps } from './hooks/usePlanning'
 import { roadmapsByEpic } from '../../shared/roadmap/roadmapSummary'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
-import { useSessions } from '../bots/botsStore'
 import { NavigatorHeader } from './NavigatorHeader'
 import { PlanningTree } from './PlanningTree'
 import { openEntity } from '../workbench/openEntity'
@@ -17,7 +16,6 @@ export function PlanningNavigator() {
   const { data: epicsResponse, isLoading } = useEpics()
   const { data: roadmapEntries } = useRoadmaps()
   const { capabilities } = useCliCapabilities()
-  const sessions = useSessions()
 
   const epics = epicsResponse?.epics ?? []
   const visibleEpics =
@@ -43,7 +41,6 @@ export function PlanningNavigator() {
         ) : (
           <PlanningTree
             epics={visibleEpics}
-            sessions={sessions}
             capabilities={capabilities}
             roadmapsByEpic={roadmapsByEpic(roadmapEntries ?? [])}
             roadmapsAvailable={roadmapEntries !== undefined}

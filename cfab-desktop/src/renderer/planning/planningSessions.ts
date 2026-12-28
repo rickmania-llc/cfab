@@ -1,30 +1,30 @@
-// Which sessions count as running for an epic or roadmap; an exited session is still listed but does not count.
+// The way of the pages to the bots on their work. A selector gives the same list while no bot in it changed.
+import { useShallow } from 'zustand/react/shallow'
 import type { SessionInfo } from '../../shared/ipc'
+import { botsInRow, botsOn, isBeingUpdated, whyNoDelete, type Work } from '../../shared/bots/botWork'
+import { useBotsStore } from '../bots/botsStore'
 
-export function isLiveSession(session: SessionInfo): boolean {
-  return session.state !== 'exited'
+export function useBotsOn(work: Work): readonly SessionInfo[] {
+  return useBotsStore(useShallow((state) => botsOn(state.sessions, work)))
 }
 
-export function sessionsForEpic(sessions: readonly SessionInfo[], epicSlug: string): SessionInfo[] {
-  return sessions.filter((session) => isLiveSession(session) && session.epicSlug === epicSlug)
+export function useBotsInRow(epic: string, isOpen: boolean): readonly SessionInfo[] {
+  return useBotsStore(useShallow((state) => botsInRow(state.sessions, epic, isOpen)))
 }
 
-/** Live sessions attached to one roadmap; these also count toward its epic through `epicSlug`. */
-export function sessionsForRoadmap(sessions: readonly SessionInfo[], epicSlug: string, slug: string): SessionInfo[] {
-  const ref = `${epicSlug}/${slug}`
-  return sessions.filter((session) => isLiveSession(session) && session.attachment?.type === 'roadmap' && session.attachment.ref === ref)
+export function useWhyNoDelete(epic: string): string | null {
+  return useBotsStore((state) => whyNoDelete(state.sessions, epic))
 }
 
-export function runningCountForEpic(sessions: readonly SessionInfo[], epicSlug: string): number {
-  return sessionsForEpic(sessions, epicSlug).length
+export function useIsBeingUpdated(project: string): boolean {
+  return useBotsStore((state) => isBeingUpdated(state.sessions, project))
 }
 
 /** Built once per session list, so sorting does not filter the sessions again for every epic. */
 export function runningCountByEpic(sessions: readonly SessionInfo[]): Map<string, number> {
   const counts = new Map<string, number>()
-  for (const session of sessions) {
-    if (!isLiveSession(session) || !session.epicSlug) continue
-    counts.set(session.epicSlug, (counts.get(session.epicSlug) ?? 0) + 1)
+  for (const { state, epicSlug } of sessions) {
+    if (state !== 'exited' && epicSlug) counts.set(epicSlug, (counts.get(epicSlug) ?? 0) + 1)
   }
   return counts
 }

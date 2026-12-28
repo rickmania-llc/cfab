@@ -183,6 +183,8 @@ export type BotsView = 'crew' | 'wall' | 'ended'
 export interface WindowsApi {
   /** Shows the page Bots in the workbench, which is opened when there is none. */
   showBots(view?: BotsView, id?: string): Promise<void>
+  /** Opens the page of a piece of work in the workbench, for windows that have no pages. */
+  showWork(work: EntityRef): Promise<void>
   /** Opens or focuses the Wall in a window of its own. */
   openCommandCenter(): Promise<void>
   /**
@@ -888,6 +890,7 @@ export const IPC_CHANNELS = {
   windowsOpenCommandCenter: 'windows.openCommandCenter',
   windowsOpenTerminalWindow: 'windows.openTerminalWindow',
   windowsShowBots: 'windows.showBots',
+  windowsShowWork: 'windows.showWork',
   storeGetProjects: 'store.getProjects',
   storeGetProject: 'store.getProject',
   storeGetEpics: 'store.getEpics',

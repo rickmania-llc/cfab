@@ -18,12 +18,12 @@ import {
 } from '../components/shared'
 import { useEpic, useUpdateEpicStatus, useDeleteEpic, useRoadmaps } from './hooks/usePlanning'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
-import { useSessions } from '../bots/botsStore'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { openPlanningBoardPanel } from '../workbench/openEntity'
 import { epicDescriptionFilePath } from './planningDocPath'
-import { sessionsForEpic } from './planningSessions'
-import { AttachedSessionsStrip } from './AttachedSessionsStrip'
+import { botsHere } from '../../shared/bots/botWork'
+import { BotFaces } from '../bots/BotFaces'
+import { useBotsOn, useWhyNoDelete } from './planningSessions'
 import { RoadmapStrip } from './roadmap/RoadmapStrip'
 import { roadmapDeleteNote } from '../../shared/roadmap/roadmapSummary'
 import { QuestCard } from './QuestCard'
@@ -53,7 +53,8 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
 
   const { data: epic, isLoading } = useEpic(epicSlug)
   const { capabilities } = useCliCapabilities()
-  const sessions = useSessions()
+  const bots = useBotsOn({ kind: 'epic', epic: epicSlug })
+  const whyNoDelete = useWhyNoDelete(epicSlug)
   const { updateEpicStatus, isPending: statusPending } = useUpdateEpicStatus()
   const { deleteEpic, isPending: deletePending } = useDeleteEpic()
   const openTerminal = useOpenTerminal()
@@ -72,7 +73,6 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
   }
 
   const attachment = { type: 'epic' as const, ref: epicSlug }
-  const hasAttachedSessions = sessionsForEpic(sessions, epicSlug).length > 0
   const unarchiveAvailable = capabilities?.['unarchive-epic']?.available ?? false
   const statusActionAvailable = epic.status === 'archived' ? unarchiveAvailable : true
 
@@ -137,6 +137,8 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
           <Mountain size={22} className="cfab-page-header__title-icon" aria-hidden="true" />
           <h1 className="cfab-page-header__title">{epic.name}</h1>
           <div className="cfab-page-header__actions">
+            <BotFaces bots={bots} size={30} most={6} />
+            {bots.length > 0 && <span className="cfab-page-header__bots">{botsHere(bots.length)}</span>}
             <button
               type="button"
               className="cfab-action-button cfab-action-button--emerald"
@@ -156,8 +158,8 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
             <button
               type="button"
               className="cfab-action-button cfab-action-button--red"
-              disabled={hasAttachedSessions || deletePending}
-              title={hasAttachedSessions ? 'Stop the attached agent sessions first' : 'Delete this epic'}
+              disabled={whyNoDelete !== null || deletePending}
+              title={whyNoDelete ?? 'Delete this epic'}
               onClick={() => setConfirmDelete(true)}
             >
               <Trash2 size={13} aria-hidden="true" /> Delete
@@ -190,9 +192,7 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
         </div>
       </div>
 
-      <AttachedSessionsStrip sessions={sessionsForEpic(sessions, epicSlug)} />
-
-      <RoadmapStrip epicSlug={epicSlug} roadmaps={roadmaps} sessions={sessions} onOpenEntity={onOpenEntity} />
+      <RoadmapStrip epicSlug={epicSlug} roadmaps={roadmaps} onOpenEntity={onOpenEntity} />
 
       <Tabs value={activeTab} onChange={(value) => onTabChange(value as EpicDetailTab)} className="cfab-epic-detail__tabs">
         <TabsList>

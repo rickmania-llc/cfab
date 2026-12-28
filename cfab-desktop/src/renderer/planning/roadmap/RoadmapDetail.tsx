@@ -5,10 +5,9 @@ import type { RoadmapDetailTab, RoadmapItemsFilter, RoadmapProblem, RoadmapView 
 import type { RoadmapDetailPanelParams } from '../../workbench/openEntity'
 import { openPlanningBoardPanel } from '../../workbench/openEntity'
 import { EmptyState, MarkdownSkeleton, StatusBadge, Tab, TabPanel, Tabs, TabsList } from '../../components/shared'
-import { useSessions } from '../../bots/botsStore'
 import { useRoadmap } from '../hooks/usePlanning'
-import { AttachedSessionsStrip } from '../AttachedSessionsStrip'
-import { sessionsForRoadmap } from '../planningSessions'
+import { BotChips } from '../../bots/BotChips'
+import { useBotsOn } from '../planningSessions'
 import { RelativeDate } from './RelativeDate'
 import { RoadmapGraph } from './RoadmapGraph'
 import { RoadmapGraphControls } from './RoadmapGraphControls'
@@ -65,7 +64,7 @@ export function ProblemsTable({ problems }: { problems: RoadmapProblem[] }) {
 
 export function RoadmapDetail({ epicSlug, slug, viewState, onViewStateChange, onOpenEntity }: RoadmapDetailProps) {
   const { read, data: view, refreshError, refetch } = useRoadmap(epicSlug, slug)
-  const sessions = useSessions()
+  const bots = useBotsOn({ kind: 'roadmap', epic: epicSlug, roadmap: slug })
   const launch = useRoadmapLaunch()
   const continueInPlanner = (): void => launch({ kind: 'continue', epic: epicSlug, slug })
   const selectedItem = viewState.selectedItem ?? null
@@ -205,9 +204,8 @@ export function RoadmapDetail({ epicSlug, slug, viewState, onViewStateChange, on
             <RelativeDate at={view.latest_log.at} className="cfab-roadmap-muted" />
           </div>
         )}
+        <BotChips bots={bots} />
       </div>
-
-      <AttachedSessionsStrip sessions={sessionsForRoadmap(sessions, epicSlug, slug)} />
 
       {view.issues.length > 0 && (
         <div className="cfab-roadmap-banner" role="status">

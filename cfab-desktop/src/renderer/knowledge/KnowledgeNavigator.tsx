@@ -3,7 +3,6 @@ import { FolderTree } from 'lucide-react'
 import { EmptyState, CardSkeleton } from '../components/shared'
 import { useProjects, useIntegrations } from './hooks/useKnowledge'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
-import { useSessions } from '../bots/botsStore'
 import { NavigatorHeader } from './NavigatorHeader'
 import { ProjectTree } from './ProjectTree'
 import { openEntity } from '../workbench/openEntity'
@@ -15,7 +14,6 @@ export function KnowledgeNavigator() {
   const { data: projectsResponse, isLoading } = useProjects()
   const { data: integrationsResponse } = useIntegrations()
   const { capabilities } = useCliCapabilities()
-  const sessions = useSessions()
 
   const projects = projectsResponse?.projects ?? []
   const integrations = integrationsResponse?.integrations ?? []
@@ -42,7 +40,6 @@ export function KnowledgeNavigator() {
           <ProjectTree
             projects={projects}
             integrations={integrations}
-            sessions={sessions}
             capabilities={capabilities}
             filter={filter}
             onOpenEntity={openEntity}

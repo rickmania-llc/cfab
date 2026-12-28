@@ -498,6 +498,11 @@
   flex-shrink: 0;
 }
 
+.cfab-page-header__bots {
+  color: var(--cfab-muted-foreground);
+  font-size: 0.8125rem;
+}
+
 .cfab-page-header__summary {
   margin: 0 0 10px;
   font-size: 0.8125rem;

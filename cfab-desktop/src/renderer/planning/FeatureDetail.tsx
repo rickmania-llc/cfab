@@ -37,6 +37,7 @@ import { PlanList } from './PlanList'
 import { QuestRefsList } from './QuestRefsList'
 import { ReportList } from './ReportList'
 import { ReviewBlock } from './ReviewBlock'
+import { FeatureBots } from './FeatureBots'
 import { LinkedRunsStrip } from './LinkedRunsStrip'
 import './planning.css'
 import './featureDetail.css'
@@ -492,6 +493,7 @@ export function FeatureDetail({
             />
           )}
         </div>
+        <FeatureBots epicSlug={epicSlug} feature={feature} />
       </div>
 
       <LinkedRunsStrip runs={feature.factory_runs} onOpenEntity={onOpenEntity} />

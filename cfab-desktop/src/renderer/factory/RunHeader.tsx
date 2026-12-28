@@ -18,6 +18,8 @@ import {
   unknownStatusLabel
 } from '../../shared/runStatus'
 import type { RunState } from '../../shared/types/factory'
+import { BotChips } from '../bots/BotChips'
+import { useBotsOn } from '../planning/planningSessions'
 import './runMonitor.css'
 
 export interface RunHeaderProps {
@@ -54,6 +56,7 @@ export function RunHeader({ run, isConnected, cancel }: RunHeaderProps) {
   const [cleanupConfirmOpen, setCleanupConfirmOpen] = useState(false)
   const gating = useRunLifecycleGating(run)
   const resume = useResumeInTerminal()
+  const bots = useBotsOn({ kind: 'run', runId, sessionId: run.session?.id ?? null })
   const paused = isPaused(run)
   const liveElapsedMs = useLiveElapsedMs(status, startedAt, elapsedMs, paused)
 
@@ -148,6 +151,8 @@ export function RunHeader({ run, isConnected, cancel }: RunHeaderProps) {
           </span>
         )}
       </div>
+
+      <BotChips bots={bots} />
 
       <div className="cfab-run-header__actions">
         {canCancel && (

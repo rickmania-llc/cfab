@@ -80,7 +80,7 @@ export function tableLook({ ended }: Pick<SessionInfo, 'ended'>): BotLook {
   return ended?.how === 'unexpected' && ended.cause !== 'gone' ? 'stopped' : 'ended'
 }
 
-function isOver({ look }: Pick<SessionInfo, 'look'>): boolean {
+export function isOver({ look }: Pick<SessionInfo, 'look'>): boolean {
   return look === 'ended' || look === 'stopped'
 }
 

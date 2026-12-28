@@ -1,8 +1,7 @@
-import { entityOfLink } from '../../shared/bots/botWork'
 import { placeOfClick } from '../../shared/bots/botStatus'
 import { useCommandCenterStore } from '../command-center/commandCenterStore'
 import { useTerminalStore } from '../terminal/terminalStore'
-import { openBotsPage, openEntity } from '../workbench/openEntity'
+import { openBotsPage } from '../workbench/openEntity'
 import { useBotsStore } from './botsStore'
 import type { BotPlaces } from './useBotMenu'
 
@@ -27,9 +26,5 @@ export function showBelow(id: string): void {
 
 export const WORKBENCH: BotPlaces = {
   open: openBot,
-  openOnWall,
-  goToWork: ({ link }) => {
-    const work = entityOfLink(link)
-    if (work) openEntity(work)
-  }
+  openOnWall
 }

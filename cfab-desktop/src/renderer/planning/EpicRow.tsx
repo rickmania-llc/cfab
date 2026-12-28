@@ -11,7 +11,6 @@ import {
 } from 'lucide-react'
 import type { EpicSummary } from '../../shared/types/planning'
 import type { EntityRef } from '../../shared/entity'
-import type { SessionInfo } from '../../shared/ipc'
 import type { VerbCapabilityMap } from '../../shared/types/cli'
 import type { RoadmapListEntry } from '../../shared/types/roadmap'
 import { roadmapDeleteNote } from '../../shared/roadmap/roadmapSummary'
@@ -26,8 +25,8 @@ import {
 import { useEpic, useUpdateEpicStatus, useDeleteEpic } from './hooks/usePlanning'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { openPlanningBoardPanel } from '../workbench/openEntity'
-import { runningCountForEpic, sessionsForEpic } from './planningSessions'
-import { RunningAgentIndicator } from './RunningAgentIndicator'
+import { BotFaces } from '../bots/BotFaces'
+import { useBotsInRow, useWhyNoDelete } from './planningSessions'
 import { QuestRow } from './QuestRow'
 import { FeatureRow } from './FeatureRow'
 import { RoadmapRow } from './roadmap/RoadmapRow'
@@ -35,7 +34,6 @@ import './planning.css'
 
 export interface EpicRowProps {
   epic: EpicSummary
-  sessions: readonly SessionInfo[]
   capabilities: VerbCapabilityMap | null
   roadmaps: readonly RoadmapListEntry[]
   roadmapsAvailable: boolean
@@ -53,7 +51,7 @@ function toMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-export function EpicRow({ epic, sessions, capabilities, roadmaps, roadmapsAvailable, onOpenEntity }: EpicRowProps) {
+export function EpicRow({ epic, capabilities, roadmaps, roadmapsAvailable, onOpenEntity }: EpicRowProps) {
   const [expanded, setExpanded] = useState(false)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
@@ -63,8 +61,8 @@ export function EpicRow({ epic, sessions, capabilities, roadmaps, roadmapsAvaila
   const { deleteEpic, isPending: deletePending } = useDeleteEpic()
   const openTerminal = useOpenTerminal()
 
-  const runningCount = runningCountForEpic(sessions, epic.slug)
-  const hasAttachedSessions = sessionsForEpic(sessions, epic.slug).length > 0
+  const bots = useBotsInRow(epic.slug, expanded)
+  const whyNoDelete = useWhyNoDelete(epic.slug)
   const unarchiveAvailable = capabilities?.['unarchive-epic']?.available ?? false
 
   function handleOpen(): void {
@@ -126,8 +124,8 @@ export function EpicRow({ epic, sessions, capabilities, roadmaps, roadmapsAvaila
       label: 'Delete',
       icon: Trash2,
       destructive: true,
-      disabled: hasAttachedSessions,
-      tooltip: hasAttachedSessions ? 'Stop the attached agent sessions first' : undefined,
+      disabled: whyNoDelete !== null,
+      tooltip: whyNoDelete ?? undefined,
       action: () => setConfirmAction('delete')
     }
   ]
@@ -158,35 +156,37 @@ export function EpicRow({ epic, sessions, capabilities, roadmaps, roadmapsAvaila
   return (
     <div className="cfab-planning-row cfab-planning-row--epic">
       {/* A click on the row opens the epic and expands it; only the chevron toggles without opening. */}
-      <button
-        type="button"
-        className="cfab-planning-row__header"
-        onClick={() => {
-          setExpanded(true)
-          handleOpen()
-        }}
-        onContextMenu={handleContextMenu}
-        aria-expanded={expanded}
-      >
-        <span
-          className="cfab-planning-row__chevron-hit"
-          title={expanded ? 'Collapse' : 'Expand'}
-          onClick={(event) => {
-            event.stopPropagation()
-            setExpanded((value) => !value)
+      <div className="cfab-row-with-bots">
+        <button
+          type="button"
+          className="cfab-planning-row__header"
+          onClick={() => {
+            setExpanded(true)
+            handleOpen()
           }}
+          onContextMenu={handleContextMenu}
+          aria-expanded={expanded}
         >
-          {expanded ? (
-            <ChevronDown size={13} className="cfab-planning-row__chevron" />
-          ) : (
-            <ChevronRight size={13} className="cfab-planning-row__chevron" />
-          )}
-        </span>
-        <Mountain size={13} className="cfab-planning-row__icon" aria-hidden="true" />
-        <span className="cfab-planning-row__name">{epic.name}</span>
-        <StatusBadge status={epic.status} type="epic" showIcon={false} className="cfab-planning-row__badge--mini" />
-        <RunningAgentIndicator count={runningCount} />
-      </button>
+          <span
+            className="cfab-planning-row__chevron-hit"
+            title={expanded ? 'Collapse' : 'Expand'}
+            onClick={(event) => {
+              event.stopPropagation()
+              setExpanded((value) => !value)
+            }}
+          >
+            {expanded ? (
+              <ChevronDown size={13} className="cfab-planning-row__chevron" />
+            ) : (
+              <ChevronRight size={13} className="cfab-planning-row__chevron" />
+            )}
+          </span>
+          <Mountain size={13} className="cfab-planning-row__icon" aria-hidden="true" />
+          <span className="cfab-planning-row__name">{epic.name}</span>
+          <StatusBadge status={epic.status} type="epic" showIcon={false} className="cfab-planning-row__badge--mini" />
+        </button>
+        <BotFaces bots={bots} />
+      </div>
 
       {expanded && (
         <div className="cfab-planning-row__children">

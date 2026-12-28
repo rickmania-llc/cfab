@@ -2,7 +2,6 @@
 import { FileQuestion } from 'lucide-react'
 import type { Integration, ProjectSummary } from '../../shared/types/knowledge'
 import type { EntityRef } from '../../shared/entity'
-import type { SessionInfo } from '../../shared/ipc'
 import type { VerbCapabilityMap } from '../../shared/types/cli'
 import { EmptyState } from '../components/shared'
 import { ProjectRow } from './ProjectRow'
@@ -11,13 +10,12 @@ import './knowledge.css'
 export interface ProjectTreeProps {
   projects: readonly ProjectSummary[]
   integrations: readonly Integration[]
-  sessions: readonly SessionInfo[]
   capabilities: VerbCapabilityMap | null
   filter: string
   onOpenEntity: (ref: EntityRef) => void
 }
 
-export function ProjectTree({ projects, integrations, sessions, capabilities, filter, onOpenEntity }: ProjectTreeProps) {
+export function ProjectTree({ projects, integrations, capabilities, filter, onOpenEntity }: ProjectTreeProps) {
   const query = filter.trim().toLowerCase()
   const filtered = query
     ? projects.filter(
@@ -36,7 +34,6 @@ export function ProjectTree({ projects, integrations, sessions, capabilities, fi
           key={project.id}
           project={project}
           integrations={integrations}
-          sessions={sessions}
           capabilities={capabilities}
           onOpenEntity={onOpenEntity}
         />

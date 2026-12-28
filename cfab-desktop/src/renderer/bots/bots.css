@@ -170,3 +170,150 @@
   margin: 0;
   color: var(--cfab-muted-foreground);
 }
+
+.cfab-bot-work {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.cfab-bot-work svg {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-bot-work .cfab-bot-work__feature {
+  color: var(--cfab-status-warning);
+}
+
+.cfab-bot-work__epic,
+.cfab-bot-work__slash {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-bot-work__epic,
+.cfab-bot-work__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cfab-bot-work--link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cfab-bot-work--link:hover .cfab-bot-work__title {
+  text-decoration: underline;
+}
+
+.cfab-bot-faces {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.cfab-bot-faces__bot {
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.cfab-bot-faces__bot:hover {
+  background: var(--cfab-accent);
+}
+
+.cfab-bot-faces__more {
+  color: var(--cfab-muted-foreground);
+  font-size: 0.6875rem;
+}
+
+/* A row whose button stops where its faces begin, but which lights up as one. */
+.cfab-row-with-bots {
+  display: flex;
+  align-items: center;
+  border-radius: 4px;
+}
+
+.cfab-row-with-bots > button {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.cfab-row-with-bots > .cfab-bot-faces {
+  padding-right: 8px;
+}
+
+.cfab-row-with-bots:hover,
+.cfab-row-with-bots:hover > button:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-bot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cfab-page-header > .cfab-bot-chips,
+.cfab-page-header > span > .cfab-bot-chip {
+  margin-top: 10px;
+}
+
+.cfab-bot-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.cfab-bot-chip:hover {
+  background: var(--cfab-muted);
+}
+
+.cfab-bot-chip svg {
+  flex-shrink: 0;
+}
+
+.cfab-bot-chip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-bot-chip__look {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-bot-chip--needs-you {
+  border-color: var(--cfab-status-waiting);
+}
+
+.cfab-bot-chip--needs-you .cfab-bot-chip__look {
+  color: var(--cfab-status-waiting);
+}
+
+.cfab-bot-chip--empty {
+  border-style: dashed;
+  color: var(--cfab-muted-foreground);
+}

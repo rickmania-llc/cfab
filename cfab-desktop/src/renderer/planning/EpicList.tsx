@@ -4,7 +4,7 @@ import type { SessionInfo } from '../../shared/ipc'
 import type { EpicRoadmapSummary } from '../../shared/roadmap/roadmapSummary'
 import { CardSkeleton, EmptyState } from '../components/shared'
 import { ClipboardList } from 'lucide-react'
-import { runningCountByEpic as buildRunningCountByEpic } from './planningSessions'
+import { runningCountByEpic } from './planningSessions'
 import { sortEpics } from './sortEpics'
 import { EpicCard } from './EpicCard'
 import './planningBoard.css'
@@ -28,8 +28,7 @@ export function EpicList({ epics, sessions, roadmapSummaries, isLoading, onOpenE
     return <EmptyState icon={ClipboardList} message="No epics found" hint="Create one with the /cfab-planner command." />
   }
 
-  const runningCounts = buildRunningCountByEpic(sessions)
-  const sorted = sortEpics(epics, runningCounts)
+  const sorted = sortEpics(epics, runningCountByEpic(sessions))
 
   return (
     <div className="cfab-epic-list">
@@ -37,7 +36,6 @@ export function EpicList({ epics, sessions, roadmapSummaries, isLoading, onOpenE
         <EpicCard
           key={epic.slug}
           epic={epic}
-          runningCount={runningCounts.get(epic.slug) ?? 0}
           roadmapSummary={roadmapSummaries.get(epic.slug) ?? null}
           onOpenEntity={onOpenEntity}
           onExport={onExport}

@@ -15,7 +15,8 @@ import {
   toastCliError
 } from '../components/shared'
 import { useProject, useProjects, useStaleness } from './hooks/useKnowledge'
-import { useSessions } from '../bots/botsStore'
+import { BotChips } from '../bots/BotChips'
+import { useBotsOn, useIsBeingUpdated } from '../planning/planningSessions'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
 import { StalenessPanel } from './StalenessPanel'
@@ -49,7 +50,8 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
   const { data: project, isLoading, refetch } = useProject(projectId)
   const { data: projectsResponse } = useProjects()
   const { data: staleness, isLoading: stalenessLoading } = useStaleness(projectId)
-  const sessions = useSessions()
+  const isUpdating = useIsBeingUpdated(projectId)
+  const bots = useBotsOn({ kind: 'project', project: projectId })
   const openTerminal = useOpenTerminal()
   const { capabilities } = useCliCapabilities()
   const canLocate = capabilities?.[OVERRIDE_VERB]?.available ?? false
@@ -77,13 +79,6 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
 
   const summary = projectsResponse?.projects.find((entry) => entry.id === projectId)
   const isComplete = project.systems.length > 0 && project.components.length > 0
-  const isUpdating = sessions.some(
-    (session) =>
-      session.agentType === 'knowledge' &&
-      session.state !== 'exited' &&
-      session.attachment?.type === 'project' &&
-      session.attachment.ref === projectId
-  )
 
   async function handleCopyPath(): Promise<void> {
     const resolvedPath = project?.resolvedPath ?? ''
@@ -246,6 +241,7 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
             {project.files.length} files
           </span>
         </div>
+        <BotChips bots={bots} />
       </div>
 
       <div className="cfab-project-overview__staleness">

@@ -36,33 +36,6 @@
   gap: 12px;
 }
 
-.cfab-attached-sessions-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border-bottom: 1px solid var(--cfab-border);
-  flex-shrink: 0;
-}
-
-.cfab-attached-sessions-strip__chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border: 1px solid var(--cfab-border);
-  border-radius: 999px;
-  background: var(--cfab-card);
-  color: var(--cfab-foreground);
-  font-size: 0.6875rem;
-  cursor: pointer;
-}
-
-.cfab-attached-sessions-strip__chip:hover {
-  background: var(--cfab-muted);
-}
-
 .cfab-quest-card {
   display: flex;
   flex-direction: column;
@@ -252,4 +225,9 @@
 
 .cfab-feature-card__plan-action:hover {
   color: color-mix(in oklch, var(--cfab-status-active) 80%, var(--cfab-foreground));
+}
+
+.cfab-feature-card__bots {
+  padding-top: 10px;
+  border-top: 1px solid var(--cfab-border);
 }

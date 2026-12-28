@@ -5,6 +5,8 @@ import type { RoadmapListEntry } from '../../../shared/types/roadmap'
 import { ContextMenu, type ContextMenuItem } from '../../components/shared'
 import { cx } from '../../components/shared/classNames'
 import { useRoadmapLaunch } from './useRoadmapLaunch'
+import { BotFaces } from '../../bots/BotFaces'
+import { useBotsOn } from '../planningSessions'
 import '../planning.css'
 import './roadmap.css'
 
@@ -16,6 +18,7 @@ export interface RoadmapRowProps {
 export function RoadmapRow({ entry, onOpenEntity }: RoadmapRowProps) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const launch = useRoadmapLaunch()
+  const bots = useBotsOn({ kind: 'roadmap', epic: entry.epic, roadmap: entry.slug })
   const open = (): void => onOpenEntity({ entityType: 'roadmap', ref: { epic: entry.epic, roadmap: entry.slug } })
   const archived = entry.valid && entry.status === 'archived'
   const openAsks = entry.valid ? entry.counts.open_asks : 0
@@ -31,7 +34,7 @@ export function RoadmapRow({ entry, onOpenEntity }: RoadmapRowProps) {
   ]
 
   return (
-    <>
+    <div className="cfab-row-with-bots">
       <button
         type="button"
         className={cx('cfab-planning-row__leaf', archived && 'cfab-roadmap-row--archived')}
@@ -48,8 +51,9 @@ export function RoadmapRow({ entry, onOpenEntity }: RoadmapRowProps) {
           </span>
         )}
       </button>
+      <BotFaces bots={bots} />
       {menu && <ContextMenu items={menuItems} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
-    </>
+    </div>
   )
 }
 

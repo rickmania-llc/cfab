@@ -10,6 +10,8 @@ import { useLiveElapsedMs, useRunLifecycleGating } from './useFactory'
 import { formatClock, formatElapsed } from './formatElapsed'
 import { useResumeInTerminal } from './useResumeInTerminal'
 import { isCancellable, isPaused, isResumable, pausedLabel, unknownStatusLabel } from '../../shared/runStatus'
+import { BotFaces } from '../bots/BotFaces'
+import { useBotsOn } from '../planning/planningSessions'
 import './factory.css'
 
 export interface RunRowProps {
@@ -30,6 +32,7 @@ export function RunRow({ run }: RunRowProps) {
   const [cleanupConfirmOpen, setCleanupConfirmOpen] = useState(false)
   const gating = useRunLifecycleGating(run)
   const resume = useResumeInTerminal()
+  const bots = useBotsOn({ kind: 'run', runId: run.run_id, sessionId: run.session?.id ?? null })
   const paused = isPaused(run)
   const elapsedMs = useLiveElapsedMs(run.status, run.started_at, run.elapsed_ms, paused)
 
@@ -92,7 +95,7 @@ export function RunRow({ run }: RunRowProps) {
   ]
 
   return (
-    <div className="cfab-run-row" onContextMenu={handleContextMenu}>
+    <div className="cfab-run-row cfab-row-with-bots" onContextMenu={handleContextMenu}>
       <button type="button" className="cfab-run-row__main" onClick={handleOpen}>
         <span className="cfab-run-row__line">
           <span
@@ -135,6 +138,7 @@ export function RunRow({ run }: RunRowProps) {
           </span>
         )}
       </button>
+      <BotFaces bots={bots} />
 
       {menu && <ContextMenu items={menuItems} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
 
