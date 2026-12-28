@@ -117,8 +117,9 @@ connection to the computer is lost, and you can open it again from any other ter
   session, `/cfab-sessions` opens the same list. `cfab sessions open NAME` goes there directly. A session that is open
   in several terminals is drawn at the size of the smallest.
 - **In the desktop app.** The page **Bots** shows every session on the account and what it works on, also those started
-  in a terminal. Open one there, watch several on the **Wall**, answer, name, end or reopen them. The agents you start in
-  the app are held too, so they go on when you quit it.
+  in a terminal. Open one there, watch several on the **Wall**, answer, name, end or reopen them. The Claude Code and
+  Antigravity agents you start in the app are held too while sessions are on, so they go on when you quit it. Codex, and
+  whatever the app has to hold itself, ends with the app, which asks first.
 - **Leaving.** Close the terminal, or press Ctrl+\. The session goes on once you have used CFAB in it, or left it with
   the shortcut. `cfab sessions config --leave-key KEY` changes the shortcut.
 - **Ending.** Leave the agent as always, or `cfab sessions end NAME`.
