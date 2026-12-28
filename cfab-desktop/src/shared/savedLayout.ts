@@ -57,10 +57,6 @@ export function isUsableLayout(given: unknown, isPanelType: (name: string) => bo
   if (typeof rail.activityExpanded !== 'boolean') return false
   if (typeof rail.activityWidth !== 'number' || !Number.isFinite(rail.activityWidth)) return false
 
-  const drawer = state.drawer
-  if (!drawer || typeof drawer !== 'object') return false
-  if (typeof drawer.height !== 'number' || !Number.isFinite(drawer.height)) return false
-
   const dockPanels = state.dock.panels ?? {}
   const dockOk = Object.values(dockPanels).every((panel) => {
     if (!panel || typeof panel !== 'object') return false

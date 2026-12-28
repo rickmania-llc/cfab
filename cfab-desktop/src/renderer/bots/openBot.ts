@@ -1,32 +1,25 @@
 import { placeOfClick } from '../../shared/bots/botStatus'
-import { useCommandCenterStore } from '../command-center/commandCenterStore'
-import { useTerminalStore } from '../terminal/terminalStore'
 import { openBotsPage } from '../workbench/openEntity'
 import { useBotsStore } from './botsStore'
+import { showBot, tellOpenBot, useOpenBotStore } from './openBotStore'
 import type { BotPlaces } from './useBotMenu'
 
-/** Shows a session in the drawer and no longer over the Wall, or in Crew when there is no terminal to show. */
-export function openBot(id: string): void {
+/** Whether only its card in Crew can be shown. One that is not in the list yet has a terminal. */
+function isOnlyInCrew(id: string): boolean {
   const bot = useBotsStore.getState().sessions.find((session) => session.id === id)
-  if (bot && placeOfClick(bot) === 'crew') return openBotsPage('crew', id)
-  const zoom = useCommandCenterStore.getState()
-  if (zoom.zoomedSessionId === id) zoom.closeZoom()
-  useTerminalStore.getState().openInDrawer(id)
+  return bot !== undefined && placeOfClick(bot) === 'crew'
 }
 
-/** The drawer goes, or the bot would be shown twice in one window. */
-export function openOnWall(id: string): void {
-  useTerminalStore.getState().closeDrawer()
-  useCommandCenterStore.getState().zoomSession(id)
-  openBotsPage('wall')
+/** The one way to a bot in the workbench: its terminal over the pages, or its card in Crew when there is none. */
+export function openBot(id: string): void {
+  if (isOnlyInCrew(id)) openBotsPage('crew', id)
+  else showBot(id)
 }
 
-export function showBelow(id: string): void {
-  useCommandCenterStore.getState().closeZoom()
-  openBot(id)
+/** A click in the right bar, which goes back when the bot is the open one, also when it has stopped meanwhile. */
+export function clickFace(id: string): void {
+  if (useOpenBotStore.getState().id !== id && isOnlyInCrew(id)) openBotsPage('crew', id)
+  else tellOpenBot({ what: 'face', id })
 }
 
-export const WORKBENCH: BotPlaces = {
-  open: openBot,
-  openOnWall
-}
+export const WORKBENCH: BotPlaces = { open: openBot }

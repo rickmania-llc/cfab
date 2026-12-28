@@ -92,7 +92,7 @@ export class WindowManager {
     send()
   }
 
-  /** Focuses the workbench and has it open the target: a notification about a run has no session to zoom. */
+  /** Focuses the workbench and has it open the target: a notification about a run has no session to open. */
   async focusWorkbenchAndNavigate(payload: NotificationNavigatePayload): Promise<void> {
     const existing = this.windows.get('workbench')
     const wasOpen = Boolean(existing && !existing.isDestroyed())

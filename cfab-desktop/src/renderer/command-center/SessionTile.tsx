@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import { ExternalLink, Square } from 'lucide-react'
 import type { SessionInfo } from '../../shared/ipc'
-import { lookBadge, NOT_CONNECTED, tileGuess, tileNote, tileTime, tileWhere } from '../../shared/bots/botText'
+import { lookBadge, NOT_CONNECTED, tileGuess, tileTime, tileWhere } from '../../shared/bots/botText'
 import { botRule } from '../../shared/bots/botStatus'
 import { hasAnswer } from '../../shared/bots/crew'
 import { Ticking } from '../bots/botClock'
@@ -17,29 +17,28 @@ import { usePassiveTerminal } from './tileRenderCore'
 export interface SessionTileProps {
   bot: SessionInfo
   isPageShown: boolean
-  isZoomed: boolean
-  isOpenBelow: boolean
-  onZoom: (id: string) => void
+  /** It is shown at full size over the page. */
+  isOpen: boolean
+  onOpen: (id: string) => void
   onPopOut: (id: string) => void
   onMenu: (event: MouseEvent, bot: SessionInfo) => void
   onEnd: (bot: SessionInfo) => void
 }
 
 export function SessionTile(props: SessionTileProps) {
-  const { bot, isPageShown, isZoomed, isOpenBelow, onZoom, onPopOut, onMenu, onEnd } = props
+  const { bot, isPageShown, isOpen, onOpen, onPopOut, onMenu, onEnd } = props
   const rule = botRule(bot)
-  const note = tileNote({ isZoomed, isOpenBelow })
   const guess = tileGuess(bot)
 
-  function zoom(): void {
-    if (rule.isOpenable) onZoom(bot.id)
+  function open(): void {
+    if (rule.isOpenable) onOpen(bot.id)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
-    // A key event bubbling up from a button of the tile must not also zoom it.
+    // A key event bubbling up from a button of the tile must not also open it.
     if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
     event.preventDefault()
-    zoom()
+    open()
   }
 
   /** The tile around the button reacts to a click as well. */
@@ -56,13 +55,13 @@ export function SessionTile(props: SessionTileProps) {
       role="button"
       tabIndex={0}
       aria-label={bot.name}
-      onClick={zoom}
+      onClick={open}
       onKeyDown={handleKeyDown}
       onContextMenu={(event) => onMenu(event, bot)}
     >
       <div className="cfab-cc-tile__viewport">
-        {note && <p className="cfab-cc-tile__instead">{note}</p>}
-        {!note && rule.isOpenable && <Picture key={bot.spawnedAt} bot={bot} isPageShown={isPageShown} />}
+        {/* What the window gets of a session belongs to its bigger view alone. */}
+        {!isOpen && rule.isOpenable && <Picture key={bot.spawnedAt} bot={bot} isPageShown={isPageShown} />}
         {!rule.isOpenable && (
           <div className="cfab-cc-tile__instead">
             <BotFace job={bot.job} look={bot.look} need={bot.need} size={68} isHidden />
@@ -75,7 +74,7 @@ export function SessionTile(props: SessionTileProps) {
           <span className="cfab-cc-tile__face" title={tooltipOf(bot)}><BotFace job={bot.job} look={bot.look} need={bot.need} size={22} /></span>
           <span className="cfab-cc-tile__name" title={bot.name}>{bot.name}</span>
           {hasAnswer(bot) && (
-            <button type="button" className="cfab-crew-button cfab-crew-button--needs-you cfab-cc-tile__answer" onClick={only(zoom)}>Answer</button>
+            <button type="button" className="cfab-crew-button cfab-crew-button--needs-you cfab-cc-tile__answer" onClick={only(open)}>Answer</button>
           )}
           <StatusBadge status={bot.look} showIcon={false} label={lookBadge(bot.look)} />
         </div>

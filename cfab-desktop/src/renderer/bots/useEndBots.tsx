@@ -3,19 +3,11 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { endQuestion } from '../../shared/bots/botText'
 import type { EndFacts, SessionInfo } from '../../shared/ipc'
 import { ConfirmDialog } from '../components/shared'
-
-export interface EndBotsOptions {
-  /** For the surface's own teardown, once a session is gone. */
-  onEnded?: (id: string) => void
-}
+import { tellOpenBot } from './openBotStore'
 
 export interface EndBots {
   requestEnd: (sessions: readonly SessionInfo[]) => void
   dialog: ReactNode
-  /** For surfaces that handle keys ahead of the dialog. */
-  isOpen: boolean
-  /** Stands in for the dialog's own Escape; does nothing while sessions are ending. */
-  dismiss: () => void
 }
 
 function messageOf(error: unknown): string {
@@ -23,7 +15,7 @@ function messageOf(error: unknown): string {
   return raw.replace(/^Error invoking remote method '[^']*':\s*/, '').replace(/^Error:\s*/, '')
 }
 
-export function useEndBots({ onEnded }: EndBotsOptions = {}): EndBots {
+export function useEndBots(): EndBots {
   const [facts, setFacts] = useState<EndFacts[] | null>(null)
   const [reasons, setReasons] = useState<string[]>([])
   const [isPending, setIsPending] = useState(false)
@@ -46,7 +38,7 @@ export function useEndBots({ onEnded }: EndBotsOptions = {}): EndBots {
       const failed = results.filter(({ reason }) => reason !== null)
       setReasons(failed.map(({ reason }) => reason ?? ''))
       setFacts(failed.length > 0 ? facts.filter(({ id }) => failed.some((each) => each.id === id)) : null)
-      for (const { id, reason } of results) if (reason === null) onEnded?.(id)
+      for (const { id, reason } of results) if (reason === null) tellOpenBot({ what: 'ended', id })
     } catch (error) {
       setReasons([messageOf(error)])
     } finally {
@@ -88,5 +80,5 @@ export function useEndBots({ onEnded }: EndBotsOptions = {}): EndBots {
     />
   )
 
-  return { requestEnd, dialog, isOpen: question !== null, dismiss }
+  return { requestEnd, dialog }
 }

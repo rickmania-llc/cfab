@@ -6,7 +6,7 @@ import { useAgentLaunch } from '../terminal/AgentLaunchContext'
 export { TERMINAL_SPAWN_OPTIONS } from '../terminal/terminalSpawnOptions'
 export type { TerminalSpawnOption } from '../terminal/terminalSpawnOptions'
 
-/** Opens a new session in the drawer. An agent session goes through the launch dialog, which can be cancelled. */
+/** Starts a session and opens it over the pages. An agent session goes through the launch dialog, which can be cancelled. */
 export type OpenTerminalArgs =
   | { agentType: 'shell'; cwd?: string }
   | {

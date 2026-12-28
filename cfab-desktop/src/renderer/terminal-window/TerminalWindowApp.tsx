@@ -4,14 +4,10 @@ import { useEffect, useState } from 'react'
 import { BotBar } from '../bots/BotBar'
 import { ReopenBar } from '../bots/ReopenBar'
 import { useOpenSession, useViewKey } from '../bots/botsStore'
-import { useEndBots } from '../bots/useEndBots'
 import { ToastLayer } from '../components/shared'
 import TerminalView from '../terminal/TerminalView'
 import './terminal-window.css'
 import { LaunchConfigurationDetails } from '../terminal/LaunchConfigurationDetails'
-
-/** This window has neither a drawer nor a Wall. */
-const NOWHERE = {}
 
 export function TerminalWindowApp() {
   const sessionId = new URLSearchParams(window.location.search).get('session')
@@ -23,7 +19,6 @@ export function TerminalWindowApp() {
 
 function TerminalWindow({ sessionId }: { sessionId: string }) {
   const [removed, setRemoved] = useState(false)
-  const { requestEnd, dialog: endDialog } = useEndBots()
 
   const session = useOpenSession(sessionId)
   const viewKey = useViewKey(sessionId, session)
@@ -45,13 +40,12 @@ function TerminalWindow({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="cfab-tw-app">
-      <BotBar id={sessionId} session={session} places={NOWHERE} onEnd={(each) => requestEnd([each])} />
+      <BotBar id={sessionId} session={session} />
       <div className="cfab-tw-body">
         <TerminalView key={viewKey} sessionId={sessionId} isVisible />
       </div>
       {session?.hold === 'helper' && (session.look === 'ended' || session.look === 'stopped') && <ReopenBar session={session} />}
       {session && <LaunchConfigurationDetails session={session} />}
-      {endDialog}
       <ToastLayer />
     </div>
   )

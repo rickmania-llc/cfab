@@ -446,11 +446,11 @@ export function viewChecks(account: ThrowawayAccount): Definition[] {
     }],
     ['[R5-T42] output goes only to the window that attached', async () => {
       const lab = await new Lab(account).begin()
-      const drawer = await openView(lab, { id: ONE })
+      const open = await openView(lab, { id: ONE })
       const popOut = await openView(lab, { id: TWO })
-      drawer.side.output('secret')
+      open.side.output('secret')
       await lab.clock.advance(20)
-      assert.deepEqual([drawer.window.pieces(), popOut.window.pieces()], [['secret'], []])
+      assert.deepEqual([open.window.pieces(), popOut.window.pieces()], [['secret'], []])
     }],
     ['[R5-T43] nothing typed or shown reaches a log or an error', async () => {
       const written: string[] = []

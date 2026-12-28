@@ -1,9 +1,8 @@
 import type { SessionViewArgs } from '../../shared/ipc'
 import { terminalCell, terminalFacts } from './terminalProbe'
-import { fitDrawerHeight, useTerminalStore } from './terminalStore'
 
-/** What the drawer shows besides the terminal: its bar, the status row and the launch details. */
-const DRAWER_BARS_PX = 96
+/** What an open bot shows besides the terminal: its bar, the status row and the launch details. */
+const BARS_PX = 96
 const SCROLLBAR_PX = 14
 
 /**
@@ -14,14 +13,10 @@ export function likelyView(): SessionViewArgs | undefined {
   const facts = terminalFacts()
   const cell = terminalCell()
   if (!cell) return undefined
-  // The zoom goes first: a bot can be reopened in it, and it is never wider than the drawer. On a hidden page it has no size.
-  const open = ['.cfab-cc-zoom-overlay__body', '.cfab-terminal-drawer__body']
-    .map((place) => document.querySelector(place)?.getBoundingClientRect())
-    .find((place) => place && place.width > 0 && place.height > 0)
-  const height = fitDrawerHeight(useTerminalStore.getState().drawerHeight, window.innerHeight) - DRAWER_BARS_PX
-  // Only the workbench has a drawer; in a window of the Wall the terminal is as wide as the window.
-  const width = document.querySelector('.cfab-terminal-column')?.clientWidth ?? window.innerWidth
-  const box = open ?? { width, height }
+  // A bot can be reopened in the view that shows its last picture.
+  const open = document.querySelector('.cfab-open-bot__terminal')?.getBoundingClientRect()
+  const area = document.querySelector('.cfab-open-bot-area')
+  const box = open ?? { width: area?.clientWidth ?? window.innerWidth, height: (area?.clientHeight ?? window.innerHeight) - BARS_PX }
   const cols = Math.max(2, Math.floor((box.width - SCROLLBAR_PX) / cell.width))
   const rows = Math.max(1, Math.floor(box.height / cell.height))
   return { key: 'likely', cols, rows, px: [Math.round(cols * cell.width), Math.round(rows * cell.height)], facts }

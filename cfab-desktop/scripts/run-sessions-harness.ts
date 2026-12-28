@@ -14,6 +14,7 @@ import { environmentChecks } from './checks/environment'
 import { viewChecks } from './checks/views'
 import { resizingChecks } from './checks/resizing'
 import { watchingChecks } from './checks/watching'
+import { coveredPageChecks } from './checks/openBot'
 import { versionChecks } from './checks/versions'
 import { startingChecks } from './checks/starting'
 import { fallbackChecks } from './checks/fallback'
@@ -31,4 +32,4 @@ import { afterRestartChecks } from './checks/afterRestart'
 const account = makeThrowawayAccount()
 guardHarness(account)
 
-void runHarness('sessions', [...fenceChecks(), ...readerChecks(account), ...directoryChecks(account), ...environmentChecks(), ...viewChecks(account), ...resizingChecks(), ...watchingChecks(account), ...versionChecks(account), ...startingChecks(account), ...fallbackChecks(account), ...endingChecks(account), ...closingChecks(account), ...seeingChecks(account), ...crewRunChecks(account), ...notConnectedChecks(account), ...stoppedChecks(account), ...namingChecks(account), ...stripChecks(account), ...afterRestartChecks(account), ...capabilityChecks(account)], async () => account.remove())
+void runHarness('sessions', [...fenceChecks(), ...readerChecks(account), ...directoryChecks(account), ...environmentChecks(), ...viewChecks(account), ...resizingChecks(), ...watchingChecks(account), ...coveredPageChecks(account), ...versionChecks(account), ...startingChecks(account), ...fallbackChecks(account), ...endingChecks(account), ...closingChecks(account), ...seeingChecks(account), ...crewRunChecks(account), ...notConnectedChecks(account), ...stoppedChecks(account), ...namingChecks(account), ...stripChecks(account), ...afterRestartChecks(account), ...capabilityChecks(account)], async () => account.remove())

@@ -7,6 +7,7 @@ import type { UniverseKey, UniverseRecord, UniverseTabRecord } from '../../share
 import { ensureBotsPage } from './botsPage'
 import { hasNavigator, isNavigatorPanelId, swapLeftNavigator } from './navigatorSwap'
 import { centerGroupPanels, placeCenterDocument } from './centerDocument'
+import { tellPageOpened } from './pageOpened'
 import { runWithSwitchSuppressed } from './saveSuppression'
 
 // Declared in `shared/ipc.ts` because they are part of the persisted layout.
@@ -128,6 +129,7 @@ function expandLeftDock(api: DockviewApi): void {
 /** For callers outside React, such as the rail and status bar click-throughs. */
 export function switchUniverse(api: DockviewApi, universe: UniverseKey): void {
   useUniverseStore.getState().switchUniverse(api, universe)
+  tellPageOpened()
 }
 
 export function getActiveUniverse(): UniverseKey {

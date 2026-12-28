@@ -5,13 +5,13 @@ import { stripLabel } from '../../shared/bots/botText'
 import { isBot, strip } from '../../shared/bots/crew'
 import { BotFace } from '../bots/BotFace'
 import { useSessions } from '../bots/botsStore'
-import { openBot, WORKBENCH } from '../bots/openBot'
+import { clickFace, WORKBENCH } from '../bots/openBot'
+import { useOpenBotStore } from '../bots/openBotStore'
 import { SendBotMenu } from '../bots/SendBotMenu'
 import { tooltipOf } from '../bots/tooltip'
 import { useBotMenu } from '../bots/useBotMenu'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
-import { useTerminalStore } from '../terminal/terminalStore'
 import { useWorkbenchStore } from './workbenchStore'
 import './chrome.css'
 
@@ -20,7 +20,7 @@ export const RightRail: FC = () => {
   const setActivityExpanded = useWorkbenchStore((state) => state.setActivityExpanded)
   const sessions = useSessions()
   const shown = useMemo(() => strip(sessions), [sessions])
-  const inDrawer = useTerminalStore((state) => (state.drawerOpen ? state.activeSessionId : null))
+  const openId = useOpenBotStore((state) => state.id)
   const menu = useBotMenu(WORKBENCH)
   const send = useOpenTerminal()
   const ShellIcon = AGENT_TYPE_ICONS.shell
@@ -45,13 +45,13 @@ export const RightRail: FC = () => {
             type="button"
             title={isBot(session) ? tooltipOf(session) : session.name}
             aria-label={isBot(session) ? stripLabel(session) : session.name}
-            aria-pressed={session.id === inDrawer}
+            aria-pressed={session.id === openId}
             className={
               'cfab-right-rail__button cfab-right-rail__bot' +
-              (session.id === inDrawer ? ' cfab-right-rail__button--active' : '') +
+              (session.id === openId ? ' cfab-right-rail__button--active' : '') +
               (!isBot(session) && session.state === 'exited' ? ' cfab-right-rail__bot--exited' : '')
             }
-            onClick={() => openBot(session.id)}
+            onClick={() => clickFace(session.id)}
             onContextMenu={(event) => isBot(session) && menu.openMenu(event, session)}
           >
             {isBot(session)

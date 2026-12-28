@@ -1,4 +1,4 @@
-/* Terminal view and drawer styles. */
+/* Terminal view styles. */
 
 .cfab-terminal-view {
   width: 100%;
@@ -129,21 +129,6 @@
   color: var(--cfab-primary);
 }
 
-/* The drawer's resize sash is styled in `workbench/chrome.css`, beside the activity panel's. */
-.cfab-terminal-drawer {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  min-height: 0;
-  background: var(--cfab-terminal-bg);
-  border-top: 1px solid var(--cfab-border);
-}
-
-.cfab-terminal-drawer__body {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-}
 .cfab-launch-details {
   padding: 6px 10px;
   border-top: 1px solid var(--cfab-border);

@@ -21,7 +21,6 @@ export const ActivityPanel: FC = () => {
   const fittedWidth = fitActivityWidth(width, viewportWidth)
 
   const sash = dragSashHandlers({
-    axis: 'x',
     size: fittedWidth,
     minSize: ACTIVITY_WIDTH_MIN,
     // Bounded by what fits now. Not `Infinity`: the fit treats a non-finite size as bad and returns the default.

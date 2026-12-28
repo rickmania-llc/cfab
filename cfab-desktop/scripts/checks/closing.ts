@@ -50,7 +50,7 @@ export function closingChecks(account: ThrowawayAccount): Definition[] {
       })
     }],
     ['[R7-T3] the words for closing and for ending are apart', () => {
-      assert.deepEqual(BAR_WORDS, { hide: 'Hide', hideTitle: 'Hide. The session keeps running.', close: 'Close (Esc)', end: 'End' })
+      assert.deepEqual(BAR_WORDS, { back: 'Back', backTitle: 'Back to the page (Shift+Esc). The session keeps running.', popOut: 'Pop out', end: 'End' })
     }],
     ['[R7-T4] no screen says Kill or Minimize or shows a skull', () => {
       const folder = join(DESKTOP_ROOT, 'src/renderer')

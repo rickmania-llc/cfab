@@ -97,7 +97,7 @@ export function botRule({ look }: { look: BotLook }): BotRule {
   return { isOpenable: isReachable, isEndable: isReachable, isTickable: look === 'resting' }
 }
 
-/** Where a click on the face of a bot leads. What the app held itself still has its last picture in the drawer. */
-export function placeOfClick({ look }: { look: BotLook }): 'drawer' | 'crew' {
-  return look === 'not-connected' || look === 'stopped' ? 'crew' : 'drawer'
+/** Where a click on the face of a bot leads. What the app held itself still has its last picture. */
+export function placeOfClick({ look }: { look: BotLook }): 'open' | 'crew' {
+  return look === 'not-connected' || look === 'stopped' ? 'crew' : 'open'
 }

@@ -99,7 +99,6 @@
   margin-left: auto;
 }
 
-.cfab-bot-bar__icon,
 .cfab-bot-bar__button {
   display: inline-flex;
   align-items: center;
@@ -120,16 +119,52 @@
   color: var(--cfab-foreground);
 }
 
-.cfab-bot-bar__icon:hover:not(:disabled),
 .cfab-bot-bar__button:hover:not(:disabled) {
   background: var(--cfab-muted);
   color: var(--cfab-foreground);
 }
 
-.cfab-bot-bar__icon:disabled,
 .cfab-bot-bar__button:disabled {
   cursor: default;
   opacity: 0.5;
+}
+
+.cfab-bot-bar__back {
+  margin-left: -6px;
+  padding-left: 4px;
+  color: var(--cfab-foreground);
+}
+
+.cfab-open-bot-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cfab-open-bot-area__pages {
+  position: absolute;
+  inset: 0;
+}
+
+/* Whatever a covered page has lifted above its neighbours, a dialog too, stays below the open bot. */
+.cfab-open-bot-area__pages[inert] {
+  isolation: isolate;
+}
+
+.cfab-open-bot {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--cfab-terminal-bg);
+}
+
+.cfab-open-bot__terminal {
+  position: relative;
+  flex: 1;
+  min-height: 0;
 }
 
 .cfab-end-question {

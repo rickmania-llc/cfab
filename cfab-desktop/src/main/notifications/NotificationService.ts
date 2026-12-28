@@ -191,7 +191,7 @@ export class NotificationService {
     this.onFired?.(record)
   }
 
-  /** A click opens the session of a `waiting` record in the drawer, or the run. */
+  /** A click opens the session of a `waiting` record, or the run. */
   private fireOsNotification(title: string, body: string, record: NotificationRecord): SystemNotification | null {
     const notification = this.deps.make({ title, body })
     if (!notification) return null

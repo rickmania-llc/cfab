@@ -84,11 +84,10 @@ export function isOver({ look }: Pick<SessionInfo, 'look'>): boolean {
   return look === 'ended' || look === 'stopped'
 }
 
-export type BotAction = 'open' | 'wall' | 'pop-out' | 'reopen' | 'work' | 'rename' | 'rest' | 'end'
+export type BotAction = 'open' | 'pop-out' | 'reopen' | 'work' | 'rename' | 'rest' | 'end'
 
 const ACTIONS: { key: BotAction; label: string; fits: (bot: SessionInfo) => boolean }[] = [
   { key: 'open', label: 'Open', fits: (bot) => botRule(bot).isOpenable },
-  { key: 'wall', label: 'Open on the Wall', fits: (bot) => botRule(bot).isOpenable },
   { key: 'pop-out', label: 'Pop out', fits: (bot) => botRule(bot).isOpenable },
   { key: 'reopen', label: 'Reopen', fits: (bot) => isOver(bot) && bot.canReopen },
   { key: 'work', label: 'Go to its work', fits: ({ link }) => link?.here === true },

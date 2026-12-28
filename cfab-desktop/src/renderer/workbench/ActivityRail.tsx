@@ -6,6 +6,7 @@ import { hasNavigator } from './navigatorSwap'
 import { openBotsPage } from './openEntity'
 import { SettingsDialog } from './SettingsDialog'
 import { useBotCounts } from '../bots/botsStore'
+import { tellOpenBot, useOpenBotStore } from '../bots/openBotStore'
 import { needYouText } from '../../shared/bots/botText'
 
 const RAIL_TOP_ITEMS: ReadonlyArray<{ key: UniverseKey; label: string; Icon: typeof BookOpen }> = [
@@ -42,6 +43,12 @@ export const ActivityRail: FC = () => {
 
   function handleRailClick(key: UniverseKey): void {
     if (!api) return
+
+    // Its page is still there, below the open bot.
+    if (activeUniverse === key && useOpenBotStore.getState().id !== null) {
+      tellOpenBot({ what: 'back' })
+      return
+    }
 
     if (activeUniverse === key && !hasNavigator(key)) {
       openBotsPage()

@@ -54,8 +54,7 @@ function aLayout(left: string | null, agents: string[] = []): Json {
       agents: { tabs: agents.map(tab), activeId: agents[0] ?? null },
       code: { tabs: [], activeId: null }
     },
-    rightRail: { activityExpanded: true, activityWidth: 300 },
-    drawer: { height: 220 }
+    rightRail: { activityExpanded: true, activityWidth: 300 }
   }
 }
 
@@ -231,17 +230,17 @@ export function crewPageChecks(): Definition[] {
     ['[R18-T33] the menu of a running bot has everything that fits it', () => {
       const link = { kind: 'feature', epic: 'checkout-v2', feature: 'cart-sync', title: 'Cart sync', epicTitle: 'Checkout v2', here: true } as const
       const [waiting, working] = [keysOf({ link, look: 'waiting', need: 'stopped-turn' }), keysOf({ link, look: 'working' })]
-      for (const keys of [waiting, working]) for (const key of ['open', 'wall', 'pop-out', 'work', 'end']) assert.ok(keys.includes(key), key)
+      for (const keys of [waiting, working]) for (const key of ['open', 'pop-out', 'work', 'end']) assert.ok(keys.includes(key), key)
       assert.deepEqual([waiting.includes('rest'), working.includes('rest')], [true, false])
       assert.deepEqual(botMenu(aBot({ link, need: 'stopped-turn', look: 'waiting' })).map(({ label }) => label),
-        ['Open', 'Open on the Wall', 'Pop out', 'Go to its work', 'Rename', 'Set to resting', 'End'])
+        ['Open', 'Pop out', 'Go to its work', 'Rename', 'Set to resting', 'End'])
     }],
     ['[R18-T34] the menu of an ended bot offers to reopen it only when that is possible', () => {
       const link = { kind: 'epic', epic: 'checkout-v2', title: 'Checkout v2', epicTitle: 'Checkout v2', here: true } as const
       const menus = [true, false].map((canReopen) => keysOf({ link, look: 'ended', state: 'exited', canReopen }))
       for (const keys of menus) {
         assert.ok(keys.includes('work'))
-        assert.deepEqual(keys.filter((key) => ['open', 'wall', 'pop-out', 'end'].includes(key)), [])
+        assert.deepEqual(keys.filter((key) => ['open', 'pop-out', 'end'].includes(key)), [])
       }
       assert.deepEqual(menus.map((keys) => keys.includes('reopen')), [true, false])
     }],

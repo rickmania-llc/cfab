@@ -101,8 +101,5 @@
   "rightRail": {
     "activityExpanded": true,
     "activityWidth": 300
-  },
-  "drawer": {
-    "height": 220
   }
 }

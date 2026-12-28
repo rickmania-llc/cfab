@@ -273,7 +273,7 @@ export function notificationChecks(account: ThrowawayAccount): Definition[] {
       assert.ok(title && body)
       assert.ok(!`${title} ${body} ${JSON.stringify([notices.shown, notices.service.list()])}`.includes('rm -rf'))
     }],
-    ['[R14-T15] a click opens the bot in the drawer of the workbench', async () => {
+    ['[R14-T15] a click opens the bot in the workbench', async () => {
       const { notices } = await aNotifiedWait(account)
       notices.shown[0].click()
       assert.deepEqual([notices.asked, notices.walls], [[{ sessionRef: SID }], 0])

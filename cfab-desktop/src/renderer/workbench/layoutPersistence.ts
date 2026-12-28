@@ -5,7 +5,6 @@ import type { DockviewApi, IDockviewPanel } from 'dockview-react'
 import { CURRENT_SESSION_LAYOUT_NAME, type WorkbenchSessionState } from '../../shared/ipc'
 import { isUsableLayout, withoutOldNames } from '../../shared/savedLayout'
 import { captureKnowledgeGraphGeometry, useKnowledgeGraphStore } from '../knowledge/knowledgeGraphStore'
-import { useTerminalStore } from '../terminal/terminalStore'
 import { isCenterGroup } from './centerDocument'
 import { hideLeftDockTabHeader } from './edgeDocks'
 import { ensureBotsPage } from './botsPage'
@@ -42,7 +41,6 @@ export function applyWorkbenchState(api: DockviewApi, state: WorkbenchSessionSta
     const workbench = useWorkbenchStore.getState()
     workbench.setActivityExpanded(state.rightRail.activityExpanded)
     workbench.setActivityWidth(state.rightRail.activityWidth)
-    useTerminalStore.getState().setDrawerHeight(state.drawer.height)
     // The graph panel reads its store as it mounts inside `fromJSON`, so seed it first.
     useKnowledgeGraphStore.getState().seed(state.knowledgeGraph)
     api.fromJSON(state.dock)
@@ -91,13 +89,11 @@ export function composeWorkbenchState(api: DockviewApi): WorkbenchSessionState {
   useUniverseStore.getState().captureActiveUniverse(api)
   const { universes, activeUniverse } = useUniverseStore.getState()
   const { activityExpanded, activityWidth } = useWorkbenchStore.getState()
-  const { drawerHeight } = useTerminalStore.getState()
   return {
     dock: api.toJSON(),
     universes,
     activeUniverse,
     rightRail: { activityExpanded, activityWidth },
-    drawer: { height: drawerHeight },
     knowledgeGraph: captureKnowledgeGraphGeometry()
   }
 }
@@ -190,9 +186,6 @@ export function useLayoutAutoSave(apiRef: RefObject<DockviewApi | null>): void {
         saveUnlessEcho()
       }
     })
-    const unsubscribeDrawer = useTerminalStore.subscribe((state, previous) => {
-      if (state.drawerHeight !== previous.drawerHeight) saveUnlessEcho()
-    })
     const unsubscribeGraph = useKnowledgeGraphStore.subscribe((state, previous) => {
       if (state.positions !== previous.positions || state.viewport !== previous.viewport) saveUnlessEcho()
     })
@@ -206,7 +199,6 @@ export function useLayoutAutoSave(apiRef: RefObject<DockviewApi | null>): void {
       cancelPendingBurstSave()
       setSaveHandle(null)
       unsubscribeRail()
-      unsubscribeDrawer()
       unsubscribeGraph()
       for (const d of edgeDisposables) d.dispose()
       for (const d of paramDisposables.values()) d.dispose()

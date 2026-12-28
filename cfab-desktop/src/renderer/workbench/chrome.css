@@ -181,28 +181,17 @@
   overflow: hidden;
 }
 
-/* The activity panel's and terminal drawer's sashes share everything but their axis. */
-.cfab-activity-panel__sash,
-.cfab-terminal-drawer__sash {
+.cfab-activity-panel__sash {
   flex-shrink: 0;
+  width: 4px;
   background: transparent;
+  cursor: col-resize;
   touch-action: none;
   user-select: none;
 }
 
-.cfab-activity-panel__sash:hover,
-.cfab-terminal-drawer__sash:hover {
+.cfab-activity-panel__sash:hover {
   background: var(--cfab-primary);
-}
-
-.cfab-activity-panel__sash {
-  width: 4px;
-  cursor: col-resize;
-}
-
-.cfab-terminal-drawer__sash {
-  height: 4px;
-  cursor: row-resize;
 }
 
 .cfab-right-rail__bot {

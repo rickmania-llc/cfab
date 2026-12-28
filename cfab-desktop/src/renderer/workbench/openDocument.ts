@@ -2,7 +2,8 @@
 import type { DockviewApi } from 'dockview-react'
 import { placeCenterDocument, type OpenDocumentOptions } from './centerDocument'
 import { fixedOwnerUniverse } from './panelRegistry'
-import { getActiveUniverse, switchUniverse } from './universeStore'
+import { openedBy, tellPageOpened } from './pageOpened'
+import { useUniverseStore } from './universeStore'
 
 export { centerGroupId, centerGroupPanels, isCenterGroup, placeCenterDocument } from './centerDocument'
 export type { OpenDocumentOptions } from './centerDocument'
@@ -13,26 +14,11 @@ export type { OpenDocumentOptions } from './centerDocument'
  */
 export function openDocument<P extends object>(api: DockviewApi, options: OpenDocumentOptions<P>): void {
   const owner = fixedOwnerUniverse(options.component)
-  if (owner && owner !== getActiveUniverse()) {
-    if (crossUniversePolicy === 'skip') return
+  const { activeUniverse, switchUniverse } = useUniverseStore.getState()
+  if (owner && owner !== activeUniverse) {
+    if (openedBy() === 'app') return
     switchUniverse(api, owner)
   }
   placeCenterDocument(api, options)
-}
-
-/** `skip` only inside `runWithoutUniverseSwitch`. */
-let crossUniversePolicy: 'switch' | 'skip' = 'switch'
-
-/**
- * Runs `body` with cross-universe opens skipped, for opens no user asked for (the feed's follow mode), which would
- * otherwise throw the user out of their universe. `body` must be synchronous.
- */
-export function runWithoutUniverseSwitch(body: () => void): void {
-  const previous = crossUniversePolicy
-  crossUniversePolicy = 'skip'
-  try {
-    body()
-  } finally {
-    crossUniversePolicy = previous
-  }
+  tellPageOpened()
 }

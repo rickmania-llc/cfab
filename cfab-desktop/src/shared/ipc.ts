@@ -672,14 +672,13 @@ export interface UniverseRecord {
 
 /**
  * The stored workbench session. `dock` holds only the active universe; the others live in `universes`. The
- * rail and drawer sizes are separate because that chrome is outside dockview.
+ * rail's size is separate because that chrome is outside dockview.
  */
 export interface WorkbenchSessionState {
   dock: SerializedDockview
   universes: Record<UniverseKey, UniverseRecord>
   activeUniverse: UniverseKey
   rightRail: { activityExpanded: boolean; activityWidth: number }
-  drawer: { height: number }
   /** Optional: a layout saved without it opens with the default graph geometry. */
   knowledgeGraph?: KnowledgeGraphGeometry
 }

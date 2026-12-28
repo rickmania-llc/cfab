@@ -22,7 +22,7 @@ export function wordChecks(): Definition[] {
     ['[R2-T56] a length of time below zero reads as no time', () => {
       assert.equal(duration(-5 * SECOND), '0 s')
     }],
-    ['[R2-T57] the bottom line of the drawer has the smaller unit too', () => {
+    ['[R2-T57] the bottom line of an open bot has the smaller unit too', () => {
       assert.equal(longDuration(72 * MINUTE), '1 h 12 min')
       assert.deepEqual([longDuration(-1), longDuration(2 * HOUR), longDuration(26 * HOUR), longDuration(90 * SECOND)],
         ['0 s', '2 h', '1 day 2 h', '1 min 30 s'])

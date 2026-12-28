@@ -1,10 +1,8 @@
-// Pointer-drag resizing for the activity panel and the terminal drawer. A plain factory rather than a hook, so each
+// Pointer-drag resizing for the activity panel. A plain factory rather than a hook, so each
 // render's handler closes over the current size without a ref.
 import type { PointerEvent as ReactPointerEvent } from 'react'
 
 export interface DragSashOptions {
-  /** `x` is a sash on the panel's left edge, `y` on its top edge. Either way the panel grows toward the origin. */
-  axis: 'x' | 'y'
   size: number
   minSize: number
   maxSize: number
@@ -15,12 +13,13 @@ export interface DragSashHandlers {
   onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void
 }
 
+/** For a sash on the panel's left edge: the panel grows to the left. */
 export function dragSashHandlers(options: DragSashOptions): DragSashHandlers {
   function onPointerDown(event: ReactPointerEvent<HTMLElement>): void {
     if (event.button !== 0) return
     const element = event.currentTarget
     const pointerId = event.pointerId
-    const startPosition = options.axis === 'x' ? event.clientX : event.clientY
+    const startPosition = event.clientX
     const startSize = options.size
 
     // Stops a text selection from following the drag (into an xterm buffer or an editor).
@@ -28,8 +27,7 @@ export function dragSashHandlers(options: DragSashOptions): DragSashHandlers {
     document.body.style.userSelect = 'none'
 
     function handleMove(moveEvent: PointerEvent): void {
-      const position = options.axis === 'x' ? moveEvent.clientX : moveEvent.clientY
-      const next = startSize + (startPosition - position)
+      const next = startSize + (startPosition - moveEvent.clientX)
       options.onResize(Math.min(options.maxSize, Math.max(options.minSize, next)))
     }
 

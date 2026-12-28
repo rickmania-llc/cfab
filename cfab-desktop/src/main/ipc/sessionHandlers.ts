@@ -120,7 +120,7 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
   const launchOwners = new WeakSet<Electron.WebContents>()
 
   // A new session is announced at once: the state detector reports nothing until the first change, and until
-  // then the drawer would not know what the session is. No view can be attached yet, so none gets it twice.
+  // then its view would not know what the session is. No view can be attached yet, so none gets it twice.
   ipcMain.handle(IPC_CHANNELS.sessionsSpawn, async (_event, args: SessionSpawnArgs) => {
     if (args.agentType !== 'shell') throw new Error('New agent sessions require agentLaunch.prepare/commit')
     const info = await sessionService.spawn(args)

@@ -3,12 +3,12 @@ import ActivityRail from '../workbench/ActivityRail'
 import ActivityPanel from '../workbench/ActivityPanel'
 import DockLayout from '../workbench/DockLayout'
 import RightRail from '../workbench/RightRail'
-import TerminalDrawer from '../terminal/TerminalDrawer'
 import StatusBar from '../workbench/StatusBar'
 import { QuitConfirmDialog } from '../workbench/QuitConfirmDialog'
 import { useStoreReloaded } from '../hooks/useStoreReloaded'
 import { useSetupLaunchNotice } from '../hooks/useSystemInfo'
 import { openBot } from '../bots/openBot'
+import { OpenBotArea } from '../bots/OpenBotArea'
 import { ToastLayer } from '../components/shared'
 import { CommandPalette } from '../ambient/CommandPalette'
 import { useActivityIngest } from '../ambient/useActivityIngest'
@@ -39,12 +39,7 @@ function App() {
       {/* Only the left navigator is a dockview dock (in DockLayout); the other panels are plain React around it. */}
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <ActivityRail />
-        <div className="cfab-terminal-column" style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 }}>
-          <div style={{ flex: 1, minHeight: 0 }}>
-            <DockLayout />
-          </div>
-          <TerminalDrawer />
-        </div>
+        <OpenBotArea><DockLayout /></OpenBotArea>
         <ActivityPanel />
         <RightRail />
       </div>

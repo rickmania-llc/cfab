@@ -13,7 +13,7 @@ import { terminalFacts } from './terminalProbe'
 import { noteOwnSize } from './viewStore'
 import { ParkedLayer, ViewNotice } from './ViewNotice'
 import { createWebglPolicy, type WebglPolicyHandle } from './webglPolicy'
-import { isAgentLaunchModalActive } from './modalActive'
+import { isAgentLaunchModalActive, isDialogAbove } from './modalActive'
 import { movesCursor, resizeWithCursor } from '../../shared/terminal/resizeCursor'
 import { useBotsStore } from '../bots/botsStore'
 
@@ -21,10 +21,6 @@ export interface TerminalViewProps {
   sessionId: string
   /** Re-fits the terminal when it becomes visible, and loads or drops WebGL. */
   isVisible: boolean
-  /** Whether the page this view is on is the one shown in its group; a tab keeps its page's tree when it is hidden. */
-  isPageShown?: boolean
-  /** Called when the process exits; any exit bar is the caller's job. */
-  onExited?: (code: number | undefined) => void
 }
 
 interface ViewHandle {
@@ -36,6 +32,8 @@ interface ViewHandle {
 }
 
 let lastKey = 0
+
+const CLOSING_DIALOG_MS = 100
 
 /** Only what is on the screen has a size: with a box of zero pixels the fit add-on says 2 columns and 1 row. */
 function measure(terminal: Terminal, fitAddon: FitAddon, container: HTMLElement): { cols: number; rows: number; px: PixelSize } | null {
@@ -62,11 +60,10 @@ function copyFromAgent(data: string): void {
   }
 }
 
-export function TerminalView({ sessionId, isVisible, isPageShown = true, onExited }: TerminalViewProps) {
+export function TerminalView({ sessionId, isVisible }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<ViewHandle | null>(null)
   const isVisibleRef = useRef(isVisible)
-  const isPageShownRef = useRef(isPageShown)
   const [told, setTold] = useState<SessionViewPayload | null>(null)
   const [parked, setParked] = useState<SessionViewPayload | null>(null)
 
@@ -129,8 +126,7 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
     /** WebGL comes first: its characters are narrower, and a size measured before it would cost the agent a second redraw. */
     function sizeNow(): ReturnType<typeof measure> {
       const size = measure(terminal, fitAddon, container as HTMLElement)
-      const isShown = isVisibleRef.current && isPageShownRef.current
-      return size && isShown && webglPolicy.loadNow(terminal) ? measure(terminal, fitAddon, container as HTMLElement) : size
+      return size && isVisibleRef.current && webglPolicy.loadNow(terminal) ? measure(terminal, fitAddon, container as HTMLElement) : size
     }
 
     /** The app's own terminal takes the size of the view; to a helper it is an offer, and `session:view` answers. */
@@ -158,7 +154,7 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
     function seenNow(): ViewSeen {
       return {
         isShown: isVisibleRef.current,
-        isPageShown: isPageShownRef.current,
+        isPageShown: true,
         isDocumentVisible: document.visibilityState === 'visible'
       }
     }
@@ -166,7 +162,7 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
     /** The size goes first: main joins with the last one it got. */
     function tellSeen(): void {
       const seen = seenNow()
-      if (seen.isShown && seen.isPageShown) refit()
+      if (seen.isShown) refit()
       if (isAsked) void window.cfab.sessions.show(sessionId, key, seen).catch(() => {})
     }
 
@@ -229,7 +225,6 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
       }
       if (payload.state === 'exited') {
         terminal.writeln(`\r\n\x1b[2m Process exited with code ${payload.meta?.exitCode ?? 0}\x1b[0m`)
-        onExited?.(payload.meta?.exitCode)
       }
     })
 
@@ -241,7 +236,6 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
       if (payload.what === 'opening' && by === 'app') void takeReplay().catch(() => {})
       if (payload.what !== 'notice' && payload.what !== 'size') setParked(payload.what === 'parked' ? payload : null)
       if (payload.what === 'ended' || payload.what === 'lost' || payload.what === 'refused') setTold(payload)
-      if (payload.what === 'ended') onExited?.(undefined)
     })
 
     // Input typed before the attach is answered is dropped, not queued. While old output is drawn again, this is the
@@ -281,7 +275,14 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
 
     // The first measuring needs the terminal's own first drawing.
     setTimeout(attach, 10)
-    terminal.focus()
+
+    /** A dialog above keeps the focus, but the one that started this session is only gone a moment later. */
+    function takeFocus(isLastTry: boolean): void {
+      if (disposed) return
+      if (!isDialogAbove()) terminal.focus()
+      else if (!isLastTry) setTimeout(() => takeFocus(true), CLOSING_DIALOG_MS)
+    }
+    takeFocus(false)
 
     viewRef.current = {
       terminal,
@@ -310,23 +311,20 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
       terminal.dispose()
       viewRef.current = null
     }
-    // `onExited` is left out on purpose: a new callback identity must not re-attach and replay the session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId])
 
   // A hidden view is 0px, so it is re-fitted when it becomes visible; WebGL is held only while visible.
   useEffect(() => {
     isVisibleRef.current = isVisible
-    isPageShownRef.current = isPageShown
     const view = viewRef.current
     if (!view) return
     view.tellSeen()
-    if (isVisible && isPageShown) {
+    if (isVisible) {
       view.webglPolicy.onVisible(view.terminal)
     } else {
       view.webglPolicy.onHidden()
     }
-  }, [isVisible, isPageShown, sessionId])
+  }, [isVisible, sessionId])
 
   return (
     <div className="cfab-terminal-place">

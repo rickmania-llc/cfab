@@ -6,11 +6,10 @@ import type { BotsView } from '../../shared/ipc'
 import { SearchField, ViewToggle } from '../components/shared'
 import { Wall } from '../command-center/Wall'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
-import { useTerminalStore } from '../terminal/terminalStore'
 import { Crew } from './Crew'
 import { useCrewStore } from './crewStore'
 import { EndedBots } from './EndedBots'
-import { showBelow, WORKBENCH } from './openBot'
+import { WORKBENCH } from './openBot'
 import { SendBotMenu } from './SendBotMenu'
 import { useBotMenu } from './useBotMenu'
 import './crew.css'
@@ -25,7 +24,6 @@ export function BotsPage({ params: { view = 'crew' }, api }: IDockviewPanelProps
   const { query, setQuery } = useCrewStore()
   const menu = useBotMenu(WORKBENCH)
   const send = useOpenTerminal()
-  const openBelow = useTerminalStore((state) => (state.drawerOpen ? state.activeSessionId : null))
   const [isPageShown, setIsPageShown] = useState(api.isVisible)
   useEffect(() => {
     const listening = api.onDidVisibilityChange(({ isVisible }) => setIsPageShown(isVisible))
@@ -53,7 +51,7 @@ export function BotsPage({ params: { view = 'crew' }, api }: IDockviewPanelProps
       {view === 'wall'
         ? (
           <div className="cfab-bots-page__wall">
-            <Wall query={query} isPageShown={isPageShown} openBelow={openBelow} onShowBelow={showBelow} onMenu={menu.openMenu} onEnd={menu.requestEnd} />
+            <Wall query={query} isPageShown={isPageShown} onMenu={menu.openMenu} onEnd={menu.requestEnd} />
           </div>
         )
         : (

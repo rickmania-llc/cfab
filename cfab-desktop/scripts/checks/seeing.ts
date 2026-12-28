@@ -101,7 +101,7 @@ export function seeingChecks(account: ThrowawayAccount): Definition[] {
       await lab.clock.advance(10 * SECOND)
       assert.equal((await lookOf(lab))[1], 'stopped-turn')
     }],
-    ['[R19-T6] a drawer that is not on the screen does not make a stop seen', async () => {
+    ['[R19-T6] an open bot that is not on the screen does not make a stop seen', async () => {
       const { lab } = await aStopped(account)
       const window = new HandWindow()
       lab.directory.windowFocused(window.contents)

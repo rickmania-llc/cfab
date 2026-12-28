@@ -87,7 +87,7 @@ export function openWhereInBar(elsewhere: number): string {
 }
 
 /** Closing a view is one act and ending the session another, so their words have nothing in common. */
-export const BAR_WORDS = { hide: 'Hide', hideTitle: 'Hide. The session keeps running.', close: 'Close (Esc)', end: 'End' }
+export const BAR_WORDS = { back: 'Back', backTitle: 'Back to the page (Shift+Esc). The session keeps running.', popOut: 'Pop out', end: 'End' }
 
 const ENDS_WITH_APP = 'ends with the app'
 export const SESSIONS_ARE_OFF = 'Sessions are off, so new bots end with their window.'
@@ -438,12 +438,6 @@ export function tileTime(bot: Pick<SessionInfo, 'look' | 'since'>, now: number):
 
 export function tileWhere(bot: Omit<Timed, 'since'>): string {
   return whereHeld(bot) || openWhereOnWall(bot.openElsewhere)
-}
-
-/** What stands in place of a tile's picture while a bigger view in the same window has it. */
-export function tileNote({ isZoomed, isOpenBelow }: { isZoomed: boolean; isOpenBelow: boolean }): string | null {
-  if (isZoomed) return 'Zoomed'
-  return isOpenBelow ? 'Open below' : null
 }
 
 /** What a helper holds says itself that it waits, and its question belongs to nobody but the user. */

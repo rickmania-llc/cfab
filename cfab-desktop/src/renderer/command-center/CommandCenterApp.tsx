@@ -2,13 +2,14 @@
 import { useState } from 'react'
 import { countsText } from '../../shared/bots/botText'
 import { useBotCounts } from '../bots/botsStore'
+import { OpenBotArea } from '../bots/OpenBotArea'
+import { showBot } from '../bots/openBotStore'
 import { SendBotMenu, type BotToSend } from '../bots/SendBotMenu'
 import { useBotMenu } from '../bots/useBotMenu'
 import { SearchField, ToastLayer } from '../components/shared'
 import { useAgentLaunch } from '../terminal/AgentLaunchContext'
 import { QuitConfirmDialog } from '../workbench/QuitConfirmDialog'
 import { AgentLaunchProvider } from '../terminal/AgentLaunchProvider'
-import { useCommandCenterStore } from './commandCenterStore'
 import { Wall } from './Wall'
 import '../bots/crew.css'
 import './command-center.css'
@@ -16,26 +17,27 @@ import './command-center.css'
 export function CommandCenterApp() {
   return (
     <AgentLaunchProvider>
-      <WallWindow />
+      <div className="cfab-wall-window">
+        <OpenBotArea><WallPage /></OpenBotArea>
+      </div>
       <ToastLayer />
       <QuitConfirmDialog />
     </AgentLaunchProvider>
   )
 }
 
-function WallWindow() {
+function WallPage() {
   const [query, setQuery] = useState('')
   const counts = useBotCounts()
   const { openAgentLaunch } = useAgentLaunch()
-  const zoomSession = useCommandCenterStore((state) => state.zoomSession)
-  const menu = useBotMenu({ openOnWall: zoomSession })
+  const menu = useBotMenu({ open: showBot })
   async function send(bot: BotToSend): Promise<void> {
-    if (bot.agentType === 'shell') return zoomSession((await window.cfab.sessions.spawn(bot)).id)
+    if (bot.agentType === 'shell') return showBot((await window.cfab.sessions.spawn(bot)).id)
     const result = await openAgentLaunch({ kind: 'new', ...bot })
-    if (result.kind === 'created') zoomSession(result.session.id)
+    if (result.kind === 'created') showBot(result.session.id)
   }
   return (
-    <div className="cfab-bots-page cfab-wall-window">
+    <div className="cfab-bots-page">
       <header className="cfab-bots-page__head">
         <h1 className="cfab-bots-page__title">Bots</h1>
         <span aria-live="polite">{counts && countsText(counts)}</span>

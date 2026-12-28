@@ -3,7 +3,7 @@ import { InteractiveBackpressureTracker } from '../../src/main/sessions/backpres
 import { ScrollbackRing } from '../../src/main/sessions/scrollback'
 import { SessionSinkManager } from '../../src/main/sessions/sinks'
 import type { GateWindow } from '../../src/main/sessions/viewGate'
-import { tileNote, whereText } from '../../src/shared/bots/botText'
+import { whereText } from '../../src/shared/bots/botText'
 import type { SessionViewRole, ViewSeen } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { appSessions, Lab, settled } from './doubles'
@@ -78,15 +78,15 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
     ['[R6-T6] a window that comes back gives its views a fresh start', async () => {
       const lab = await new Lab(account).begin()
       const window = new HandWindow()
-      const drawer = await openView(lab, { id: ONE, window })
+      const open = await openView(lab, { id: ONE, window })
       const tile = await openView(lab, { id: TWO, window, role: 'passive' })
       const popOut = await openView(lab, { id: THREE })
       lab.gate.windowSeen(window.contents, false)
       await lab.clock.advance(3 * SECOND)
-      assert.deepEqual([roles(drawer.helper), roles(tile.helper), roles(popOut.helper)], [[], [], ['drive']])
+      assert.deepEqual([roles(open.helper), roles(tile.helper), roles(popOut.helper)], [[], [], ['drive']])
       lab.gate.windowSeen(window.contents, true)
       await lab.clock.advance(SECOND)
-      assert.deepEqual([roles(drawer.helper), roles(tile.helper)], [['drive'], ['watch']])
+      assert.deepEqual([roles(open.helper), roles(tile.helper)], [['drive'], ['watch']])
       for (const id of [ONE, TWO]) assert.equal(window.told('opening').filter((each) => each.id === id).length, 2)
       assert.equal(popOut.helper.sides.length, 1)
     }],
@@ -112,25 +112,25 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
     ['[R6-T9] a tile does not take the place of a view that types', async () => {
       const lab = await new Lab(account).begin()
       const window = new HandWindow()
-      const drawer = await openView(lab, { id: ONE, window, key: 'k1' })
+      const open = await openView(lab, { id: ONE, window, key: 'k1' })
       await openView(lab, { id: ONE, window, role: 'passive', key: 'k2' })
-      assert.deepEqual([drawer.helper.sides.length, roles(drawer.helper)], [1, ['drive']])
+      assert.deepEqual([open.helper.sides.length, roles(open.helper)], [1, ['drive']])
     }],
     ['[R6-T10] a late clean-up with an old key does not close the newer view', async () => {
       const lab = await new Lab(account).begin()
       const window = new HandWindow()
       await openView(lab, { id: ONE, window, role: 'passive', key: 'k1' })
-      const drawer = await openView(lab, { id: ONE, window, key: 'k2' })
-      drawer.detach('k1')
-      assert.deepEqual(roles(drawer.helper), ['drive'])
-      drawer.detach('k2')
-      assert.deepEqual(roles(drawer.helper), [])
+      const open = await openView(lab, { id: ONE, window, key: 'k2' })
+      open.detach('k1')
+      assert.deepEqual(roles(open.helper), ['drive'])
+      open.detach('k2')
+      assert.deepEqual(roles(open.helper), [])
     }],
     ['[R6-T11] views of one bot in two windows do not touch each other', async () => {
       const lab = await new Lab(account).begin()
-      const drawer = await openView(lab, { id: ONE })
+      const open = await openView(lab, { id: ONE })
       await openView(lab, { id: ONE, role: 'passive' })
-      assert.deepEqual(roles(drawer.helper), ['drive', 'watch'])
+      assert.deepEqual(roles(open.helper), ['drive', 'watch'])
     }],
     ['[R6-T12] the same rule holds for bots the app holds itself', async () => {
       const attached = new Map<GateWindow, SessionViewRole>()
@@ -155,34 +155,34 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
       const app = appSessions([aBot({ id: 'app-1', hold: 'app' })], { attachView: () => {}, detachView: () => {} })
       const lab = await new Lab(account, { app }).begin()
       const window = new HandWindow()
-      lab.directory.attachView('app-1', window.contents, 'interactive', viewArgs('drawer'))
-      lab.directory.attachView('app-1', window.contents, 'interactive', viewArgs('zoomed'))
+      lab.directory.attachView('app-1', window.contents, 'interactive', viewArgs('open'))
+      lab.directory.attachView('app-1', window.contents, 'interactive', viewArgs('newer'))
       assert.deepEqual(window.told('opening'), [])
-      lab.directory.detachView('app-1', window.contents, 'zoomed')
+      lab.directory.detachView('app-1', window.contents, 'newer')
       assert.deepEqual(window.told('opening').map(({ id }) => id), ['app-1'])
     }],
     ['what is typed goes to the view that is joined, not to a newer one that is hidden', async () => {
       const lab = await new Lab(account).begin()
       const window = new HandWindow()
-      const drawer = await openView(lab, { id: ONE, key: 'drawer', window })
-      const zoomed = await openView(lab, { id: ONE, key: 'zoomed', window })
-      show(zoomed, { isPageShown: false })
+      const open = await openView(lab, { id: ONE, key: 'open', window })
+      const newer = await openView(lab, { id: ONE, key: 'newer', window })
+      show(newer, { isPageShown: false })
       await settled()
-      drawer.type('a')
+      open.type('a')
       await settled()
-      assert.deepEqual(drawer.side.heard().filter(({ type }) => type === 'K').map(({ data }) => data.toString()), ['a'])
+      assert.deepEqual(open.side.heard().filter(({ type }) => type === 'K').map(({ data }) => data.toString()), ['a'])
     }],
     ['the size of a hidden view is kept for it and not given to the one that is joined', async () => {
       const lab = await new Lab(account).begin()
       const window = new HandWindow()
-      const drawer = await openView(lab, { id: ONE, key: 'drawer', window })
-      const zoomed = await openView(lab, { id: ONE, key: 'zoomed', window })
-      lab.directory.resize(ONE, window.contents, 90, 20, [900, 400], 'drawer')
+      const open = await openView(lab, { id: ONE, key: 'open', window })
+      const newer = await openView(lab, { id: ONE, key: 'newer', window })
+      lab.directory.resize(ONE, window.contents, 90, 20, [900, 400], 'open')
       await settled()
-      assert.deepEqual(zoomed.side.messages('size'), [])
-      zoomed.detach()
+      assert.deepEqual(newer.side.messages('size'), [])
+      newer.detach()
       await settled()
-      const { cols, rows } = drawer.side.messages('hello')[0]
+      const { cols, rows } = open.side.messages('hello')[0]
       assert.deepEqual([cols, rows], [90, 20])
     }],
     ['a tile says what the terminals of the app can do', async () => {
@@ -194,9 +194,9 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
       const where = async (): Promise<string> => whereText((await lab.directory.list())[0])
       const tile = await openView(lab, { id: ONE, key: 'tile', role: 'passive' })
       assert.equal(await where(), 'not open anywhere')
-      const drawer = await openView(lab, { id: ONE, key: 'drawer' })
+      const open = await openView(lab, { id: ONE, key: 'open' })
       assert.equal(await where(), 'open in this app')
-      show(drawer, { isShown: false })
+      show(open, { isShown: false })
       assert.equal(await where(), 'not open anywhere')
       tile.detach()
     }],
@@ -214,7 +214,7 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
       await settled()
       assert.deepEqual(tiles.map(({ helper }) => roles(helper)), [['watch'], ['watch']])
     }],
-    ['[R20-T6] a bot of the app that is open in the drawer can be typed in beside its tile', async () => {
+    ['[R20-T6] a bot of the app that is open at full size can be typed in beside its tile', async () => {
       const attached = new Map<GateWindow, SessionViewRole>()
       const got: string[] = []
       const app = appSessions([aBot({ id: 'app-1', hold: 'app' })], {
@@ -225,18 +225,16 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
       const lab = await new Lab(account, { app }).begin()
       const { contents } = new HandWindow()
       lab.directory.attachView('app-1', contents, 'passive', viewArgs('tile'))
-      lab.directory.attachView('app-1', contents, 'interactive', viewArgs('drawer'))
+      lab.directory.attachView('app-1', contents, 'interactive', viewArgs('open'))
       lab.directory.write('app-1', contents, 'a')
       assert.deepEqual(got, ['a'])
-      assert.equal(tileNote({ isZoomed: false, isOpenBelow: true }), 'Open below')
     }],
-    ['[R20-T7] the tile of a zoomed bot says so', async () => {
+    ['[R20-T7] the tile of an open bot leaves its window to the bigger view', async () => {
       const lab = await new Lab(account).begin()
       const window = new HandWindow()
       const tile = await openView(lab, { id: ONE, key: 'tile', role: 'passive', window })
-      await openView(lab, { id: ONE, key: 'zoomed', window })
+      await openView(lab, { id: ONE, key: 'newer', window })
       assert.deepEqual(roles(tile.helper), ['drive'])
-      assert.equal(tileNote({ isZoomed: true, isOpenBelow: false }), 'Zoomed')
     }],
     ['[R6-T13] a tile gets its next piece only after it drew the last one', async () => {
       const view = await aView(account, { role: 'passive' })
