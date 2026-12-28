@@ -86,8 +86,8 @@ class Client:
         self.ended = False
 
     def hello(self, role: str = "drive", size: tuple = (100, 30), **fields) -> "Client":
-        self.say("hello", proto=1, min_proto=1, client="test", version="1", role=role, cols=size[0], rows=size[1],
-                 **{"px": [1000, 600], "history": True, "any_size": False, "facts": {}, **fields})
+        self.say("hello", proto=1, min_proto=1, version="1", role=role, cols=size[0], rows=size[1],
+                 **{"client": "test", "px": [1000, 600], "history": True, "any_size": False, "facts": {}, **fields})
         return self
 
     def say(self, name: str, **fields) -> None:

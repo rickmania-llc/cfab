@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import signal
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -137,7 +138,6 @@ def test_fixes_R4_T13_the_comparison_names_every_line():
     assert "doubled: line 0002; missing: line 0003, line 0004" in str(told.value)
 
 
-@pytest.mark.xfail(strict=True, reason="a window that joins gets lines that were drawn for another height")
 def test_fixes_R4_T14_every_line_once_at_every_height(lab):
     first, live = begin(lab, cols=100, rows=7)
     numbered(lab, first, live, 1, 60)
@@ -154,7 +154,7 @@ def test_fixes_R4_T14_every_line_once_at_every_height(lab):
         settled_value(lambda: len(first.output))
 
 
-def test_R13_T5_after_a_resize_of_the_session(lab):
+def test_R13_T5_fixes_R1_T69_after_a_resize_of_the_session(lab):
     first, live = begin(lab)
     numbered(lab, first, live, 1, 50)
     first.resize(80, 30)
@@ -164,7 +164,7 @@ def test_R13_T5_after_a_resize_of_the_session(lab):
     before = len(drawn(lab, live))
     second = open_it(lab, live, cols=80)
     settled(lab, live, second, before + 2)
-    expect_once(second, 51, 100)
+    expect_once(second, 1, 100)
     assert all(re.fullmatch(r"line \d{4}", line) for line in numbers(second))
 
 
@@ -175,11 +175,11 @@ def test_R13_T6_a_narrower_window(lab):
     before = len(drawn(lab, live))
     second = open_it(lab, live, cols=80)
     settled(lab, live, second, before + 1)
-    found = numbers(second)
-    assert len(found) == len(set(found)) and all(re.fullmatch(r"line \d{4}", line) for line in found)
+    expect_once(second, 1, 200)
+    assert all(re.fullmatch(r"line \d{4}", line) for line in numbers(second))
 
 
-def test_R13_T7_more_than_is_kept(lab):
+def test_R13_T7_fixes_R1_T71_more_than_is_kept(lab):
     first, live = begin(lab)
     first.line(f"flood {3 * 1024 * 1024}")
     lab.wait_agent("flooded", limit=30)
@@ -189,8 +189,9 @@ def test_R13_T7_more_than_is_kept(lab):
     settled(lab, live, second, before + 2)
     first.wait(lambda each: model(each) == model(second), 5, "equal screens")
     history = [line for line in second.screen.everything() if "xxx" in line]
-    assert len(history) > 1000 and all(re.fullmatch(r"\d{10} x{51}", line) for line in history[1:])
-    assert "\ufffd" not in history[0]
+    assert len(history) > 1000 and all(re.fullmatch(r"\d{10} x{51}", line) for line in history)
+    found = [int(line[:10]) for line in history]
+    assert found == list(range(found[0], found[0] + len(found)))
 
 
 def test_R13_T8_no_effect_of_the_past(lab):
@@ -227,7 +228,7 @@ def test_R13_T9_nothing_is_erased(lab):
 def test_R13_T10_history_then_modes_then_the_redraw(lab):
     lab.configure_agents(alternate=False, clears_screen=True)
     first, live = begin(lab)
-    numbered(lab, first, live, 1, 5)
+    numbered(lab, first, live, 1, 60)
     detach(lab, first)
     second = open_it(lab, live)
     settled(lab, live, second, 3)
@@ -235,7 +236,6 @@ def test_R13_T10_history_then_modes_then_the_redraw(lab):
     history = out.index(b"line 0005")
     redraw = out.index(b"\x1b[H\x1b[2J", history)
     for mode in (b"2004", b"1000", b"1006"):
-        # Within the history the agent's own switches may stand; the last ones before the redraw are the helper's.
         assert history < out.rindex(b"\x1b[?" + mode + b"h", 0, redraw) < redraw
     assert {"paste", "mouse"} <= {word for name in second.screen.left_on() for word in name.split()}
 
@@ -377,3 +377,131 @@ def test_a_session_from_a_login_with_another_runtime_folder(lab):
     other.mkdir(mode=0o700)
     second = open_it(lab, live, env=lab.env(XDG_RUNTIME_DIR=str(other)))
     second.wait_text("you: /cfab-planner")
+
+
+def join(lab, live, terminal=None, **size):
+    """Open the session in a new terminal and wait until the agent and every terminal are quiet."""
+    before = len(drawn(lab, live))
+    # Cells of one size, as in terminals with the same font, or who types would ask for a redraw.
+    made = open_it(lab, live, pixels=(size.get("cols", 100) * 10, size.get("rows", 30) * 20), **size)
+    wait_for(lambda: len(drawn(lab, live)) > before, what="the redraw")
+    settled_value(lambda: (len(drawn(lab, live)), len(made.output), len(terminal.output) if terminal else 0), 0.2)
+    return made
+
+
+def test_fixes_R1_T67_a_lower_window(lab):
+    first, live = begin(lab)
+    numbered(lab, first, live, 1, 60)
+    expect_once(join(lab, live, cols=100, rows=7), 1, 60)
+
+
+def test_fixes_R1_T68_a_higher_window(lab):
+    first, live = begin(lab, cols=100, rows=12)
+    numbered(lab, first, live, 1, 60)
+    second = join(lab, live, cols=100, rows=40)
+    assert drawn(lab, live)[-1] == (100, 12)
+    expect_once(second, 1, 60)
+
+
+def test_fixes_R1_T70_long_lines_in_a_narrower_window(lab):
+    lab.configure_agents(line_text=" " + "x" * 89 + "!")
+    first, live = begin(lab, cols=120)
+    numbered(lab, first, live, 1, 40)
+    detach(lab, first)
+    shown = join(lab, live, cols=80).screen.everything()
+    found = [index for index, line in enumerate(shown) if line.startswith("line ")]
+    assert [shown[index][:9] for index in found] == [f"line {number:04}" for number in range(1, 41)]
+    assert {shown[index][9:] + shown[index + 1] for index in found} == {" " + "x" * 89 + "!"}
+
+
+def test_fixes_R1_T74_a_terminal_as_high_as_the_session(lab):
+    first, live = begin(lab)
+    numbered(lab, first, live, 1, 60)
+    join(lab, live, first, cols=100, rows=12)
+    expect_once(first, 1, 60)
+
+
+def expect_all(terminal, first, last):
+    found = numbers(terminal)
+    missing = [line for line in (f"line {number:04}" for number in range(first, last + 1)) if line not in found]
+    assert not missing, f"missing: {', '.join(missing)}"
+
+
+def resized(lab, live, terminal, rows, *others):
+    """Give a terminal another height and wait until the agent is quiet."""
+    before = len(drawn(lab, live))
+    terminal.pixels = (terminal.screen.cols * 10, rows * 20)
+    terminal.resize(terminal.screen.cols, rows)
+    wait_for(lambda: len(drawn(lab, live)) > before)
+    settled_value(lambda: [len(each.output) for each in (terminal, *others)], 0.2)
+
+
+def test_fixes_R1_T75_a_terminal_higher_than_the_session(lab):
+    tall, live = begin(lab, cols=100, rows=60, pixels=(1000, 1200))
+    low = join(lab, live, tall, cols=100, rows=20)
+    numbered(lab, tall, live, 1, 60)
+    settled_value(lambda: len(tall.output))
+    resized(lab, live, low, 12, tall)
+    numbered(lab, tall, live, 61, 70)
+    settled_value(lambda: len(tall.output))
+    expect_all(tall, 1, 70)
+
+
+BLOCK = re.compile(rb"\x1b7\x1b\[r\x1b\[H\x1b\[J(.*?)\n+\x1b\[H\x1b8", re.S)
+
+
+def test_fixes_R1_T76_no_line_twice_to_an_open_terminal(lab):
+    tall, live = begin(lab, cols=100, rows=60, pixels=(1000, 1200))
+    low = join(lab, live, tall, cols=100, rows=20)
+    numbered(lab, tall, live, 1, 60)
+    settled_value(lambda: len(tall.output))
+    for rows in (12, 7):
+        resized(lab, live, low, rows, tall)
+    blocks = [re.findall(rb"line \d{4}", block) for block in BLOCK.findall(tall.output)]
+    sent = [line for block in blocks for line in block]
+    assert len([block for block in blocks if block]) == 2 and len(sent) == len(set(sent))
+    expect_all(tall, 1, 60)
+
+
+def test_fixes_R1_T84_one_of_several_leaves(lab):
+    a, live = begin(lab)
+    numbered(lab, a, live, 1, 60)
+    b = join(lab, live, a, cols=100, rows=20)
+    c = join(lab, live, a, cols=100, rows=12)
+    before = len(drawn(lab, live))
+    c.close()
+    wait_for(lambda: len(drawn(lab, live)) > before)
+    settled_value(lambda: len(a.output) + len(b.output))
+    numbered(lab, a, live, 61, 70)
+    settled_value(lambda: len(a.output) + len(b.output))
+    join(lab, live, a, cols=100, rows=12)
+    numbered(lab, a, live, 71, 80)
+    settled_value(lambda: len(a.output) + len(b.output))
+    expect_all(a, 1, 80)
+    expect_all(b, 1, 80)
+
+
+def test_fixes_R1_T85_a_change_while_lines_come(lab):
+    first, live = begin(lab)
+    first.send("".join(f"lines {start} {start + 9}\r" for start in range(1, 500, 10)))
+    lab.wait_agent("wrote", count=15)
+    first.resize(100, 12)
+    lab.wait_agent("wrote", count=50)
+    wait_for(lambda: drawn(lab, live)[-1] == (100, 12))
+    settled_value(lambda: len(first.output))
+    expect_all(join(lab, live, cols=100, rows=12), 1, 500)
+
+
+def test_fixes_R1_T86_earlier_lines_are_in_no_file(lab):
+    first, live = begin(lab)
+    first.line("raw " + b"\r\x1b[2A\x1b[Jmarker-7f3a\r\n[100x30]\r\n> \r\n".hex())
+    lab.wait_agent("wrote")
+    numbered(lab, first, live, 1, 60)
+    second = join(lab, live)
+    second.wait(lambda each: any("marker-7f3a" in line for line in each.screen.everything()))
+    second.line("/exit")
+    second.wait_exit()
+    wait_for(lambda: not lab.sessions())
+    files = [path for root in (lab.places.state, lab.places.runtime, lab.runtime_root) if os.path.isdir(root)
+             for path in Path(root).rglob("*") if path.is_file()]
+    assert files and not any(b"marker-7f3a" in path.read_bytes() for path in files)

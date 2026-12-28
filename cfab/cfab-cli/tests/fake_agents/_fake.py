@@ -564,7 +564,7 @@ class Fake:
     def do_lines(self, rest):
         """Numbered lines of the conversation, which a redraw brings back like every other."""
         first, last = map(int, rest.split())
-        self.show(*(f"line {number:04d}" for number in range(first, last + 1)))
+        self.show(*(f"line {number:04d}" + self.config.get("line_text", "") for number in range(first, last + 1)))
         self.log("wrote", data=rest)
 
     def do_suspend(self, _rest):

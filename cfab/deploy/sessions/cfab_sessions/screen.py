@@ -1,18 +1,17 @@
-"""One pass over the agent's output: it takes the questions out, follows the modes and keeps the latest output."""
+"""One pass over the agent's output: it takes the questions out and follows the modes and the screen."""
 
 from __future__ import annotations
 
 import re
-from collections import deque
 from typing import NamedTuple, Optional
 
 from . import KEPT_OUTPUT
+from .page import Page, height
 from .questions import Question
 
 ESC = b"\x1b"
 # A sequence that is longer is passed on as it comes, so an endless one cannot stop the output.
 HELD = 4096
-BLOCK = 4096
 LONGEST_NUMBER = 9
 
 _CSI = re.compile(rb"\x1b\[([<=>?]?)([0-?]*)([ -/]*)([@-~])")
@@ -20,18 +19,9 @@ _CSI_START = re.compile(rb"\x1b\[[0-?]*[ -/]*")
 _SHORT = re.compile(rb"\x1b[ -/]+[0-~]|\x1b[0-OQ-WYZ\\`-~]")
 _SHORT_START = re.compile(rb"\x1b[ -/]*")
 _STRING_END = re.compile(rb"\x07|\x1b|[\x18\x1a]")
-_TEXT_OR_SEQUENCE = re.compile(
-    rb"[^\x1b]+|\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[PX^_][^\x1b]*(?:\x1b\\)?"
-    rb"|\x1b[ -/]*[0-~]|\x1b", re.S)
 
 ON_BY_DEFAULT = {7: True, 25: True}
 SECOND_SCREEN = (47, 1047, 1049)
-# Settings of the terminal beside the text. The restore sequence sets them, so the history leaves them out.
-APART = frozenset({1, 9, 12, 25, 1000, 1001, 1002, 1003, 1004, 1005, 1006, 1015, 1016, 2004, 2026, 2031, 2048,
-                   *SECOND_SCREEN})
-_ONCE_OSC = frozenset({b"0", b"1", b"2", b"9", b"52", b"99", b"777", b"7501", b"10", b"11", b"12", b"110", b"111",
-                       b"112"})
-
 
 # Puts back everything a program may have left switched on, but neither the screen it is on nor its text.
 RESET = (b"\x1b[?2026l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l"
@@ -81,7 +71,8 @@ class Modes:
 
     @property
     def second(self) -> bool:
-        return any(self.private.get(number) for number in SECOND_SCREEN)
+        private = self.private
+        return bool(private.get(1049) or private.get(1047) or private.get(47))
 
     def is_on(self, number: int) -> bool:
         return self.private.get(number, ON_BY_DEFAULT.get(number, False))
@@ -160,54 +151,17 @@ class Modes:
                 self.palette.clear()
 
 
-class Kept:
-    """The latest output of the normal screen, in blocks that begin and end between sequences."""
-
-    def __init__(self, limit: int = KEPT_OUTPUT) -> None:
-        self.limit = limit
-        self.size = 0
-        self._blocks: deque[tuple[int, bytearray]] = deque()
-
-    def add(self, cols: int, data: bytes) -> None:
-        if not data or not self.limit:
-            return
-        if self._blocks and self._blocks[-1][0] == cols and len(self._blocks[-1][1]) < BLOCK:
-            self._blocks[-1][1].extend(data)
-        else:
-            self._blocks.append((cols, bytearray(data)))
-        self.size += len(data)
-        while self.size - self.limit >= len(self._blocks[0][1]):
-            self.size -= len(self._blocks.popleft()[1])
-        if self.size > self.limit:
-            block = self._blocks[0][1]
-            cut = _next_start(block, self.size - self.limit)
-            del block[:cut]
-            self.size -= cut
-
-    def history(self, cols: int) -> bytes:
-        """What a window of this width can show: nothing from before the session was last wider than it."""
-        found: list[bytes] = []
-        for width, block in reversed(self._blocks):
-            if width > cols:
-                break
-            found.append(bytes(block))
-        return b"".join(reversed(found))
-
-
-def _next_start(block: bytearray, at_least: int) -> int:
-    """The first place from *at_least* on that begins a character or a sequence."""
-    for match in _TEXT_OR_SEQUENCE.finditer(block):
-        if match.end() < at_least:
-            continue
-        if match.group()[:1] == ESC:
-            if match.start() >= at_least:
-                return match.start()
-            return match.end()
-        position = max(at_least, match.start())
-        while position < match.end() and block[position] & 0xC0 == 0x80:
-            position += 1
-        return position
-    return len(block)
+def pushed_up(lines: list[bytes], size: tuple[int, int], above: int = 0) -> bytes:
+    """Lines for a window of *size*, and what moves them and *above* rows over them out of its sight."""
+    cols, rows = size
+    if not lines:
+        return b""
+    needed = above
+    for line in reversed(lines):
+        needed += height(line, cols)
+        if needed >= rows - 1:
+            break
+    return b"\r\n".join([*lines, b"\x1b[%d;1H" % rows]) + b"\n" * min(needed, rows - 1)
 
 
 class Scanner:
@@ -215,7 +169,8 @@ class Scanner:
 
     def __init__(self, cols: int, rows: int, pixels: tuple[int, int] = (0, 0), limit: int = KEPT_OUTPUT) -> None:
         self.modes = Modes()
-        self.kept = Kept(limit)
+        # The terminal window follows only the modes, so it has none.
+        self.page = Page(cols, rows, limit) if limit else None
         self.cols, self.rows, self.pixels = cols, rows, pixels
         self._rest = b""
         self._stream: Optional[str] = None
@@ -225,14 +180,17 @@ class Scanner:
         if (cols, rows) != (self.cols, self.rows):
             self.modes.region = None
         self.cols, self.rows, self.pixels = cols, rows, pixels
+        if self.page is not None:
+            self.page.resize(cols, rows)
 
     @property
     def cut(self) -> bool:
         """Whether what was fed so far ends inside a sequence."""
         return self._stream is not None or bool(self._rest)
 
-    def history(self, cols: int) -> bytes:
-        return b"" if self.modes.second else self.kept.history(cols)
+    def history(self) -> list[bytes]:
+        """The lines that have left the screen, without any while the second one is shown."""
+        return self.page.lines() if self.page is not None and not self.modes.second else []
 
     def feed(self, data: bytes) -> list[Event]:
         data, self._rest = self._rest + data, b""
@@ -273,13 +231,10 @@ class Scanner:
                 return
         self._events.append(Event(kind, data, question, self.modes.shape()))
 
-    def _keep(self, data: bytes) -> None:
-        if not self.modes.second:
-            self.kept.add(self.cols, data)
-
     def _text(self, data: bytes) -> None:
         self._emit("out", data)
-        self._keep(data.replace(b"\x07", b"") if b"\x07" in data else data)
+        if self.page is not None:
+            self.page.text(data)
 
     def _sequence(self, data: bytes, start: int) -> Optional[int]:
         """Handle the sequence at *start*; where it ends, or None while more of it must come."""
@@ -294,7 +249,7 @@ class Scanner:
             begun = _CSI_START.match(data, start).end()  # type: ignore[union-attr]
             if begun == len(data) and begun - start <= HELD:
                 return None
-            self._text(data[start:begun])
+            self._emit("out", data[start:begun])
             return begun
         if introducer in b"]PX^_":
             return self._string(data, start, introducer)
@@ -305,7 +260,7 @@ class Scanner:
         begun = _SHORT_START.match(data, start).end()  # type: ignore[union-attr]
         if begun == len(data) and begun - start <= HELD:
             return None
-        self._text(data[start:begun])
+        self._emit("out", data[start:begun])
         return begun
 
     def _string(self, data: bytes, start: int, introducer: bytes) -> Optional[int]:
@@ -344,14 +299,10 @@ class Scanner:
         if question is not None:
             self._emit("ask", whole, question)
             return
-        was_second = self.modes.second
         self.modes.csi(private, params, between, final)
         self._emit("out", whole)
-        apart = private == b"?" and final in b"hl" and all(
-            _number(part) in APART for part in params.split(b";"))
-        once = (final == b"J" and not private and params == b"3") or (final == b"t" and not between)
-        if not (apart or once or was_second or final == b"u" or (final == b"q" and between == b" ")):
-            self._keep(whole)
+        if self.page is not None:
+            self.page.sequence(private, params, between, final)
 
     def _csi_question(self, private: bytes, params: bytes, between: bytes, final: bytes,
                       whole: bytes) -> Optional[Question]:
@@ -396,8 +347,8 @@ class Scanner:
         elif whole[1:2] == b"(":
             self.modes.charset = None if whole == b"\x1b(B" else whole
         self._emit("out", whole)
-        if whole not in (b"\x1b=", b"\x1b>"):
-            self._keep(whole)
+        if self.page is not None:
+            self.page.control(whole)
 
     def _whole_string(self, whole: bytes, introducer: bytes) -> None:
         body = whole[2:-2] if whole.endswith(b"\x1b\\") else whole[2:-1]
@@ -407,13 +358,12 @@ class Scanner:
             return
         if introducer != b"]":
             self._emit("out", whole)
-            self._keep(whole)
             return
         number, _, rest = body.partition(b";")
         self.modes.osc(number, rest, whole)
         self._emit({b"52": "control", b"7501": "report"}.get(number, "out"), whole)
-        if number not in _ONCE_OSC:
-            self._keep(whole)
+        if number == b"8" and self.page is not None:
+            self.page.link(whole)
 
 
 def _end_of_string(data: bytes, position: int, introducer: bytes) -> Optional[int]:

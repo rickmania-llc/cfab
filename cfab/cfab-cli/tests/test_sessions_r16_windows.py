@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import signal
@@ -9,7 +10,7 @@ import time
 
 import pytest
 
-from cfab_cli.sessionlib import procs
+from cfab_cli.sessionlib import procs, screen
 from tests import session_lab as session_lab_module
 from tests.fake_agents import _fake
 from tests.session_lab import OF_1_0_1, PYTHON, SESSIONS_DIR, settled_value, stays, wait_for
@@ -617,3 +618,175 @@ def test_R16_a_slow_terminal_is_put_back_too(lab, monkeypatch, how, amount):
     terminal.rate = 0
     terminal.drain()
     assert terminal.left_on() == set() and terminal.settings_restored()
+
+
+def lines_of(held, last=60):
+    held.first.type(f"lines 1 {last}\r")
+    held.lab.wait_agent("wrote", pid=held.pid)
+    held.first.quiet()
+
+
+def numbered_in(data):
+    return [int(number) for number in re.findall(rb"line (\d{4})", data)]
+
+
+def told(client):
+    """What a window was sent, in order: the name of each message, and each piece of output."""
+    return [json.loads(data)["t"] if kind == "J" else data for kind, data in client.frames]
+
+
+def joined(held, **options):
+    client = held.window(**options)
+    client.message("welcome")
+    client.quiet(0.3)
+    return client
+
+
+REDRAW = b"\x1b[H\x1b[2K"
+
+
+def test_fixes_R1_T64_the_order_of_the_opening(lab):
+    held = hold(lab)
+    lines_of(held)
+    client = joined(held, size=(100, 20))
+    seen = [each for each in told(client) if each not in ("windows", "status", "ask")]
+    assert seen[:2] == ["welcome", "size"]
+    welcome, size = client.named("welcome")[0], client.named("size")[0]
+    assert [(each["cols"], each["rows"]) for each in (welcome, size)] == [(100, 30), (100, 20)]
+    # 17 lines, the size and the prompt, and the row below it are drawn by the agent.
+    assert numbered_in(seen[2]) == list(range(1, 44))
+    assert screen.RESET in seen[3] and not numbered_in(seen[3])
+    assert b"".join(seen[4:]).startswith(REDRAW)
+
+
+def test_fixes_R1_T65_no_size_when_nothing_changes(lab):
+    held = hold(lab)
+    lines_of(held)
+    client = joined(held)
+    seen = told(client)
+    history = next(index for index, each in enumerate(seen) if isinstance(each, bytes) and numbered_in(each))
+    assert seen.index("welcome") < history and "size" not in seen
+
+
+@pytest.mark.parametrize("rows", [7, 1])
+def test_fixes_R1_T66_the_history_is_pushed_out_of_sight(lab, rows):
+    held = hold(lab)
+    lines_of(held)
+    client = joined(held, size=(100, rows))
+    history = next(each for each in told(client) if isinstance(each, bytes))
+    fresh = Screen(100, rows)
+    fresh.feed(history.decode())
+    if rows > 1:
+        assert not any(fresh.lines())
+    found = [line for line in fresh.scrollback if line.startswith("line")]
+    assert found == [f"line {number:04}" for number in range(1, len(found) + 1)] and len(found) >= 56
+
+
+def test_fixes_R1_T72_windows_that_get_no_history(lab):
+    held = hold(lab)
+    lines_of(held)
+    for options in ({"history": False}, {"role": "watch", "history": True}):
+        client = joined(held, **options)
+        before = client.output[:client.output.index(REDRAW)]
+        assert client.output and numbered_in(before) == []
+
+
+def test_fixes_R1_T73_a_full_history_is_not_slow(lab):
+    held = hold(lab)
+    flooded(lab, held, 3 * 1024 * 1024)
+    client = held.window()
+    time.sleep(0.5)
+    client.quiet(0.3)
+    numbers = [int(number) for number in re.findall(rb"(\d{10}) x{51}", client.output)]
+    assert len(client.output) > 1000000 and numbers == list(range(numbers[0], numbers[0] + len(numbers)))
+    assert REDRAW in client.output[-20000:] and not client.ended
+
+
+def after(client, act, wait=0.3):
+    """What a window is sent because of *act*."""
+    client.quiet()
+    seen = len(client.output)
+    act()
+    client.quiet(wait)
+    return client.output[seen:]
+
+
+def of_terminal(lab, size=(100, 30), last=60):
+    """A session whose first window is a terminal."""
+    held = lab.begin(size=size)
+    held.first = held.window(size=size, client="terminal")
+    held.started()
+    held.say("/cfab-planner")
+    if last:
+        lines_of(held, last)
+    return held
+
+
+def test_fixes_R1_T77_the_form_of_the_finished_lines(lab):
+    held = of_terminal(lab)
+    found = after(held.first, lambda: joined(held, size=(100, 12), client="terminal"))
+    block, rest = found.split(b"\x1b[H\x1b8", 1)
+    assert block.startswith(b"\x1b7\x1b[r\x1b[H\x1b[J")
+    # Of 30 rows 27 lines were shown, and 9 are drawn again.
+    assert numbered_in(block) == list(range(34, 52)) and block.endswith(b"\n" * 18)
+    assert rest.startswith(REDRAW) and b"\x1b7" not in rest
+
+
+def test_fixes_R1_T78_a_terminal_with_a_new_size_of_its_own(lab):
+    held = of_terminal(lab)
+    found = after(held.first, lambda: held.first.say("size", cols=100, rows=12, px=[1000, 240]))
+    assert numbered_in(found[:found.index(REDRAW)]) == []
+
+
+def test_fixes_R1_T79_windows_they_are_not_meant_for(lab):
+    held = hold(lab)
+    lines_of(held)
+    others = [joined(held, size=(100, 40), **options) for options in (
+        {"client": "desktop"}, {"client": "terminal", "any_size": True}, {"client": "terminal", "role": "watch"},
+        {"client": "terminal"})]
+    others[3].say("pause")
+    held.info()
+    seen = []
+    for each in others:
+        each.quiet()
+        seen.append(len(each.output))
+    joined(held, size=(100, 12), client="terminal")
+    for each, start in zip(others, seen):
+        each.quiet()
+        found = each.output[start:]
+        assert b"\x1b7" not in found and numbered_in(found.split(REDRAW)[0]) == []
+
+
+def test_fixes_R1_T80_nothing_when_no_line_was_finished(lab):
+    held = of_terminal(lab, last=3)
+    found = after(held.first, lambda: joined(held, size=(100, 20), client="terminal"))
+    assert found.startswith(REDRAW)
+
+
+def test_fixes_R1_T81_nothing_on_the_second_screen(lab):
+    lab.configure_agents(alternate=True)
+    held = of_terminal(lab)
+    found = after(held.first, lambda: joined(held, size=(100, 12), client="terminal"))
+    assert found and b"\x1b7" not in found
+
+
+def test_fixes_R1_T82_the_session_stays_at_rest(lab):
+    held = of_terminal(lab)
+    before = held.info()["status"]
+    joined(held, size=(100, 12), client="terminal")
+    assert held.info()["status"] == before
+    time.sleep(1)
+    assert held.info()["status"] == before
+
+
+def test_fixes_R1_T83_the_short_change_of_size(lab):
+    held = of_terminal(lab)
+    earlier = joined(held, client="terminal")
+    second = []
+    found = after(held.first, lambda: second.append(joined(held, client="terminal")))
+    assert b"\x1b7" not in found
+    # The first window was given the size when it started the session.
+    assert [len(each.named("size")) for each in (held.first, earlier, second[0])] == [1, 0, 0]
+    history = [next(numbered_in(each) for each in told(client) if isinstance(each, bytes) and numbered_in(each))
+               for client in (earlier, second[0])]
+    assert history[0] == history[1] == list(range(1, 34))

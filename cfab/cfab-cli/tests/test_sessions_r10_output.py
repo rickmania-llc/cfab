@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import copy
+import re
 
 import pytest
 
@@ -57,8 +59,14 @@ class Line:
         self.settle()
         return self.answers
 
-    def kept(self, cols=120):
-        return self.scanner.history(cols)
+    def kept(self):
+        """The finished lines and what still stands on the screen, as they would be sent."""
+        if self.scanner.modes.second:
+            return b""
+        page = copy.deepcopy(self.scanner.page)
+        for row in page.grid:
+            page._finish(row)
+        return b"\r\n".join(page.lines()).rstrip(b"\r\n")
 
 
 def shown(restore: bytes, size=(120, 40)) -> Screen:
@@ -138,19 +146,21 @@ def test_R10_T7_the_kept_output_has_a_limit():
     line = Line()
     for start in range(0, len(data), 60000):
         line.feed(data[start:start + 60000])
-        assert line.scanner.kept.size <= 1048576
-    kept = line.kept()
-    assert 1048576 - 32 < len(kept) <= 1048576
-    assert data.endswith(kept)
+        assert line.scanner.page.size <= 1048576
+    kept = b"\r\n".join(line.scanner.history())
+    assert 1048576 - 64 < len(kept) <= 1048576
+    first, last = (int(re.search(rb"m(\d{8}) text", each)[1]) for each in (line.scanner.history()[0], line.scanner.history()[-1]))
+    assert last == 140000 - 40 and len(line.scanner.history()) == last - first + 1
 
 
 @pytest.mark.parametrize("start, rest", [("\U0001f600".encode(), b"tail"), (b"\x1b[1;31m", b"tail"),
                                          (b"\x1b]8;;http://x\x07", b"tail"), (b"\x1b]8;;http://x\x1b\\", b"tail")])
-def test_R10_T8_history_starts_at_a_boundary(start, rest):
-    for cut in range(1, len(start)):
-        line = Line(limit=len(start) - cut + len(rest)).feed(start + rest)
-        assert line.kept() == rest, cut
-    assert Line(limit=len(start) + len(rest)).feed(b"x" + start + rest).kept() == start + rest
+def test_R10_T8_history_starts_with_a_whole_line(start, rest):
+    text = b"first " + start + rest + b"\r\n" + start + rest + b"\r\n"
+    whole = Line(size=(120, 1)).feed(text).scanner.history()
+    for limit in range(len(whole[1]) + 2, len(whole[0]) + len(whole[1]) + 4):
+        assert Line(size=(120, 1), limit=limit).feed(text).scanner.history() == whole[1:], limit
+    assert Line(size=(120, 1), limit=len(whole[1]) + 1).feed(text).scanner.history() == []
 
 
 def test_R10_T9_history_has_no_effects():
@@ -164,15 +174,13 @@ def test_R10_T10_a_hyperlink_stays_whole():
     assert Line().feed(link).kept() == link
 
 
-def test_R10_T11_output_of_a_wider_session_is_left_out():
+def test_R10_T11_output_of_a_wider_session_is_there_whole():
     line = Line()
-    wide = b"".join(b"wide %d\r\n" % number for number in range(100))
-    narrow = b"".join(b"narrow %d\r\n" % number for number in range(20))
-    line.feed(wide)
+    wide = [b"%03d " % number + b"wide " * 20 for number in range(100)]
+    line.feed(b"\r\n".join(wide) + b"\r\n")
     line.scanner.resize(80, 40)
-    line.feed(narrow)
-    assert line.kept(80) == line.kept(100) == narrow
-    assert line.kept(120) == wide + narrow
+    line.feed(b"".join(b"narrow %d\r\n" % number for number in range(80)))
+    assert line.scanner.history()[:100] == [each.rstrip() for each in wide]
 
 
 def test_R10_T12_no_history_on_the_second_screen():

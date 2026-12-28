@@ -173,9 +173,12 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 ```
 
 - `role`: `drive` shows and types; `watch` shows only, never gets control and is never asked anything; `control` gets no
-  output and sends commands. `history`: the window wants the kept output before the picture. `any_size`: the window can
-  draw a screen larger than itself, so it never limits the session's size and is never parked. A `control` connection
-  needs no size.
+  output and sends commands. `history`: the window wants the earlier lines before the picture; a `watch` window gets
+  none. `any_size`: the window can draw a screen larger than itself, so it never limits the session's size and is never
+  parked. A `control` connection needs no size.
+- **The order:** `welcome`, then `size` when this window changed the session's size, then the earlier lines, then the
+  settings and the picture. The earlier lines are the finished ones, as text with its colours and links, not the output
+  as it came: what the agent drew over is not in them, and they wrap at the window's own width.
 - **The session's size** is the largest that every `drive` window can show: the fewest columns and the fewest rows
   among them, whoever types. It is worked out again when such a window comes, goes or changes its size, and it stays
   when the last one goes. A `watch` window does not count, and is parked while it is smaller than the session.

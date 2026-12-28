@@ -14,6 +14,8 @@ import { noteOwnSize } from './viewStore'
 import { ParkedLayer, ViewNotice } from './ViewNotice'
 import { createWebglPolicy, type WebglPolicyHandle } from './webglPolicy'
 import { isAgentLaunchModalActive } from './modalActive'
+import { movesCursor, resizeWithCursor } from '../../shared/terminal/resizeCursor'
+import { useBotsStore } from '../bots/botsStore'
 
 export interface TerminalViewProps {
   sessionId: string
@@ -110,14 +112,21 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
       terminal.write('', () => {
         if (disposed) return
         if (what === 'opening') terminal.reset()
-        if (cols && rows) terminal.resize(cols, rows)
+        if (cols && rows) resizeWithCursor(terminal, cols, rows)
       })
     }
 
-    /**
-     * WebGL comes first, because its characters are narrower: a view that asks for fewer columns than the session had
-     * gets none of its earlier lines from the helper, and growing a moment later does not bring them back.
-     */
+    /** Main is told after the change, so that nothing drawn for the new size can come before it. */
+    function takeOwnSize({ cols, rows }: { cols: number; rows: number }): void {
+      terminal.write('', () => {
+        if (disposed) return
+        resizeWithCursor(terminal, cols, rows)
+        void window.cfab.sessions.resize(sessionId, cols, rows, undefined, key).catch(() => {})
+        noteOwnSize(sessionId, cols, rows)
+      })
+    }
+
+    /** WebGL comes first: its characters are narrower, and a size measured before it would cost the agent a second redraw. */
     function sizeNow(): ReturnType<typeof measure> {
       const size = measure(terminal, fitAddon, container as HTMLElement)
       const isShown = isVisibleRef.current && isPageShownRef.current
@@ -130,6 +139,12 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
       if (by === 'app') {
         // A replay takes the sizes of its output and is fitted at its end.
         if (isReplaying) return
+        const isShell = useBotsStore.getState().sessions.find(({ id }) => id === sessionId)?.agentType === 'shell'
+        if (movesCursor(by, isShell)) {
+          const size = fitAddon.proposeDimensions()
+          if (size && Number.isFinite(size.cols) && Number.isFinite(size.rows)) takeOwnSize(size)
+          return
+        }
         fitAddon.fit()
         // `sessions.resize` takes (cols, rows); swapped arguments silently transpose the terminal.
         void window.cfab.sessions.resize(sessionId, terminal.cols, terminal.rows, undefined, key).catch(() => {})

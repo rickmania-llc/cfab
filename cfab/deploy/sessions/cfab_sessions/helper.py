@@ -67,6 +67,9 @@ class Window:
         self.size = (80, 24)
         self.pixels = (0, 0)
         self.any_size = False
+        self.is_terminal = False
+        # Up to which number it was sent finished lines, so that none is sent to it twice.
+        self.told = 0
         self.facts: dict = {}
         self.facts_complete = False
         self.focused = False
@@ -865,6 +868,7 @@ class Helper:
             return
         window.size, window.pixels = wire.size_of(hello), tuple(hello["px"])  # type: ignore[assignment]
         window.any_size = hello["any_size"]
+        window.is_terminal = hello.get("client") == "terminal"
         window.facts = questions.clean_facts(hello["facts"])
         first = self.go >= 0
         window.send(self._welcome(window))
@@ -878,12 +882,15 @@ class Helper:
             os.close(self.go)
             self.go = -1
             return
-        if hello["history"]:
-            window.show(self.scanner.history(window.size[0]), screen.CLEAN, counted=False)
         if window.role == "drive":
             window.focused = True
             self._focus_changed()
-            self._refresh(window, drawn=self._take_control(window, attaching=True))
+            # The size comes first: the history is then made for the size that stays.
+            drawn = self._take_control(window, attaching=True)
+            if hello["history"]:
+                window.show(screen.pushed_up(self.scanner.history(), window.size, above=1), screen.CLEAN, counted=False)
+            window.told = self.scanner.page.finished
+            self._refresh(window, drawn)
         elif window.fits(self.size):
             self._refresh(window)
         else:
@@ -911,8 +918,8 @@ class Helper:
         cols, rows = zip(*(sizes or [self.control.size]))  # type: ignore[union-attr]
         return min(cols), min(rows)
 
-    def _fit(self, attaching: Optional[Window] = None) -> bool:
-        """Give the session the size its windows allow; whether that is a new one."""
+    def _fit(self, attaching: Optional[Window] = None, changed: Optional[Window] = None) -> bool:
+        """Give the session the size its windows allow; whether that is a new one. *changed* has a new size itself."""
         if self.control is None or self.exit is not None:
             return False
         size, own = self._smallest(), self.control.size
@@ -921,10 +928,12 @@ class Helper:
         cells = [(across // size[0], down // size[1]) for across, down in (pixels, self.pixels)]
         if size == self.size and (pixels == (0, 0) or cells[0] == cells[1]):
             return False
-        self._resize(size, pixels, attaching)
+        self._resize(size, pixels, attaching, changed)
         return True
 
-    def _resize(self, size: tuple[int, int], pixels: tuple[int, int], attaching: Optional[Window] = None) -> None:
+    def _resize(self, size: tuple[int, int], pixels: tuple[int, int], attaching: Optional[Window] = None,
+                changed: Optional[Window] = None) -> None:
+        old_rows, finished = self.size[1], self.scanner.page.finished
         self.size, self.pixels, self.nudge_at = size, pixels, None
         self.scanner.resize(*size, pixels)
         self.status.redraw_asked(time.time())
@@ -934,7 +943,21 @@ class Helper:
                 continue
             window.send(wire.message("size", "helper", cols=size[0], rows=size[1]))
             if window is not attaching:
+                if window is not changed:
+                    self._push_lines(window, finished - max(0, window.size[1] - old_rows))
                 self._check_fit(window, drawn=True)
+
+    def _push_lines(self, window: Window, since: int) -> None:
+        """Give a terminal that stays open the lines that the redraw for the new size would cost it."""
+        if window.role != "drive" or not window.is_terminal or window.any_size or not window.shows or window.slow:
+            return
+        if self.scanner.modes.second or not window.fits(self.size):
+            return
+        lines = self.scanner.page.lines(max(window.told, since))
+        window.told = self.scanner.page.finished
+        if lines:
+            block = b"\x1b7\x1b[r\x1b[H\x1b[J\x1b[m" + screen.pushed_up(lines, window.size) + b"\x1b[H\x1b8"
+            window.show(block, self.scanner.modes.shape(), counted=False)
 
     def _check_fit(self, window: Window, drawn: bool = False) -> None:
         fits = window.fits(self.size)
@@ -987,7 +1010,7 @@ class Helper:
             return
         changed = size != window.size
         window.size, window.pixels = size, wire.pixels_of(message)
-        if self._fit() or window.paused:
+        if self._fit(changed=window if changed else None) or window.paused:
             return
         if window.parked or not window.fits(self.size):
             self._check_fit(window)
