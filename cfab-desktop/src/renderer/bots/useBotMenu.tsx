@@ -15,6 +15,7 @@ export interface BotPlaces {
 }
 
 export interface BotMenu extends Reopen {
+  isMenuOpen: boolean
   openMenu: (event: MouseEvent, bot: SessionInfo) => void
   act: (action: BotAction, bot: SessionInfo) => void
   requestEnd: (bots: readonly SessionInfo[]) => void
@@ -74,5 +75,5 @@ export function useBotMenu({ open }: BotPlaces): BotMenu {
       {renameDialog}
     </>
   )
-  return { ...reopening, openMenu, act, requestEnd, dismiss, layer }
+  return { ...reopening, isMenuOpen: menu !== null, openMenu, act, requestEnd, dismiss, layer }
 }

@@ -8,7 +8,7 @@ import { Processes } from '../../src/main/sessions/held/processes'
 import { RecordStore, type RecordStoreDeps } from '../../src/main/sessions/held/RecordStore'
 import { HeldSessions, type HeldSessionsDeps } from '../../src/main/sessions/held/HeldSessions'
 import { SeenStops } from '../../src/main/sessions/seenStops'
-import { ViewGate } from '../../src/main/sessions/viewGate'
+import { ViewGate, type GateWindow } from '../../src/main/sessions/viewGate'
 import type { SessionInfo } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { aRecord, STORE, T0, writeProcess } from './fixtures'
@@ -125,6 +125,8 @@ export interface LabOptions extends Omit<Partial<BotDirectoryDeps>, 'launcher'> 
   /** Leaves the folders of the records out. */
   bare?: boolean
   held?: Partial<HeldSessionsDeps>
+  /** The window of the workbench, or null while it is closed. */
+  workbench?: GateWindow | null
   /** Asks the helpers of stopped bots for typing. Left out where a check counts the connections of its views. */
   looksForInput?: boolean
   /** What `bots.json` holds when the app starts. */
@@ -195,7 +197,7 @@ export class Lab {
       ...options.held
     })
     const app = options.app ?? appSessions(options.sessions)
-    this.gate = new ViewGate(app, this.held, this.clock)
+    this.gate = new ViewGate(app, this.held, this.clock, () => options.workbench ?? null)
     this.launcher = options.launcher?.(this)
     this.directory = new BotDirectory({
       records: this.store,

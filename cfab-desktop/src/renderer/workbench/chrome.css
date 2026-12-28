@@ -198,6 +198,22 @@
   height: 44px;
 }
 
+.cfab-right-rail__bot--here {
+  border: 2px solid var(--cfab-primary);
+}
+
+.cfab-right-rail__bot--elsewhere {
+  border: 2px dashed var(--cfab-primary);
+}
+
+.cfab-right-rail__line {
+  flex-shrink: 0;
+  width: 20px;
+  height: 1px;
+  margin: 2px 0;
+  background: var(--cfab-border);
+}
+
 .cfab-right-rail__bot--exited {
   opacity: 0.55;
 }

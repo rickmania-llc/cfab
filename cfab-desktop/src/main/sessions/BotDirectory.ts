@@ -189,6 +189,7 @@ export class BotDirectory {
 
   constructor(deps: BotDirectoryDeps) {
     this.deps = deps
+    deps.views.onOtherWindow = () => this.changed()
     this.notes = new LaunchNotes(deps.clock, () => this.changed())
     this.endings = new EndBots({
       app: deps.app,
@@ -594,7 +595,8 @@ export class BotDirectory {
       const bot = own && this.botOf(own, titles)
       const known = await this.withLink(session)
       const info = this.shownOfApp(bot ? withRecord(known, bot) : known, stops)
-      held.push(own && info.look !== 'ended' ? { ...info, run: await this.runOf(own, info) } : info)
+      const here = { ...info, ...this.otherWindowOf(session.id) }
+      held.push(own && info.look !== 'ended' ? { ...here, run: await this.runOf(own, info) } : here)
     }
     const shared = sharedConversations(entries.filter((entry) => entry.live).map((entry) => entry.record))
     const shown: SessionInfo[] = []
@@ -616,6 +618,7 @@ export class BotDirectory {
         run: status.look === 'ended' ? undefined : await this.runOf(record, bot),
         openElsewhere: this.openElsewhere(record, bot),
         openHere: this.deps.views.isOpenHere(record.id) || undefined,
+        ...this.otherWindowOf(record.id),
         sameConversation: (shared.get(record.id) ?? []).map((id) => merged.get(id) ?? id),
         lastActivity: this.activityOf(record),
         ...this.notes.of(record.id)
@@ -631,6 +634,10 @@ export class BotDirectory {
     this.last = { shown, held }
     this.deps.watchInput?.(heldStops)
     return { shown, held, ended }
+  }
+
+  private otherWindowOf(id: string): Pick<SessionInfo, 'inOtherWindow'> {
+    return this.deps.views.inOtherWindow(id) ? { inOtherWindow: true } : {}
   }
 
   /** What an agent of the app wrote about itself. One typed in a shell of the app is a bot of its own. */

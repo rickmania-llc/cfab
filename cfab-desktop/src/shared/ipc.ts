@@ -441,6 +441,8 @@ export interface SessionInfo {
   openElsewhere: number
   /** A view of this app that takes typing shows it. Only for a session that a helper holds. */
   openHere?: boolean
+  /** A view that takes typing shows it in a window of the app other than the workbench, also while that is minimised. */
+  inOtherWindow?: true
   /** Never changes for a bot: its place in the strip. */
   place: number
   /** The IDs of other running bots with the same conversation. */

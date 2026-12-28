@@ -72,6 +72,9 @@ export const UNEXPECTED_FOR_MS = 7 * 24 * 60 * 60 * 1000
 /** Counted from one end to the next: after a restart they are written when somebody first looks. */
 export const STOPPED_TOGETHER_MS = 2 * 60 * 1000
 
+/** A pointer that lies still in the right bar no longer aims at a face. */
+export const STRIP_POINTER_RESTS_MS = 5000
+
 export const NOTICE_SHOWN_MS = 8000
 /** How long the desktop's notification service has to answer, and how long its answer then holds. */
 export const NOTICE_ANSWER_WAIT_MS = 500

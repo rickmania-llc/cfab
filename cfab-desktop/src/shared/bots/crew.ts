@@ -1,6 +1,7 @@
 // Groups, orders and counts of bots, the same on every screen.
 
 import type { BotLook, SessionInfo } from '../ipc'
+import { STRIP_POINTER_RESTS_MS } from '../sessionLimits'
 import { botRule } from './botStatus'
 import { canRest } from './botText'
 
@@ -113,8 +114,57 @@ export function hasAnswer(bot: Pick<SessionInfo, 'need' | 'look'>): boolean {
   return bot.need !== null && botRule(bot).isOpenable
 }
 
-/** Every bot at its first place, then the shells. An ended one of the app stays: only here can it be restarted or closed. */
-export function strip(sessions: readonly SessionInfo[]): SessionInfo[] {
-  return sessions.filter((session) => !isBot(session) || session.look !== 'ended' || session.hold === 'app')
-    .sort((one, other) => Number(!isBot(one)) - Number(!isBot(other)) || byPlace(one, other))
+export type StripGroupKey = CrewGroupKey | 'shells'
+
+export interface StripGroup {
+  key: StripGroupKey
+  sessions: SessionInfo[]
+}
+
+const STRIP_GROUPS: StripGroupKey[] = ['needs-you', 'working', 'resting', 'not-connected', 'shells']
+
+function stripGroupOf(session: SessionInfo): StripGroupKey {
+  if (!isBot(session)) return 'shells'
+  if (session.need !== null) return 'needs-you'
+  if (session.look === 'working') return 'working'
+  return session.look === 'not-connected' || isOver(session) ? 'not-connected' : 'resting'
+}
+
+/** The groups of the right bar that have a face. An ended bot of the app stays: only here can it be restarted or closed. */
+export function strip(sessions: readonly SessionInfo[]): StripGroup[] {
+  const inBar = sessions.filter((session) => !isBot(session) || session.look !== 'ended' || session.hold === 'app').sort(byPlace)
+  return STRIP_GROUPS.map((key) => ({ key, sessions: inBar.filter((session) => stripGroupOf(session) === key) }))
+    .filter((group) => group.sessions.length > 0)
+}
+
+/** The groups as they were shown, with what their bots are now, so that no face moves away under the pointer. */
+export function stripHeld(shown: readonly StripGroup[], now: readonly StripGroup[]): StripGroup[] {
+  const left = new Map(now.flatMap((group) => group.sessions).map((session) => [session.id, session]))
+  const held = shown.map(({ key, sessions }) => {
+    const kept = sessions.flatMap(({ id }) => left.get(id) ?? [])
+    for (const { id } of kept) left.delete(id)
+    return { key, sessions: kept }
+  }).filter((group) => group.sessions.length > 0)
+  const last = held.at(-1)
+  if (!last) return [...now]
+  last.sessions.push(...left.values())
+  return held
+}
+
+export interface StripFacts {
+  /** Null when the pointer has never moved in the bar. */
+  pointerMovedAt: number | null
+  hasFocus: boolean
+  /** The menu of a bot that was opened from the bar. */
+  isMenuOpen: boolean
+}
+
+export function isStripBusy({ pointerMovedAt, hasFocus, isMenuOpen }: StripFacts, now: number): boolean {
+  return hasFocus || isMenuOpen || (pointerMovedAt !== null && now - pointerMovedAt < STRIP_POINTER_RESTS_MS)
+}
+
+/** The mark of a face: of a session that is open twice, this window is the one that counts. */
+export function stripMark({ id, inOtherWindow }: Pick<SessionInfo, 'id' | 'inOtherWindow'>, openId: string | null): 'here' | 'elsewhere' | null {
+  if (id === openId) return 'here'
+  return inOtherWindow ? 'elsewhere' : null
 }

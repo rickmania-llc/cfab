@@ -68,6 +68,8 @@ changes are never included and a running `npm run dev` isn't disturbed. See
   lists them, those that need you first, and the **Wall** shows their screens side by side. A face says which job a
   bot has and how it stands. A click on it opens the bot at full size over the pages, which stay as they were:
   **Back**, `Shift+Esc` or a second click on its face in the right bar returns to them. `Esc` alone goes to the agent.
+  The right bar has a face for each bot, those that need you on top, and holds its order while you point at it. A
+  full frame marks the open one, a dashed frame one that is open in another window.
 - **Sessions and quitting.** Claude Code and Antigravity agents that the app starts are held by the session helper, as
   those of a terminal are. Closing a view or quitting the app leaves them running, and they are in the list when the
   app is opened again, also after a crash. When something would end with the app, it asks first. **Settings >

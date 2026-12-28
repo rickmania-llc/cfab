@@ -173,7 +173,7 @@ const heldSessions = new HeldSessions({
   onInput: (id, since) => botDirectory.sawStop(id, since),
   onOpened: (id) => heldLauncher.viewOpened(id)
 })
-const viewGate = new ViewGate(sessionRegistry, heldSessions, systemClock)
+const viewGate = new ViewGate(sessionRegistry, heldSessions, systemClock, () => windowManager.workbenchContents())
 const heldLauncher = new HeldLauncher({
   platform: process.platform,
   account,

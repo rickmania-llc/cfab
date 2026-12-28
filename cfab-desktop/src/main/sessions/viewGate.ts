@@ -57,8 +57,12 @@ export class ViewGate {
   /** The window that has the focus, or null while another program has it. */
   private focused: GateWindow | null = null
   private readonly clock: Clock
+  private readonly workbench: () => GateWindow | null
+  /** Told when another answer of `inOtherWindow` begins to hold. */
+  onOtherWindow: (id: string) => void = () => {}
 
-  constructor(app: AppViews, held: HeldSessions, clock: Clock) {
+  constructor(app: AppViews, held: HeldSessions, clock: Clock, workbench: () => GateWindow | null) {
+    this.workbench = workbench
     this.clock = clock
     this.app = app
     this.held = held
@@ -72,6 +76,12 @@ export class ViewGate {
   /** Whether a view of this app that types shows the session, in whatever window. */
   isOpenHere(id: string): boolean {
     return (this.views.get(id) ?? []).some((view) => view.role === 'interactive' && (view.held ? view.held.isJoined : view.isJoined))
+  }
+
+  /** Whether a window other than the workbench shows it to type in. One that is minimised is still there. */
+  inOtherWindow(id: string): boolean {
+    const workbench = this.workbench()
+    return (this.views.get(id) ?? []).some((view) => view.role === 'interactive' && view.window !== workbench)
   }
 
   focusMoved(window: GateWindow | null): void {
@@ -99,10 +109,12 @@ export class ViewGate {
     this.views.set(id, views)
     if (views.some((view) => view.window === window && view.key === key)) return { by }
     const size = args && { cols: args.cols, rows: args.rows, px: args.px }
+    const wasElsewhere = this.inOtherWindow(id)
     const held = by === 'helper' ? this.held.open(id, window, role, size) : null
     const view: GatedView = { key, role, window, isJoined: false, seen: args?.seen ?? ON_SCREEN, stopLeaving: null, held }
     views.push(view)
     this.decide(id, window, view)
+    if (this.inOtherWindow(id) !== wasElsewhere) this.onOtherWindow(id)
     return { by }
   }
 
@@ -111,6 +123,7 @@ export class ViewGate {
     const views = this.views.get(id) ?? []
     const isMeant = (view: GatedView): boolean => view.window === window && (key === undefined || view.key === key)
     const left = views.filter((view) => !isMeant(view))
+    const wasElsewhere = this.inOtherWindow(id)
     if (left.length > 0) this.views.set(id, left)
     else this.views.delete(id)
     for (const view of views.filter(isMeant)) {
@@ -118,6 +131,7 @@ export class ViewGate {
       if (view.held) this.held.close(view.held)
     }
     this.decide(id, window)
+    if (this.inOtherWindow(id) !== wasElsewhere) this.onOtherWindow(id)
   }
 
   /** What the page says about a view of a held session. For the app's own, a view stays joined while it is there. */

@@ -342,9 +342,15 @@ export function faceLabel(job: BotJob | null, look: BotLook, need: BotNeed | nul
   return `${job ? JOB_BOTS[job] : 'Bot without a job yet'}, ${lookWords(look)}${reason ? `: ${reason}` : ''}`
 }
 
-/** What a screen reader says for a button that opens a bot. */
-export function stripLabel({ name, job, look, need }: Pick<SessionInfo, 'name' | 'job' | 'look' | 'need'>): string {
-  return `${name}, ${faceLabel(job, look, need)}`
+/** A dashed frame says it in the right bar. */
+export function windowWords({ inOtherWindow }: Pick<SessionInfo, 'inOtherWindow'>): string {
+  return inOtherWindow ? ', open in its own window' : ''
+}
+
+/** What a screen reader says for a button that opens a bot or a shell. */
+export function stripLabel(session: Pick<SessionInfo, 'name' | 'agentType' | 'job' | 'look' | 'need' | 'inOtherWindow'>): string {
+  const { name, agentType, job, look, need } = session
+  return `${name}${agentType === 'shell' ? '' : `, ${faceLabel(job, look, need)}`}${windowWords(session)}`
 }
 
 /** The words of `cfab sessions`, so that the two can be compared. */

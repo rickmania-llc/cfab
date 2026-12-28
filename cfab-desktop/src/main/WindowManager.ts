@@ -76,6 +76,12 @@ export class WindowManager {
     return this.openOrFocus('workbench')
   }
 
+  /** Null while the workbench is closed. */
+  workbenchContents(): WebContents | null {
+    const win = this.windows.get('workbench')
+    return win && !win.isDestroyed() ? win.webContents : null
+  }
+
   /** Opens or focuses the Wall in a window of its own. */
   async openCommandCenter(): Promise<void> {
     await this.openOrFocus('commandCenter')
