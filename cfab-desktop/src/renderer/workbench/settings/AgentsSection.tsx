@@ -99,7 +99,7 @@ export function AgentsSection({ form, update, agentCapabilities }: SettingsSecti
             </label>
             {capabilityErrors[client] && (
               <p className="cfab-settings-dialog__warning" role="alert">
-                Model check failed: {capabilityErrors[client]}. Stored choices are preserved; press Try again to repeat it.
+                Model check failed: {capabilityErrors[client]}. Stored choices are preserved; press {words.button} to repeat it.
               </p>
             )}
             {!capability && !capabilityErrors[client] && (
