@@ -25,8 +25,8 @@ npm run dev
 | `npm run typecheck`, `npm run lint` | The type check and the linter |
 | `npm run harness:system` | Logic checks of the system layer: which `cfab` the app runs, account setup, About |
 | `npm run harness:roadmap` | Logic checks of the roadmap views |
-| `npm run harness:sessions` | Logic checks of the sessions: reading the records, views, starting, ending, quitting |
-| `npm run harness:bots` | Logic checks of what the app shows of the bots: words, faces, groups, runs |
+| `npm run harness:sessions` | Logic checks of the sessions: reading the records, views, starting, ending |
+| `npm run harness:bots` | Logic checks of what the app shows of the bots: words, faces, groups, runs, notifications, the question before quitting, Settings |
 | `npm run build:linux` | A `.deb` and an AppImage without the bundled `cfab` command |
 | `npm run build:win` | A Windows installer; run it on Windows |
 
