@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { InteractiveBackpressureTracker } from '../../src/main/sessions/backpressure'
+import { ScrollbackRing } from '../../src/main/sessions/scrollback'
 import { SessionSinkManager } from '../../src/main/sessions/sinks'
 import type { GateWindow } from '../../src/main/sessions/viewGate'
 import { tileNote, whereText } from '../../src/shared/bots/botText'
@@ -271,6 +272,28 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
       sinks.detachAll()
       assert.equal(window.pieces().join('').length, 200_000)
       assert.equal(pauses, 0)
+    }],
+    ['the kept output of an agent the app holds says its sizes and what a typing view has answered', () => {
+      const ring = new ScrollbackRing(12)
+      const window = new HandWindow()
+      const sinks = new SessionSinkManager('app-1', { snapshotRing: () => ring.pieces(), onAnswered: () => ring.markAnswered() })
+      const read = (text: string, rows: number): void => {
+        ring.append(Buffer.from(text), 80, rows)
+        sinks.broadcastData(Buffer.from(text))
+      }
+      const replay = (role: SessionViewRole): unknown[] => {
+        sinks.attach(window.contents, role)
+        const pieces = sinks.consumeReplay(window.id) ?? []
+        sinks.detach(window.id)
+        return pieces.map(({ bytes, rows, isAnswered }) => [Buffer.from(bytes).toString(), rows, isAnswered])
+      }
+      read('first', 24)
+      assert.deepEqual(replay('passive'), [['first', 24, false]])
+      assert.deepEqual(replay('interactive'), [['first', 24, false]])
+      read('asks', 24)
+      read('wide', 40)
+      assert.deepEqual(replay('interactive'), [['irst', 24, true], ['asks', 24, false], ['wide', 40, false]])
+      assert.deepEqual(replay('interactive'), [['irst' + 'asks', 24, true], ['wide', 40, true]])
     }],
     ['[R6-T16] showing and hiding in quick succession leaves the last state', async () => {
       const lab = new Lab(account)

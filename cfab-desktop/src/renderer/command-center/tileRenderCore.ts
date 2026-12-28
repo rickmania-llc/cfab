@@ -119,7 +119,7 @@ export function usePassiveTerminal(
       if (!isAttached) return
       // The replay is the whole scrollback, not a delta, so clear the screen first.
       terminal.reset()
-      if (scrollback.length > 0) terminal.write(scrollback)
+      for (const { bytes } of scrollback) terminal.write(bytes)
     }
 
     function detach(): void {

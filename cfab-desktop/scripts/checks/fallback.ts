@@ -8,7 +8,7 @@ import { settled } from './doubles'
 import { a_link, SECOND, SID, stamp, T0, writeProcess } from './fixtures'
 import { HandWindow, MadeUpHelper } from './madeUpHelper'
 import type { Definition } from './runner'
-import { putFile, removeFile, STOCK_ALERTS, withStarts, type StartLab, type StartOptions } from './startLab'
+import { putFile, removeFile, replayText, STOCK_ALERTS, withStarts, type StartLab, type StartOptions } from './startLab'
 import { viewArgs } from './viewLab'
 
 const offFile = (root: string): string => join(root, 'c/cfab/sessions.off')
@@ -61,7 +61,7 @@ export function fallbackChecks(account: ThrowawayAccount): Definition[] {
       assert.equal(session.hold, 'app')
       assert.equal(start.terminals.length, 1)
       start.terminal.say(' back')
-      assert.match(Buffer.from(start.lab.directory.getScrollback(session.id)).toString(), /Welcome back$/)
+      assert.match(replayText(start.lab.directory.getScrollback(session.id)), /Welcome back$/)
       assert.match(session.notHeld ?? '', /its helper does not answer/)
     })],
     ['[R12-T4] the questions of the launcher are not shown a second time', () => {
@@ -73,7 +73,7 @@ export function fallbackChecks(account: ThrowawayAccount): Definition[] {
         await start.lab.clock.advance(SECOND)
         const window = new HandWindow()
         start.lab.directory.attachView(commit.session.id, window.contents, 'interactive')
-        assert.equal(Buffer.from(start.lab.directory.getScrollback(commit.session.id, window.contents)).toString(), 'Welcome')
+        assert.equal(replayText(start.lab.directory.getScrollback(commit.session.id, window.contents)), 'Welcome')
         assert.deepEqual(start.terminal.written, [facts.background])
       })
     }],

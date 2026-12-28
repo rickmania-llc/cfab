@@ -12,7 +12,7 @@ import { SECOND, SID, stamp, T0 } from './fixtures'
 import { HandWindow, MadeUpHelper } from './madeUpHelper'
 import type { Definition } from './runner'
 import {
-  aHeldAccount, makeUnrunnable, putFile, PYTHON, removeFile, STOCK_ALERTS, withStarts, type StartLab
+  aHeldAccount, makeUnrunnable, putFile, PYTHON, removeFile, replayText, STOCK_ALERTS, withStarts, type StartLab
 } from './startLab'
 import { viewArgs } from './viewLab'
 
@@ -195,7 +195,7 @@ export function startingChecks(account: ThrowawayAccount): Definition[] {
       await start.lab.clock.advance(SECOND / 10)
       assert.equal(commit.session.hold, 'app')
       start.terminal.say('on the same terminal')
-      assert.match(Buffer.from(start.registry.getScrollback(commit.session.id)).toString(), /on the same terminal/)
+      assert.match(replayText(start.registry.getScrollback(commit.session.id)), /on the same terminal/)
       assert.equal(start.terminals.length, 1)
     })],
     ['[R8-T17] the hidden terminal closes when the bot\'s view is connected', () => withStarts(account, {}, async (start) => {

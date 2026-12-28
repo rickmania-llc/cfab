@@ -16,6 +16,7 @@ import type {
   SessionSpawnArgs,
   SessionState,
   SessionViewArgs,
+  ReplayPiece,
   SessionViewRole,
   TerminalFacts,
   ViewSeen
@@ -52,7 +53,7 @@ export interface AppSessions extends AppViews {
   list(): Promise<SessionInfo[]>
   kill(id: string): Promise<void>
   remove(id: string): void
-  getScrollback(id: string, webContents?: WebContents): Uint8Array
+  getScrollback(id: string, webContents?: WebContents): ReplayPiece[]
   killAll(): Promise<void>
 }
 
@@ -511,7 +512,7 @@ export class BotDirectory {
     this.passedOn.delete(id)
   }
 
-  getScrollback(id: string, webContents?: WebContents): Uint8Array {
+  getScrollback(id: string, webContents?: WebContents): ReplayPiece[] {
     return this.deps.app.getScrollback(id, webContents)
   }
 

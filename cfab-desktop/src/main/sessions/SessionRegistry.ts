@@ -8,6 +8,7 @@ import type { IPty } from 'node-pty'
 import type { WebContents } from 'electron'
 import type {
   AgentLaunchStartupState,
+  ReplayPiece,
   Settings,
   SessionInfo,
   AgentLaunchMetadata,
@@ -177,7 +178,8 @@ export class SessionRegistry {
       onInteractiveFlush: (viewId, byteLength) => backpressure.recordSent(viewId, byteLength),
       onDetach: (viewId) => backpressure.detachView(viewId),
       // Each view takes its replay snapshot when it attaches (see sinks.ts).
-      snapshotRing: () => ring.snapshot()
+      snapshotRing: () => ring.pieces(),
+      onAnswered: () => ring.markAnswered()
     })
 
     const startedAt = Date.now()
@@ -268,7 +270,7 @@ export class SessionRegistry {
       const read = (chunk: Buffer): void => {
         stateDetector.recordChunk(chunk)
         record.lastOutputAt = Date.now()
-        ring.append(chunk)
+        ring.append(chunk, pty.cols, pty.rows)
         sinkManager.broadcastData(chunk)
       }
       const ended = (exitCode: number): void => {
@@ -414,14 +416,14 @@ export class SessionRegistry {
    * For a view that is joining, returns the snapshot taken at its `attach()`, so that replay and live output meet
    * without a gap or an overlap. Otherwise the ring as it is now; empty for an unknown id.
    */
-  getScrollback(id: string, webContents?: WebContents): Uint8Array {
+  getScrollback(id: string, webContents?: WebContents): ReplayPiece[] {
     const record = this.sessions.get(id)
-    if (!record) return new Uint8Array(0)
+    if (!record) return []
     if (webContents) {
       const replay = record.sinkManager.consumeReplay(webContents.id)
       if (replay !== undefined) return replay
     }
-    return record.ring.snapshot()
+    return record.ring.pieces()
   }
 
   /** The number of the process in a session's terminal. */

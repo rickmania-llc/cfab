@@ -76,6 +76,8 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
     let by: SessionAttached['by'] | null = null
     let key = ''
     let ackAccumulator = 0
+    let isReplaying = false
+    let isRepeating = false
 
     const terminal = new Terminal({
       cursorBlink: true,
@@ -116,6 +118,8 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
     function refit(): void {
       if (by === null) return attach()
       if (by === 'app') {
+        // A replay takes the sizes of its output and is fitted at its end.
+        if (isReplaying) return
         fitAddon.fit()
         // `sessions.resize` takes (cols, rows); swapped arguments silently transpose the terminal.
         void window.cfab.sessions.resize(sessionId, terminal.cols, terminal.rows, undefined, key).catch(() => {})
@@ -171,11 +175,21 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
 
     /** Only after a join: together they fix the boundary, so replay then live output never tears. */
     async function takeReplay(): Promise<void> {
-      const scrollback = await window.cfab.sessions.getScrollback(sessionId)
+      const pieces = await window.cfab.sessions.getScrollback(sessionId)
       if (disposed) return
-      fitAddon.fit()
-      if (scrollback.length > 0) writeChunk(scrollback)
-      refit()
+      isReplaying = true
+      for (const { cols, rows, bytes, isAnswered } of pieces) {
+        terminal.write('', () => {
+          isRepeating = isAnswered
+          if (!disposed && cols && rows) terminal.resize(cols, rows)
+        })
+        writeChunk(bytes)
+      }
+      terminal.write('', () => {
+        isRepeating = false
+        isReplaying = false
+        if (!disposed) refit()
+      })
     }
 
     // Listeners go on before attach(): a push that nothing is listening for is lost.
@@ -205,9 +219,10 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
       if (payload.what === 'ended') onExited?.(undefined)
     })
 
-    // Input typed before the attach is answered is dropped, not queued.
+    // Input typed before the attach is answered is dropped, not queued. While old output is drawn again, this is the
+    // terminal answering old questions once more, which the agent would take for typed text.
     terminal.onData((data) => {
-      if (isAgentLaunchModalActive() || by === null) return
+      if (isAgentLaunchModalActive() || by === null || isRepeating) return
       void window.cfab.sessions.write(sessionId, data).catch(() => {})
     })
 

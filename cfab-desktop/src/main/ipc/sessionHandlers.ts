@@ -19,6 +19,7 @@ import type {
   SessionSpawnArgs,
   SessionStatePayload,
   SessionViewArgs,
+  ReplayPiece,
   SessionViewRole,
   BotsPageNotes,
   EndFacts,
@@ -47,7 +48,7 @@ export interface SessionService {
   pageNotes(): BotsPageNotes
   memory(): Promise<Record<string, number>>
   remove(id: string): void | Promise<void>
-  getScrollback(id: string, webContents: Electron.WebContents): Uint8Array
+  getScrollback(id: string, webContents: Electron.WebContents): ReplayPiece[]
   attachView(id: string, webContents: Electron.WebContents, role: SessionViewRole, view?: SessionViewArgs): SessionAttached
   detachView(id: string, webContents: Electron.WebContents, key?: string): void
   recordAck(id: string, webContents: Electron.WebContents, n: number): void

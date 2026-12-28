@@ -520,6 +520,15 @@ export interface SessionViewArgs {
   seen?: ViewSeen
 }
 
+/** Kept output of one size. A terminal of another size would draw it wrong and keep lines more than once. */
+export interface ReplayPiece {
+  cols: number
+  rows: number
+  bytes: Uint8Array
+  /** A typing view had this already and answered what the agent asks in it. */
+  isAnswered: boolean
+}
+
 export interface SessionAttached {
   /** Who holds the terminal. The helper's output starts by itself; for the app's, `getScrollback` starts it. */
   by: 'helper' | 'app'
@@ -603,8 +612,8 @@ export interface SessionsApi {
   memory(): Promise<Record<string, number>>
   /** Rejects for a session that is still alive. An unknown id is no error: a second window may remove it too. */
   remove(id: string): Promise<void>
-  /** The scrollback ring's contents, to replay into a view that just attached. */
-  getScrollback(id: string): Promise<Uint8Array>
+  /** The scrollback ring's contents, oldest first, to replay into a view that just attached. */
+  getScrollback(id: string): Promise<ReplayPiece[]>
   /** Registers this view for output. Listen for it before the call: a helper's output comes right after the answer. */
   attach(id: string, role: SessionViewRole, view?: SessionViewArgs): Promise<SessionAttached>
   /** Without a key it takes every view of this window away. A view is also detached when its webContents is destroyed. */

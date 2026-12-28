@@ -21,6 +21,7 @@ import type {
   SessionAttached,
   SessionSpawnArgs,
   SessionViewArgs,
+  ReplayPiece,
   SessionViewRole,
   Settings,
   SettingsPatch,
@@ -257,7 +258,7 @@ const bridge: CfabBridge = {
     pageNotes: (): Promise<BotsPageNotes> => ipcRenderer.invoke(IPC_CHANNELS.sessionsPageNotes),
     memory: (): Promise<Record<string, number>> => ipcRenderer.invoke(IPC_CHANNELS.sessionsMemory),
     remove: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsRemove, id),
-    getScrollback: (id: string): Promise<Uint8Array> =>
+    getScrollback: (id: string): Promise<ReplayPiece[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsGetScrollback, id),
     attach: (id: string, role: SessionViewRole, view?: SessionViewArgs): Promise<SessionAttached> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsAttach, id, role, view),

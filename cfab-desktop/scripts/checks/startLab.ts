@@ -8,7 +8,7 @@ import type { Account } from '../../src/main/sessions/held/places'
 import { SessionRegistry } from '../../src/main/sessions/SessionRegistry'
 import { spawnSessionPty } from '../../src/main/sessions/spawn'
 import type { AgentLaunchAttachment, AgentLaunchCommitArgs, AgentLaunchCommitResult, NonShellAgentType } from '../../src/shared/agentLaunch'
-import { DEFAULT_SETTINGS, type AgentClient, type SessionInfo, type SessionViewArgs, type Settings, type TerminalFacts } from '../../src/shared/ipc'
+import { DEFAULT_SETTINGS, type AgentClient, type ReplayPiece, type SessionInfo, type SessionViewArgs, type Settings, type TerminalFacts } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { viewArgs } from './viewLab'
 import { writeProcess } from './fixtures'
@@ -247,6 +247,10 @@ export async function withStarts(account: ThrowawayAccount, options: StartOption
   } finally {
     await lab.close()
   }
+}
+
+export function replayText(pieces: readonly ReplayPiece[]): string {
+  return Buffer.concat(pieces.map(({ bytes }) => bytes)).toString()
 }
 
 export function makeUnrunnable(path: string): void {

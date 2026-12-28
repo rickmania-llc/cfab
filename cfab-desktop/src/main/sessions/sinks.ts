@@ -2,7 +2,7 @@
 // 300 ms, and batching drops no bytes. Only interactive flushes feed backpressure, so a tile cannot pause the pty.
 
 import type { WebContents } from 'electron'
-import type { SessionDataPayload, SessionStatePayload, SessionViewRole } from '../../shared/ipc'
+import type { ReplayPiece, SessionDataPayload, SessionStatePayload, SessionViewRole } from '../../shared/ipc'
 
 export type ViewCadence = 'frame' | 'throttled'
 
@@ -43,7 +43,7 @@ interface AttachedView {
    * The ring at `attach()` or at the last re-sync; `pending` holds what came after it, so nothing is lost or
    * doubled. `undefined` without a `snapshotRing`.
    */
-  replaySnapshot: Uint8Array | undefined
+  replaySnapshot: ReplayPiece[] | undefined
   pending: Buffer[]
   pendingBytes: number
   timer: ReturnType<typeof setTimeout> | null
@@ -58,7 +58,9 @@ export interface SessionSinkManagerOptions {
   /** Called on every removal, also when the webContents is destroyed. */
   onDetach?: (viewId: number) => void
   /** The session's scrollback, taken at attach so that replay and live output share one boundary. */
-  snapshotRing?: () => Uint8Array
+  snapshotRing?: () => ReplayPiece[]
+  /** An interactive view was given all output so far, and its terminal answers what the agent asked in it. */
+  onAnswered?: () => void
 }
 
 /** Views are keyed by `webContents.id`: a renderer may attach to many sessions, and a session to many renderers. */
@@ -67,7 +69,8 @@ export class SessionSinkManager {
   private readonly backing: SinkBacking
   private readonly onInteractiveFlush?: (viewId: number, byteLength: number) => void
   private readonly onDetach?: (viewId: number) => void
-  private readonly snapshotRing?: () => Uint8Array
+  private readonly snapshotRing?: () => ReplayPiece[]
+  private readonly onAnswered?: () => void
   private readonly views = new Map<number, AttachedView>()
 
   constructor(sessionId: string, options: SessionSinkManagerOptions = {}) {
@@ -76,6 +79,7 @@ export class SessionSinkManager {
     this.onInteractiveFlush = options.onInteractiveFlush
     this.onDetach = options.onDetach
     this.snapshotRing = options.snapshotRing
+    this.onAnswered = options.onAnswered
   }
 
   /** Attaching the same view again does nothing: it keeps its first role, and a replay in flight is not reset. */
@@ -125,14 +129,15 @@ export class SessionSinkManager {
    * Returns the replay snapshot, then sends what was queued since and goes live.
    * `undefined` if the view is not attached or has already taken its replay.
    */
-  consumeReplay(viewId: number): Uint8Array | undefined {
+  consumeReplay(viewId: number): ReplayPiece[] | undefined {
     const view = this.views.get(viewId)
     if (!view || !view.replayPending) return undefined
     view.replayPending = false
     const snapshot = view.replaySnapshot
     view.replaySnapshot = undefined
     this.flush(view)
-    return snapshot ?? new Uint8Array(0)
+    if (view.role === 'interactive') this.onAnswered?.()
+    return snapshot ?? []
   }
 
   /** A view awaiting its replay only queues, without limit: `PASSIVE_DEGRADE_BYTES` does not apply to it. */
@@ -187,7 +192,9 @@ export class SessionSinkManager {
     }
 
     // Only interactive views count towards backpressure.
-    if (view.role === 'interactive') this.onInteractiveFlush?.(view.webContents.id, combined.length)
+    if (view.role !== 'interactive') return
+    this.onInteractiveFlush?.(view.webContents.id, combined.length)
+    this.onAnswered?.()
   }
 
   /**
