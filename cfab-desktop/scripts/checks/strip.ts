@@ -315,7 +315,7 @@ function otherWindowChecks(account: ThrowawayAccount): Definition[] {
       await windows.open(windows.popOut, { key: 'one' })
       await windows.told()
       const changes: string[] = []
-      windows.lab.gate.onOtherWindow = (id) => void changes.push(id)
+      windows.lab.gate.onOpened = (id) => void changes.push(id)
       const second = await windows.open(windows.popOut, { key: 'two' })
       second.detach()
       assert.deepEqual(changes, [])

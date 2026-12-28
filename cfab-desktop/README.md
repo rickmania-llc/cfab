@@ -30,8 +30,9 @@ npm run dev
 | `npm run build:linux` | A `.deb` and an AppImage without the bundled `cfab` command |
 | `npm run build:win` | A Windows installer; run it on Windows |
 
-The harnesses run in plain Node and start nothing. Where one needs the helper of a held session, a made-up one inside
-the harness answers.
+The harnesses run in plain Node and start no agent and no helper. Where one needs the helper of a held session, a
+made-up one inside the harness answers. The checks of the model lists run small shell scripts from a throwaway folder in
+place of an agent's program.
 
 node-pty is a native module, so each package has to be built on its own operating system. Only Linux is
 built and tested. The Windows and macOS settings in `electron-builder.yml` are there as a starting point.
@@ -68,8 +69,10 @@ changes are never included and a running `npm run dev` isn't disturbed. See
   lists them, those that need you first, and the **Wall** shows their screens side by side. A face says which job a
   bot has and how it stands. A click on it opens the bot at full size over the pages, which stay as they were:
   **Back**, `Shift+Esc` or a second click on its face in the right bar returns to them. `Esc` alone goes to the agent.
-  The right bar has a face for each bot, those that need you on top, and holds its order while you point at it. A
-  full frame marks the open one, a dashed frame one that is open in another window.
+  A bot without a terminal, because it stopped or is not connected, leads to its card on the page Bots instead.
+  The right bar has a face for each bot that has not ended, and for an ended one the app held itself, which can be
+  restarted there. Those that need you are on top, and the order holds while you point at it. A full frame marks the open
+  one, a dashed frame one that is open in another window.
 - **Sessions and quitting.** Claude Code and Antigravity agents that the app starts are held by the session helper, as
   those of a terminal are. Closing a view or quitting the app leaves them running, and they are in the list when the
   app is opened again, also after a crash. When something would end with the app, it asks first. **Settings >

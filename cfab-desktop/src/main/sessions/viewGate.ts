@@ -58,8 +58,8 @@ export class ViewGate {
   private focused: GateWindow | null = null
   private readonly clock: Clock
   private readonly workbench: () => GateWindow | null
-  /** Told when another answer of `inOtherWindow` begins to hold. */
-  onOtherWindow: (id: string) => void = () => {}
+  /** Told of a session whose answer of `inOtherWindow` may have changed: it was opened or closed in some window. */
+  onOpened: (id: string) => void = () => {}
 
   constructor(app: AppViews, held: HeldSessions, clock: Clock, workbench: () => GateWindow | null) {
     this.workbench = workbench
@@ -114,7 +114,7 @@ export class ViewGate {
     const view: GatedView = { key, role, window, isJoined: false, seen: args?.seen ?? ON_SCREEN, stopLeaving: null, held }
     views.push(view)
     this.decide(id, window, view)
-    if (this.inOtherWindow(id) !== wasElsewhere) this.onOtherWindow(id)
+    if (this.inOtherWindow(id) !== wasElsewhere) this.onOpened(id)
     return { by }
   }
 
@@ -131,7 +131,7 @@ export class ViewGate {
       if (view.held) this.held.close(view.held)
     }
     this.decide(id, window)
-    if (this.inOtherWindow(id) !== wasElsewhere) this.onOtherWindow(id)
+    if (this.inOtherWindow(id) !== wasElsewhere) this.onOpened(id)
   }
 
   /** What the page says about a view of a held session. For the app's own, a view stays joined while it is there. */
