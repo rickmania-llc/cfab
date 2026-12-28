@@ -55,6 +55,11 @@ function needOfStop(facts: StatusFacts, known: KnownOfBot): 'quiet' | 'stopped-t
   return JOBS_THAT_ASK.includes(facts.job) && hasWorked(facts, known) ? 'stopped-turn' : null
 }
 
+/** Whether the bot is at a stop that its user would have to look at now or, for a guess, a little later. */
+export function isUnseenStop(facts: StatusFacts, known: KnownOfBot): boolean {
+  return facts.hold !== 'none' && facts.ended === null && needOfStop(facts, known) !== null
+}
+
 function isGuess(facts: StatusFacts): boolean {
   return facts.source === 'screen' || facts.source === 'app'
 }

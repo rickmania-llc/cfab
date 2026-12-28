@@ -5,6 +5,7 @@ import { cleanFacts } from '../../../shared/terminalFacts'
 import type { Clock } from './clock'
 import { isPrivateSocket, type Connect } from './HelperConnection'
 import { HeldView, type ViewSize } from './HeldView'
+import { InputWatch } from './inputWatch'
 import type { Processes } from './processes'
 import { isLive, textOf, type SessionRecordFile } from './record'
 
@@ -29,16 +30,29 @@ export interface HeldSessionsDeps {
   onJoined: (id: string) => void
   /** The helper has welcomed a view of this session. */
   onOpened?: (id: string) => void
+  /** Somebody typed in a stopped bot, in whatever terminal. */
+  onInput?: (id: string, since: string) => void
   isPrivate?: (socket: string, uid: number) => boolean
 }
 
 export class HeldSessions {
   private readonly deps: HeldSessionsDeps
   private readonly views = new Set<HeldView>()
+  private readonly input: InputWatch
   private facts: TerminalFacts | null = null
 
   constructor(deps: HeldSessionsDeps) {
     this.deps = deps
+    this.input = new InputWatch({
+      clock: deps.clock,
+      connect: deps.connect,
+      version: deps.version,
+      socketOf: (id) => {
+        const socket = this.socketOf(id)
+        return socket !== null && this.isPrivate(socket) ? socket : null
+      },
+      onInput: (id, since) => deps.onInput?.(id, since)
+    })
   }
 
   isKnown(id: string): boolean {
@@ -62,7 +76,7 @@ export class HeldSessions {
       connect: this.deps.connect,
       version: this.deps.version,
       socket: () => this.socketOf(id),
-      isPrivate: (socket) => (this.deps.isPrivate ?? isPrivateSocket)(socket, this.deps.uid),
+      isPrivate: (socket) => this.isPrivate(socket),
       facts: () => this.facts,
       showBots: this.deps.showBots,
       send: (piece) => send('session:data', { id, chunk: new Uint8Array(piece) }),
@@ -72,6 +86,15 @@ export class HeldSessions {
     }, role, size)
     this.views.add(view)
     return view
+  }
+
+  /** Watches for typing in these stopped bots, each with the time of its stop. */
+  watchInput(stops: Map<string, string>): void {
+    this.input.follow(stops)
+  }
+
+  private isPrivate(socket: string): boolean {
+    return (this.deps.isPrivate ?? isPrivateSocket)(socket, this.deps.uid)
   }
 
   knownFacts(): TerminalFacts | null {

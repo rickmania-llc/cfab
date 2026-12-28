@@ -16,6 +16,7 @@ import { DEFAULT_SETTINGS, type SessionInfo } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { HandClock, Lab, settled } from './doubles'
 import { aBot, a_link, DAY, DESKTOP_ROOT, HOUR, MINUTE, SECOND, stamp, T0 } from './fixtures'
+import { HandWindow } from './madeUpHelper'
 import type { Definition } from './runner'
 
 const ONE = '1111111111111111'
@@ -158,7 +159,7 @@ export function directoryChecks(account: ThrowawayAccount): Definition[] {
       await lab.begin()
       rmSync(lab.path(ONE))
       assert.deepEqual(await ids(lab), [ONE])
-      lab.directory.windowFocused()
+      lab.directory.windowFocused(new HandWindow().contents)
       assert.deepEqual(await ids(lab), [])
     }],
     ['[R1-T13] a folder that is open to others is not read, and the reason names it', async () => {
@@ -226,7 +227,7 @@ export function directoryChecks(account: ThrowawayAccount): Definition[] {
       await lab.begin()
       await lab.directory.list()
       await lab.clock.advance(20 * SECOND)
-      lab.directory.windowFocused()
+      lab.directory.windowFocused(new HandWindow().contents)
       await lab.directory.listEnded()
       assert.equal(snapshot(lab.records), before)
     }],
@@ -279,7 +280,7 @@ export function directoryChecks(account: ThrowawayAccount): Definition[] {
         () => lab.directory.start(),
         () => { lab.end((live.helper as { pid: number }).pid); lab.watch.tell(lab.path(ONE)) },
         () => lab.directory.pageOpened(),
-        () => lab.directory.windowFocused(),
+        () => lab.directory.windowFocused(new HandWindow().contents),
         () => lab.watch.tell(join(lab.names, '4242.json'))
       ]
       for (const [index, reason] of reasons.entries()) {

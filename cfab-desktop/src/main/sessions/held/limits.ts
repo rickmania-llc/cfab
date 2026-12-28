@@ -27,6 +27,8 @@ export const REOPEN_PROVES_MS = 2000
 export const LAUNCH_OBSERVATION_MS = 30_000
 
 export const PROCESS_LOOK_EVERY_MS = 5000
+/** How often the helper of a stopped bot is asked whether somebody typed. */
+export const INPUT_LOOK_EVERY_MS = 5000
 export const SETTLE_EVERY_MS = 10_000
 export const CHANGED_EVERY_MS = 100
 

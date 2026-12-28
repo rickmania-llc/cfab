@@ -19,7 +19,7 @@ import type {
   ViewSeen
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
-import { botStatus, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
+import { botStatus, isUnseenStop, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
 import { CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, startedAgainText } from '../../shared/bots/botText'
 import { byPlace } from '../../shared/bots/crew'
 import type { BotRuns } from './botRuns'
@@ -36,6 +36,7 @@ import type { ProcessIdentity, Processes } from './held/processes'
 import type { RecordStore, StoredRecord } from './held/RecordStore'
 import { SettlingRunner } from './held/settling'
 import { LaunchNotes } from './launchNotes'
+import type { SeenStops } from './seenStops'
 import type { AppViews, ViewGate } from './viewGate'
 
 /** What the directory needs of `SessionRegistry`. */
@@ -66,7 +67,7 @@ export interface CreateAgentSessionArgs {
 }
 
 export interface BotDirectoryDeps {
-  records: Pick<RecordStore, 'start' | 'stop' | 'readAll' | 'all' | 'get'>
+  records: Pick<RecordStore, 'start' | 'stop' | 'readAll' | 'all' | 'get' | 'knownIds'>
   app: AppSessions
   clock: Clock
   watch: StartWatch
@@ -87,7 +88,9 @@ export interface BotDirectoryDeps {
   ownWindows?: (id: string) => number
   /** Left out where every agent is held by the app. */
   launcher?: Pick<HeldLauncher, 'canHold' | 'start' | 'reopen' | 'hasWindow' | 'isSwitchedOff'>
-  known?: (id: string) => Omit<KnownOfBot, 'worked'>
+  seen: SeenStops
+  /** Looks for typing in these stopped bots, each with the time of its stop. */
+  watchInput?: (stops: Map<string, string>) => void
   /** Something that a screen shows is different. */
   onChanged: () => void
 }
@@ -149,8 +152,8 @@ export class BotDirectory {
   private readonly notes: LaunchNotes
   private readonly endings: EndBots
   private readonly reopenings = new Map<string, Promise<ReopenResult>>()
-  /** The end of a bot that did not start again, which the user was told of where it was asked for. */
-  private readonly told = new Map<string, string>()
+  /** The stops that nobody has seen, with their times as they are written. */
+  private stops = new Map<string, string>()
   /** The processes of the agents that the app holds, kept from when they ran: a number can be given again later. */
   private readonly processes = new Map<string, ProcessIdentity>()
   private lastStore = ''
@@ -180,7 +183,9 @@ export class BotDirectory {
 
   start(): void {
     this.names.refresh()
+    this.deps.seen.load()
     this.deps.records.start()
+    this.deps.seen.keepOnly(this.deps.records.knownIds())
     this.settling.ask()
   }
 
@@ -190,6 +195,7 @@ export class BotDirectory {
     this.settling.stop()
     this.stopCheck?.()
     this.stopNext?.()
+    this.deps.watchInput?.(new Map())
   }
 
   /** The Bots page was opened. */
@@ -197,7 +203,26 @@ export class BotDirectory {
     this.settling.ask()
   }
 
-  windowFocused(): void {
+  /** The user has dealt with a stop; one that waits for an answer still waits. */
+  async rest(id: string): Promise<void> {
+    await this.all()
+    const since = this.stops.get(id)
+    if (since !== undefined) this.sawStop(id, since)
+  }
+
+  /** The stop of this time is dealt with. */
+  sawStop(id: string, since: string): void {
+    this.stops.delete(id)
+    this.deps.seen.see(id, since)
+    this.changed()
+  }
+
+  windowBlurred(): void {
+    this.deps.views.focusMoved(null)
+  }
+
+  windowFocused(window: WebContents): void {
+    this.deps.views.focusMoved(window)
     this.deps.records.readAll()
     this.settling.ask()
   }
@@ -312,7 +337,7 @@ export class BotDirectory {
       const reason = await launcher.reopen(record, view)
       if (reason !== null) {
         const end = this.deps.records.get(id)?.ended?.at
-        if (typeof end === 'string' && end !== record.ended?.at) this.told.set(id, end)
+        if (typeof end === 'string' && end !== record.ended?.at) this.deps.seen.dismiss(id, end)
         return { id, reason }
       }
       const session = (await this.list()).find((each) => each.id === id)
@@ -332,6 +357,8 @@ export class BotDirectory {
 
   write(id: string, webContents: WebContents, data: string): void {
     this.deps.views.write(id, webContents, data)
+    const since = this.deps.app.has(id) ? this.stops.get(id) : undefined
+    if (since !== undefined) this.sawStop(id, since)
   }
 
   resize(id: string, webContents: WebContents, cols: number, rows: number, px?: PixelSize): void {
@@ -340,6 +367,7 @@ export class BotDirectory {
 
   show(id: string, webContents: WebContents, key: string, seen: ViewSeen): void {
     this.deps.views.show(id, webContents, key, seen)
+    this.changed()
   }
 
   focus(id: string, webContents: WebContents, isFocused: boolean): void {
@@ -364,7 +392,9 @@ export class BotDirectory {
   }
 
   attachView(id: string, webContents: WebContents, role: SessionViewRole, view?: SessionViewArgs): SessionAttached {
-    return this.deps.views.attach(id, webContents, role, view)
+    const attached = this.deps.views.attach(id, webContents, role, view)
+    this.changed()
+    return attached
   }
 
   detachView(id: string, webContents: WebContents, key?: string): void {
@@ -414,6 +444,8 @@ export class BotDirectory {
     for (const epic of new Set(entries.map((entry) => entry.record.link?.epic))) {
       if (typeof epic === 'string' && epic) titles.set(epic, await this.titleOf(epic))
     }
+    const stops = new Map<string, string>()
+    const heldStops = new Map<string, string>()
     const held: SessionInfo[] = []
     const merged = new Map<string, string>()
     for (const session of await this.deps.app.list()) {
@@ -421,7 +453,7 @@ export class BotDirectory {
       if (own) merged.set(own.id, session.id)
       const bot = own && botOfRecord(own, { store: this.lastStore, epicTitle: (epic) => titles.get(epic) })
       const known = await this.withLink(session)
-      held.push(this.shownOfApp(bot ? withRecord(known, bot) : known))
+      held.push(this.shownOfApp(bot ? withRecord(known, bot) : known, stops))
     }
     const shared = sharedConversations(entries.filter((entry) => entry.live).map((entry) => entry.record))
     const shown: SessionInfo[] = []
@@ -431,11 +463,12 @@ export class BotDirectory {
       if ((!live && isNotEnded(record)) || merged.has(record.id)) continue
       const bot = botOfRecord(record, { store: this.lastStore, epicTitle: (epic) => titles.get(epic) })
       const facts = statusFactsOf(record)
-      const known = this.knownOf(record)
+      const known = this.look(record.id, facts, this.knownOf(record), stops)
       const now = this.deps.clock.now()
       const status = botStatus(facts, known, now)
       const change = nextStatusChange(facts, known, now)
       if (change !== null) next = Math.min(next ?? change, change)
+      if (status.need === 'stopped-turn' || status.need === 'quiet') heldStops.set(record.id, facts.since)
       const info: SessionInfo = {
         ...bot,
         ...status,
@@ -451,6 +484,8 @@ export class BotDirectory {
       if (session.job !== null && change !== null) next = Math.min(next ?? change, change)
     }
     this.checkAt(next)
+    this.stops = stops
+    this.deps.watchInput?.(heldStops)
     return { shown, held, ended }
   }
 
@@ -470,14 +505,24 @@ export class BotDirectory {
 
   private knownOf(record: SessionRecordFile): KnownOfBot {
     const worked = this.worked.get(record.id)
-    const known = { ...this.deps.known?.(record.id), worked: worked?.startedAt === timeOf(record.started_at) }
+    const known = { ...this.deps.seen.of(record.id), worked: worked?.startedAt === timeOf(record.started_at) }
     // While a bot is being reopened, how that ends is said where it was asked for.
-    const told = this.reopenings.has(record.id) ? textOf(record.ended?.at) : this.told.get(record.id)
-    return told ? { ...known, dismissed: told } : known
+    return this.reopenings.has(record.id) ? { ...known, dismissed: textOf(record.ended?.at) ?? known.dismissed } : known
   }
 
   private knownOfApp(session: SessionInfo): KnownOfBot {
-    return this.deps.known?.(session.id) ?? {}
+    return this.deps.seen.of(session.id)
+  }
+
+  /** A stop in front of the user is seen at once; any other goes into *stops*. */
+  private look(id: string, facts: StatusFacts, known: KnownOfBot, stops: Map<string, string>): KnownOfBot {
+    if (!isUnseenStop(facts, known)) return known
+    if (!this.deps.views.isInFront(id)) {
+      stops.set(id, facts.since)
+      return known
+    }
+    this.deps.seen.see(id, facts.since)
+    return { ...known, seen: facts.since }
   }
 
   private async withLink(session: SessionInfo): Promise<SessionInfo> {
@@ -489,8 +534,9 @@ export class BotDirectory {
     return this.shownOfApp(await this.withLink(session))
   }
 
-  private shownOfApp(session: SessionInfo): SessionInfo {
-    const status = botStatus(factsOfApp(session), this.knownOfApp(session), this.deps.clock.now())
+  private shownOfApp(session: SessionInfo, stops = this.stops): SessionInfo {
+    const facts = factsOfApp(session)
+    const status = botStatus(facts, this.look(session.id, facts, this.knownOfApp(session), stops), this.deps.clock.now())
     return { ...session, ...status, need: session.agentType === 'shell' ? null : status.need }
   }
 

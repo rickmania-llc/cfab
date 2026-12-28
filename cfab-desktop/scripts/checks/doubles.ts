@@ -7,6 +7,7 @@ import type { HeldLauncher } from '../../src/main/sessions/held/HeldLauncher'
 import { Processes } from '../../src/main/sessions/held/processes'
 import { RecordStore, type RecordStoreDeps } from '../../src/main/sessions/held/RecordStore'
 import { HeldSessions, type HeldSessionsDeps } from '../../src/main/sessions/held/HeldSessions'
+import { SeenStops } from '../../src/main/sessions/seenStops'
 import { ViewGate } from '../../src/main/sessions/viewGate'
 import type { SessionInfo } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
@@ -122,6 +123,12 @@ export interface LabOptions extends Omit<Partial<BotDirectoryDeps>, 'launcher'> 
   /** Leaves the folders of the records out. */
   bare?: boolean
   held?: Partial<HeldSessionsDeps>
+  /** Asks the helpers of stopped bots for typing. Left out where a check counts the connections of its views. */
+  looksForInput?: boolean
+  /** What `bots.json` holds when the app starts. */
+  seenText?: string
+  /** Stands in for the rename of `bots.json`. */
+  rename?: (from: string, to: string) => void
 }
 
 /** A directory on a records folder of its own, with a clock and a watch that are moved by hand. */
@@ -136,6 +143,8 @@ export class Lab {
   readonly store: RecordStore
   readonly directory: BotDirectory
   readonly held: HeldSessions
+  readonly seenFile: string
+  readonly seen: SeenStops
   readonly gate: ViewGate
   readonly launcher: HeldLauncher | undefined
   readonly helpers = new Map<string, MadeUpHelper>()
@@ -164,6 +173,10 @@ export class Lab {
       onChanged: () => this.directory.changed(),
       onGone: () => this.directory.processGone()
     })
+    this.seenFile = join(this.root, 'data/bots.json')
+    mkdirSync(join(this.root, 'data'))
+    if (options.seenText !== undefined) writeFileSync(this.seenFile, options.seenText)
+    this.seen = new SeenStops({ file: this.seenFile, rename: options.rename })
     this.held = new HeldSessions({
       record: (id) => this.store.get(id),
       processes: this.processes,
@@ -174,6 +187,7 @@ export class Lab {
       isPrivate: () => true,
       showBots: () => { this.shows += 1 },
       onJoined: () => this.directory.changed(),
+      onInput: (id, since) => this.directory.sawStop(id, since),
       onOpened: (id) => this.launcher?.viewOpened(id),
       ...options.held
     })
@@ -185,6 +199,8 @@ export class Lab {
       app,
       views: this.gate,
       ownWindows: (id) => this.gate.joined(id),
+      seen: this.seen,
+      watchInput: (stops) => { if (options.looksForInput) this.held.watchInput(stops) },
       clock: this.clock,
       watch: this.watch.start,
       store: async () => STORE,

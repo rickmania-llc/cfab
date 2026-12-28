@@ -537,6 +537,8 @@ export interface SessionsApi {
   end(ids: string[]): Promise<EndResult[]>
   /** Starts ended bots again; `view` is the likely size of the view that will show one. */
   reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]>
+  /** The user has dealt with a stop; a bot that waits for an answer still waits. */
+  rest(id: string): Promise<void>
   /** The memory of each bot's agent and everything below it, in bytes. */
   memory(): Promise<Record<string, number>>
   /** Rejects for a session that is still alive. An unknown id is no error: a second window may remove it too. */
@@ -933,6 +935,7 @@ export const IPC_CHANNELS = {
   sessionsEndFacts: 'sessions.endFacts',
   sessionsEnd: 'sessions.end',
   sessionsReopen: 'sessions.reopen',
+  sessionsRest: 'sessions.rest',
   sessionsMemory: 'sessions.memory',
   sessionsRemove: 'sessions.remove',
   sessionsGetScrollback: 'sessions.getScrollback',

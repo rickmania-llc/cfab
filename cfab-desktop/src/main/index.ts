@@ -37,6 +37,7 @@ import { systemWatch } from './sessions/held/folderWatch'
 import { resolvePlaces } from './sessions/held/places'
 import { Processes } from './sessions/held/processes'
 import { RecordStore } from './sessions/held/RecordStore'
+import { SeenStops } from './sessions/seenStops'
 import { ViewGate } from './sessions/viewGate'
 import { AgentLaunchCoordinator } from './sessions/AgentLaunchCoordinator'
 import { AgentCapabilityService } from './agents/AgentCapabilityService'
@@ -155,6 +156,7 @@ const heldSessions = new HeldSessions({
   version: app.getVersion(),
   showBots: () => void windowManager.createWorkbench(),
   onJoined: () => botDirectory.changed(),
+  onInput: (id, since) => botDirectory.sawStop(id, since),
   onOpened: (id) => heldLauncher.viewOpened(id)
 })
 const viewGate = new ViewGate(sessionRegistry, heldSessions, systemClock)
@@ -178,6 +180,8 @@ const botDirectory = new BotDirectory({
   views: viewGate,
   launcher: heldLauncher,
   ownWindows: (id) => viewGate.joined(id),
+  seen: new SeenStops({ file: join(app.getPath('userData'), 'bots.json') }),
+  watchInput: (stops) => heldSessions.watchInput(stops),
   clock: systemClock,
   watch: systemWatch,
   namesFolder: claudeSessionsFolder(account),
@@ -373,7 +377,8 @@ app.whenReady().then(async () => {
   })
 
   botDirectory.start()
-  app.on('browser-window-focus', () => botDirectory.windowFocused())
+  app.on('browser-window-focus', (_event, window) => botDirectory.windowFocused(window.webContents))
+  app.on('browser-window-blur', () => botDirectory.windowBlurred())
 
   // `loadURL` resolves only once the page has loaded, so a `did-finish-load` listener added after it never fires.
   await windowManager.createWorkbench()

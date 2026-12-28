@@ -50,6 +50,8 @@ export class ViewGate {
 
   /** Windows that are minimised or hidden: not every desktop tells the page. */
   private readonly unseen = new WeakSet<WebContents>()
+  /** The window that has the focus, or null while another program has it. */
+  private focused: WebContents | null = null
   private readonly clock: Clock
 
   constructor(app: AppViews, held: HeldSessions, clock: Clock) {
@@ -61,6 +63,18 @@ export class ViewGate {
   /** How many windows of a held session are this app's own. */
   joined(id: string): number {
     return (this.views.get(id) ?? []).filter((view) => view.held?.isJoined).length
+  }
+
+  focusMoved(window: WebContents | null): void {
+    this.focused = window
+  }
+
+  /** Whether the user has the session in front: a tile is too small to count, and so is a window behind another program. */
+  isInFront(id: string): boolean {
+    const window = this.focused
+    if (!window || this.unseen.has(window)) return false
+    return this.inWindow(id, window).some((view) =>
+      view.role === 'interactive' && isOnScreen(view.seen, true) && (view.held ? view.held.isJoined : view.isJoined))
   }
 
   attach(id: string, window: WebContents, role: SessionViewRole, args?: SessionViewArgs): SessionAttached {
