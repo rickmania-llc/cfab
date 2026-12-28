@@ -14,7 +14,7 @@ export function SessionsSection({ goToSection }: SettingsSectionContext) {
   const labelId = useId()
   const setup = view?.setup ?? null
   const isBusy = view?.isBusy ?? true
-  const { isOn, canMove, rows } = switchTable(setup, held)
+  const { isOn, canMove, canTurnOff, rows } = switchTable(setup, held)
 
   return (
     <div className="cfab-settings-dialog__section">
@@ -50,6 +50,11 @@ export function SessionsSection({ goToSection }: SettingsSectionContext) {
             </div>
           ))}
         </dl>
+      )}
+      {!view?.question && canTurnOff && (
+        <button type="button" className="cfab-dialog__btn cfab-dialog__btn--secondary" disabled={isBusy} onClick={() => void control.turnOff()}>
+          Turn off in this app too
+        </button>
       )}
       {setup && !setup.isSetUp && (
         <button type="button" className="cfab-dialog__btn cfab-dialog__btn--secondary" onClick={() => goToSection('about')}>

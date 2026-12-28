@@ -9,6 +9,8 @@ export interface SwitchRow {
 export interface SwitchTable {
   isOn: boolean
   canMove: boolean
+  /** The app holds sessions although the switch is off, as the start-up line is not right. */
+  canTurnOff?: boolean
   rows: SwitchRow[]
 }
 
@@ -53,7 +55,8 @@ export function switchTable(setup: SessionSetup | null, held: number): SwitchTab
   if (!setup.isSetUp) return { isOn: false, canMove: false, rows: [{ name: 'Now', text: `Not set up. Reason: ${setup.reason}.` }] }
   if (setup.helper === 'off') return { isOn: false, canMove: true, rows: offRows(setup, held) }
   const { state } = setup.startupLine
-  return { isOn: state === 'present' || state === 'no_line_for_shell', canMove: true, rows: onRows(setup, held) }
+  const isOn = state === 'present' || state === 'no_line_for_shell'
+  return { isOn, canMove: true, canTurnOff: !isOn, rows: onRows(setup, held) }
 }
 
 export interface LineQuestion {
@@ -87,14 +90,22 @@ export class SessionSwitch {
     return this.run(() => this.calls.get())
   }
 
+  /** The file can be another one since the section was opened, so it is read again before anything is written to it. */
   async move(): Promise<void> {
-    const { setup, isBusy } = this.view
-    const { isOn, canMove } = switchTable(setup, 0)
-    if (!setup || !canMove || isBusy) return
-    if (isOn) return this.run(() => this.calls.turnOff())
+    const { isOn, canMove } = switchTable(this.view.setup, 0)
+    if (!canMove || this.view.isBusy) return
+    if (isOn) return this.turnOff()
+    await this.load()
+    const { setup } = this.view
+    const now = switchTable(setup, 0)
+    if (!setup || !now.canMove || now.isOn) return
     const question = lineQuestion(setup)
     if (question) return this.show({ question })
     return this.run(() => this.calls.turnOn())
+  }
+
+  turnOff(): Promise<void> {
+    return this.run(() => this.calls.turnOff())
   }
 
   async answer(isYes: boolean): Promise<void> {

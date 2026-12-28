@@ -246,6 +246,24 @@ const actionChecks: Definition[] = [
     await lab.section.move()
     assert.deepEqual(lab.calls.filter(({ argv }) => argv[1] === 'on'), [{ argv: ['sessions', 'on', '--yes', '--json'], dir: null }])
   }],
+  ['an app that holds sessions without the start-up line can be turned off without adding it', async () => {
+    for (const line of ['missing', 'changed', 'damaged'] as const) {
+      const lab = await aSection({ helper: 'on', line })
+      assert.equal(lab.table.canTurnOff, true, line)
+      await lab.section.turnOff()
+      assert.deepEqual([lab.changes, lab.section.view.question], [['sessions off --json'], null], line)
+    }
+    for (const [helper, line] of [['on', 'present'], ['on', 'no_line_for_shell'], ['off', 'missing']] as const) {
+      assert.ok(!switchTable(setup(helper, line), 0).canTurnOff, line)
+    }
+  }],
+  ['a start-up line that was taken out since the section was opened is asked about', async () => {
+    const lab = await aSection({ line: 'present' })
+    lab.account.line = 'missing'
+    await lab.section.move()
+    assert.ok(lab.section.view.question)
+    assert.deepEqual(lab.changes, [])
+  }],
   ['[R16-T26] the shortcut is set through the CLI', async () => {
     const lab = await aSection()
     await waitsInTheQueue(lab, () => lab.section.setLeaveKey('f5'), 'sessions config --leave-key f5 --json')
