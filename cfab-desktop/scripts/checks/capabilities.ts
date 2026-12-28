@@ -161,6 +161,14 @@ esac`)
       assert.deepEqual(asked.filter((line) => line.includes('/model')), [FAST, OLD])
       assert.equal(asked.filter((line) => line === '--help').length, 1)
     }],
+    ['the answer of a client is read to its end, also when it leaves a program behind', async () => {
+      const lab = new CapabilityLab(account)
+      lab.program('claude', "sleep 2 &\necho 'the whole answer'")
+      for (let turn = 0; turn < 5; turn += 1) {
+        const { stdout } = await runBoundedCommand(join(lab.root, 'claude'), [], lab.root, { PATH: '/usr/bin:/bin' }, undefined, 1500)
+        assert.equal(stdout, 'the whole answer\n')
+      }
+    }],
     ['[R5-T5] after a timeout the old question is not asked', async () => {
       const lab = new CapabilityLab(account)
       lab.fast = TIMED_OUT

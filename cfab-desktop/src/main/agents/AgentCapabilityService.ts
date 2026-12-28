@@ -338,6 +338,8 @@ async function resolveExecutable(client: AgentClient, env: NodeJS.ProcessEnv, si
   throw new Error(`${client} executable is unavailable`)
 }
 
+const LAST_OUTPUT_WAIT_MS = 300
+
 export async function runBoundedCommand(
   executable: string,
   argv: string[],
@@ -371,7 +373,12 @@ export async function runBoundedCommand(
     child.stdout.on('data', capture(chunks))
     child.stderr.on('data', capture(errors))
     child.once('error', (error) => finish(error))
-    child.once('exit', (code) => finish(code === 0 ? undefined : new ClientRefusedError(`Capability probe exited ${code ?? 'unknown'}`)))
+    // The last output can come after the exit, but a program that it left behind may hold the pipe open for good.
+    child.once('exit', (code) => {
+      const end = (): void => finish(code === 0 ? undefined : new ClientRefusedError(`Capability probe exited ${code ?? 'unknown'}`))
+      child.once('close', end)
+      setTimeout(end, LAST_OUTPUT_WAIT_MS)
+    })
     const abort = (): void => {
       child.kill('SIGKILL')
       finish(new Error('Capability probe cancelled'))
