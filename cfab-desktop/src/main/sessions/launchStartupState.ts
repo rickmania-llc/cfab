@@ -5,6 +5,8 @@ export type LaunchStartupEvent =
   | { type: 'setup-observed'; at: number; reasonCode: string }
   | { type: 'setup-invalidated'; at: number }
   | { type: 'exit'; at: number; exitCode: number }
+  /** The agent said itself what it does, or a bot of the helper is gone: the note has nothing to add. */
+  | { type: 'agent-reported' | 'bot-ended'; at: number }
 
 export function initialLaunchStartup(
   metadata: AgentLaunchMetadata,
@@ -20,7 +22,7 @@ export function reduceLaunchStartup(
   current: AgentLaunchStartupState | undefined,
   event: LaunchStartupEvent
 ): AgentLaunchStartupState | undefined {
-  if (!current) return undefined
+  if (!current || event.type === 'agent-reported' || event.type === 'bot-ended') return undefined
   if (event.type === 'exit') {
     return {
       state: 'exited-unconfirmed',

@@ -28,6 +28,7 @@ import {
   revalidateReviewedCwd,
   type ReviewedCwd
 } from './agentLaunchArgs'
+import { isSize } from './held/wire'
 import { normalizeLegacyClaudeArgs } from './legacyClaudeArgs'
 import { fingerprint, LaunchRequestLedger, type LaunchLedgerEntry } from './launchRequestLedger'
 
@@ -45,6 +46,7 @@ interface SessionRegistryPort {
     executable: string
     argv: string[]
     launchMetadata: AgentLaunchMetadata
+    view?: AgentLaunchCommitArgs['view']
     beforeSpawn?: () => Promise<void>
   }): Promise<SessionInfo>
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/agentLaunch').DefaultsSaveResult): void
@@ -158,7 +160,7 @@ export class AgentLaunchCoordinator {
     if (!isAgentClient(args.client)) throw new Error('Agent launch client must be claude, codex, or agy')
     // reserveCommit freezes the payload and moves to pending synchronously
     // before commitWork reaches its first await.
-    const reserved = this.ledger.reserveCommit(args.launchRequestId, ownerId, args)
+    const reserved = this.ledger.reserveCommit(args.launchRequestId, ownerId, { ...args, view: undefined })
     this.stopCleanupTimer(args.launchRequestId)
     if (reserved.stored) return reserved.stored
     if (reserved.joined) return reserved.joined
@@ -315,6 +317,7 @@ export class AgentLaunchCoordinator {
         executable: availability.executablePath,
         argv: command.argv,
         launchMetadata: metadata,
+        view: args.view && isSize(args.view.cols, args.view.rows) ? args.view : undefined,
         beforeSpawn: async () => {
           // SessionRegistry runs this after its own awaited settings read and
           // immediately before the synchronous PTY creation call.

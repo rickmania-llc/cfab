@@ -14,7 +14,7 @@ import {
   broadcastSessionStateToUnattachedViews
 } from './ipc/sessionHandlers'
 import { StoreReader } from './store/StoreReader'
-import { hasCfabDirOverride, resolveCfabDir } from './store/readScope'
+import { hasCfabDirOverride, namedCfabDir, resolveCfabDir } from './store/readScope'
 import { WatcherService } from './watch/WatcherService'
 import { CliInvoker } from './cli/CliInvoker'
 import { getCliExecutable, resolveCliExecutable, setCliExecutable } from './cli/cliPath'
@@ -26,9 +26,11 @@ import { broadcastSystemChanged } from './ipc/systemHandlers'
 import { broadcastCliProgress } from './ipc/cliHandlers'
 import { fireWarmupPing } from './cli/warmup'
 import { SessionRegistry } from './sessions/SessionRegistry'
+import { spawnSessionPty } from './sessions/spawn'
 import { BotDirectory, claudeSessionsFolder } from './sessions/BotDirectory'
 import { systemClock } from './sessions/held/clock'
 import { connectToSocket } from './sessions/held/HelperConnection'
+import { HeldLauncher } from './sessions/held/HeldLauncher'
 import { HeldSessions } from './sessions/held/HeldSessions'
 import { systemWatch } from './sessions/held/folderWatch'
 import { resolvePlaces } from './sessions/held/places'
@@ -143,7 +145,7 @@ const recordStore = new RecordStore({
   onChanged: () => botDirectory.changed(),
   onGone: () => botDirectory.processGone()
 })
-const viewGate = new ViewGate(sessionRegistry, new HeldSessions({
+const heldSessions = new HeldSessions({
   record: (id) => recordStore.get(id),
   processes,
   clock: systemClock,
@@ -151,13 +153,27 @@ const viewGate = new ViewGate(sessionRegistry, new HeldSessions({
   uid: account.uid,
   version: app.getVersion(),
   showBots: () => void windowManager.createWorkbench(),
-  onJoined: () => botDirectory.changed()
-}), systemClock)
+  onJoined: () => botDirectory.changed(),
+  onOpened: (id) => heldLauncher.viewOpened(id)
+})
+const viewGate = new ViewGate(sessionRegistry, heldSessions, systemClock)
+const heldLauncher = new HeldLauncher({
+  platform: process.platform,
+  account,
+  processes,
+  clock: systemClock,
+  records: () => recordStore.all().map((entry) => entry.record),
+  facts: () => heldSessions.knownFacts(),
+  store: async () => namedCfabDir(await settingsStore.get()),
+  open: (command, cwd, size, store) => spawnSessionPty({ agentType: 'agent', cwd, launchCommand: command, size, store }),
+  onChanged: () => botDirectory.changed()
+})
 // In front of the registry: every list, view and start goes through it.
 const botDirectory = new BotDirectory({
   records: recordStore,
   app: sessionRegistry,
   views: viewGate,
+  launcher: heldLauncher,
   ownWindows: (id) => viewGate.joined(id),
   clock: systemClock,
   watch: systemWatch,

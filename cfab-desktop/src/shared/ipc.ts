@@ -375,6 +375,8 @@ export interface SessionInfo {
   defaultsSave?: import('./agentLaunch').DefaultsSaveResult
   /** Recoverable problems found after the process had started. */
   launchWarnings?: string[]
+  /** Why the app holds an agent itself. */
+  notHeld?: string
   /** What every screen calls it. */
   name: string
   hold: SessionHold

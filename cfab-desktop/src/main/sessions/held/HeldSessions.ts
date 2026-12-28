@@ -27,6 +27,8 @@ export interface HeldSessionsDeps {
   showBots: () => void
   /** A view of this session has joined or left. */
   onJoined: (id: string) => void
+  /** The helper has welcomed a view of this session. */
+  onOpened?: (id: string) => void
   isPrivate?: (socket: string, uid: number) => boolean
 }
 
@@ -65,10 +67,15 @@ export class HeldSessions {
       showBots: this.deps.showBots,
       send: (piece) => send('session:data', { id, chunk: new Uint8Array(piece) }),
       tell: (told) => send('session:view', { id, ...told } satisfies SessionViewPayload),
-      onJoined: () => this.deps.onJoined(id)
+      onJoined: () => this.deps.onJoined(id),
+      onOpened: () => this.deps.onOpened?.(id)
     }, role, size)
     this.views.add(view)
     return view
+  }
+
+  knownFacts(): TerminalFacts | null {
+    return this.facts
   }
 
   close(view: HeldView): void {

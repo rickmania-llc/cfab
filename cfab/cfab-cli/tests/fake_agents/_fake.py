@@ -601,7 +601,19 @@ class Fake:
         os._exit(code)
 
 
+def print_version(program):
+    logs = os.path.join(os.environ["HOME"], "fake-log")
+    os.makedirs(logs, exist_ok=True)
+    with open(os.path.join(logs, f"{os.getpid()}.jsonl"), "w", encoding="utf-8") as handle:
+        handle.write(json.dumps({"event": "start", "at": time.time(), "argv": sys.argv[1:], "pid": os.getpid(),
+                                 "parent": os.getppid(), "env": Fake.first_environment()}) + "\n")
+    print(f"2.1.278 (fake {program})")
+
+
 def run(**facts):
+    if "--version" in sys.argv[1:]:
+        print_version(facts["program"])
+        return
     if any(part in ("-p", "--print") for part in sys.argv[1:]) or not os.isatty(0):
         # Print mode: one answer, no terminal, and a command can still be run from it.
         logs = os.path.join(os.environ["HOME"], "fake-log")

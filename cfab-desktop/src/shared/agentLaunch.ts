@@ -184,6 +184,8 @@ export interface AgentLaunchCommitArgs {
   choices: AgentChoices
   capabilityRef?: string
   saveDefaults: boolean
+  /** The likely size of the view that will show it; no choice, so it is not compared with an earlier commit. */
+  view?: { cols: number; rows: number }
 }
 
 export type DefaultsSaveResult =

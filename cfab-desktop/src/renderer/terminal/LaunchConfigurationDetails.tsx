@@ -35,6 +35,7 @@ export function LaunchConfigurationDetails({ session }: { session: SessionInfo }
         <div><dt>Directory</dt><dd>{metadata?.cwd ?? session.cwd}</dd></div>
         <div><dt>Attachment</dt><dd>{metadata?.attachment?.ref ?? session.attachment?.ref ?? 'None'}</dd></div>
         {metadata?.restartSourceSessionId && <div><dt>Restarted from</dt><dd>{metadata.restartSourceSessionId}</dd></div>}
+        {session.notHeld && <div><dt>Held by</dt><dd>this app, because {session.notHeld}</dd></div>}
         <div><dt>Startup</dt><dd>{startupLabel(session)}</dd></div>
       </dl>
     </details>

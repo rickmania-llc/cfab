@@ -12,6 +12,16 @@ export const HELPER_QUESTION_WAIT_MS = 1000
 export const HELPER_FACTS_WAIT_MS = 1000
 export const HELPER_PICTURE_WAIT_MS = 1000
 
+/** The first version whose launcher takes a job and a work. */
+export const HELPER_LEAST_VERSION = [1, 0, 3]
+export const START_LOOK_EVERY_MS = 100
+/** An agent can run held although its record could not be written; nothing else is waited for so long. */
+export const START_WAIT_MS = 20_000
+export const START_WINDOW_STAYS_MS = 10_000
+export const START_WINDOW_COUNTS_MS = 2000
+/** One conservative observation window for the first request; it never triggers a write to the terminal. */
+export const LAUNCH_OBSERVATION_MS = 30_000
+
 export const PROCESS_LOOK_EVERY_MS = 5000
 export const SETTLE_EVERY_MS = 10_000
 export const CHANGED_EVERY_MS = 100

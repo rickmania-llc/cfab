@@ -20,6 +20,8 @@ import type { ActivityCorrelationInput } from '../../shared/types/topics'
 import { madeName } from './appSessionName'
 import { namedCfabDir } from '../store/readScope'
 import { spawnSessionPty, type StartTerminal } from './spawn'
+import type { RunningTerminal } from './held/HiddenTerminal'
+import { LAUNCH_OBSERVATION_MS } from './held/limits'
 import { ScrollbackRing } from './scrollback'
 import { SessionSinkManager } from './sinks'
 import { InteractiveBackpressureTracker } from './backpressure'
@@ -31,9 +33,6 @@ import { deriveEpicSlug, describeCorrelation, matchesAttachment } from './attach
 function onPtyDataBuffer(pty: IPty, listener: (chunk: Buffer) => void): void {
   ;(pty.onData as unknown as (cb: (chunk: Buffer) => void) => void)(listener)
 }
-
-/** One conservative observation window; it never triggers a PTY write. */
-const LAUNCH_OBSERVATION_MS = 30_000
 
 /** How long a signal gets to produce an exit before the wait gives up, so that quit cannot hang. */
 const PTY_EXIT_GRACE_MS = 2000
@@ -65,6 +64,9 @@ interface InternalSessionSpawnArgs extends SessionSpawnArgs {
   executable?: string
   argv?: string[]
   launchMetadata?: AgentLaunchMetadata
+  view?: { cols: number; rows: number }
+  running?: RunningTerminal
+  notHeld?: string
 }
 
 export interface SessionRegistryDeps {
@@ -133,6 +135,10 @@ export class SessionRegistry {
     argv: string[]
     launchMetadata: AgentLaunchMetadata
     beforeSpawn?: () => Promise<void>
+    view?: { cols: number; rows: number }
+    /** A terminal in which the agent runs already. */
+    running?: RunningTerminal
+    notHeld?: string
   }): Promise<SessionInfo> {
     return this.spawnRecord({ ...args })
   }
@@ -190,6 +196,7 @@ export class SessionRegistry {
       epicSlug: deriveEpicSlug(args.attachment),
       lastActivity: 'active',
       launchMetadata: args.launchMetadata,
+      notHeld: args.notHeld,
       launchStartup: args.launchMetadata ? initialLaunchStartup(args.launchMetadata, Date.now()) : undefined
     }
 
@@ -205,7 +212,7 @@ export class SessionRegistry {
     })
 
     // `beforeSpawn` rechecks cwd and the Restart source. The spawn must follow it directly, so nothing changes between.
-    const pty = await (async () => {
+    const pty = args.running?.pty ?? await (async () => {
       try {
         await args.beforeSpawn?.()
         return spawnSessionPty({
@@ -214,6 +221,7 @@ export class SessionRegistry {
           claudeArgs: settings.claudeArgs,
           store: namedCfabDir(settings),
           start: this.deps.startTerminal,
+          size: args.view,
           launchCommand:
             args.executable && args.argv ? { file: args.executable, args: [...args.argv] } : undefined
         })
@@ -245,14 +253,13 @@ export class SessionRegistry {
       }
 
       // Keep this the only `onData` subscription on the pty; new consumers go inside it.
-      onPtyDataBuffer(pty, (chunk) => {
+      const read = (chunk: Buffer): void => {
         stateDetector.recordChunk(chunk)
         record.lastOutputAt = Date.now()
         ring.append(chunk)
         sinkManager.broadcastData(chunk)
-      })
-
-      pty.onExit(({ exitCode }) => {
+      }
+      const ended = (exitCode: number): void => {
         clearTimeout(record.launchTimer)
         if (info.launchStartup) {
           info.launchStartup = reduceLaunchStartup(info.launchStartup, {
@@ -263,7 +270,12 @@ export class SessionRegistry {
           this.deps.onLaunchState?.(id, info.launchStartup)
         }
         stateDetector.markExited(exitCode)
-      })
+      }
+      const before = args.running?.take()
+      onPtyDataBuffer(pty, read)
+      pty.onExit(({ exitCode }) => ended(exitCode))
+      if (before) read(before.shown)
+      if (before && before.exitCode !== null) ended(before.exitCode)
     } catch (error) {
       info.launchWarnings = [
         `The process was created, but session bookkeeping was incomplete: ${error instanceof Error ? error.message : String(error)}`

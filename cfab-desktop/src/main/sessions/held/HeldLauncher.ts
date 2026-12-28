@@ -1,0 +1,156 @@
+// Starts agents through the session helper: a hidden terminal for the launcher, and what becomes of it.
+
+import { basename } from 'node:path'
+import type { IPty } from 'node-pty'
+import type { AgentClient, AgentLaunchAttachment } from '../../../shared/agentLaunch'
+import type { TerminalFacts } from '../../../shared/ipc'
+import type { Clock } from './clock'
+import { HiddenTerminal, type RunningTerminal } from './HiddenTerminal'
+import { START_LOOK_EVERY_MS, START_WAIT_MS, START_WINDOW_COUNTS_MS, START_WINDOW_STAYS_MS } from './limits'
+import type { Account } from './places'
+import type { Processes } from './processes'
+import { isLive, type SessionRecordFile } from './record'
+import { canHold, heldStartLine, type CanHold, type HeldRuntime } from './runtime'
+
+export interface TerminalSize {
+  cols: number
+  rows: number
+}
+
+export interface HeldLauncherDeps {
+  platform: string
+  account: Account
+  processes: Processes
+  clock: Clock
+  records: () => SessionRecordFile[]
+  facts: () => TerminalFacts | null
+  /** The data folder named in Settings, or null for the usual one. */
+  store: () => Promise<string | null>
+  open: (command: { file: string; args: string[] }, cwd: string, size: TerminalSize | undefined, store: string | null) => IPty
+  /** A start's own window no longer counts. */
+  onChanged: () => void
+}
+
+export interface HeldStart {
+  job: string
+  client: AgentClient
+  argv: string[]
+  cwd: string
+  work?: AgentLaunchAttachment
+  size?: TerminalSize
+  beforeSpawn?: () => Promise<void>
+}
+
+export type HeldStarted =
+  | { by: 'helper'; id: string }
+  /** The app has to hold it, in the terminal that is there already. */
+  | { by: 'app'; terminal: RunningTerminal; reason: string }
+
+type Outcome = HeldStarted | { by: 'nobody'; code: number; words: string }
+
+/** The launcher's answer when it does not find the work it was given. */
+const UNKNOWN_WORK = 2
+const NOT_HELD = /this session is not held \((.+)\); starting/
+
+export class HeldLauncher {
+  private readonly deps: HeldLauncherDeps
+  /** The windows that starts of this app still have in their sessions. */
+  private readonly windows = new Map<string, HiddenTerminal>()
+
+  constructor(deps: HeldLauncherDeps) {
+    this.deps = deps
+  }
+
+  canHold(client: AgentClient): CanHold {
+    return canHold(this.deps.platform, client, this.deps.account)
+  }
+
+  async start(runtime: HeldRuntime, start: HeldStart): Promise<HeldStarted> {
+    let outcome = await this.once(runtime, start)
+    if (outcome.by === 'nobody' && outcome.code === UNKNOWN_WORK && start.work) {
+      outcome = await this.once(runtime, { ...start, work: undefined })
+    }
+    if (outcome.by !== 'nobody') return outcome
+    throw new Error(outcome.words
+      ? `The agent did not start: ${outcome.words}`
+      : `The agent did not start. Its launcher ended with code ${outcome.code} and said nothing.`)
+  }
+
+  /** Whether the start's own window is still counted in the session's record. */
+  hasWindow(id: string): boolean {
+    return this.windows.has(id)
+  }
+
+  /** A view of the session is there, so its first window is not needed any more. */
+  viewOpened(id: string): void {
+    const terminal = this.windows.get(id)
+    if (!terminal || terminal.exitCode !== null) return
+    terminal.close()
+  }
+
+  private async once(runtime: HeldRuntime, start: HeldStart): Promise<Outcome> {
+    const [file, ...args] = heldStartLine(runtime, start)
+    const store = await this.deps.store()
+    await start.beforeSpawn?.()
+    const pty = this.deps.open({ file, args }, start.cwd, start.size, store)
+    const terminal = new HiddenTerminal(pty, this.deps.facts)
+    const until = this.deps.clock.now() + START_WAIT_MS
+    return new Promise((resolve) => {
+      let stop = (): void => {}
+      const look = (): void => {
+        stop()
+        const outcome = this.outcomeOf(terminal, runtime, start.client, until)
+        if (outcome) {
+          terminal.onEnd = () => {}
+          if (outcome.by === 'helper') this.keepWindow(outcome.id, terminal)
+          resolve(outcome)
+        } else stop = this.deps.clock.after(START_LOOK_EVERY_MS, look)
+      }
+      terminal.onEnd = look
+      look()
+    })
+  }
+
+  private outcomeOf(terminal: HiddenTerminal, runtime: HeldRuntime, client: AgentClient, until: number): Outcome | null {
+    const id = this.sessionOf(terminal.pty.pid)
+    if (id) return { by: 'helper', id }
+    if (terminal.exitCode !== null) return { by: 'nobody', code: terminal.exitCode, words: terminal.lines().at(-1) ?? '' }
+    if (this.isAgent(terminal.pty.pid, runtime, client)) {
+      const reason = terminal.lines().flatMap((line) => NOT_HELD.exec(line)?.[1] ?? []).at(-1)
+      return { by: 'app', terminal, reason: reason ?? 'the session helper started the agent directly' }
+    }
+    return this.deps.clock.now() < until ? null : { by: 'app', terminal, reason: 'the session helper wrote no record of it' }
+  }
+
+  /** A helper is its launcher's child as long as the launcher lives. */
+  private sessionOf(launcher: number): string | undefined {
+    return this.deps.records().find((record) => {
+      const pid = record.helper?.pid
+      return record.connection === 'held' && typeof pid === 'number' && isLive(record, this.deps.processes) &&
+        this.deps.processes.facts(pid)?.parent === launcher
+    })?.id
+  }
+
+  /** Before the launcher runs, the new process is for a moment a copy of this app, so the agent's name has to be there. */
+  private isAgent(pid: number, runtime: HeldRuntime, client: AgentClient): boolean {
+    const argv = this.deps.processes.argv(pid)
+    return !argv.includes(runtime.entry) && argv.slice(0, 3).some((part) => basename(part) === client)
+  }
+
+  private keepWindow(id: string, terminal: HiddenTerminal): void {
+    terminal.forget()
+    this.windows.set(id, terminal)
+    const stop = this.deps.clock.after(START_WINDOW_STAYS_MS, () => terminal.close())
+    // The record says a moment later that the window has gone.
+    const uncount = (): void => {
+      stop()
+      this.deps.clock.after(START_WINDOW_COUNTS_MS, () => {
+        if (this.windows.get(id) !== terminal) return
+        this.windows.delete(id)
+        this.deps.onChanged()
+      })
+    }
+    if (terminal.exitCode === null) terminal.onEnd = uncount
+    else uncount()
+  }
+}

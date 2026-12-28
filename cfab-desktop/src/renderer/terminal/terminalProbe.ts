@@ -7,6 +7,12 @@ import { terminalOptionsFor } from './terminalAppearance'
 
 let known: TerminalFacts | null = null
 let isStarted = false
+let cell: { width: number; height: number } | null = null
+
+/** The size of one character, once a terminal was measured. */
+export function terminalCell(): { width: number; height: number } | null {
+  return cell
+}
 
 function ask(): void {
   const place = document.createElement('div')
@@ -18,6 +24,8 @@ function ask(): void {
   const terminal = new Terminal(terminalOptionsFor(getEffectiveAppearance()))
   const collector = new FactCollector()
   terminal.open(place)
+  const screen = place.querySelector('.xterm-screen')?.getBoundingClientRect()
+  if (screen?.width && screen.height) cell = { width: screen.width / terminal.cols, height: screen.height / terminal.rows }
   terminal.onData((reply) => {
     collector.hear(reply)
     if (!collector.complete) return

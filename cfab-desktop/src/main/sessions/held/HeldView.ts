@@ -33,6 +33,8 @@ export interface HeldViewDeps {
   tell: (told: Omit<SessionViewPayload, 'id'>) => void
   /** The view has joined or left. */
   onJoined: () => void
+  /** The helper has welcomed it. */
+  onOpened: () => void
 }
 
 export interface ViewSize {
@@ -163,6 +165,7 @@ export class HeldView {
     this.tell({ what: 'opening', ...sizeOf(told) })
     // A helper takes a new window for one the user looks at.
     if (this.drives) this.sayFocus()
+    this.deps.onOpened()
   }
 
   private sayFocus(): void {

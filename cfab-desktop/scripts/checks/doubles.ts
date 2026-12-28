@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path'
 import { BotDirectory, type AppSessions, type BotDirectoryDeps } from '../../src/main/sessions/BotDirectory'
 import type { Clock } from '../../src/main/sessions/held/clock'
 import type { StartWatch } from '../../src/main/sessions/held/folderWatch'
+import type { HeldLauncher } from '../../src/main/sessions/held/HeldLauncher'
 import { Processes } from '../../src/main/sessions/held/processes'
 import { RecordStore, type RecordStoreDeps } from '../../src/main/sessions/held/RecordStore'
 import { HeldSessions, type HeldSessionsDeps } from '../../src/main/sessions/held/HeldSessions'
@@ -15,6 +16,14 @@ import { MadeUpHelper } from './madeUpHelper'
 /** Lets everything that waits for a promise go on. */
 export async function settled(): Promise<void> {
   for (let turn = 0; turn < 8; turn += 1) await new Promise((resolve) => setImmediate(resolve))
+}
+
+/** Also lets the file system answer. */
+export async function wait(): Promise<void> {
+  for (let turn = 0; turn < 10; turn += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1))
+    await settled()
+  }
 }
 
 /** A clock that stands still until it is moved. */
@@ -104,7 +113,8 @@ export class CountedProcesses extends Processes {
   }
 }
 
-export interface LabOptions extends Partial<BotDirectoryDeps> {
+export interface LabOptions extends Omit<Partial<BotDirectoryDeps>, 'launcher'> {
+  launcher?: (lab: Lab) => HeldLauncher
   sessions?: SessionInfo[]
   files?: RecordStoreDeps['files']
   uid?: number
@@ -126,6 +136,7 @@ export class Lab {
   readonly directory: BotDirectory
   readonly held: HeldSessions
   readonly gate: ViewGate
+  readonly launcher: HeldLauncher | undefined
   readonly helpers = new Map<string, MadeUpHelper>()
   readonly sentAt: number[] = []
   /** How often the app was asked to show its bots. */
@@ -162,10 +173,12 @@ export class Lab {
       isPrivate: () => true,
       showBots: () => { this.shows += 1 },
       onJoined: () => this.directory.changed(),
+      onOpened: (id) => this.launcher?.viewOpened(id),
       ...options.held
     })
     const app = options.app ?? appSessions(options.sessions)
     this.gate = new ViewGate(app, this.held, this.clock)
+    this.launcher = options.launcher?.(this)
     this.directory = new BotDirectory({
       records: this.store,
       app,
@@ -177,6 +190,7 @@ export class Lab {
       epicTitle: async (epic) => (epic === 'store-ops' ? 'Store Ops' : undefined),
       settle: async () => { this.settles += 1 },
       ...options,
+      launcher: this.launcher,
       namesFolder: this.names,
       onChanged: () => {
         this.sentAt.push(this.clock.now())

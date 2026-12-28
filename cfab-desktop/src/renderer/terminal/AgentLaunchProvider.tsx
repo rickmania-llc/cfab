@@ -9,6 +9,7 @@ import {
   switchAgentClient,
   type AgentLaunchFormState
 } from './agentLaunchForm'
+import { likelyViewSize } from './likelySize'
 import { AgentLaunchDialog } from './AgentLaunchDialog'
 import { AgentLaunchContext, type AgentLaunchOpenResult } from './AgentLaunchContext'
 
@@ -166,7 +167,8 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
       client: form.client,
       choices: form.choices,
       capabilityRef: form.capability?.capabilityRef,
-      saveDefaults: form.saveDefaults
+      saveDefaults: form.saveDefaults,
+      view: likelyViewSize()
     }).then((result) => {
       if (result.kind === 'created') finish({ kind: 'created', session: result.session })
       else updateForm((value) => ({

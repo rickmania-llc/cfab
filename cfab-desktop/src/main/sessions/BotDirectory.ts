@@ -20,11 +20,14 @@ import { byPlace } from '../../shared/bots/crew'
 import { describeCorrelation, matchesAttachment } from './attachmentMatch'
 import type { Clock } from './held/clock'
 import { FolderWatch, type StartWatch } from './held/folderWatch'
+import type { HeldLauncher } from './held/HeldLauncher'
+import type { RunningTerminal } from './held/HiddenTerminal'
 import { CHANGED_EVERY_MS } from './held/limits'
 import { homeOf, type Account } from './held/places'
 import { botOfRecord, isNotEnded, statusFactsOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
 import type { RecordStore, StoredRecord } from './held/RecordStore'
 import { SettlingRunner } from './held/settling'
+import { LaunchNotes } from './launchNotes'
 import type { AppViews, ViewGate } from './viewGate'
 
 /** What the directory needs of `SessionRegistry`. */
@@ -47,6 +50,10 @@ export interface CreateAgentSessionArgs {
   argv: string[]
   launchMetadata: AgentLaunchMetadata
   beforeSpawn?: () => Promise<void>
+  /** The likely size of the view that will show it. */
+  view?: { cols: number; rows: number }
+  running?: RunningTerminal
+  notHeld?: string
 }
 
 export interface BotDirectoryDeps {
@@ -63,6 +70,8 @@ export interface BotDirectoryDeps {
   views: ViewGate
   /** How many windows of a held session are this app's own. */
   ownWindows?: (id: string) => number
+  /** Left out where every agent is held by the app. */
+  launcher?: Pick<HeldLauncher, 'canHold' | 'start' | 'hasWindow'>
   known?: (id: string) => Omit<KnownOfBot, 'worked'>
   /** Something that a screen shows is different. */
   onChanged: () => void
@@ -115,6 +124,7 @@ export class BotDirectory {
   private readonly worked = new Map<string, { startedAt: number; since: number }>()
   private readonly activity = new Map<string, { at: number; line: string }>()
   private readonly elsewhere = new Map<string, { written: string; windows: number }>()
+  private readonly notes: LaunchNotes
   private lastStore = ''
   private lastSent = ''
   private lastSentAt = -Infinity
@@ -123,6 +133,7 @@ export class BotDirectory {
 
   constructor(deps: BotDirectoryDeps) {
     this.deps = deps
+    this.notes = new LaunchNotes(deps.clock, () => this.changed())
     this.settling = new SettlingRunner(() => this.settle(), deps.clock)
     this.names = new FolderWatch(deps.namesFolder, deps.watch, {
       onName: () => this.settling.ask(),
@@ -162,6 +173,7 @@ export class BotDirectory {
   /** Something that a bot is made of has changed. */
   changed(): void {
     this.noteWork()
+    for (const { record } of this.deps.records.all()) this.notes.see(record)
     this.checkAfter(Math.max(CHANGED_EVERY_MS / 2, this.lastSentAt + CHANGED_EVERY_MS - this.deps.clock.now()))
   }
 
@@ -201,11 +213,29 @@ export class BotDirectory {
   }
 
   async createAgentSession(args: CreateAgentSessionArgs): Promise<SessionInfo> {
-    return this.shownOfApp(await this.deps.app.createAgentSession(args))
+    const { launcher } = this.deps
+    const { client } = args.launchMetadata
+    if (!launcher || args.agentType === 'agent') return this.shownOfApp(await this.deps.app.createAgentSession(args))
+    const { runtime, reason } = launcher.canHold(client)
+    if (!runtime) return this.shownOfApp(await this.deps.app.createAgentSession({ ...args, notHeld: reason }))
+    const { agentType: job, argv, cwd, attachment: work, view: size, beforeSpawn } = args
+    const started = await launcher.start(runtime, { job, client, argv, cwd, work, size, beforeSpawn })
+    if (started.by === 'app') {
+      const { terminal: running, reason: notHeld } = started
+      return this.shownOfApp(await this.deps.app.createAgentSession({ ...args, running, notHeld }))
+    }
+    this.notes.started(started.id, args.launchMetadata)
+    this.changed()
+    const { shown, ended } = await this.all()
+    const bot = [...shown, ...ended].find(({ id }) => id === started.id)
+    if (!bot) throw new Error('The agent stopped as soon as it had started.')
+    return bot
   }
 
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void {
-    this.deps.app.setLaunchDefaultsSave(id, defaultsSave)
+    if (!this.notes.has(id)) return this.deps.app.setLaunchDefaultsSave(id, defaultsSave)
+    this.notes.saved(id, defaultsSave)
+    this.changed()
   }
 
   write(id: string, webContents: WebContents, data: string): void {
@@ -314,7 +344,8 @@ export class BotDirectory {
         ...status,
         openElsewhere: this.openElsewhere(record, bot),
         sameConversation: shared.get(record.id) ?? [],
-        lastActivity: this.activityOf(record)
+        lastActivity: this.activityOf(record),
+        ...this.notes.of(record.id)
       }
       ;(status.look === 'ended' ? ended : shown).push(info)
     }
@@ -344,10 +375,11 @@ export class BotDirectory {
     if (bot.hold === 'none') return bot.ended ? 0 : 1
     const open = record.windows?.open
     // The record follows a view that joins or leaves a moment later, so the two are compared when it is written.
-    const written = `${String(record.revision)} ${String(open)}`
+    const isStarting = this.deps.launcher?.hasWindow(record.id) ?? false
+    const written = `${String(record.revision)} ${String(open)} ${isStarting}`
     const seen = this.elsewhere.get(record.id)
     if (seen?.written === written) return seen.windows
-    const windows = Math.max(0, (typeof open === 'number' ? open : 0) - (this.deps.ownWindows?.(record.id) ?? 0))
+    const windows = Math.max(0, (typeof open === 'number' ? open : 0) - (this.deps.ownWindows?.(record.id) ?? 0) - (isStarting ? 1 : 0))
     this.elsewhere.set(record.id, { written, windows })
     return windows
   }
