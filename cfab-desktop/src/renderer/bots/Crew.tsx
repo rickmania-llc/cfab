@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SessionInfo } from '../../shared/ipc'
 import { crewText } from '../../shared/bots/botText'
 import { crewGroups, endedLine, isBot, type CrewGroup } from '../../shared/bots/crew'
@@ -8,6 +8,7 @@ import { BotFace } from './BotFace'
 import { NeedsYouCard, WorkingCard } from './CrewCards'
 import { NotConnectedRow, RestingRow } from './CrewRows'
 import { useSessions, useBotsStore } from './botsStore'
+import { useCrewStore } from './crewStore'
 import { useBotMemory, useEndedBots, usePageNotes } from './crewData'
 import type { BotMenu } from './useBotMenu'
 
@@ -23,10 +24,22 @@ export function Crew({ query, menu, onShowEnded }: CrewProps) {
   const found = searchBots(bots, query)
   const notes = usePageNotes()
   const openSettings = useWorkbenchStore((state) => state.openSettings)
+  const page = useRef<HTMLDivElement>(null)
+  const { wanted, want } = useCrewStore()
+
+  // Runs after each drawing, because the bot may not be in the list yet when it is asked for.
+  useEffect(() => {
+    const place = wanted && page.current?.querySelector<HTMLElement>(`[data-bot="${CSS.escape(wanted)}"]`)
+    if (!place) return
+    place.scrollIntoView({ block: 'center' })
+    place.focus({ preventScroll: true })
+    want(null)
+  })
+
   if (isLoading) return null
   const text = crewText(bots, found, query)
   return (
-    <div className="cfab-crew">
+    <div ref={page} className="cfab-crew">
       {notes.top && (
         <p className="cfab-crew__note">
           {notes.top} <button type="button" className="cfab-crew-link" onClick={() => openSettings('sessions')}>Sessions</button>

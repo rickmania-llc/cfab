@@ -1,9 +1,9 @@
 // The one page of the section Bots. Which of its views is shown is kept in the page's own parameters.
-import { useState } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import type { BotsView } from '../../shared/ipc'
 import { SearchField } from '../components/shared'
 import { Crew } from './Crew'
+import { useCrewStore } from './crewStore'
 import { EndedBots } from './EndedBots'
 import { SendBotMenu } from './SendBotMenu'
 import { useBotMenu } from './useBotMenu'
@@ -14,7 +14,7 @@ export interface BotsPageParams {
 }
 
 export function BotsPage({ params, api }: IDockviewPanelProps<BotsPageParams>) {
-  const [query, setQuery] = useState('')
+  const { query, setQuery } = useCrewStore()
   const menu = useBotMenu()
   const show = (view: BotsView): void => api.updateParameters({ view })
   return (

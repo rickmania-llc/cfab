@@ -406,3 +406,6 @@ export function memoryText(bytes: number): string {
   const mega = bytes / (1024 * 1024)
   return mega < 1000 ? `${Math.round(mega)} MB` : `${(mega / 1024).toFixed(1)} GB`
 }
+
+export const NOT_CONNECTED =
+  "It was started without the session helper, so it can't be opened here. Exit it in its terminal, then reopen it from the ended bots."

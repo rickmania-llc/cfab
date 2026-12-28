@@ -23,7 +23,6 @@ export function AttachedSessionsStrip({ sessions }: AttachedSessionsStripProps) 
             type="button"
             className="cfab-attached-sessions-strip__chip"
             title="Jump to terminal"
-            disabled={session.hold === 'none'}
             onClick={() => openBot(session.id)}
           >
             <Icon size={12} aria-hidden="true" />

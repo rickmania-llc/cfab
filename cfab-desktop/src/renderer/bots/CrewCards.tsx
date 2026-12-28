@@ -17,7 +17,7 @@ export function NeedsYouCard({ bot, menu }: BotCardProps) {
   const { headline, line } = needCard(bot.need)
   const isStopped = bot.need === 'stopped-unexpectedly'
   return (
-    <article className="cfab-crew-card cfab-crew-card--needs-you" aria-label={`${bot.name}: ${headline}`} onContextMenu={(event) => menu.openMenu(event, bot)}>
+    <article data-bot={bot.id} tabIndex={-1} className="cfab-crew-card cfab-crew-card--needs-you" aria-label={`${bot.name}: ${headline}`} onContextMenu={(event) => menu.openMenu(event, bot)}>
       <span className="cfab-crew-card__face" title={tooltipOf(bot)}>
         <BotFace job={bot.job} look={bot.look} need={bot.need} size={68} />
       </span>
@@ -45,7 +45,7 @@ export function NeedsYouCard({ bot, menu }: BotCardProps) {
 
 export function WorkingCard({ bot, menu }: BotCardProps) {
   return (
-    <article className="cfab-crew-card cfab-crew-card--working" aria-label={bot.name} onContextMenu={(event) => menu.openMenu(event, bot)}>
+    <article data-bot={bot.id} tabIndex={-1} className="cfab-crew-card cfab-crew-card--working" aria-label={bot.name} onContextMenu={(event) => menu.openMenu(event, bot)}>
       <header className="cfab-crew-card__top">
         <span className="cfab-crew-card__face" title={tooltipOf(bot)}><BotFace job={bot.job} look={bot.look} size={50} /></span>
         <div className="cfab-crew-card__title">

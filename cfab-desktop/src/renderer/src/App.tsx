@@ -21,7 +21,7 @@ function useNotificationNavigate(): void {
     return window.cfab.events.on('notification:navigate', (payload) => {
       if (payload.sessionRef) openBot(payload.sessionRef)
       else if (payload.entityRef) openEntity(payload.entityRef)
-      else if (payload.bots) openBotsPage(payload.bots)
+      else if (payload.bots) openBotsPage(payload.bots.view, payload.bots.id)
     })
   }, [])
 }

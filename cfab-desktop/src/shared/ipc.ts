@@ -182,7 +182,7 @@ export type BotsView = 'crew' | 'ended'
 
 export interface WindowsApi {
   /** Shows the page Bots in the workbench, which is opened when there is none. */
-  showBots(view?: BotsView): Promise<void>
+  showBots(view?: BotsView, id?: string): Promise<void>
   /** Opens or focuses the Command Center; `sessionRef` (a `SessionInfo.id`) names a session to zoom there. */
   openCommandCenter(sessionRef?: string): Promise<void>
   /**
@@ -233,8 +233,8 @@ export interface NotificationNavigatePayload {
   sessionRef?: string
   /** The entity to open, for a target that is not a session. */
   entityRef?: EntityRef
-  /** A view of the page Bots. */
-  bots?: BotsView
+  /** A view of the page Bots, and a bot to lead to. */
+  bots?: { view: BotsView; id?: string }
 }
 
 export interface NotificationsApi {

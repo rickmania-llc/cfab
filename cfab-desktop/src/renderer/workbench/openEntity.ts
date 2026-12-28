@@ -14,6 +14,7 @@ import {
 import type { ReportType } from '../../shared/types/planning'
 import type { RoadmapDetailTab, RoadmapItemsFilter, RoadmapItemsSort } from '../../shared/types/roadmap'
 import type { BotsView } from '../../shared/ipc'
+import { useCrewStore } from '../bots/crewStore'
 import { botsDocument } from './botsPage'
 import { openDocument } from './openDocument'
 import { useWorkbenchStore } from './workbenchStore'
@@ -342,9 +343,10 @@ export function openSourceCitation(
   })
 }
 
-/** The page Bots, at one of its views. */
-export function openBotsPage(view?: BotsView): void {
+/** The page Bots, at one of its views and at one of its bots. */
+export function openBotsPage(view?: BotsView, bot?: string): void {
   const api = useWorkbenchStore.getState().dockviewApi
+  if (bot) useCrewStore.getState().want(bot)
   if (api) openDocument(api, botsDocument(view))
 }
 

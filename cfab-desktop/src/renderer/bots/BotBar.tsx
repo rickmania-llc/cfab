@@ -2,6 +2,7 @@
 import { AppWindow, ChevronDown, ExternalLink, LayoutGrid, Square, Terminal as TerminalIcon, X } from 'lucide-react'
 import type { SessionInfo } from '../../shared/ipc'
 import { BAR_WORDS, lookBadge, needInBar, openWhereInBar, whereHeld, workText } from '../../shared/bots/botText'
+import { botRule } from '../../shared/bots/botStatus'
 import { isBot } from '../../shared/bots/crew'
 import { StatusBadge } from '../components/shared'
 import { useViewState } from '../terminal/viewStore'
@@ -21,7 +22,7 @@ export interface BotBarProps {
 
 export function BotBar({ id, session, onEnd, onOpenOnWall, onShowBelow, onPopOut, onHide, onClose }: BotBarProps) {
   const { notice } = useViewState(id)
-  const isRunning = session !== undefined && session.look !== 'ended' && session.look !== 'stopped'
+  const rule = session && botRule(session)
   return (
     <div className="cfab-bot-bar">
       {session && (isBot(session)
@@ -40,24 +41,24 @@ export function BotBar({ id, session, onEnd, onOpenOnWall, onShowBelow, onPopOut
       {notice && <span className="cfab-bot-bar__notice" role="status">{notice}</span>}
       <div className="cfab-bot-bar__actions">
         {onOpenOnWall && (
-          <button type="button" className="cfab-bot-bar__icon" title="Open on the Wall" aria-label="Open on the Wall" disabled={!isRunning} onClick={onOpenOnWall}>
+          <button type="button" className="cfab-bot-bar__icon" title="Open on the Wall" aria-label="Open on the Wall" disabled={!rule?.isOpenable} onClick={onOpenOnWall}>
             <LayoutGrid size={14} />
           </button>
         )}
         {onShowBelow && (
-          <button type="button" className="cfab-bot-bar__button" disabled={!isRunning} onClick={onShowBelow}>
+          <button type="button" className="cfab-bot-bar__button" disabled={!rule?.isOpenable} onClick={onShowBelow}>
             <AppWindow size={12} /> Show below
           </button>
         )}
         {onPopOut && (
-          <button type="button" className="cfab-bot-bar__icon" title="Pop out" aria-label="Pop out" disabled={!isRunning} onClick={onPopOut}>
+          <button type="button" className="cfab-bot-bar__icon" title="Pop out" aria-label="Pop out" disabled={!rule?.isOpenable} onClick={onPopOut}>
             <ExternalLink size={14} />
           </button>
         )}
         <button
           type="button"
           className="cfab-bot-bar__button cfab-bot-bar__button--framed"
-          disabled={!isRunning || session.hold === 'none'}
+          disabled={!rule?.isEndable}
           onClick={() => session && onEnd(session)}
         >
           <Square size={11} /> {BAR_WORDS.end}

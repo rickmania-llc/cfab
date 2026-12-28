@@ -1,6 +1,7 @@
 // Groups, orders and counts of bots, the same on every screen.
 
 import type { BotLook, SessionInfo } from '../ipc'
+import { botRule } from './botStatus'
 import { canRest } from './botText'
 
 export interface BotCounts {
@@ -88,21 +89,16 @@ function isOver({ look }: Pick<SessionInfo, 'look'>): boolean {
   return look === 'ended' || look === 'stopped'
 }
 
-/** Whether its terminal can be shown here. */
-export function isOpenable(bot: Pick<SessionInfo, 'look'>): boolean {
-  return !isOver(bot) && bot.look !== 'not-connected'
-}
-
 export type BotAction = 'open' | 'wall' | 'pop-out' | 'reopen' | 'work' | 'rest' | 'end'
 
 const ACTIONS: { key: BotAction; label: string; fits: (bot: SessionInfo) => boolean }[] = [
-  { key: 'open', label: 'Open', fits: isOpenable },
-  { key: 'wall', label: 'Open on the Wall', fits: isOpenable },
-  { key: 'pop-out', label: 'Pop out', fits: isOpenable },
+  { key: 'open', label: 'Open', fits: (bot) => botRule(bot).isOpenable },
+  { key: 'wall', label: 'Open on the Wall', fits: (bot) => botRule(bot).isOpenable },
+  { key: 'pop-out', label: 'Pop out', fits: (bot) => botRule(bot).isOpenable },
   { key: 'reopen', label: 'Reopen', fits: (bot) => isOver(bot) && bot.canReopen },
   { key: 'work', label: 'Go to its work', fits: ({ link }) => link?.here === true },
   { key: 'rest', label: 'Set to resting', fits: ({ need }) => canRest(need) },
-  { key: 'end', label: 'End', fits: isOpenable }
+  { key: 'end', label: 'End', fits: (bot) => botRule(bot).isEndable }
 ]
 
 /** What can be done with a bot, in the order of its menu. */

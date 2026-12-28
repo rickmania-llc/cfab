@@ -1,5 +1,5 @@
 import type { SessionInfo } from '../../shared/ipc'
-import { memoryText, restingLine, runNote, whereText } from '../../shared/bots/botText'
+import { NOT_CONNECTED, memoryText, restingLine, runNote, whereText } from '../../shared/bots/botText'
 import { BotFace } from './BotFace'
 import { BotWork } from './BotWork'
 import type { BotCardProps } from './CrewCards'
@@ -16,7 +16,7 @@ export interface RestingRowProps extends BotCardProps {
 export function RestingRow({ bot, menu, memory, isTicked, onTick }: RestingRowProps) {
   const note = runNote(bot)
   return (
-    <li className="cfab-crew-row" onContextMenu={(event) => menu.openMenu(event, bot)}>
+    <li className="cfab-crew-row" data-bot={bot.id} tabIndex={-1} onContextMenu={(event) => menu.openMenu(event, bot)}>
       <input type="checkbox" checked={isTicked} aria-label={`Select ${bot.name}`} onChange={(event) => onTick(event.target.checked)} />
       <span className="cfab-crew-row__face" title={tooltipOf(bot)}><BotFace job={bot.job} look={bot.look} size={34} /></span>
       <span className="cfab-crew-row__name" title={bot.name}>{bot.name}</span>
@@ -36,10 +36,10 @@ export function RestingRow({ bot, menu, memory, isTicked, onTick }: RestingRowPr
 /** A bot in a terminal that this app cannot reach. */
 export function NotConnectedRow({ bot, menu }: { bot: SessionInfo; menu: BotCardProps['menu'] }) {
   return (
-    <li className="cfab-crew-row cfab-crew-row--not-connected" onContextMenu={(event) => menu.openMenu(event, bot)}>
+    <li className="cfab-crew-row cfab-crew-row--not-connected" data-bot={bot.id} tabIndex={-1} onContextMenu={(event) => menu.openMenu(event, bot)}>
       <span className="cfab-crew-row__face" title={tooltipOf(bot)}><BotFace job={bot.job} look={bot.look} size={34} /></span>
       <span className="cfab-crew-row__name" title={bot.name}>{bot.name}</span>
-      <span className="cfab-crew-row__work"><BotWork bot={bot} /></span>
+      <span className="cfab-crew-row__reason">{NOT_CONNECTED}</span>
     </li>
   )
 }

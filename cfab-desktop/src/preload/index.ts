@@ -135,7 +135,7 @@ const bridge: CfabBridge = {
       ipcRenderer.invoke(IPC_CHANNELS.windowsOpenCommandCenter, sessionRef),
     openTerminalWindow: (sessionId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.windowsOpenTerminalWindow, sessionId),
-    showBots: (view?: BotsView): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.windowsShowBots, view)
+    showBots: (view?: BotsView, id?: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.windowsShowBots, view, id)
   },
   store: {
     getProjects: (): Promise<ProjectListResponse> =>

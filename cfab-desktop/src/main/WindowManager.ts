@@ -102,8 +102,8 @@ export class WindowManager {
     else WindowManager.replayNavigate(workbench, payload)
   }
 
-  async showBots(view: BotsView = 'crew'): Promise<void> {
-    await this.focusWorkbenchAndNavigate({ bots: view })
+  async showBots(view: BotsView = 'crew', id?: string): Promise<void> {
+    await this.focusWorkbenchAndNavigate({ bots: { view, id } })
   }
 
   /** Opens or focuses the pop-out for `sessionId` (already validated). `protocol.ts` ignores the URL query. */

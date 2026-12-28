@@ -424,3 +424,13 @@
 .cfab-ended__action {
   text-align: right;
 }
+
+.cfab-crew-row__reason {
+  flex: 1;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-crew [data-bot]:focus {
+  outline: 2px solid var(--cfab-ring);
+  outline-offset: 2px;
+}

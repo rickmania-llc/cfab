@@ -87,7 +87,6 @@ export const RightRail: FC = () => {
                 (isShowing ? ' cfab-right-rail__button--active' : '') +
                 (session.state === 'exited' ? ' cfab-right-rail__session--exited' : '')
               }
-              disabled={session.hold === 'none'}
               onClick={() => openBot(session.id)}
             >
               <Icon size={18} />

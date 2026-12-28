@@ -23,7 +23,7 @@ export function SessionsGroup({ query, activeRowId, onRowsChange, onClosePalette
     const needle = query.trim().toLowerCase()
 
     const sessionRows: PaletteRow[] = sessions
-      .filter((session) => session.hold !== 'none' && session.state !== 'exited')
+      .filter((session) => session.state !== 'exited')
       .filter((session) => !needle || session.name.toLowerCase().includes(needle))
       .map((session) => ({
         id: `session:${session.id}`,

@@ -86,3 +86,22 @@ export function nextStatusChange(facts: StatusFacts, known: KnownOfBot, now: num
   else if (facts.hold !== 'none' && isGuess(facts) && needOfStop(facts, known)) next = since + QUIET_AFTER_MS
   return next !== null && next > now ? next : null
 }
+
+export interface BotRule {
+  /** Its terminal can be shown here. */
+  isOpenable: boolean
+  isEndable: boolean
+  /** It can be chosen together with others, to end them. */
+  isTickable: boolean
+}
+
+/** What can be done with a bot. Every button and menu asks here. */
+export function botRule({ look }: { look: BotLook }): BotRule {
+  const isReachable = look === 'working' || look === 'waiting' || look === 'resting'
+  return { isOpenable: isReachable, isEndable: isReachable, isTickable: look === 'resting' }
+}
+
+/** Where a click on the face of a bot leads. What the app held itself still has its last picture in the drawer. */
+export function placeOfClick({ look }: { look: BotLook }): 'drawer' | 'crew' {
+  return look === 'not-connected' || look === 'stopped' ? 'crew' : 'drawer'
+}

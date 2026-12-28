@@ -21,7 +21,7 @@ export interface WindowService {
   /** `sessionRef`: the session a notification click should show. */
   openCommandCenter(sessionRef?: string): void | Promise<void>
   openTerminalWindow(sessionId: string, title?: string): void | Promise<void>
-  showBots(view?: BotsView): void | Promise<void>
+  showBots(view?: BotsView, id?: string): void | Promise<void>
 }
 
 export interface RegisterIpcHandlersDeps {
@@ -74,7 +74,7 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
     return windowService.openTerminalWindow(sessionId, info.name)
   })
 
-  ipcMain.handle(IPC_CHANNELS.windowsShowBots, (_event, view?: BotsView) => windowService.showBots(view))
+  ipcMain.handle(IPC_CHANNELS.windowsShowBots, (_event, view?: BotsView, id?: string) => windowService.showBots(view, id))
 
   registerStoreIpcHandlers({ storeReader })
   registerWatchIpcHandlers({ watcherService })

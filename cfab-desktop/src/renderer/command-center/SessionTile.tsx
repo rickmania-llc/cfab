@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, Square } from 'lucide-react'
 import type { SessionInfo } from '../../shared/ipc'
+import { NOT_CONNECTED } from '../../shared/bots/botText'
+import { BotFace } from '../bots/BotFace'
 import { StatusBadge, EntityChip } from '../components/shared'
 import { attachmentToEntityRef } from '../terminal/attachmentToEntityRef'
 import { formatDuration } from '../terminal/uptime'
@@ -135,7 +137,12 @@ function LiveTile({
           className="cfab-cc-tile__terminal-natural"
           style={{ transform: `scale(${scale})` }}
         />
-        {isUnreachable && <p className="cfab-cc-tile__elsewhere">It runs in a terminal outside this app.</p>}
+        {isUnreachable && (
+          <div className="cfab-cc-tile__elsewhere">
+            <BotFace job={session.job} look={session.look} need={session.need} size={68} />
+            <p>{NOT_CONNECTED}</p>
+          </div>
+        )}
       </div>
 
       <div className="cfab-cc-tile__meta">
