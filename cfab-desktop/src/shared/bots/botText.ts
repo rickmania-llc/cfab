@@ -336,10 +336,14 @@ const REASONS: Partial<Record<BotNeed, string>> = {
   quiet: 'it may have stopped'
 }
 
+function lookAndReason(look: BotLook, need: BotNeed | null): string {
+  const reason = need && REASONS[need]
+  return `${lookWords(look)}${reason ? `: ${reason}` : ''}`
+}
+
 /** What a screen reader says for a face. */
 export function faceLabel(job: BotJob | null, look: BotLook, need: BotNeed | null = null): string {
-  const reason = need && REASONS[need]
-  return `${job ? JOB_BOTS[job] : 'Bot without a job yet'}, ${lookWords(look)}${reason ? `: ${reason}` : ''}`
+  return `${job ? JOB_BOTS[job] : 'Bot without a job yet'}, ${lookAndReason(look, need)}`
 }
 
 /** A dashed frame says it in the right bar. */
@@ -350,7 +354,8 @@ export function windowWords({ inOtherWindow }: Pick<SessionInfo, 'inOtherWindow'
 /** What a screen reader says for a button that opens a bot or a shell. */
 export function stripLabel(session: Pick<SessionInfo, 'name' | 'agentType' | 'job' | 'look' | 'need' | 'inOtherWindow'>): string {
   const { name, agentType, job, look, need } = session
-  return `${name}${agentType === 'shell' ? '' : `, ${faceLabel(job, look, need)}`}${windowWords(session)}`
+  const ofShell = need ? `, ${lookAndReason(look, need)}` : ''
+  return `${name}${agentType === 'shell' ? ofShell : `, ${faceLabel(job, look, need)}`}${windowWords(session)}`
 }
 
 /** The words of `cfab sessions`, so that the two can be compared. */

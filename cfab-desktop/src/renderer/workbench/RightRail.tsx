@@ -4,7 +4,7 @@ import { Activity } from 'lucide-react'
 import { stripLabel, windowWords } from '../../shared/bots/botText'
 import { isBot, stripMark } from '../../shared/bots/crew'
 import type { SessionInfo } from '../../shared/ipc'
-import { BotFace } from '../bots/BotFace'
+import { BotFace, ShellFace } from '../bots/BotFace'
 import { clickFace, WORKBENCH } from '../bots/openBot'
 import { useOpenBotStore } from '../bots/openBotStore'
 import { SendBotMenu } from '../bots/SendBotMenu'
@@ -12,7 +12,6 @@ import { tooltipOf } from '../bots/tooltip'
 import { useBotMenu } from '../bots/useBotMenu'
 import { useStrip } from '../bots/useStrip'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
-import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
 import { useWorkbenchStore } from './workbenchStore'
 import './chrome.css'
 
@@ -24,7 +23,6 @@ export const RightRail: FC = () => {
   const menu = useBotMenu(WORKBENCH)
   const { groups, handlers } = useStrip(bar, menu.isMenuOpen)
   const send = useOpenTerminal()
-  const ShellIcon = AGENT_TYPE_ICONS.shell
 
   function face(session: SessionInfo) {
     const mark = stripMark(session, openId)
@@ -32,7 +30,7 @@ export const RightRail: FC = () => {
       <button
         key={session.id}
         type="button"
-        title={(isBot(session) ? tooltipOf(session) : session.name) + windowWords(session)}
+        title={(isBot(session) || session.need ? tooltipOf(session) : session.name) + windowWords(session)}
         aria-label={stripLabel(session)}
         aria-pressed={mark === 'here'}
         className={
@@ -46,7 +44,7 @@ export const RightRail: FC = () => {
       >
         {isBot(session)
           ? <BotFace job={session.job} look={session.look} need={session.need} size={30} isHidden />
-          : <ShellIcon size={18} aria-hidden="true" />}
+          : <ShellFace look={session.look} size={30} />}
       </button>
     )
   }
