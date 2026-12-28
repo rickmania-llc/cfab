@@ -191,9 +191,20 @@ export function typingChecks(): Definition[] {
       for (const key of ['\x1b', '\x1b[A']) assert.deepEqual(await judged(await open(), key, 100, '\x07'), IDLE, JSON.stringify(key))
     })],
     ['[R3-T15] reports of the terminal do not count as typing', timed(async (open) => {
-      for (const report of ['\x1b[I', '\x1b[<35;5;5M', '\x1b[?62;22;52c']) {
+      for (const report of ['\x1b[I', '\x1b[<35;5;5M', '\x1b[?62;22;52c', '\x1b[10;1R', '\x1b[0n']) {
         assert.deepEqual(await judged(await open(), report, 100, '\x07\r\ndone'), waitsFor('done'), JSON.stringify(report))
       }
+    })],
+    ['a question of a command that asks for the place of the cursor waits', timed(async (open) => {
+      const shell = await open()
+      shell.type('gh auth login\r')
+      shell.say('\r\n\x1b[6n')
+      shell.type('\x1b[9;1R')
+      shell.say('? Continue? (Y/n)\x1b[6n')
+      shell.type('\x1b[9;19R')
+      await pass(50)
+      shell.say('\x1b[?25h')
+      assert.deepEqual(await shell.settles(), waitsFor('? Continue? (Y/n)'))
     })],
     ['[R3-T16] typing changes nothing for an agent', timed(async (open) => {
       assert.deepEqual(await judged(await open('planner'), 'y', 100, '\r\nApprove? (y/n)'), waitsFor('Approve? (y/n)'))

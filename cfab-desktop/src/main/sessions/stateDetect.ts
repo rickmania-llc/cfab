@@ -20,6 +20,8 @@ const KEPT_OF_BEGUN = 64
 /** Enter, Ctrl+C, Ctrl+D or Ctrl+Z, also as the end of a paste: the shell has it now, and what follows is its answer. */
 // eslint-disable-next-line no-control-regex
 const SENT = /[\r\n\x03\x04\x1a](?:\x1b\[201~)?$/
+/** What the terminal says when a program asks whether it works. */
+const STATUS_ANSWER = '\x1b[0n'
 
 export interface SessionStateDetectorOptions {
   isShell?: boolean
@@ -80,7 +82,13 @@ class ShellTyping {
   private readonly input = new TypedInput()
   private unfinishedAt: number | null = null
 
+  /** Nothing here sees the questions of the shell's programs, so an answer about the cursor is always one. */
+  constructor() {
+    this.input.expected.add('cursor')
+  }
+
   add(data: string, now: number): void {
+    if (data === STATUS_ANSWER) return
     const found = this.input.feed(Buffer.from(data), now)
     // A lone Escape is held back in case more follows; the component gives sequences whole, so it is a key already.
     found.push(...this.input.tick(this.input.deadline() ?? 0))
