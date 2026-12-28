@@ -1,5 +1,6 @@
 // The bot that this window shows at full size. Each window has its own.
 import { create } from 'zustand'
+import { usePaletteStore } from '../ambient/paletteStore'
 import { openViewAfter, type OpenView, type OpenViewEvent } from '../../shared/bots/openView'
 
 export const useOpenBotStore = create<OpenView>(() => ({ id: null }))
@@ -11,7 +12,8 @@ export function tellOpenBot(event: OpenViewEvent): void {
   const before = useOpenBotStore.getState()
   const after = openViewAfter(before, event)
   if (after.id === before.id) return
-  if (before.id === null) hadFocus = document.activeElement
+  const palette = usePaletteStore.getState()
+  if (before.id === null) hadFocus = palette.isOpen ? palette.hadFocus : document.activeElement
   if (event.what === 'page') hadFocus = null
   useOpenBotStore.setState(after)
 }

@@ -41,6 +41,8 @@ const MAX_RECENTS = 10
 
 interface PaletteState {
   isOpen: boolean
+  /** What had the focus when it opened, and gets it back. Null once a page was opened from it. */
+  hadFocus: Element | null
   query: string
   activeRowId: string | null
   recentItems: readonly RecentItem[]
@@ -73,12 +75,13 @@ function makeRecentId(): string {
 
 export const usePaletteStore = create<PaletteState>((set, get) => ({
   isOpen: false,
+  hadFocus: null,
   query: '',
   activeRowId: null,
   recentItems: [],
   pickerStack: [],
 
-  open: () => set({ isOpen: true }),
+  open: () => set({ isOpen: true, hadFocus: document.activeElement }),
   close: () =>
     set({
       isOpen: false,

@@ -78,6 +78,7 @@ function closePalette(): void {
 function handleOpenEntity(ref: EntityRef, label: string): void {
   openEntity(ref)
   usePaletteStore.getState().addRecentEntity(ref, label)
+  usePaletteStore.setState({ hadFocus: null })
   closePalette()
 }
 
@@ -126,14 +127,14 @@ export function CommandPalette() {
     return () => window.removeEventListener('keydown', handleKeydown)
   }, [])
 
-  // The focus goes back to where it was, or what is typed next is lost. A page that was opened has its own.
+  // The focus goes back to where it was, or what is typed next is lost.
   useEffect(() => {
     if (!isOpen) return
-    const origin = document.activeElement
     inputRef.current?.focus()
     return () => {
+      const { hadFocus } = usePaletteStore.getState()
       const isFree = document.activeElement === null || document.activeElement === document.body
-      if (isFree && origin instanceof HTMLElement) origin.focus({ preventScroll: true })
+      if (isFree && hadFocus instanceof HTMLElement) hadFocus.focus({ preventScroll: true })
     }
   }, [isOpen])
 
