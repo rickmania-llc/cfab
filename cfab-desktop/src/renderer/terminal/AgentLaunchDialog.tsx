@@ -209,7 +209,7 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
                 <p role="status">No initial task was recorded; only the known workflow will be launched.</p>
               )}
               {form.loadingCapabilities && <p role="status">Checking model availability…</p>}
-              {!form.loadingCapabilities && form.capability && (
+              {!form.loadingCapabilities && form.capability && !form.capability.lastKnown && (
                 <p role="status">Models checked {formatCapabilityAge(form.capability.ageMs)}.</p>
               )}
               {form.capability?.lastKnown && <p role="status" title={words?.why}>{words?.line}</p>}
