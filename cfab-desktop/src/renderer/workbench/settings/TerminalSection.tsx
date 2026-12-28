@@ -19,6 +19,7 @@ export function TerminalSection({ form, errors, update }: SettingsSectionContext
           aria-describedby={errors.scrollbackRingSize ? settingsErrorId('scrollbackRingSize') : undefined}
           onChange={(event) => update('scrollbackRingSize', event.target.value)}
         />
+        <span className="cfab-settings-dialog__help">Only for shells and agents this app holds itself.</span>
         <FieldError id={settingsErrorId('scrollbackRingSize')} message={errors.scrollbackRingSize} />
       </label>
 

@@ -208,6 +208,35 @@ export interface SystemApi {
   runSetup(options?: RunSetupOptions): Promise<RunSetupResult>
 }
 
+export type StartupLineState = 'present' | 'missing' | 'changed' | 'damaged' | 'no_line_for_shell'
+
+/** What `cfab sessions config --json` says of the account the app works for. */
+export interface SessionSetup {
+  helper: 'on' | 'off'
+  isSetUp: boolean
+  /** Why it is not set up. */
+  reason: string | null
+  /** `file` is as a person writes it: `~/.bashrc`. Both are null for a shell without a line. */
+  startupLine: { state: StartupLineState; file: string | null; lines: string[] | null }
+  leaveKey: string
+  leaveKeys: string[]
+}
+
+/** The state as it was read after the call, and why the call or the reading failed. */
+export interface SessionSetupAnswer {
+  setup: SessionSetup | null
+  error: string | null
+}
+
+/** The switch of the Settings section Sessions. Every change goes through the CLI, and none of these rejects. */
+export interface SessionSetupApi {
+  get(): Promise<SessionSetupAnswer>
+  /** Also puts the start-up line in or right, without a question of its own. */
+  turnOn(): Promise<SessionSetupAnswer>
+  turnOff(): Promise<SessionSetupAnswer>
+  setLeaveKey(key: string): Promise<SessionSetupAnswer>
+}
+
 export interface AppApi {
   /** Ends what the app holds, then quits. The process may exit before the caller sees this resolve. */
   confirmQuit(): Promise<void>
@@ -879,6 +908,7 @@ export interface CfabBridge {
   git: GitApi
   notifications: NotificationsApi
   app: AppApi
+  sessionSetup: SessionSetupApi
   system: SystemApi
 }
 
@@ -991,6 +1021,10 @@ export const IPC_CHANNELS = {
   notificationsMarkSeen: 'notifications.markSeen',
   appConfirmQuit: 'app.confirmQuit',
   appCancelQuit: 'app.cancelQuit',
+  sessionSetupGet: 'sessionSetup.get',
+  sessionSetupTurnOn: 'sessionSetup.turnOn',
+  sessionSetupTurnOff: 'sessionSetup.turnOff',
+  sessionSetupSetLeaveKey: 'sessionSetup.setLeaveKey',
   systemGetInfo: 'system.getInfo',
   systemRecheck: 'system.recheck',
   systemRunSetup: 'system.runSetup'

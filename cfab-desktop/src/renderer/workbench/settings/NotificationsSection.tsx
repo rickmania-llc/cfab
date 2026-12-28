@@ -31,6 +31,7 @@ export function NotificationsSection({ form, errors, update }: SettingsSectionCo
           aria-describedby={errors.idleMs ? settingsErrorId('idleMs') : undefined}
           onChange={(event) => update('idleMs', event.target.value)}
         />
+        <span className="cfab-settings-dialog__help">Only for shells and agents this app holds itself.</span>
         <FieldError id={settingsErrorId('idleMs')} message={errors.idleMs} />
       </label>
 
@@ -45,6 +46,7 @@ export function NotificationsSection({ form, errors, update }: SettingsSectionCo
           aria-describedby={errors.notifyAfterMs ? settingsErrorId('notifyAfterMs') : undefined}
           onChange={(event) => update('notifyAfterMs', event.target.value)}
         />
+        <span className="cfab-settings-dialog__help">Only for shells and agents this app holds itself.</span>
         <FieldError id={settingsErrorId('notifyAfterMs')} message={errors.notifyAfterMs} />
       </label>
     </div>

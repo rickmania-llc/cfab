@@ -16,6 +16,7 @@ import type {
   NotificationRecord,
   ReadArtifactResult,
   SessionInfo,
+  SessionSetupAnswer,
   PixelSize,
   SessionAttached,
   SessionSpawnArgs,
@@ -308,6 +309,12 @@ const bridge: CfabBridge = {
   app: {
     confirmQuit: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.appConfirmQuit),
     cancelQuit: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.appCancelQuit)
+  },
+  sessionSetup: {
+    get: (): Promise<SessionSetupAnswer> => ipcRenderer.invoke(IPC_CHANNELS.sessionSetupGet),
+    turnOn: (): Promise<SessionSetupAnswer> => ipcRenderer.invoke(IPC_CHANNELS.sessionSetupTurnOn),
+    turnOff: (): Promise<SessionSetupAnswer> => ipcRenderer.invoke(IPC_CHANNELS.sessionSetupTurnOff),
+    setLeaveKey: (key: string): Promise<SessionSetupAnswer> => ipcRenderer.invoke(IPC_CHANNELS.sessionSetupSetLeaveKey, key)
   },
   system: {
     getInfo: (): Promise<SystemInfo> => ipcRenderer.invoke(IPC_CHANNELS.systemGetInfo),

@@ -303,6 +303,35 @@ def startup_question(payload_root: Path, components: Optional[Iterable[str]] = N
     return {"file": str(path), "lines": wanted.decode("utf-8").splitlines(), "found": found}
 
 
+_LINE_STATES = {startup_mod.ABSENT: "missing", startup_mod.RIGHT: "present", startup_mod.CHANGED: "changed",
+                startup_mod.DAMAGED: "damaged"}
+
+
+def _not_set_up(roots: Roots, record: Optional[dict]) -> Optional[str]:
+    """Why the helper cannot run in this account, or None."""
+    entry = ((record or {}).get("components") or {}).get("sessions") or {}
+    if entry.get("status") != "deployed":
+        return "the session helper is not set up in this account"
+    placed = [Path(each["dest"]) for each in (record or {}).get("files", []) if each.get("component") == "sessions"]
+    runtime = [roots.sessions_dir / name for name in sessions_mod.ENTRY_FILES]
+    runtime += [path for path in placed if path.is_relative_to(roots.sessions_dir)]
+    gone = next((path for path in runtime if not path.is_file()), None)
+    return gone and f"{gone.relative_to(roots.sessions_dir)} is missing"
+
+
+def sessions_state(roots: Optional[Roots] = None) -> dict:
+    """Whether the helper is set up and what the start-up file holds now, whatever was answered; nothing is written."""
+    roots = roots or resolve_roots()
+    reason = _not_set_up(roots, record_mod.read_record(roots))
+    path = startup_mod.startup_file(roots.home, os.environ)
+    line = {"state": "no_line_for_shell", "shell": startup_mod.login_shell(os.environ), "file": None, "lines": None}
+    if path is not None:
+        wanted = startup_mod.block(roots.sessions_dir)
+        state = _LINE_STATES[startup_mod.state(startup_mod.read(path) or b"", wanted)]
+        line.update(state=state, file=str(path), lines=wanted.decode("utf-8").splitlines())
+    return {"set_up": reason is None, "reason": reason, "startup_line": line}
+
+
 def set_startup_line(choice: Optional[str], roots: Optional[Roots] = None) -> dict:
     """Add the start-up line on an account that is set up, and record the answer; nothing else is touched."""
     roots = roots or resolve_roots()

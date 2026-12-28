@@ -279,7 +279,17 @@ def config_cmd(leave_key: Optional[str], as_json: bool) -> None:
         settings.change(here, leave_key=key)
     key = settings.leave_key(here)
     text = "no key leaves a session" if key == "none" else f"{settings.key_label(key)} leaves a session running"
-    _answer(as_json, text, files_touched=[here.settings] if leave_key is not None else [], extra={"leave_key": key})
+    _answer(as_json, text, files_touched=[here.settings] if leave_key is not None else [],
+            extra={"leave_key": key, **(_switch_state(here) if as_json and leave_key is None else {})})
+
+
+def _switch_state(here: Any) -> dict:
+    """How the switch stands, for a program that shows it."""
+    from ..sessionlib import typed
+    from ..setup import engine
+
+    return {"leave_keys": list(typed.LEAVE_KEYS), "helper": "off" if os.path.lexists(here.off) else "on",
+            **engine.sessions_state()}
 
 
 def _start_up_line(yes: bool) -> dict:

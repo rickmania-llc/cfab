@@ -498,3 +498,105 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.cfab-sessions-switch {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.cfab-sessions-switch__title,
+.cfab-sessions-question__title {
+  margin: 0 0 4px;
+  color: var(--cfab-foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.cfab-sessions-switch__toggle {
+  flex-shrink: 0;
+  width: 44px;
+  height: 26px;
+  padding: 3px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 999px;
+  background: var(--cfab-muted);
+  cursor: pointer;
+}
+
+.cfab-sessions-switch__toggle--on {
+  border-color: var(--cfab-primary);
+  background: var(--cfab-primary);
+}
+
+.cfab-sessions-switch__toggle:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cfab-sessions-switch__toggle:focus-visible {
+  outline: 2px solid var(--cfab-ring);
+  outline-offset: 2px;
+}
+
+.cfab-sessions-switch__knob {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 20%);
+}
+
+.cfab-sessions-switch__toggle--on .cfab-sessions-switch__knob {
+  margin-left: auto;
+}
+
+.cfab-sessions-rows,
+.cfab-sessions-question {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  background: var(--cfab-background);
+}
+
+.cfab-sessions-question {
+  border-color: var(--cfab-primary);
+}
+
+.cfab-sessions-rows__row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 16px;
+  padding: 5px 0;
+  font-size: 0.8125rem;
+}
+
+.cfab-sessions-rows__row dt {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-sessions-rows__row dd {
+  margin: 0;
+  color: var(--cfab-foreground);
+  overflow-wrap: anywhere;
+}
+
+.cfab-sessions-question__lines {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--cfab-muted);
+  color: var(--cfab-foreground);
+  font-family: var(--cfab-font-mono);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cfab-sessions-question__answers {
+  display: flex;
+  gap: 8px;
+}

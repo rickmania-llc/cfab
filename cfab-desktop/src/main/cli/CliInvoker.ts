@@ -102,6 +102,23 @@ export class CliInvoker {
     return result.ok ? null : (result.message ?? 'The command failed without a reason.')
   }
 
+  /** `cfab sessions config --json`, about the store of the app or, as a terminal would, the usual one. Never queued. */
+  async sessionsConfig(isUsualStore: boolean): Promise<CliResult> {
+    return toCliResult(await this.spawn(['sessions', 'config', '--json'], await this.sessionsOptions(isUsualStore)), 'sessions config')
+  }
+
+  /** `cfab sessions on`, `off` and `config`, one at a time with the other writes. */
+  async changeSessions(args: string[], isUsualStore: boolean): Promise<CliResult> {
+    return this.queue.enqueue(async () =>
+      toCliResult(await this.spawn(['sessions', ...args, '--json'], await this.sessionsOptions(isUsualStore)), `sessions ${args[0]}`)
+    )
+  }
+
+  private async sessionsOptions(isUsualStore: boolean): Promise<NonNullable<Parameters<typeof spawnCfab>[1]>> {
+    const store = isUsualStore ? { env: { CFAB_DIR: undefined } } : { cfabDir: await this.deps.getCfabDir() }
+    return { ...store, timeoutMs: SESSIONS_TIMEOUT_MS }
+  }
+
   /** Read-only `setup --check`; never queued, so it answers while a write is running. */
   async setupCheck(): Promise<DataResult<unknown>> {
     const cfabDir = await this.deps.getCfabDir()

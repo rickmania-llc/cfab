@@ -25,6 +25,7 @@ import { spawnCfab } from './cli/spawn'
 import { broadcastSystemChanged } from './ipc/systemHandlers'
 import { broadcastCliProgress } from './ipc/cliHandlers'
 import { fireWarmupPing } from './cli/warmup'
+import { SessionSetupService } from './sessions/SessionSetupService'
 import { SessionRegistry } from './sessions/SessionRegistry'
 import { spawnSessionPty } from './sessions/spawn'
 import { BotDirectory, claudeSessionsFolder } from './sessions/BotDirectory'
@@ -387,6 +388,12 @@ app.whenReady().then(async () => {
     gitService,
     notificationService,
     quitting,
+    sessionSetup: new SessionSetupService({
+      cli: cliInvoker,
+      namedStore: async () => namedCfabDir(await settingsStore.get()),
+      home: homedir(),
+      onChanged: () => void setupService.recheck().catch((error: unknown) => console.error('[setup] checking again failed:', error))
+    }),
     systemService: setupService
   })
 
