@@ -189,7 +189,7 @@ export class BotDirectory {
 
   constructor(deps: BotDirectoryDeps) {
     this.deps = deps
-    deps.views.onOtherWindow = () => this.changed()
+    deps.views.onOpened = () => this.changed()
     this.notes = new LaunchNotes(deps.clock, () => this.changed())
     this.endings = new EndBots({
       app: deps.app,
@@ -532,7 +532,8 @@ export class BotDirectory {
   attachView(id: string, webContents: WebContents, role: SessionViewRole, view?: SessionViewArgs): SessionAttached {
     const attached = this.deps.views.attach(id, webContents, role, view)
     this.changed()
-    return attached
+    const isAgent = attached.by === 'app' && this.deps.app.present().some((session) => session.id === id && session.agentType !== 'shell')
+    return isAgent ? { ...attached, isAgent } : attached
   }
 
   detachView(id: string, webContents: WebContents, key?: string): void {

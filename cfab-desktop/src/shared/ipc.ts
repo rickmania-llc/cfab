@@ -534,6 +534,8 @@ export interface ReplayPiece {
 export interface SessionAttached {
   /** Who holds the terminal. The helper's output starts by itself; for the app's, `getScrollback` starts it. */
   by: 'helper' | 'app'
+  /** The app holds it for an agent and not for a plain shell. Said here because a window's list can be older than the session. */
+  isAgent?: true
 }
 
 /** What is true of a session at the moment somebody wants to end it. */

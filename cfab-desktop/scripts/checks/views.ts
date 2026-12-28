@@ -82,6 +82,14 @@ export function viewChecks(account: ThrowawayAccount): Definition[] {
       await lab.clock.advance(20)
       assert.deepEqual(window.pieces(), ['later'])
     }],
+    ['attaching says whether the app holds a shell or an agent', async () => {
+      const sessions = [aBot({ id: 'shell-1', agentType: 'shell', hold: 'app' }), aBot({ id: 'agent-1', hold: 'app' })]
+      const lab = new Lab(account, { app: appSessions(sessions, { attachView: () => {} }) })
+      await lab.begin()
+      const { contents } = new HandWindow()
+      const answers = sessions.map(({ id }) => lab.directory.attachView(id, contents, 'interactive', viewArgs('k')))
+      assert.deepEqual(answers, [{ by: 'app' }, { by: 'app', isAgent: true }])
+    }],
     ['[R5-T4] a view waits at most one second for the facts of the terminal', async () => {
       const view = await aView(account, { args: { facts: null } })
       await view.lab.clock.advance(999)

@@ -15,7 +15,6 @@ import { ParkedLayer, ViewNotice } from './ViewNotice'
 import { createWebglPolicy, type WebglPolicyHandle } from './webglPolicy'
 import { isAgentLaunchModalActive, isDialogAbove } from './modalActive'
 import { movesCursor, resizeWithCursor } from '../../shared/terminal/resizeCursor'
-import { useBotsStore } from '../bots/botsStore'
 
 export interface TerminalViewProps {
   sessionId: string
@@ -73,6 +72,7 @@ export function TerminalView({ sessionId, isVisible }: TerminalViewProps) {
     let disposed = false
     let isAsked = false
     let by: SessionAttached['by'] | null = null
+    let isShell = false
     let key = ''
     let ackAccumulator = 0
     let isReplaying = false
@@ -135,7 +135,6 @@ export function TerminalView({ sessionId, isVisible }: TerminalViewProps) {
       if (by === 'app') {
         // A replay takes the sizes of its output and is fitted at its end.
         if (isReplaying) return
-        const isShell = useBotsStore.getState().sessions.find(({ id }) => id === sessionId)?.agentType === 'shell'
         if (movesCursor(by, isShell)) {
           const size = fitAddon.proposeDimensions()
           if (size && Number.isFinite(size.cols) && Number.isFinite(size.rows)) takeOwnSize(size)
@@ -191,6 +190,7 @@ export function TerminalView({ sessionId, isVisible }: TerminalViewProps) {
 
     async function attached(answer: SessionAttached): Promise<void> {
       by = answer.by
+      isShell = by === 'app' && !answer.isAgent
       if (by === 'app') await takeReplay()
     }
 
