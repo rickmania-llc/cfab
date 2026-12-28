@@ -46,7 +46,7 @@ function EndedRow({ bot, menu }: { bot: SessionInfo; menu: BotMenu }) {
   const look = tableLook(bot)
   return (
     <tr onContextMenu={(event) => menu.openMenu(event, bot)}>
-      <td><span className="cfab-ended__bot"><BotFace job={bot.job} look={look} size={30} isHidden /> <strong>{bot.name}</strong></span></td>
+      <td><span className="cfab-ended__bot"><BotFace job={bot.job} look={look} size={30} /> <strong>{bot.name}</strong></span></td>
       <td><BotWork bot={bot} /></td>
       <td>{bot.ended && <Ticking text={(now) => dayAndTime(bot.ended?.at ?? now, now, TIME_ZONE)} />}</td>
       <td className={look === 'stopped' ? 'cfab-ended__unexpected' : undefined}>{menu.reasons[bot.id] ?? (bot.ended && howItEnded(bot.ended))}</td>

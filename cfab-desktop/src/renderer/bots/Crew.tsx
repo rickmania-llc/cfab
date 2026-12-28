@@ -120,7 +120,7 @@ function EndedLine({ menu, onShowEnded }: { menu: BotMenu; onShowEnded: () => vo
     <div className="cfab-crew-ended">
       {line.faces.map((bot) => (
         <span key={bot.id} title={tooltipOf(bot)} onContextMenu={(event) => menu.openMenu(event, bot)}>
-          <BotFace job={bot.job} look="ended" size={24} isHidden />
+          <BotFace job={bot.job} look="ended" size={24} />
         </span>
       ))}
       <span>{line.text}</span>

@@ -57,7 +57,7 @@ function EndingRow({ id, name, what, job }: QuitRequestedPayload['ending'][numbe
   return (
     <li className="cfab-quit-list__row">
       {session && session.agentType !== 'shell'
-        ? <BotFace job={job} look={session.look} need={session.need} size={24} isHidden />
+        ? <BotFace job={job} look={session.look} need={session.need} size={24} />
         : <TerminalIcon size={16} aria-hidden="true" />}
       <span className="cfab-quit-list__name" title={name}>{name}</span>
       <span className="cfab-quit-list__what">{what}</span>
