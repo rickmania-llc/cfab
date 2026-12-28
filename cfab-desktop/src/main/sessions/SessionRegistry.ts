@@ -18,7 +18,8 @@ import type {
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
 import { madeName } from './appSessionName'
-import { spawnSessionPty } from './spawn'
+import { namedCfabDir } from '../store/readScope'
+import { spawnSessionPty, type StartTerminal } from './spawn'
 import { ScrollbackRing } from './scrollback'
 import { SessionSinkManager } from './sinks'
 import { InteractiveBackpressureTracker } from './backpressure'
@@ -67,6 +68,8 @@ interface InternalSessionSpawnArgs extends SessionSpawnArgs {
 }
 
 export interface SessionRegistryDeps {
+  /** A stand-in for the terminal, where no process may be started. */
+  startTerminal?: StartTerminal
   /** Read at each spawn, so a new scrollback size applies to later sessions, not to running ones. */
   getSettings: () => Promise<Settings>
   /** Called on every state change, so the main process can react (notifications) without a view. */
@@ -209,6 +212,8 @@ export class SessionRegistry {
           agentType: args.agentType,
           cwd,
           claudeArgs: settings.claudeArgs,
+          store: namedCfabDir(settings),
+          start: this.deps.startTerminal,
           launchCommand:
             args.executable && args.argv ? { file: args.executable, args: [...args.argv] } : undefined
         })

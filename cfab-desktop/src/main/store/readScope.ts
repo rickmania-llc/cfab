@@ -23,7 +23,12 @@ export function hasCfabDirOverride(settings: Pick<Settings, 'cfabDirOverride'>):
   return typeof override === 'string' && override.trim().length > 0
 }
 
+/** The store a started session is told of: only another one than the usual has to be named. */
+export function namedCfabDir(settings: Pick<Settings, 'cfabDirOverride'>): string | null {
+  return hasCfabDirOverride(settings) ? (settings.cfabDirOverride as string) : null
+}
+
 /** The store root: the Settings override when one is set, else `~/.cfab`; never hard-code the default elsewhere. */
 export function resolveCfabDir(settings: Pick<Settings, 'cfabDirOverride'>): string {
-  return hasCfabDirOverride(settings) ? (settings.cfabDirOverride as string) : join(homedir(), '.cfab')
+  return namedCfabDir(settings) ?? join(homedir(), '.cfab')
 }

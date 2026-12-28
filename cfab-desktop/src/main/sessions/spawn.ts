@@ -3,9 +3,9 @@
 
 import { spawn as spawnPty, type IPty } from 'node-pty'
 import type { SessionAgentType } from '../../shared/ipc'
-import { getCliExecutable, sessionEnvironment } from '../cli/cliPath'
+import { getCliExecutable, startedSessionEnvironment } from '../cli/cliPath'
 
-/** A starting size only: the view resizes the pty once it has a real viewport. */
+/** For a start without a view; a view resizes the pty once it has a real viewport. */
 const INITIAL_COLS = 80
 const INITIAL_ROWS = 24
 
@@ -17,7 +17,14 @@ export interface SpawnSessionPtyOptions {
   claudeArgs?: string
   /** A command the main process has already validated. Ignored for shell sessions. */
   launchCommand?: { file: string; args: string[] }
+  /** The data folder named in Settings, or null for the usual one. */
+  store: string | null
+  size?: { cols: number; rows: number }
+  /** A stand-in, where no process may be started. */
+  start?: StartTerminal
 }
+
+export type StartTerminal = typeof spawnPty
 
 /** No shell sits between us and the binary, so arguments are split here: quotes group, and there are no escapes. */
 export function tokenizeClaudeArgs(raw: string): string[] {
@@ -66,12 +73,13 @@ export function spawnSessionPty(options: SpawnSessionPtyOptions): IPty {
     options.agentType !== 'shell' && options.launchCommand
       ? options.launchCommand
       : resolveLaunchCommand(options.agentType, options.claudeArgs)
-  return spawnPty(file, args, {
+  const start: StartTerminal = options.start ?? ((...given) => spawnPty(...given))
+  return start(file, args, {
     name: 'xterm-256color',
-    cols: INITIAL_COLS,
-    rows: INITIAL_ROWS,
+    cols: options.size?.cols ?? INITIAL_COLS,
+    rows: options.size?.rows ?? INITIAL_ROWS,
     cwd: options.cwd,
-    env: sessionEnvironment(getCliExecutable(), { ...process.env }),
+    env: startedSessionEnvironment(getCliExecutable(), process.env, options.store),
     encoding: null
   })
 }

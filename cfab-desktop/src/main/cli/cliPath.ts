@@ -51,3 +51,17 @@ export function sessionEnvironment<T extends Record<string, string | undefined>>
   const rest = env.PATH ? env.PATH.split(':').filter((entry) => entry !== folder) : []
   return { ...env, PATH: [folder, ...rest].join(':') }
 }
+
+/** Left over from the session the app may have been started in. With them an agent started here would look nested. */
+const MARKS_OF_A_SESSION = ['CFAB_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'ANTIGRAVITY_CONVERSATION_ID', 'CFAB_SESSIONS_RECORD']
+
+/** What everything the app starts runs with. *store* is the data folder named in Settings, or null for the usual one. */
+export function startedSessionEnvironment(
+  cli: CliExecutable,
+  env: Record<string, string | undefined>,
+  store: string | null
+): Record<string, string | undefined> {
+  const made: Record<string, string | undefined> = sessionEnvironment(cli, env)
+  for (const name of [...MARKS_OF_A_SESSION, 'CFAB_DIR']) delete made[name]
+  return store === null ? made : { ...made, CFAB_DIR: store }
+}
