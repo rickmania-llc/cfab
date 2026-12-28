@@ -17,7 +17,7 @@ import type {
   SessionViewRole
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
-import { madeName } from './appSessionName'
+import { madeName } from '../../shared/bots/appSessionName'
 import { namedCfabDir } from '../store/readScope'
 import { spawnSessionPty, type StartTerminal } from './spawn'
 import type { RunningTerminal } from './held/HiddenTerminal'
@@ -67,6 +67,7 @@ interface InternalSessionSpawnArgs extends SessionSpawnArgs {
   view?: { cols: number; rows: number }
   running?: RunningTerminal
   notHeld?: string
+  name?: string
 }
 
 export interface SessionRegistryDeps {
@@ -139,8 +140,17 @@ export class SessionRegistry {
     /** A terminal in which the agent runs already. */
     running?: RunningTerminal
     notHeld?: string
+    name?: string
   }): Promise<SessionInfo> {
     return this.spawnRecord({ ...args })
+  }
+
+  /** Null brings back the name that CFAB makes. */
+  rename(id: string, name: string | null): void {
+    const info = this.sessions.get(id)?.info
+    if (!info) return
+    const made = info.nameWithout ?? info.name
+    Object.assign(info, name === null ? { name: made, nameWithout: null } : { name, nameWithout: made })
   }
 
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void {
@@ -172,9 +182,10 @@ export class SessionRegistry {
 
     const startedAt = Date.now()
     const client = args.launchMetadata?.client
+    const made = madeName(args.agentType, client, args.attachment, cwd)
     const info: SessionInfo = {
       id,
-      name: madeName(args.agentType, client, args.attachment, cwd),
+      name: args.name ?? made,
       hold: 'app',
       client,
       job: args.agentType === 'shell' || args.agentType === 'agent' ? null : args.agentType,
@@ -185,7 +196,7 @@ export class SessionRegistry {
       openElsewhere: 0,
       place: startedAt,
       sameConversation: [],
-      nameWithout: null,
+      nameWithout: args.name ? made : null,
       canReopen: false,
       agentType: args.agentType,
       attachment: args.attachment,

@@ -18,6 +18,7 @@ export interface SessionRecordFile {
   revision?: unknown
   name?: unknown
   given_name?: string | null
+  cfab_name?: { name?: string | null; over?: string | null } | null
   agent?: (ProcessIdentity & { name?: unknown }) | null
   helper?: (ProcessIdentity & { version?: unknown; socket?: unknown }) | null
   conversation?: { id?: unknown; earlier?: unknown[] | null } | null
@@ -41,6 +42,9 @@ type Kind = 'text' | 'object' | 'list'
 /** The runtime's `SHAPES`: the outer places before the inner ones. */
 const SHAPES: [path: string[], kind: Kind][] = [
   [['given_name'], 'text'],
+  [['cfab_name'], 'object'],
+  [['cfab_name', 'name'], 'text'],
+  [['cfab_name', 'over'], 'text'],
   [['agent'], 'object'],
   [['helper'], 'object'],
   [['conversation'], 'object'],
@@ -230,6 +234,13 @@ export function madeNameOf(record: SessionRecordFile): string {
   })
 }
 
+/** What the bot would be called without its name from CFAB; null when that name does not count. */
+function nameWithoutOf(record: SessionRecordFile): string | null {
+  const { cfab_name: own, given_name: given } = record
+  if (!own?.name || (given && given !== own.over)) return null
+  return given || madeNameOf(record)
+}
+
 /** Everything of a bot that its record alone decides. */
 export function botOfRecord(record: SessionRecordFile, context: MappingContext): RecordedBot {
   const link = linkOf(record, context)
@@ -255,7 +266,7 @@ export function botOfRecord(record: SessionRecordFile, context: MappingContext):
     attachment,
     epicSlug: deriveEpicSlug(attachment) ?? (link?.here ? (link.epic ?? null) : null),
     canReopen: textOf(record.conversation?.id) !== null,
-    nameWithout: null,
+    nameWithout: nameWithoutOf(record),
     ended: ended
       ? {
           at: timeOf(ended.at),

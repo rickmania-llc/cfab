@@ -87,12 +87,12 @@ def _records() -> Any:
 def _matching(name: str, found: list) -> list:
     """The sessions a NAME can mean: an ID or its beginning, an exact name, then a part of a name.
 
-    A session with a name of the user's own still goes by the one made from its work."""
+    A session with a name of the user's own still goes by the agent's and by the one made from its work."""
     from ..sessionlib import records
 
     wanted = name.casefold()
-    names = [({str(record.get("name") or "").casefold(), records.made_name(record).casefold()}, record)
-             for record in found]
+    names = [({str(each).casefold() for each in (record.get("name"), record.get("given_name"), records.made_name(record))
+               if each}, record) for record in found]
     for fits in ([record for record in found if record["id"] == name],
                  [record for record in found if len(name) >= ID_PREFIX and record["id"].startswith(name)],
                  [record for each, record in names if wanted in each],
@@ -391,3 +391,36 @@ def link_cmd(name: str, as_json: bool, **options: Any) -> None:
                                                     else "no link")
     _answer(as_json, listing.clean(text), statuses={record["id"]: "linked" if shown else "unlinked"},
             files_touched=[store.path(record["id"])], extra={"link": record["link"]})
+
+
+@sessions_group.command("rename")
+@click.argument("name")
+@click.argument("new_name", required=False)
+@click.option("--none", "none", is_flag=True, default=False, help="Take the name given in CFAB away.")
+@_speaks_both
+def rename_cmd(name: str, new_name: Optional[str], none: bool, as_json: bool) -> None:
+    """Give a session a name; one that begins with a dash comes after --."""
+    from ..sessionlib import CLI_LOCK_WAIT, listing, records
+
+    if (new_name is None) != none:
+        raise Refused("give either a new name or --none", code=env.EC_USAGE, exit_code=env.EXIT_USAGE)
+    wanted = None if none else records.title(new_name)
+    if wanted is None and not none:
+        raise Refused("a name needs at least one visible character")
+    session = _the_one(name, settle=False)
+    before, is_changed = None, False
+
+    def change(record: dict) -> bool:
+        nonlocal before, is_changed
+        before = record.get("name")
+        is_changed = records.set_cfab_name(record, wanted)
+        return is_changed
+
+    store = _records()
+    record = store.update(session["id"], change, CLI_LOCK_WAIT)
+    if is_changed:
+        _tell_helper(record["id"])
+    text = f"{record['id']}  {record['name']}  ({f'was {before}' if is_changed else 'unchanged'})"
+    _answer(as_json, listing.clean(text), statuses={record["id"]: "renamed" if is_changed else "unchanged"},
+            files_touched=[store.path(record["id"])] if is_changed else [],
+            extra={"name": record["name"], "given_name": record.get("given_name")})

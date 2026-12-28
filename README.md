@@ -124,7 +124,8 @@ connection to the computer is lost, and you can open it again from any other ter
   permissions given for that run do not come back. `cfab sessions remove NAME` takes one off the list; the agent keeps
   the conversation.
 - **The name.** Name a session in Claude Code with `/rename`, and the list shows that name, also after it has ended.
-  Without one, it is named after what you do in it.
+  Without one, it is named after what you do in it. `cfab sessions rename NAME NEW_NAME` names any session, and `--none`
+  in place of the new name takes that name away. The name you gave last counts.
 - **The work.** Each session is linked to what you do in it. `cfab sessions link NAME --feature EPIC/FEATURE` corrects
   it.
 - **Turning it off.** `cfab sessions off`, or `CFAB_SESSIONS=off claude` for one start.

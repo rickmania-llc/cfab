@@ -90,6 +90,7 @@ export interface Wanted {
   attachment?: AgentLaunchAttachment
   view?: { cols: number; rows: number }
   request?: string
+  name?: string
 }
 
 export interface StartOptions {
@@ -185,8 +186,8 @@ export class StartLab {
     return launchRequestId
   }
 
-  commitArgs(launchRequestId: string, { client = 'claude', view }: Wanted = {}): AgentLaunchCommitArgs {
-    return { launchRequestId, client, choices: PLAIN, saveDefaults: false, view }
+  commitArgs(launchRequestId: string, { client = 'claude', view, name }: Wanted = {}): AgentLaunchCommitArgs {
+    return { launchRequestId, client, choices: PLAIN, saveDefaults: false, view, name }
   }
 
   /** Commits, and lets it go as far as it can without anything happening. */

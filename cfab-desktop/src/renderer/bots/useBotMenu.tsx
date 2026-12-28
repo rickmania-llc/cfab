@@ -7,6 +7,7 @@ import { ContextMenu } from '../components/shared'
 import { openEntity } from '../workbench/openEntity'
 import { openBot } from './openBot'
 import { useEndBots } from './useEndBots'
+import { useRenameBot } from './useRenameBot'
 import { useReopen, type Reopen } from './useReopen'
 
 export interface BotMenu extends Reopen {
@@ -21,6 +22,7 @@ export interface BotMenu extends Reopen {
 export function useBotMenu(): BotMenu {
   const [menu, setMenu] = useState<{ x: number; y: number; bot: SessionInfo } | null>(null)
   const { requestEnd, dialog } = useEndBots()
+  const { requestRename, dialog: renameDialog } = useRenameBot()
   const reopening = useReopen()
 
   function goToWork(bot: SessionInfo): void {
@@ -40,6 +42,7 @@ export function useBotMenu(): BotMenu {
       'pop-out': () => window.cfab.windows.openTerminalWindow(bot.id),
       reopen: () => reopenAndShow(bot),
       work: () => goToWork(bot),
+      rename: () => requestRename(bot),
       rest: () => window.cfab.sessions.rest(bot.id),
       end: () => requestEnd([bot])
     }
@@ -66,6 +69,7 @@ export function useBotMenu(): BotMenu {
         />
       )}
       {dialog}
+      {renameDialog}
     </>
   )
   return { ...reopening, openMenu, act, requestEnd, dismiss, layer }

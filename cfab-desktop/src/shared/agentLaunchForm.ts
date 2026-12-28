@@ -15,6 +15,8 @@ export interface AgentLaunchFormState {
   loadingCapabilities: boolean
   error?: string
   committing: boolean
+  /** The name for the bot; empty or missing for the one CFAB makes. */
+  name?: string
   requiresLegacyChoiceConfirmation: boolean
   needsNewPreparation: boolean
 }
@@ -33,6 +35,7 @@ export function initialAgentLaunchForm(preparation: AgentLaunchPreparation): Age
     saveDefaults: false,
     loadingCapabilities: true,
     committing: false,
+    name: preparation.context.givenName ?? '',
     requiresLegacyChoiceConfirmation: Boolean(preparation.context.legacyChoicesMissing),
     needsNewPreparation: false
   }
@@ -54,6 +57,11 @@ export function switchAgentClient(
   }
 }
 
+/** The form after its launch was prepared once more: what the user chose stays. */
+export function preparedAgain(state: AgentLaunchFormState, notice?: string): AgentLaunchFormState {
+  return { ...state, committing: false, needsNewPreparation: false, loadingCapabilities: true, capability: undefined, error: notice }
+}
+
 export function choiceFromValue(value: string): LaunchChoice {
   return value === '' ? { kind: 'cliDefault' } : { kind: 'explicit', value }
 }
@@ -64,12 +72,14 @@ export function agentLaunchDialogKeyAction(input: {
   committing: boolean
   canSubmit: boolean
   interactiveTarget: boolean
+  /** Enter in a text field for one line sends the form. */
+  isNameField?: boolean
 }): 'cancel' | 'submit' | 'none' {
   if (input.composing || input.committing) return 'none'
   // A page-level Escape on a SELECT means its popup is closed: Chromium
   // routes keys for an open native popup to the popup, not the document.
   if (input.key === 'Escape') return 'cancel'
-  if (input.key === 'Enter' && input.canSubmit && !input.interactiveTarget) return 'submit'
+  if (input.key === 'Enter' && input.canSubmit && (!input.interactiveTarget || input.isNameField)) return 'submit'
   return 'none'
 }
 

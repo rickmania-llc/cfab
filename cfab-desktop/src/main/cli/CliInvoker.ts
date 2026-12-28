@@ -92,6 +92,16 @@ export class CliInvoker {
     return sessionEndAnswers(await this.spawn(['sessions', 'end', ...ids, '--yes', '--json'], { cfabDir, timeoutMs }))
   }
 
+  /** `cfab sessions rename`; null takes the name away. Never queued. It answers with nothing or the reason. */
+  async renameSession(id: string, name: string | null): Promise<string | null> {
+    const cfabDir = await this.deps.getCfabDir()
+    // The name is the user's own text and may look like an option.
+    const args = name === null ? ['--none', '--json', id] : ['--json', '--', id, name]
+    const raw = await this.spawn(['sessions', 'rename', ...args], { cfabDir, timeoutMs: SESSIONS_TIMEOUT_MS })
+    const result = toCliResult(raw, 'sessions rename')
+    return result.ok ? null : (result.message ?? 'The command failed without a reason.')
+  }
+
   /** Read-only `setup --check`; never queued, so it answers while a write is running. */
   async setupCheck(): Promise<DataResult<unknown>> {
     const cfabDir = await this.deps.getCfabDir()

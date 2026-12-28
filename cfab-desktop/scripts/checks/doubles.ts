@@ -98,7 +98,7 @@ export class HandWatch {
 export function appSessions(sessions: SessionInfo[] = [], over: Partial<AppSessions> = {}): AppSessions {
   const refuse = (): never => { throw new Error('not expected here') }
   return {
-    spawn: refuse, createAgentSession: refuse, setLaunchDefaultsSave: refuse, write: refuse, resize: refuse, kill: refuse,
+    spawn: refuse, createAgentSession: refuse, setLaunchDefaultsSave: refuse, write: refuse, resize: refuse, kill: refuse, rename: refuse,
     remove: refuse, getScrollback: refuse, attachView: refuse, detachView: refuse, recordAck: refuse, killAll: refuse,
     processOf: () => undefined,
     has: (id) => sessions.some((session) => session.id === id),
@@ -207,6 +207,7 @@ export class Lab {
       epicTitle: async (epic) => (epic === 'store-ops' ? 'Store Ops' : undefined),
       settle: async () => { this.settles += 1 },
       endSessions: async () => { throw new Error('not expected here') },
+      renameSession: async () => { throw new Error('not expected here') },
       processes: this.processes,
       runs: { activeOf: async () => [], shownOf: async () => undefined },
       ...options,

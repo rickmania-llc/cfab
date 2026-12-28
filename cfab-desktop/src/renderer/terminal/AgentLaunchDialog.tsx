@@ -9,6 +9,7 @@ import {
   isClientEnabled,
   renderInitialPrompt
 } from '../../shared/agentLaunch'
+import { madeName } from '../../shared/bots/appSessionName'
 import { agentLaunchDialogKeyAction, canSubmitAgentLaunch, formatCapabilityAge, type AgentLaunchFormState } from './agentLaunchForm'
 import './agentLaunchDialog.css'
 
@@ -20,12 +21,15 @@ export interface AgentLaunchDialogProps {
   onClientChange: (client: AgentClient) => void
   onModelChange: (value: string) => void
   onEffortChange: (value: string) => void
+  onNameChange: (name: string) => void
   onSaveDefaultsChange: (checked: boolean) => void
   onRefreshCapabilities: () => void
   onConfirmLegacyDefaults: () => void
   onCancel: () => void
   onSubmit: () => void
 }
+
+const NAME_FIELD = 'agent-launch-name'
 
 function choiceValue(choice: AgentLaunchFormState['choices']['model']): string {
   return choice.kind === 'explicit' ? choice.value : ''
@@ -56,7 +60,8 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
       composing: event.nativeEvent.isComposing,
       committing: Boolean(form?.committing),
       canSubmit,
-      interactiveTarget: isInteractiveControl
+      interactiveTarget: isInteractiveControl,
+      isNameField: target.id === NAME_FIELD
     })
     if (action === 'cancel') {
       event.preventDefault()
@@ -162,6 +167,17 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
                   )}
                   {effortValues.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
                 </select>
+              </label>
+              <label>Name (optional)
+                <input
+                  id={NAME_FIELD}
+                  type="text"
+                  value={form.name ?? ''}
+                  maxLength={200}
+                  disabled={form.committing}
+                  placeholder={madeName(preparation.context.agentType, form.client, preparation.context.attachment, preparation.context.cwd)}
+                  onChange={(event) => props.onNameChange(event.target.value)}
+                />
               </label>
               <dl className="cfab-agent-launch__review">
                 <div><dt>Initial request</dt><dd>{prompt ?? 'No initial request'}</dd></div>

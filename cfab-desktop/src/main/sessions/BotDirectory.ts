@@ -31,7 +31,7 @@ import type { Clock } from './held/clock'
 import { FolderWatch, type StartWatch } from './held/folderWatch'
 import type { HeldLauncher } from './held/HeldLauncher'
 import type { RunningTerminal } from './held/HiddenTerminal'
-import { CHANGED_EVERY_MS } from './held/limits'
+import { CHANGED_EVERY_MS, NAME_WAIT_MS } from './held/limits'
 import { homeOf, type Account } from './held/places'
 import { botOfRecord, isNotEnded, isRecordOfProcess, statusFactsOf, textOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
 import type { ProcessIdentity, Processes } from './held/processes'
@@ -47,6 +47,7 @@ export interface AppSessions extends AppViews {
   createAgentSession(args: CreateAgentSessionArgs): Promise<SessionInfo>
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void
   processOf(id: string): number | undefined
+  rename(id: string, name: string | null): void
   list(): Promise<SessionInfo[]>
   kill(id: string): Promise<void>
   remove(id: string): void
@@ -66,6 +67,8 @@ export interface CreateAgentSessionArgs {
   view?: TerminalSize
   running?: RunningTerminal
   notHeld?: string
+  /** The name that the user chose for it. */
+  name?: string
 }
 
 export interface BotDirectoryDeps {
@@ -81,6 +84,8 @@ export interface BotDirectoryDeps {
   settle: () => Promise<unknown>
   /** `cfab sessions end` for held bots. */
   endSessions: EndBotsDeps['endSessions']
+  /** `cfab sessions rename`; it answers with nothing or the reason. */
+  renameSession: (id: string, name: string | null) => Promise<string | null>
   /** A held bot was ended from this app. */
   onEnded?: (id: string) => void
   runs: Pick<BotRuns, 'activeOf' | 'shownOf'>
@@ -89,12 +94,16 @@ export interface BotDirectoryDeps {
   /** How many windows of a held session are this app's own. */
   ownWindows?: (id: string) => number
   /** Left out where every agent is held by the app. */
-  launcher?: Pick<HeldLauncher, 'canHold' | 'start' | 'reopen' | 'hasWindow' | 'isSwitchedOff'>
+  launcher?: Pick<HeldLauncher, 'canHold' | 'start' | 'reopen' | 'hasWindow' | 'isSwitchedOff' | 'nameOf'>
   seen: SeenStops
   /** Looks for typing in these stopped bots, each with the time of its stop. */
   watchInput?: (stops: Map<string, string>) => void
   /** Something that a screen shows is different. */
   onChanged: () => void
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 export function claudeSessionsFolder(account: Account): string {
@@ -124,8 +133,8 @@ function factsOfApp(session: SessionInfo): StatusFacts {
 }
 
 /** The app's bot stays what it is; the record says better how it is called and what it works on. */
-function withRecord(session: SessionInfo, { name, job, agentType, link, attachment, epicSlug }: RecordedBot): SessionInfo {
-  const named = { ...session, name }
+function withRecord(session: SessionInfo, { name, nameWithout, job, agentType, link, attachment, epicSlug }: RecordedBot): SessionInfo {
+  const named = { ...session, name, nameWithout }
   if (job) Object.assign(named, { job, agentType })
   return link ? { ...named, link, attachment, epicSlug } : named
 }
@@ -156,6 +165,12 @@ export class BotDirectory {
   private readonly notes: LaunchNotes
   private readonly endings: EndBots
   private readonly reopenings = new Map<string, Promise<ReopenResult>>()
+  /** Names on their way into a record, which is shown with them until it has them itself. */
+  private readonly chosen = new Map<string, string>()
+  /** The app's own sessions that have a record, with its ID. */
+  private readonly recordIds = new Map<string, string>()
+  /** The app's own sessions whose name went to their record; from then on the record's counts. */
+  private readonly passedOn = new Set<string>()
   /** The stops that nobody has seen, with their times as they are written. */
   private stops = new Map<string, string>()
   /** The processes of the agents that the app holds, kept from when they ran: a number can be given again later. */
@@ -300,14 +315,17 @@ export class BotDirectory {
     if (!launcher || args.agentType === 'agent') return this.fromApp(await this.deps.app.createAgentSession(args))
     const { runtime, reason } = launcher.canHold(client)
     if (!runtime) return this.fromApp(await this.deps.app.createAgentSession({ ...args, notHeld: reason }))
-    const { agentType: job, argv, cwd, attachment: work, view: size, beforeSpawn } = args
-    const started = await launcher.start(runtime, { job, client, argv, cwd, work, size, beforeSpawn })
+    const { agentType: job, argv, cwd, attachment: work, view: size, beforeSpawn, name } = args
+    const onHeld = (id: string): void => { if (name) this.chosen.set(id, name) }
+    const started = await launcher.start(runtime, { job, client, argv, cwd, work, size, beforeSpawn, name, onHeld })
     if (started.by === 'app') {
       const { terminal: running, reason: notHeld } = started
       return this.fromApp(await this.deps.app.createAgentSession({ ...args, running, notHeld }))
     }
     this.notes.started(started.id, args.launchMetadata)
     this.changed()
+    const refusal = name ? await this.giveName(started.id, name) : null
+    if (refusal !== null) this.notes.warn(started.id, `The name could not be given: ${refusal}`)
     const { shown, ended } = await this.all()
     const bot = [...shown, ...ended].find(({ id }) => id === started.id)
     if (!bot) throw new Error('The agent stopped as soon as it had started.')
@@ -378,10 +396,56 @@ export class BotDirectory {
       const session = (await this.list()).find((each) => each.id === id)
       return { id, session, note: startedAgainText(record.start_options) ?? undefined }
     } catch (error) {
-      return { id, reason: error instanceof Error ? error.message : String(error) }
+      return { id, reason: messageOf(error) }
     } finally {
       this.changed()
     }
+  }
+
+  /** Null takes the name from CFAB away. Answers with nothing or the reason. */
+  async rename(id: string, name: string | null): Promise<string | null> {
+    await this.all()
+    const recorded = this.recordIds.get(id) ?? (this.deps.records.get(id) ? id : undefined)
+    if (recorded === undefined) {
+      if (!this.deps.app.has(id)) return 'This bot is not known any more.'
+      this.deps.app.rename(id, name)
+      this.changed()
+      return null
+    }
+    const reason = await this.deps.renameSession(recorded, name).catch(messageOf)
+    if (reason === null) this.deps.records.readAll()
+    return reason
+  }
+
+  /** Waits only so long: a name that comes later is right all the same and arrives with its record. */
+  private async giveName(id: string, name: string): Promise<string | null> {
+    this.chosen.set(id, name)
+    let stop = (): void => {}
+    const late = new Promise<string>((resolve) => {
+      stop = this.deps.clock.after(NAME_WAIT_MS, () => resolve('it took too long. It may still arrive.'))
+    })
+    const reason = await Promise.race([this.deps.renameSession(id, name).catch(messageOf), late])
+    stop()
+    if (reason === null) this.deps.records.readAll()
+    this.chosen.delete(id)
+    this.changed()
+    return reason
+  }
+
+  /** An agent that the app holds and the user named has got a record. */
+  private passNameOn(session: SessionInfo, record: SessionRecordFile): void {
+    this.recordIds.set(session.id, record.id)
+    if (session.nameWithout === null || this.passedOn.has(session.id)) return
+    this.passedOn.add(session.id)
+    void this.giveName(record.id, session.name).then((reason) => {
+      if (reason !== null) console.warn(`[sessions] the name could not be given: ${reason}`)
+    })
+  }
+
+  private botOf(record: SessionRecordFile, titles: Map<string, string | undefined>): RecordedBot {
+    const bot = botOfRecord(record, { store: this.lastStore, epicTitle: (epic) => titles.get(epic) })
+    const name = this.chosen.get(record.id) ?? this.deps.launcher?.nameOf(record.id)
+    return name === undefined ? bot : { ...bot, name }
   }
 
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void {
@@ -420,6 +484,8 @@ export class BotDirectory {
   remove(id: string): void {
     this.deps.app.remove(id)
     this.processes.delete(id)
+    this.recordIds.delete(id)
+    this.passedOn.delete(id)
   }
 
   getScrollback(id: string, webContents?: WebContents): Uint8Array {
@@ -485,8 +551,11 @@ export class BotDirectory {
     const merged = new Map<string, string>()
     for (const session of await this.deps.app.list()) {
       const own = this.recordOfApp(session, entries)
-      if (own) merged.set(own.id, session.id)
-      const bot = own && botOfRecord(own, { store: this.lastStore, epicTitle: (epic) => titles.get(epic) })
+      if (own) {
+        merged.set(own.id, session.id)
+        this.passNameOn(session, own)
+      }
+      const bot = own && this.botOf(own, titles)
       const known = await this.withLink(session)
       held.push(this.shownOfApp(bot ? withRecord(known, bot) : known, stops))
     }
@@ -496,7 +565,7 @@ export class BotDirectory {
     let next: number | null = null
     for (const { record, live } of entries) {
       if ((!live && isNotEnded(record)) || merged.has(record.id)) continue
-      const bot = botOfRecord(record, { store: this.lastStore, epicTitle: (epic) => titles.get(epic) })
+      const bot = this.botOf(record, titles)
       const facts = statusFactsOf(record)
       const known = this.look(record.id, facts, this.knownOf(record), stops)
       const now = this.deps.clock.now()

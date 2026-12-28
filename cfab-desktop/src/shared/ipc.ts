@@ -550,6 +550,8 @@ export interface SessionsApi {
   end(ids: string[]): Promise<EndResult[]>
   /** Starts ended bots again; `view` is the likely size of the view that will show one. */
   reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]>
+  /** Null takes the name given in CFAB away. Answers with nothing or the reason. */
+  rename(id: string, name: string | null): Promise<string | null>
   /** Takes unexpected ends out of what needs the user, for good. */
   dismiss(ids: string[]): Promise<void>
   /** The user has dealt with a stop; a bot that waits for an answer still waits. */
@@ -954,6 +956,7 @@ export const IPC_CHANNELS = {
   sessionsReopen: 'sessions.reopen',
   sessionsRest: 'sessions.rest',
   sessionsDismiss: 'sessions.dismiss',
+  sessionsRename: 'sessions.rename',
   sessionsMemory: 'sessions.memory',
   sessionsPageNotes: 'sessions.pageNotes',
   sessionsRemove: 'sessions.remove',

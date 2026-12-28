@@ -234,7 +234,7 @@ export function crewPageChecks(): Definition[] {
       for (const keys of [waiting, working]) for (const key of ['open', 'wall', 'pop-out', 'work', 'end']) assert.ok(keys.includes(key), key)
       assert.deepEqual([waiting.includes('rest'), working.includes('rest')], [true, false])
       assert.deepEqual(botMenu(aBot({ link, need: 'stopped-turn', look: 'waiting' })).map(({ label }) => label),
-        ['Open', 'Open on the Wall', 'Pop out', 'Go to its work', 'Set to resting', 'End'])
+        ['Open', 'Open on the Wall', 'Pop out', 'Go to its work', 'Rename', 'Set to resting', 'End'])
     }],
     ['[R18-T34] the menu of an ended bot offers to reopen it only when that is possible', () => {
       const link = { kind: 'epic', epic: 'checkout-v2', title: 'Checkout v2', epicTitle: 'Checkout v2', here: true } as const

@@ -421,7 +421,8 @@ section 6. The group works without a store.
   user: name the command and let them run it. When the user asks for one outright,
   `end` and `remove` name exactly the sessions the user meant.
 - `cfab sessions link NAME --feature EPIC/FEATURE` corrects what a session is
-  about; run it when the user says so.
+  about, and `cfab sessions rename NAME NEW_NAME` (or `--none`) names it; run
+  them when the user says so.
 - Sessions register by themselves with the first CFAB command or `cfab` call.
   There is nothing for an agent to do about it.
 

@@ -415,3 +415,18 @@ export function memoryText(bytes: number): string {
 
 export const NOT_CONNECTED =
   "It was started without the session helper, so it can't be opened here. Exit it in its terminal, then reopen it from the ended bots."
+
+export type RenameStep = { do: 'close' | 'take-away' | 'nothing' } | { do: 'rename'; name: string }
+
+/** What the button of the dialog `Rename bot` does; a name that CFAB made must not become a given one by Enter alone. */
+export function renameStep({ name, nameWithout }: Pick<SessionInfo, 'name' | 'nameWithout'>, typed: string): RenameStep {
+  const wanted = typed.trim()
+  if (wanted === name) return { do: 'close' }
+  if (wanted) return { do: 'rename', name: wanted }
+  return { do: nameWithout === null ? 'nothing' : 'take-away' }
+}
+
+/** The line below the field for a new name. */
+export function goBackLine({ nameWithout }: Pick<SessionInfo, 'nameWithout'>): string | null {
+  return nameWithout === null ? null : `Leave it empty to go back to ${nameWithout}.`
+}

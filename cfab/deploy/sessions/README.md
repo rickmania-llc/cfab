@@ -37,6 +37,7 @@ stands here.
   "revision": 12,
   "name": "Alerts planner",
   "given_name": "Alerts planner",
+  "cfab_name": null,
   "agent": {"name": "claude", "pid": 4242, "start": 987654, "boot": "<boot id>"},
   "conversation": {"id": "<current>", "earlier": ["<id>"]},
   "folder": "<absolute path>",
@@ -61,9 +62,13 @@ stands here.
 
 - **A record exists only for a registered session.** A held session that has not registered has a live file and no
   record.
-- `name` is what lists show: `given_name`, the name the user gave the session in the agent (`/rename` in Claude Code), or
-  else one made from the type and the work, such as `planner: stock-alerts`. `given_name` is `null` without one, and in
-  records of versions before 1.0.3 it is missing. A name the agent made up by itself is never stored.
+- `name` is what lists show: the name the user gave last, in CFAB or in the agent, or else one made from the type and the
+  work, such as `planner: stock-alerts`. `given_name` is the one from the agent (`/rename` in Claude Code). It is `null`
+  without one, and in records of versions before 1.0.3 it is missing. A name the agent made up by itself is never stored.
+- `cfab_name` is the name from `cfab sessions rename` or the desktop app: `{"name": "Cart bot", "over": null}`, or `null`.
+  `over` is the `given_name` at that moment. The name counts while `given_name` is missing or equal to `over`; a later,
+  different name of the agent wins, and the key becomes `null`. Compare all the same, because a helper of 1.0.3 leaves the
+  key behind.
 - `agent.name`: `claude` or `agy`. `start` is the process's start time in the system's own unit, `boot` the boot ID.
   With the pid they name one process for good.
 - `type`: `planner`, `knowledge`, `index`, `factory`, `review` or `null`.
@@ -94,6 +99,7 @@ keeps the keys it does not know, and renames.
 | the same fields of a session without a helper | the hook, and whoever finds the process gone |
 | `type`, `earlier_types`, `link`, `earlier_links`, `name` | the hook, the CLI, the factory's note, `cfab sessions link` |
 | `given_name`, and `name` with it | the helper, and whoever lists or names the sessions |
+| `cfab_name`, and `name` with it | `cfab sessions rename`; whoever takes over a newer `given_name` clears it |
 | `ended` of a session whose helper is gone | whoever finds it gone |
 
 **Alive or gone.** A process is alive when a process with that pid has that start time and the boot ID is the current

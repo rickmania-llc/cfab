@@ -10,6 +10,7 @@ interface Note {
   metadata: AgentLaunchMetadata
   startup?: AgentLaunchStartupState
   defaultsSave?: DefaultsSaveResult
+  warnings?: string[]
 }
 
 export class LaunchNotes {
@@ -40,6 +41,11 @@ export class LaunchNotes {
     if (note) note.defaultsSave = structuredClone(defaultsSave)
   }
 
+  warn(id: string, warning: string): void {
+    const note = this.notes.get(id)
+    if (note) note.warnings = [warning, ...(note.warnings ?? [])]
+  }
+
   /** Looked at with each change, because a report can be followed by another before a screen asks. */
   see(record: SessionRecordFile): void {
     const note = this.notes.get(record.id)
@@ -49,8 +55,9 @@ export class LaunchNotes {
     else if (record.status?.source === 'agent') note.startup = reduceLaunchStartup(note.startup, { type: 'agent-reported', at })
   }
 
-  of(id: string): Pick<SessionInfo, 'launchMetadata' | 'launchStartup' | 'defaultsSave'> {
+  of(id: string): Pick<SessionInfo, 'launchMetadata' | 'launchStartup' | 'defaultsSave' | 'launchWarnings'> {
     const note = this.notes.get(id)
-    return note ? { launchMetadata: note.metadata, launchStartup: note.startup, defaultsSave: note.defaultsSave } : {}
+    if (!note) return {}
+    return { launchMetadata: note.metadata, launchStartup: note.startup, defaultsSave: note.defaultsSave, launchWarnings: note.warnings }
   }
 }

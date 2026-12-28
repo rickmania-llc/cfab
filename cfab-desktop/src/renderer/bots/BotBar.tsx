@@ -7,6 +7,7 @@ import { isBot } from '../../shared/bots/crew'
 import { StatusBadge } from '../components/shared'
 import { useViewState } from '../terminal/viewStore'
 import { BotFace } from './BotFace'
+import { useRenameBot } from './useRenameBot'
 
 /** Where the bar can lead, passed in because two of the three pages have no workbench. */
 export interface BotBarProps {
@@ -22,13 +23,19 @@ export interface BotBarProps {
 
 export function BotBar({ id, session, onEnd, onOpenOnWall, onShowBelow, onPopOut, onHide, onClose }: BotBarProps) {
   const { notice } = useViewState(id)
+  const { requestRename, dialog } = useRenameBot()
   const rule = session && botRule(session)
   return (
     <div className="cfab-bot-bar">
       {session && (isBot(session)
         ? <BotFace job={session.job} look={session.look} need={session.need} size={26} />
         : <TerminalIcon size={14} aria-hidden="true" />)}
-      <span className="cfab-bot-bar__name" title={session?.name ?? id}>{session?.name ?? id}</span>
+      {session && isBot(session) ? (
+        <button type="button" className="cfab-bot-bar__name cfab-bot-bar__name--button" title="Rename" onClick={() => requestRename(session)}>
+          {session.name}
+        </button>
+      ) : <span className="cfab-bot-bar__name" title={session?.name ?? id}>{session?.name ?? id}</span>}
+      {dialog}
       {session && isBot(session) && (
         <>
           <span className="cfab-bot-bar__work">{workText(session)}</span>

@@ -158,6 +158,8 @@ export interface ReviewedLaunchContext {
   originalChoices?: AgentChoices
   legacyChoicesMissing?: boolean
   legacyTaskMissing?: boolean
+  /** The name that the user gave the session that is started again. */
+  givenName?: string
 }
 
 export interface AgentClientAvailability {
@@ -184,6 +186,8 @@ export interface AgentLaunchCommitArgs {
   choices: AgentChoices
   capabilityRef?: string
   saveDefaults: boolean
+  /** The name for the bot; empty or missing for the one CFAB makes. */
+  name?: string
   /** The likely size of the view that will show it; no choice, so it is not compared with an earlier commit. */
   view?: { cols: number; rows: number }
 }

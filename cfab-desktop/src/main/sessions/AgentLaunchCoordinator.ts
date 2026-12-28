@@ -47,6 +47,7 @@ interface SessionRegistryPort {
     argv: string[]
     launchMetadata: AgentLaunchMetadata
     view?: AgentLaunchCommitArgs['view']
+    name?: string
     beforeSpawn?: () => Promise<void>
   }): Promise<SessionInfo>
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/agentLaunch').DefaultsSaveResult): void
@@ -264,7 +265,8 @@ export class AgentLaunchCoordinator {
       originalClient: metadata?.client ?? 'claude',
       originalChoices: metadata ? cloneAgentChoices(metadata.choices) : undefined,
       legacyChoicesMissing: !metadata,
-      legacyTaskMissing: !metadata && !original.stagedCommand
+      legacyTaskMissing: !metadata && !original.stagedCommand,
+      givenName: original.nameWithout === null ? undefined : original.name
     }
   }
 
@@ -317,6 +319,7 @@ export class AgentLaunchCoordinator {
         executable: availability.executablePath,
         argv: command.argv,
         launchMetadata: metadata,
+        name: args.name?.trim() || undefined,
         view: args.view && isSize(args.view.cols, args.view.rows) ? args.view : undefined,
         beforeSpawn: async () => {
           // SessionRegistry runs this after its own awaited settings read and

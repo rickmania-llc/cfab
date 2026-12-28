@@ -189,6 +189,7 @@ const botDirectory = new BotDirectory({
   epicTitle: async (epic) => (await storeReader.getEpic(epic))?.name,
   settle: () => cliInvoker.settleSessions(),
   endSessions: (ids) => cliInvoker.endSessions(ids),
+  renameSession: (id, name) => cliInvoker.renameSession(id, name),
   onEnded: (id) => {
     windowManager.closeTerminalWindow(id)
     broadcastSessionRemoved({ id })

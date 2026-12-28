@@ -17,6 +17,8 @@ export const HELPER_LEAST_VERSION = [1, 0, 3]
 export const START_LOOK_EVERY_MS = 100
 /** An agent can run held although its record could not be written; nothing else is waited for so long. */
 export const START_WAIT_MS = 20_000
+/** How long a start waits until its bot has the chosen name. */
+export const NAME_WAIT_MS = 5000
 export const START_WINDOW_STAYS_MS = 10_000
 export const START_WINDOW_COUNTS_MS = 2000
 /** The runtime first waits for what the last agent left, and then for the helper. */

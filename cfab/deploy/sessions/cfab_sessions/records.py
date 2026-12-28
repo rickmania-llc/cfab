@@ -19,6 +19,7 @@ WORK_KEYS = ("feature", "roadmap", "epic", "project")
 TITLE_LIMIT = 200
 # What the code looks into; the place in the record and the kind of value that may stand there.
 SHAPES = {("given_name",): str,
+          ("cfab_name",): dict, ("cfab_name", "name"): str, ("cfab_name", "over"): str,
           ("agent",): dict, ("helper",): dict, ("conversation",): dict, ("conversation", "earlier"): list,
           ("start_options",): dict, ("start_options", "args"): list, ("start_options", "env"): dict,
           ("status",): dict, ("status", "state"): str, ("status", "kind"): str, ("windows",): dict, ("ended",): dict,
@@ -84,6 +85,7 @@ def new_record(session_id: str, agent: dict, folder: str, *, connection: str, he
         "revision": 1,
         "name": "",
         "given_name": None,
+        "cfab_name": None,
         "agent": {key: agent[key] for key in ("name", "pid", "start", "boot")},
         "conversation": {"id": conversation, "earlier": []},
         "folder": folder,
@@ -160,15 +162,30 @@ def title(value: object) -> Optional[str]:
 
 
 def build_name(record: dict) -> str:
-    """The name the user gave the session in the agent, else one made from its type and work."""
-    return record.get("given_name") or made_name(record)
+    """The name the user gave last, in CFAB or in the agent, else one made from its type and work."""
+    # A helper of 1.0.3 leaves the key from CFAB behind, so only the comparison tells which of the two is newer.
+    own, given = record.get("cfab_name") or {}, record.get("given_name")
+    if own.get("name") and (not given or given == own.get("over")):
+        return own["name"]
+    return given or made_name(record)
+
+
+def set_cfab_name(record: dict, name: Optional[str]) -> bool:
+    """Name the session in CFAB, over the name the agent has for it now; None takes that name away."""
+    if name is None and not record.get("cfab_name") or name is not None and name == record.get("name"):
+        return False
+    record["cfab_name"] = None if name is None else {"name": name, "over": record.get("given_name")}
+    record["name"] = build_name(record)
+    return True
 
 
 def set_given_name(record: dict, name: object) -> bool:
-    """Take over the name the agent has for the session; with none, the made one comes back."""
+    """Take over the name the agent has for the session. A new one is newer than the name from CFAB; none is not."""
     given = title(name)
     if record.get("given_name") == given:
         return False
+    if given and record.get("cfab_name") and given != record["cfab_name"].get("over"):
+        record["cfab_name"] = None
     record["given_name"] = given
     record["name"] = build_name(record)
     return True

@@ -5,6 +5,7 @@ import {
   choiceFromValue,
   initialAgentLaunchForm,
   launchErrorText,
+  preparedAgain,
   withCapabilityTimeoutRetry,
   switchAgentClient,
   type AgentLaunchFormState
@@ -82,14 +83,7 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
       setActive((latest) => latest?.interactionId === interactionId && latest.form ? {
         ...latest,
         preparation: nextPreparation,
-        form: {
-          ...latest.form,
-          committing: false,
-          needsNewPreparation: false,
-          loadingCapabilities: true,
-          capability: undefined,
-          error: notice
-        }
+        form: preparedAgain(latest.form, notice)
       } : latest)
       void loadCapabilities(nextPreparation.launchRequestId, client, false, false)
     }).catch((error: unknown) => setActive((latest) => latest?.interactionId === interactionId && latest.form
@@ -168,6 +162,7 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
       choices: form.choices,
       capabilityRef: form.capability?.capabilityRef,
       saveDefaults: form.saveDefaults,
+      name: form.name,
       view: likelyViewSize()
     }).then((result) => {
       if (result.kind === 'created') finish({ kind: 'created', session: result.session })
@@ -235,6 +230,7 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
             requiresLegacyChoiceConfirmation: false,
             error: undefined
           }))}
+          onNameChange={(name) => updateForm((form) => ({ ...form, name }))}
           onSaveDefaultsChange={(saveDefaults) => updateForm((form) => ({ ...form, saveDefaults }))}
           onRefreshCapabilities={() => {
             if (!active.preparation || !active.form) return

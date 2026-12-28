@@ -39,6 +39,10 @@ export interface HeldStart {
   work?: AgentLaunchAttachment
   size?: TerminalSize
   beforeSpawn?: () => Promise<void>
+  /** The name that it will be given; the start itself does not carry it. */
+  name?: string
+  /** Called at once when it is known which session it is. */
+  onHeld?: (id: string) => void
 }
 
 export type HeldStarted =
@@ -56,6 +60,8 @@ export class HeldLauncher {
   private readonly deps: HeldLauncherDeps
   /** The windows that starts of this app still have in their sessions. */
   private readonly windows = new Map<string, HiddenTerminal>()
+  /** The chosen names of starts whose session is not known yet, by the process of the launcher. */
+  private readonly names = new Map<number, string>()
 
   constructor(deps: HeldLauncherDeps) {
     this.deps = deps
@@ -85,6 +91,11 @@ export class HeldLauncher {
     return this.windows.has(id)
   }
 
+  /** The name chosen for a session whose start has not been answered. */
+  nameOf(id: string): string | undefined {
+    return [...this.names].find(([launcher]) => this.sessionOf(launcher) === id)?.[1]
+  }
+
   /** A view of the session is there, so its first window is not needed any more. */
   viewOpened(id: string): void {
     const terminal = this.windows.get(id)
@@ -98,9 +109,14 @@ export class HeldLauncher {
     await start.beforeSpawn?.()
     const pty = this.deps.open({ file, args }, start.cwd, start.size, store)
     const terminal = new HiddenTerminal(pty, this.deps.facts)
+    if (start.name) this.names.set(pty.pid, start.name)
     const until = this.deps.clock.now() + START_WAIT_MS
     const outcome = await this.lookUntil(terminal, () => this.outcomeOf(terminal, runtime, start.client, until))
-    if (outcome.by === 'helper') this.keepWindow(outcome.id, terminal)
+    if (outcome.by === 'helper') {
+      start.onHeld?.(outcome.id)
+      this.keepWindow(outcome.id, terminal)
+    }
+    this.names.delete(pty.pid)
     return outcome
   }
 
