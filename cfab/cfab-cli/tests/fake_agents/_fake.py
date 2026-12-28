@@ -250,10 +250,8 @@ class Fake:
     def read(self, timeout=None):
         """What was typed, None when nothing came in time; an empty wait also ends on a signal."""
         ready, _, _ = select.select([0, self.wake_read], [], [], timeout)
-        if self.wake_read in ready:
-            for number in os.read(self.wake_read, 100):
-                if number == signal.SIGWINCH and self.frame:
-                    self.redraw()
+        if self.wake_read in ready and signal.SIGWINCH in os.read(self.wake_read, 100) and self.frame:
+            self.redraw()
         if 0 not in ready:
             return None
         try:
@@ -270,6 +268,14 @@ class Fake:
         cols, rows, _, _ = self.size()
         return [f"[{cols}x{rows}]"[:cols], ("> " + self.typed)[:max(1, cols - 1)]]
 
+    @property
+    def in_place(self):
+        """Whether it draws as Claude Code does, which leaves the cursor below the prompt."""
+        return not (self.clears_history or self.alternate or self.config.get("clears_screen"))
+
+    def prompt(self):
+        return "\r\n".join(self.frame_lines()) + "\r\n" * self.in_place
+
     def visible(self):
         cols, rows, _, _ = self.size()
         folded = [line[start:start + cols] for line in self.lines for start in range(0, max(1, len(line)), cols)]
@@ -279,15 +285,22 @@ class Fake:
         """A complete picture for the present size, as the agents make it after a resize."""
         self.frame += 1
         frame = self.frame_lines()
+        cols, rows, _, _ = self.size()
         if first and not self.alternate:
-            self.write("".join(line + "\r\n" for line in self.lines) + "\r\n".join(frame))
+            self.write("".join(line + "\r\n" for line in self.lines) + self.prompt())
         elif self.clears_history and not self.alternate:
             self.write("\x1b[2J\x1b[3J\x1b[H" + "".join(line + "\r\n" for line in self.lines) + "\r\n".join(frame))
-        else:
+        elif not self.in_place:
             self.write("\x1b[H\x1b[2J" + "\x1b[m" * (self.config.get("picture", 0) // 3)
                        + "\r\n".join([*self.visible(), *frame]))
-        cols, rows, _, _ = self.size()
+        else:
+            self.redraw_in_place(rows, [*self.visible(), *frame])
         self.log("drawn", cols=cols, rows=rows)
+
+    def redraw_in_place(self, rows, lines):
+        """Every row is erased on its own, and nothing may scroll, so one row is left for the last line end."""
+        drawn = "".join(line + "\r\r\n" for line in lines[-(rows - 1):]) if rows > 1 else lines[-1]
+        self.write("\x1b[H" + "\x1b[2K\x1b[1B" * rows + "\x1b[H" + drawn)
 
     def show(self, *added):
         """Print lines above the prompt, or only the prompt again."""
@@ -295,7 +308,8 @@ class Fake:
         if self.alternate:
             self.write("\x1b[H\x1b[2J" + "\r\n".join([*self.visible(), *self.frame_lines()]))
         else:
-            self.write("\r\x1b[A\x1b[J" + "".join(line + "\r\n" for line in added) + "\r\n".join(self.frame_lines()))
+            up = "\x1b[A" * (2 if self.in_place else 1)
+            self.write("\r" + up + "\x1b[J" + "".join(line + "\r\n" for line in added) + self.prompt())
         if added:
             self.save_conversation()
 
@@ -500,7 +514,7 @@ class Fake:
         self.save_conversation()
         self.keep_session_file()
         self.run_hooks("SessionStart", source="clear")
-        self.write("\x1b[H\x1b[2J\x1b[3J" + "\r\n".join(self.frame_lines()))
+        self.write("\x1b[H\x1b[2J\x1b[3J" + self.prompt())
         self.log("cleared", conversation=self.conversation)
 
     def do_rename(self, name, source="user"):

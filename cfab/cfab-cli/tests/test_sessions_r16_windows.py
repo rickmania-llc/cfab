@@ -353,7 +353,7 @@ def test_R16_T18_R16_T19_R16_T20_a_window_that_stops_reading(lab):
 
 
 def test_R16_T21_a_large_picture(lab):
-    lab.configure_agents(picture=400 * 1024)
+    lab.configure_agents(picture=400 * 1024, clears_screen=True)
     held = hold(lab)
     held.first.quiet()
     begun = len(held.first.output)

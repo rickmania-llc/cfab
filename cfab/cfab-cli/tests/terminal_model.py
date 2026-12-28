@@ -122,8 +122,15 @@ class Screen:
                 found.add(name)
         return found
 
+    def cells(self, line: str) -> list[str]:
+        """A line of the scrollback as a row of the screen again."""
+        row = [cell for char in line for cell in ([char, ""] if width(char) == 2 else [char])][:self.cols]
+        return row + [" "] * (self.cols - len(row))
+
     def resize(self, cols: int, rows: int) -> None:
         whole = self.region == (0, self.rows - 1)
+        # As real terminals do it: only a cursor on the last row makes growth reach into the scrollback.
+        back = min(len(self.scrollback), rows - self.rows) if self.grid is self.main and self.y == self.rows - 1 else 0
         for grid in (self.main, self.other):
             for row in grid:
                 row[cols:] = []
@@ -141,6 +148,10 @@ class Screen:
             while len(grid) < rows:
                 grid.append([" "] * cols)
         self.cols, self.rows = cols, rows
+        if back > 0:
+            self.main[:] = [*map(self.cells, self.scrollback[-back:]), *self.main[:rows - back]]
+            del self.scrollback[-back:]
+            self.y += back
         self.x, self.y = min(self.x, cols - 1), max(0, min(self.y, rows - 1))
         self.at_edge = False
         self.region = (0, rows - 1) if whole else (self.region[0], min(self.region[1], rows - 1))

@@ -5,11 +5,13 @@ from __future__ import annotations
 import os
 import re
 import signal
+from types import SimpleNamespace
 
 import pytest
 
 from cfab_cli.sessionlib import procs, records
 from tests.session_lab import PYTHON, SESSIONS_DIR, settled_value, wait_for
+from tests.terminal_model import Screen
 from tests.test_sessions_r18_end import stored
 
 
@@ -110,7 +112,10 @@ def numbers(terminal):
 def expect_once(terminal, first, last):
     wanted = [f"line {number:04}" for number in range(first, last + 1)]
     found = [line for line in numbers(terminal) if line in wanted]
-    assert found == wanted
+    doubled = [line for line in wanted if found.count(line) > 1]
+    missing = [line for line in wanted if line not in found]
+    assert not doubled and not missing, f"doubled: {', '.join(doubled)}; missing: {', '.join(missing)}"
+    assert found == wanted, "out of order"
 
 
 @pytest.mark.parametrize("cols", [100, 140])
@@ -122,6 +127,31 @@ def test_R13_T4_the_conversation_once(lab, cols):
     second = open_it(lab, live, cols=cols)
     settled(lab, live, second, before + 1)
     expect_once(second, 1, 200)
+
+
+def test_fixes_R4_T13_the_comparison_names_every_line():
+    shown = SimpleNamespace(screen=Screen(20, 6))
+    shown.screen.feed("line 0001\r\nline 0002\r\nline 0002\r\nline 0005")
+    with pytest.raises(AssertionError) as told:
+        expect_once(shown, 1, 5)
+    assert "doubled: line 0002; missing: line 0003, line 0004" in str(told.value)
+
+
+@pytest.mark.xfail(strict=True, reason="a window that joins gets lines that were drawn for another height")
+def test_fixes_R4_T14_every_line_once_at_every_height(lab):
+    first, live = begin(lab, cols=100, rows=7)
+    numbered(lab, first, live, 1, 60)
+    for rows in (7, 20, 7, 50, 12):
+        if first.screen.rows != rows:
+            first.resize(100, rows)
+            wait_for(lambda: drawn(lab, live)[-1] == (100, rows))
+        settled_value(lambda: len(first.output))
+        before = len(drawn(lab, live))
+        second = open_it(lab, live, cols=100, rows=rows)
+        settled(lab, live, second, before + 2)
+        expect_once(second, 1, 60)
+        second.close()
+        settled_value(lambda: len(first.output))
 
 
 def test_R13_T5_after_a_resize_of_the_session(lab):
@@ -195,7 +225,7 @@ def test_R13_T9_nothing_is_erased(lab):
 
 
 def test_R13_T10_history_then_modes_then_the_redraw(lab):
-    lab.configure_agents(alternate=False)
+    lab.configure_agents(alternate=False, clears_screen=True)
     first, live = begin(lab)
     numbered(lab, first, live, 1, 5)
     detach(lab, first)
