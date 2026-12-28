@@ -56,11 +56,12 @@ export function OpenBotView({ id }: { id: string }) {
 function ExitedBar({ session }: { session: SessionInfo }) {
   const { openAgentLaunch } = useAgentLaunch()
 
-  /** A shell starts again at once, an agent through the launch dialog. */
+  /** A shell starts again at once and takes the place of the ended one, an agent goes through the launch dialog. */
   async function restart(): Promise<void> {
     if (session.agentType === 'shell') {
       const { id } = await window.cfab.sessions.spawn({ agentType: 'shell', cwd: session.cwd })
-      return tellOpenBot({ what: 'replaced', id: session.id, next: id })
+      tellOpenBot({ what: 'replaced', id: session.id, next: id })
+      return window.cfab.sessions.remove(session.id)
     }
     const result = await openAgentLaunch({ kind: 'restart', sessionId: session.id })
     if (result.kind === 'created') tellOpenBot({ what: 'replaced', id: session.id, next: result.session.id })
