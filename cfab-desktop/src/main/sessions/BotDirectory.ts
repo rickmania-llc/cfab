@@ -163,6 +163,8 @@ export class BotDirectory {
   /** The runs of the factory bots, read again only when one of them changed: that reads every run of the store. */
   private readonly shownRuns = new Map<string, { asked: string; run: Promise<BotRun | undefined> }>()
   private readonly notes: LaunchNotes
+  /** The starts that are not answered yet. */
+  private readonly starts = new Set<Promise<SessionInfo>>()
   private readonly endings: EndBots
   private readonly reopenings = new Map<string, Promise<ReopenResult>>()
   /** Names on their way into a record, which is shown with them until it has them itself. */
@@ -309,7 +311,22 @@ export class BotDirectory {
     return this.fromApp(await this.deps.app.spawn(args))
   }
 
+  /** Resolves when it is known of every start and reopening what became of it. */
+  async startsDecided(): Promise<void> {
+    await Promise.allSettled([...this.starts, ...this.reopenings.values()])
+  }
+
   async createAgentSession(args: CreateAgentSessionArgs): Promise<SessionInfo> {
+    const start = this.create(args)
+    this.starts.add(start)
+    try {
+      return await start
+    } finally {
+      this.starts.delete(start)
+    }
+  }
+
+  private async create(args: CreateAgentSessionArgs): Promise<SessionInfo> {
     const { launcher } = this.deps
     const { client } = args.launchMetadata
     if (!launcher || args.agentType === 'agent') return this.fromApp(await this.deps.app.createAgentSession(args))

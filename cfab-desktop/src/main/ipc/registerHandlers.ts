@@ -9,7 +9,7 @@ import { registerLayoutIpcHandlers, type LayoutService } from './layoutHandlers'
 import { registerCodeIpcHandlers, type DiffLoaderService, type SourceReaderService } from './codeHandlers'
 import { registerGitIpcHandlers } from './gitHandlers'
 import { registerNotificationIpcHandlers, type NotificationService } from './notificationHandlers'
-import { registerAppIpcHandlers, type AppSessionService } from './appHandlers'
+import { registerAppIpcHandlers, type QuitService } from './appHandlers'
 import { registerSystemIpcHandlers, type SystemService } from './systemHandlers'
 
 // Method shapes only, so this module does not depend on the concrete services.
@@ -31,7 +31,8 @@ export interface RegisterIpcHandlersDeps {
   storeReader: StoreReaderService
   watcherService: WatchService
   cliService: CliService
-  sessionService: SessionService & AppSessionService
+  sessionService: SessionService
+  quitting: QuitService
   agentLaunchService: AgentLaunchService
   layoutService: LayoutService
   sourceReader: SourceReaderService
@@ -50,6 +51,7 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
     watcherService,
     cliService,
     sessionService,
+    quitting,
     agentLaunchService,
     layoutService,
     sourceReader,
@@ -84,6 +86,6 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
   registerCodeIpcHandlers({ sourceReader, diffLoader })
   registerGitIpcHandlers({ gitService })
   registerNotificationIpcHandlers({ notificationService })
-  registerAppIpcHandlers({ sessionService })
+  registerAppIpcHandlers({ quitting })
   registerSystemIpcHandlers({ systemService })
 }

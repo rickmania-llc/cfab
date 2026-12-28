@@ -317,3 +317,38 @@
   border-style: dashed;
   color: var(--cfab-muted-foreground);
 }
+
+.cfab-quit-list {
+  max-height: 40vh;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--cfab-border);
+  border-radius: 6px;
+  list-style: none;
+}
+
+.cfab-quit-list__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+}
+
+.cfab-quit-list__row + .cfab-quit-list__row {
+  border-top: 1px solid var(--cfab-border);
+}
+
+.cfab-quit-list__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cfab-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-quit-list__what {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}

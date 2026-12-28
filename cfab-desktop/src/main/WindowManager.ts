@@ -4,7 +4,7 @@ import type { Rectangle, WebContents } from 'electron'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { APP_BUNDLE_URL } from './protocol'
-import type { BotsView, NotificationNavigatePayload } from '../shared/ipc'
+import type { BotsView, NotificationNavigatePayload, QuitRequestedPayload } from '../shared/ipc'
 import { DEFAULT_APPEARANCE, encodeAppearanceArg, type AppearanceSnapshot } from '../shared/appearance'
 import { THEMES } from '../shared/themes'
 import appIcon from '../../build/icon.png?asset'
@@ -37,6 +37,7 @@ export class WindowManager {
   private readonly geometryFilePath: string
   private readonly getAppearance: () => Promise<AppearanceSnapshot>
   private readonly onSeen?: (webContents: WebContents, isSeen: boolean) => void
+  private readonly onClose?: (isLast: boolean) => boolean
   private readonly windows = new Map<WindowRole, BrowserWindow>()
   private readonly terminalWindows = new Map<string, BrowserWindow>()
   private geometry: GeometryState = {}
@@ -49,16 +50,26 @@ export class WindowManager {
     getAppearance: () => Promise<AppearanceSnapshot>
     /** A window was minimised or hidden, or is back. */
     onSeen?: (webContents: WebContents, isSeen: boolean) => void
+    /** A role window wants to close; true holds it back. */
+    onClose?: (isLast: boolean) => boolean
   }) {
     this.preloadPath = options.preloadPath
     this.getAppearance = options.getAppearance
     this.onSeen = options.onSeen
+    this.onClose = options.onClose
     this.geometryFilePath =
       options.geometryFilePath ?? join(app.getPath('userData'), 'window-state.json')
   }
 
-  getWindow(role: WindowRole): BrowserWindow | undefined {
-    return this.windows.get(role)
+  /** Puts the question in the workbench or, without one, on the Wall. False when neither could show it. */
+  askToQuit(question: QuitRequestedPayload): boolean {
+    const win = [this.windows.get('workbench'), this.windows.get('commandCenter')]
+      .find((each) => each && !each.isDestroyed() && !each.webContents.isDestroyed() && !each.webContents.isCrashed())
+    if (!win) return false
+    if (win.isMinimized()) win.restore()
+    win.focus()
+    win.webContents.send('quit:requested', question)
+    return true
   }
 
   async createWorkbench(): Promise<BrowserWindow> {
@@ -139,6 +150,9 @@ export class WindowManager {
 
     const win = await this.createWindow(role)
     this.windows.set(role, win)
+    win.on('close', (event) => {
+      if (this.onClose?.(this.windows.size === 1)) event.preventDefault()
+    })
     win.on('closed', () => {
       this.windows.delete(role)
       // Pop-outs close with the last role window, so they never keep the app alive.

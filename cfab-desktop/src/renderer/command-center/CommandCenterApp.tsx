@@ -6,6 +6,7 @@ import { SendBotMenu, type BotToSend } from '../bots/SendBotMenu'
 import { useBotMenu } from '../bots/useBotMenu'
 import { SearchField, ToastLayer } from '../components/shared'
 import { useAgentLaunch } from '../terminal/AgentLaunchContext'
+import { QuitConfirmDialog } from '../workbench/QuitConfirmDialog'
 import { AgentLaunchProvider } from '../terminal/AgentLaunchProvider'
 import { useCommandCenterStore } from './commandCenterStore'
 import { Wall } from './Wall'
@@ -17,6 +18,7 @@ export function CommandCenterApp() {
     <AgentLaunchProvider>
       <WallWindow />
       <ToastLayer />
+      <QuitConfirmDialog />
     </AgentLaunchProvider>
   )
 }

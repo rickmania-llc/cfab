@@ -194,12 +194,12 @@ export interface WindowsApi {
   openTerminalWindow(sessionId: string): Promise<void>
 }
 
-// While a session is alive, main holds the quit and sends `quit:requested`; the workbench asks, then calls
-// `app.confirmQuit()`, which kills the sessions and quits again.
-
-/** Payload of `quit:requested`. */
+/** Payload of `quit:requested`: main holds the quit back until `app.confirmQuit` or `app.cancelQuit`. */
 export interface QuitRequestedPayload {
-  aliveSessionCount: number
+  /** What ends with the app; *what* says what it is. */
+  ending: { id: string; name: string; what: string; job: BotJob | null }[]
+  /** How many held bots go on. */
+  staying: number
 }
 
 export interface SystemApi {
@@ -209,8 +209,9 @@ export interface SystemApi {
 }
 
 export interface AppApi {
-  /** Kills every session, then quits. The process may exit before the caller sees this resolve. */
+  /** Ends what the app holds, then quits. The process may exit before the caller sees this resolve. */
   confirmQuit(): Promise<void>
+  cancelQuit(): Promise<void>
 }
 
 /**
@@ -989,6 +990,7 @@ export const IPC_CHANNELS = {
   notificationsList: 'notifications.list',
   notificationsMarkSeen: 'notifications.markSeen',
   appConfirmQuit: 'app.confirmQuit',
+  appCancelQuit: 'app.cancelQuit',
   systemGetInfo: 'system.getInfo',
   systemRecheck: 'system.recheck',
   systemRunSetup: 'system.runSetup'

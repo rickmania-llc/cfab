@@ -48,6 +48,7 @@ import { GitService } from './git/GitService'
 import { isAllowedProjectRoot, ProjectRootCache } from './watch/projectRootAllowlist'
 import { loadDiffArtifact, reconstructDiffFile } from './code/diffArtifactLoader'
 import type { DiffLoaderService } from './ipc/codeHandlers'
+import { Quitting } from './quitPlan'
 import { NotificationService } from './notifications/NotificationService'
 import { broadcastNotificationCleared, broadcastNotificationFired } from './ipc/notificationHandlers'
 import { runScopedTopicRunId } from './watch/factoryTopics'
@@ -86,13 +87,15 @@ const preloadPath = join(__dirname, '../preload/index.js')
 const rendererDir = join(__dirname, '../renderer')
 
 const settingsStore = new SettingsStore()
-const windowManager = new WindowManager({
+const windowManager: WindowManager = new WindowManager({
   preloadPath,
   getAppearance: async () => {
     const settings = await settingsStore.get()
     return { revision: settings.settingsRevision, appearance: settings.appearance }
   },
-  onSeen: (webContents, isSeen) => viewGate.windowSeen(webContents, isSeen)
+  onSeen: (webContents, isSeen) => viewGate.windowSeen(webContents, isSeen),
+  // On a Mac the app goes on without a window, and so does what it holds.
+  onClose: (isLast) => process.platform !== 'darwin' && quitting.windowCloses(isLast)
 })
 // Built before StoreReader, which takes it in its constructor. A mutation does not update the UI from here:
 // the watcher's events do that.
@@ -209,6 +212,23 @@ const botDirectory = new BotDirectory({
 })
 const capabilityService = new AgentCapabilityService({
   cache: new CapabilityCache(join(app.getPath('userData'), 'agent-capabilities.json'))
+})
+/** Held, or it could be gone before it was shown. */
+let lastNotice: Notification | null = null
+const quitting: Quitting = new Quitting({
+  clock: systemClock,
+  sessions: () => botDirectory.list(),
+  startsDecided: () => botDirectory.startsDecided(),
+  ask: (question) => windowManager.askToQuit(question),
+  notify: (notice) => new Promise((resolve) => {
+    if (!Notification.isSupported()) return resolve()
+    lastNotice = new Notification(notice)
+    lastNotice.on('show', () => resolve())
+    lastNotice.on('failed', () => resolve())
+    lastNotice.show()
+  }),
+  endOwn: () => botDirectory.killAll(),
+  quit: () => app.quit()
 })
 const agentLaunchCoordinator = new AgentLaunchCoordinator({
   settingsStore,
@@ -366,6 +386,7 @@ app.whenReady().then(async () => {
     diffLoader: diffArtifactLoaderService,
     gitService,
     notificationService,
+    quitting,
     systemService: setupService
   })
 
@@ -409,19 +430,6 @@ app.on('window-all-closed', () => {
   }
 })
 
-// Sessions do not survive quitting, so while one is alive the quit is held and the workbench asks the user.
-// On confirm, `app.confirmQuit` (appHandlers.ts) kills them and quits again.
 app.on('before-quit', (event) => {
-  if (!sessionRegistry.hasAliveSessions()) return
-  const workbench = windowManager.getWindow('workbench')
-  if (workbench && !workbench.isDestroyed() && !workbench.webContents.isDestroyed()) {
-    event.preventDefault()
-    workbench.webContents.send('quit:requested', {
-      aliveSessionCount: sessionRegistry.aliveSessionCount()
-    })
-    return
-  }
-  // With no workbench window to show the dialog, holding the quit would leave an app that cannot be closed,
-  // so the sessions are killed and the quit goes on.
-  void sessionRegistry.killAll()
+  if (quitting.quitAsked()) event.preventDefault()
 })

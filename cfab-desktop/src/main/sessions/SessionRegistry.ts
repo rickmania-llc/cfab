@@ -329,8 +329,8 @@ export class SessionRegistry {
   }
 
   /**
-   * Keeps the record. Resolves when it is `exited` (or the wait gives up), not when the signal is sent: quit runs
-   * `killAll()` then `app.quit()`, which would prompt again for a record still alive.
+   * Keeps the record. Resolves when it is `exited` (or the wait gives up), not when the signal is sent: the app
+   * quits right after `killAll()`.
    */
   private async terminate(id: string, graceMs = PTY_EXIT_GRACE_MS): Promise<void> {
     const record = this.sessions.get(id)
@@ -385,22 +385,6 @@ export class SessionRegistry {
     if (record.sinkManager.getRole(webContents.id) !== 'interactive') {
       throw new Error(`${channel} rejected: caller is not an interactive view for this session (locked D10)`)
     }
-  }
-
-  /** Whether any session is not yet `exited`; `before-quit` asks this. */
-  hasAliveSessions(): boolean {
-    for (const record of this.sessions.values()) {
-      if (record.info.state !== 'exited') return true
-    }
-    return false
-  }
-
-  aliveSessionCount(): number {
-    let count = 0
-    for (const record of this.sessions.values()) {
-      if (record.info.state !== 'exited') count += 1
-    }
-    return count
   }
 
   /** The quit path: terminates without removing, so no window being torn down is closed or told of a removal. */

@@ -306,7 +306,8 @@ const bridge: CfabBridge = {
     markSeen: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.notificationsMarkSeen)
   },
   app: {
-    confirmQuit: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.appConfirmQuit)
+    confirmQuit: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.appConfirmQuit),
+    cancelQuit: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.appCancelQuit)
   },
   system: {
     getInfo: (): Promise<SystemInfo> => ipcRenderer.invoke(IPC_CHANNELS.systemGetInfo),

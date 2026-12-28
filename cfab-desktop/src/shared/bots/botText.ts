@@ -1,6 +1,6 @@
 // Every text about bots. Time, time zone and home folder are passed in, so the words are the same everywhere.
 
-import type { BotJob, BotLink, BotLook, BotNeed, EndFacts, SessionInfo, SessionState } from '../ipc'
+import type { AgentClient, BotJob, BotLink, BotLook, BotNeed, EndFacts, SessionInfo, SessionState } from '../ipc'
 import type { BotCounts } from './crew'
 
 const SECOND = 1000
@@ -466,4 +466,29 @@ export function waitNotice(bot: Pick<SessionInfo, 'name' | 'need' | 'link' | 'ho
   const kind = (bot.need && QUESTION_WORDS[bot.need]) ?? ''
   const body = tileGuess(bot) ?? (bot.link ? `${titleOfLink(bot.link)}. ${kind}` : kind)
   return { title: `${bot.name} needs you`, body }
+}
+
+const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
+
+/** The words around the list of what ends with the app. */
+export function quitWords({ ending, staying }: { ending: readonly unknown[]; staying: number }): { lead: string; staying: string | null; button: string } {
+  const count = ending.length
+  return {
+    lead: count === 1 ? 'One thing ends with the app:' : `${NUMBERS[count] ?? count} things end with the app:`,
+    staying: staying === 0 ? null : staying === 1 ? 'Your other bot keeps running.' : `Your other ${staying} bots keep running.`,
+    button: `Quit and end ${count}`
+  }
+}
+
+export function quitNotice(staying: number): { title: string; body: string } {
+  return {
+    title: `CFAB is closed. ${staying === 1 ? '1 bot keeps' : `${staying} bots keep`} running.`,
+    body: 'They are here when you open the app again. In a terminal, type cfab sessions.'
+  }
+}
+
+const CLIENT_NAMES: Record<AgentClient, string> = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity' }
+
+export function whatEnds({ agentType, client }: Pick<SessionInfo, 'agentType' | 'client'>): string {
+  return agentType === 'shell' || !client ? 'plain shell' : CLIENT_NAMES[client]
 }
