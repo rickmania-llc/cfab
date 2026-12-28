@@ -33,6 +33,7 @@ import { createReadGuard } from '../src/shared/readGuard'
 import { classifyPath } from '../src/main/watch/topicMap'
 import { queryKeysForTopic, type Invalidation } from '../src/shared/topicBindings'
 import { toActivityEntry } from '../src/main/watch/activityClassifier'
+import { Coalescer, type CoalescedEmission } from '../src/main/watch/coalescer'
 import type { TopicEvent } from '../src/shared/types/topics'
 import { deriveEpicSlug, entityRefPath, matchesAttachment } from '../src/main/sessions/attachmentMatch'
 import { attachmentToEntityRef } from '../src/main/notifications/attachmentEntityRef'
@@ -1190,6 +1191,16 @@ function step6Checks(): Definition[] {
       const event = (count: number): TopicEvent => ({ topic: 'planning/e/roadmaps/s/*', entityRef: { kind: 'roadmap', id: 's', parents: ['e'] }, count, reread: false } as TopicEvent)
       assert.equal(toActivityEntry(event(1)).classification, 'roadmap e/s updated')
       assert.equal(toActivityEntry(event(3)).classification, 'roadmap e/s updated (3 changes)')
+    }],
+    ['a broader topic counts every change and only those of its own as its own', () => {
+      const emitted: CoalescedEmission[] = []
+      const coalescer = new Coalescer((emission) => emitted.push(emission))
+      for (const path of ['features/f/frd.md', 'features/f/feature.json', 'epic.json']) {
+        const { topics } = classifyPath(`planning/epics/e/${path}`) ?? { topics: [] }
+        for (const topic of topics) coalescer.record(topic, topic === topics[0])
+      }
+      coalescer.flushAll()
+      assert.deepEqual(emitted.map(({ topic, count, own }) => [topic, count, own]), [['planning/e/features/f/*', 2, 2], ['planning/e', 3, 1], ['planning/*', 3, 0]])
     }]
   ]
 }

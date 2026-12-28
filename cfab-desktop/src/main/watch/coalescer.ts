@@ -5,6 +5,8 @@ export interface CoalescedEmission {
   topic: string
   /** Number of `record()` calls folded into this emission (1 for an isolated write). */
   count: number
+  /** How many of them no narrower topic was told of as well. */
+  own: number
   /** Set past `burstThreshold`: subscribers should re-read current state, not replay the writes. */
   reread: boolean
 }
@@ -25,6 +27,7 @@ const DEFAULT_BURST_THRESHOLD = 20
 
 interface TopicState {
   count: number
+  own: number
   timer: ReturnType<typeof setTimeout>
   firstRecordAt: number
 }
@@ -45,20 +48,21 @@ export class Coalescer {
   }
 
   /** Does nothing while suppressed. */
-  record(topic: string): void {
+  record(topic: string, isOwn = true): void {
     if (this.suppressed) return
 
     const now = Date.now()
     const existing = this.topics.get(topic)
     const firstRecordAt = existing?.firstRecordAt ?? now
     const count = (existing?.count ?? 0) + 1
+    const own = (existing?.own ?? 0) + (isOwn ? 1 : 0)
     if (existing) clearTimeout(existing.timer)
 
     const remainingBeforeMaxWait = this.maxWaitMs - (now - firstRecordAt)
     const delay = Math.max(0, Math.min(this.debounceMs, remainingBeforeMaxWait))
 
     const timer = setTimeout(() => this.flush(topic), delay)
-    this.topics.set(topic, { count, timer, firstRecordAt })
+    this.topics.set(topic, { count, own, timer, firstRecordAt })
   }
 
   private flush(topic: string): void {
@@ -66,7 +70,7 @@ export class Coalescer {
     if (!state) return
     this.topics.delete(topic)
     clearTimeout(state.timer)
-    this.emit({ topic, count: state.count, reread: state.count > this.burstThreshold })
+    this.emit({ topic, count: state.count, own: state.own, reread: state.count > this.burstThreshold })
   }
 
   /** Suppressing discards pending batches: the re-read after a branch switch supersedes them. */

@@ -5,7 +5,7 @@ import chokidar, { type FSWatcher } from 'chokidar'
 import type { WebContents } from 'electron'
 import { join, relative, sep } from 'node:path'
 import { classifyPath } from './topicMap'
-import { Coalescer, type CoalescerOptions } from './coalescer'
+import { Coalescer, type CoalescedEmission, type CoalescerOptions } from './coalescer'
 import { SubscriptionRegistry } from './subscriptions'
 import { OpenFileWatcherManager, SourceWatcherManager } from './sourceWatcher'
 import { GitWatcherManager, type GitWatchDirs } from './gitWatcher'
@@ -78,6 +78,8 @@ export class WatcherService {
    * coarse hint, so last write wins.
    */
   private readonly pendingEntityRefs = new Map<string, EntityRef>()
+  /** The same for the activity entry, which names what the topic itself is about and not what lies below it. */
+  private readonly ownEntityRefs = new Map<string, EntityRef>()
   /** Runs that have finished and had their run-scoped subscription released. */
   private readonly factoryRunTracker = new FactoryRunReleaseTracker()
 
@@ -328,17 +330,21 @@ export class WatcherService {
       }
       // Each ancestor topic has its own debounce window, so every level of subscriber is told.
       for (const topic of classified.topics) {
+        const isOwn = topic === classified.topics[0]
         if (classified.entityRef) this.pendingEntityRefs.set(topic, classified.entityRef)
-        this.coalescer.record(topic)
+        if (classified.entityRef && isOwn) this.ownEntityRefs.set(topic, classified.entityRef)
+        this.coalescer.record(topic, isOwn)
       }
     } catch (err) {
       this.handleWatchError(err)
     }
   }
 
-  private handleCoalescedEmission(emission: { topic: string; count: number; reread: boolean }): void {
+  private handleCoalescedEmission(emission: CoalescedEmission): void {
     const entityRef = this.pendingEntityRefs.get(emission.topic)
     this.pendingEntityRefs.delete(emission.topic)
+    const ownRef = this.ownEntityRefs.get(emission.topic) ?? entityRef
+    this.ownEntityRefs.delete(emission.topic)
     const event: TopicEvent = {
       topic: emission.topic as TopicName,
       count: emission.count,
@@ -349,7 +355,10 @@ export class WatcherService {
     if (emission.topic.startsWith(GIT_TOPIC_PREFIX)) return
 
     this.deps.onEntityInvalidate?.(event.topic)
-    this.subscriptions.broadcastToAll('activity:entry', toActivityEntry(event))
+    // One change is one entry, not one more for each broader topic.
+    if (emission.own > 0) {
+      this.subscriptions.broadcastToAll('activity:entry', toActivityEntry({ ...event, count: emission.own, entityRef: ownRef }))
+    }
     this.deps.onCorrelationInput?.(toCorrelationInput(event))
 
     const runId = runScopedTopicRunId(event.topic)
@@ -393,6 +402,9 @@ export class WatcherService {
     this.coalescer.setSuppressed(suppressed)
     // The coalescer drops pending batches when suppression starts, so drop their entityRefs too, or a stale one
     // would attach to a later event on the same topic.
-    if (suppressed) this.pendingEntityRefs.clear()
+    if (suppressed) {
+      this.pendingEntityRefs.clear()
+      this.ownEntityRefs.clear()
+    }
   }
 }
