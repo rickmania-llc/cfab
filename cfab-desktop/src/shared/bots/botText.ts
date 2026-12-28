@@ -336,14 +336,10 @@ const REASONS: Partial<Record<BotNeed, string>> = {
   quiet: 'it may have stopped'
 }
 
-function lookAndReason(look: BotLook, need: BotNeed | null): string {
-  const reason = need && REASONS[need]
-  return `${lookWords(look)}${reason ? `: ${reason}` : ''}`
-}
-
 /** What a screen reader says for a face. */
 export function faceLabel(job: BotJob | null, look: BotLook, need: BotNeed | null = null): string {
-  return `${job ? JOB_BOTS[job] : 'Bot without a job yet'}, ${lookAndReason(look, need)}`
+  const reason = need && REASONS[need]
+  return `${job ? JOB_BOTS[job] : 'Bot without a job yet'}, ${lookWords(look)}${reason ? `: ${reason}` : ''}`
 }
 
 /** A dashed frame says it in the right bar. */
@@ -354,7 +350,7 @@ export function windowWords({ inOtherWindow }: Pick<SessionInfo, 'inOtherWindow'
 /** What a screen reader says for a button that opens a bot or a shell. */
 export function stripLabel(session: Pick<SessionInfo, 'name' | 'agentType' | 'job' | 'look' | 'need' | 'inOtherWindow'>): string {
   const { name, agentType, job, look, need } = session
-  const ofShell = need ? `, ${lookAndReason(look, need)}` : ''
+  const ofShell = look === 'waiting' ? `, ${lookWords(look)}` : ''
   return `${name}${agentType === 'shell' ? ofShell : `, ${faceLabel(job, look, need)}`}${windowWords(session)}`
 }
 

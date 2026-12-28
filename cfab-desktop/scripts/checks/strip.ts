@@ -187,9 +187,9 @@ function markChecks(): Definition[] {
         ['here', 'here', 'elsewhere', null])
       assert.ok(stripLabel(inWindow).endsWith(', open in its own window'))
     }],
-    ['a shell says that it needs you, and nothing more while it does not', () => {
-      const shell = aShell('shell', 7, { name: 'Shell' })
-      assert.deepEqual([stripLabel({ ...shell, ...asking }), stripLabel({ ...shell, ...working })], ['Shell, waiting for you: question', 'Shell'])
+    ['a shell says that it waits for you, and nothing more while it does not', () => {
+      const shell = aShell('shell', 7, { name: 'Shell', need: null })
+      assert.deepEqual([stripLabel({ ...shell, look: 'waiting' }), stripLabel({ ...shell, ...working })], ['Shell, waiting for you', 'Shell'])
     }],
     ['a shell has the words about its window too', () => {
       assert.deepEqual([stripLabel({ ...FOUR[0], name: 'Shell' }), stripLabel({ ...FOUR[0], name: 'Shell', inOtherWindow: true })], ['Shell', 'Shell, open in its own window'])

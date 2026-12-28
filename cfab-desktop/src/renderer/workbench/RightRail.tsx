@@ -30,7 +30,7 @@ export const RightRail: FC = () => {
       <button
         key={session.id}
         type="button"
-        title={(isBot(session) || session.need ? tooltipOf(session) : session.name) + windowWords(session)}
+        title={(isBot(session) || session.look === 'waiting' ? tooltipOf(session) : session.name) + windowWords(session)}
         aria-label={stripLabel(session)}
         aria-pressed={mark === 'here'}
         className={
