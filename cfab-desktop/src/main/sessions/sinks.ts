@@ -161,9 +161,10 @@ export class SessionSinkManager {
     }
   }
 
-  /** State changes are rare and are sent at once, also to a view awaiting replay. */
+  /** State changes are rare and are sent at once, also to a view awaiting replay. An end comes after the last output. */
   broadcastState(payload: SessionStatePayload): void {
     for (const view of this.views.values()) {
+      if (payload.state === 'exited' && !view.replayPending) this.flush(view)
       this.backing.emitState(view.webContents, payload)
     }
   }

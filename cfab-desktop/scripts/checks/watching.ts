@@ -271,6 +271,16 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
       assert.equal(window.pieces().join('').length, 200_000)
       assert.equal(pauses, 0)
     }],
+    ['the end of a session reaches a view after its last output', () => {
+      const window = new HandWindow()
+      const sinks = new SessionSinkManager('app-1')
+      sinks.attach(window.contents, 'interactive')
+      sinks.consumeReplay(window.id)
+      sinks.broadcastData(Buffer.from('exit'))
+      sinks.broadcastState({ id: 'app-1', state: 'exited', meta: { exitCode: 0 } })
+      sinks.detachAll()
+      assert.deepEqual(window.sent.map(({ channel }) => channel), ['session:data', 'session:state'])
+    }],
     ['the kept output of an agent the app holds says its sizes and what a typing view has answered', () => {
       const ring = new ScrollbackRing(12)
       const window = new HandWindow()
