@@ -16,9 +16,9 @@ export function tellOpenBot(event: OpenViewEvent): void {
   useOpenBotStore.setState(after)
 }
 
-/** For after the pages can be reached again. */
+/** For after the pages can be reached again. They stay where they were scrolled to. */
 export function giveFocusBack(): void {
-  if (hadFocus instanceof HTMLElement && hadFocus.isConnected) hadFocus.focus()
+  if (hadFocus instanceof HTMLElement && hadFocus.isConnected) hadFocus.focus({ preventScroll: true })
   hadFocus = null
 }
 
