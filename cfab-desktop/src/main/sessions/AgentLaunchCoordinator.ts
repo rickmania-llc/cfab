@@ -253,14 +253,16 @@ export class AgentLaunchCoordinator {
     const original = (await this.deps.sessionRegistry.list()).find((session) => session.id === source.sessionId)
     if (!original) throw new Error('Restart source session no longer exists')
     if (original.hold !== 'app') throw new Error('Only an agent that the app holds can be restarted')
-    if (!isWorkflowName(original.agentType)) throw new Error('Shell Restart does not use agent launch preparation')
     const metadata = original.launchMetadata
-    const intent = metadata?.initialIntent ?? legacyInitialIntent(original.agentType, original.stagedCommand)
+    // The list shows what the record says by now, and the first request fits only the job it was started with.
+    const agentType = metadata?.agentType ?? original.agentType
+    if (!isWorkflowName(agentType)) throw new Error('Shell Restart does not use agent launch preparation')
+    const intent = metadata?.initialIntent ?? legacyInitialIntent(agentType, original.stagedCommand)
     return {
-      agentType: original.agentType,
+      agentType,
       intent,
       cwd: original.cwd,
-      attachment: original.attachment,
+      attachment: metadata ? metadata.attachment : original.attachment,
       restartSourceSessionId: original.id,
       originalClient: metadata?.client ?? 'claude',
       originalChoices: metadata ? cloneAgentChoices(metadata.choices) : undefined,
@@ -310,6 +312,7 @@ export class AgentLaunchCoordinator {
         initialPrompt: command.prompt,
         cwd: reviewedCwd.path,
         attachment: preparation.context.attachment,
+        agentType: preparation.context.agentType,
         restartSourceSessionId: preparation.context.restartSourceSessionId
       }
       session = await this.deps.sessionRegistry.createAgentSession({

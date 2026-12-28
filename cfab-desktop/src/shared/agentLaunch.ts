@@ -188,8 +188,8 @@ export interface AgentLaunchCommitArgs {
   saveDefaults: boolean
   /** The name for the bot; empty or missing for the one CFAB makes. */
   name?: string
-  /** The likely size of the view that will show it; no choice, so it is not compared with an earlier commit. */
-  view?: { cols: number; rows: number }
+  /** The likely view that will show it; no choice, so it is not compared with an earlier commit. */
+  view?: import('./ipc').SessionViewArgs
 }
 
 export type DefaultsSaveResult =
@@ -207,6 +207,8 @@ export interface AgentLaunchMetadata {
   initialPrompt?: string
   cwd: string
   attachment?: AgentLaunchAttachment
+  /** What it was started as; the agent's own record can name another job later. */
+  agentType?: WorkflowName
   restartSourceSessionId?: string
 }
 
