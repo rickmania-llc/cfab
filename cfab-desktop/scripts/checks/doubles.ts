@@ -5,9 +5,12 @@ import type { Clock } from '../../src/main/sessions/held/clock'
 import type { StartWatch } from '../../src/main/sessions/held/folderWatch'
 import { Processes } from '../../src/main/sessions/held/processes'
 import { RecordStore, type RecordStoreDeps } from '../../src/main/sessions/held/RecordStore'
+import { HeldSessions, type HeldSessionsDeps } from '../../src/main/sessions/held/HeldSessions'
+import { ViewGate } from '../../src/main/sessions/viewGate'
 import type { SessionInfo } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { aRecord, STORE, T0, writeProcess } from './fixtures'
+import { MadeUpHelper } from './madeUpHelper'
 
 /** Lets everything that waits for a promise go on. */
 export async function settled(): Promise<void> {
@@ -87,6 +90,7 @@ export function appSessions(sessions: SessionInfo[] = [], over: Partial<AppSessi
   return {
     spawn: refuse, createAgentSession: refuse, setLaunchDefaultsSave: refuse, write: refuse, resize: refuse, kill: refuse,
     remove: refuse, getScrollback: refuse, attachView: refuse, detachView: refuse, recordAck: refuse, killAll: refuse,
+    has: (id) => sessions.some((session) => session.id === id),
     list: async () => structuredClone(sessions), ...over
   }
 }
@@ -106,6 +110,7 @@ export interface LabOptions extends Partial<BotDirectoryDeps> {
   uid?: number
   /** Leaves the folders of the records out. */
   bare?: boolean
+  held?: Partial<HeldSessionsDeps>
 }
 
 /** A directory on a records folder of its own, with a clock and a watch that are moved by hand. */
@@ -119,7 +124,12 @@ export class Lab {
   readonly processes: CountedProcesses
   readonly store: RecordStore
   readonly directory: BotDirectory
+  readonly held: HeldSessions
+  readonly gate: ViewGate
+  readonly helpers = new Map<string, MadeUpHelper>()
   readonly sentAt: number[] = []
+  /** How often the app was asked to show its bots. */
+  shows = 0
   settles = 0
   private nextPid = 5000
 
@@ -142,9 +152,25 @@ export class Lab {
       onChanged: () => this.directory.changed(),
       onGone: () => this.directory.processGone()
     })
+    this.held = new HeldSessions({
+      record: (id) => this.store.get(id),
+      processes: this.processes,
+      clock: this.clock,
+      connect: (path, events) => (this.helpers.get(path) ?? new MadeUpHelper({ takes: false })).connect(events),
+      uid: options.uid ?? process.getuid?.() ?? 0,
+      version: '9.9.9',
+      isPrivate: () => true,
+      showBots: () => { this.shows += 1 },
+      onJoined: () => this.directory.changed(),
+      ...options.held
+    })
+    const app = options.app ?? appSessions(options.sessions)
+    this.gate = new ViewGate(app, this.held)
     this.directory = new BotDirectory({
       records: this.store,
-      app: appSessions(options.sessions),
+      app,
+      views: this.gate,
+      ownWindows: (id) => this.gate.joined(id),
       clock: this.clock,
       watch: this.watch.start,
       store: async () => STORE,
@@ -166,6 +192,16 @@ export class Lab {
     this.sentAt.length = 0
     this.settles = 0
     return this
+  }
+
+  /** A running bot whose helper answers. */
+  bot(id: string, over: Record<string, unknown> = {}, helper = new MadeUpHelper()): MadeUpHelper {
+    const socket = `/r/${id}.sock`
+    const live = this.live(over)
+    this.put(id, { ...live, helper: { ...(live.helper as object), socket } })
+    this.helpers.set(socket, helper)
+    helper.pid = (live.helper as { pid: number }).pid
+    return helper
   }
 
   path(id: string): string {

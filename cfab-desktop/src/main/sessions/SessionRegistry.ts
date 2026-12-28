@@ -411,6 +411,10 @@ export class SessionRegistry {
     return record.ring.snapshot()
   }
 
+  has(id: string): boolean {
+    return this.sessions.has(id)
+  }
+
   /** Registers a view for `session:data` and `session:state`. */
   attachView(id: string, webContents: WebContents, role: SessionViewRole): void {
     this.sessions.get(id)?.sinkManager.attach(webContents, role)

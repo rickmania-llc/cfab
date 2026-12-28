@@ -1,9 +1,9 @@
 // The zoomed session: an interactive `TerminalView` over the grid. A window's second attach to a session is ignored,
 // so `commandCenterStore.zoomSession` detaches the tile's view before this mounts.
 import { useEffect } from 'react'
-import { ExternalLink, Skull } from 'lucide-react'
 import TerminalView from '../terminal/TerminalView'
-import { useSessions } from '../bots/botsStore'
+import { BotBar } from '../bots/BotBar'
+import { useOpenSession } from '../bots/botsStore'
 import { useKillSessionConfirm } from '../terminal/useKillSessionConfirm'
 import { useCommandCenterStore } from './commandCenterStore'
 import './command-center.css'
@@ -13,7 +13,8 @@ import { LaunchConfigurationDetails } from '../terminal/LaunchConfigurationDetai
 export function ZoomedSessionView() {
   const zoomedSessionId = useCommandCenterStore((state) => state.zoomedSessionId)
   const closeZoom = useCommandCenterStore((state) => state.closeZoom)
-  const sessions = useSessions()
+  // The list may not have this id yet (after a notification click). The terminal works from the id alone.
+  const session = useOpenSession(zoomedSessionId)
   const {
     requestKill,
     dialog: killDialog,
@@ -50,9 +51,6 @@ export function ZoomedSessionView() {
 
   if (!zoomedSessionId) return null
 
-  // The list may not have this id yet (after a notification click). The terminal works from the id alone.
-  const session = sessions.find((candidate) => candidate.id === zoomedSessionId)
-
   /** `closeZoom` detaches this view before the pop-out opens, so the pop-out sets the pty size. */
   async function handlePopOut(): Promise<void> {
     const id = zoomedSessionId
@@ -63,41 +61,15 @@ export function ZoomedSessionView() {
 
   return (
     <div className="cfab-cc-zoom-overlay" role="dialog" aria-modal="true">
-      <div className="cfab-cc-zoom-overlay__header">
-        <span>{session ? session.name : zoomedSessionId}</span>
-        <div className="cfab-cc-zoom-overlay__actions">
-          <button
-            type="button"
-            className="cfab-cc-zoom-overlay__action"
-            title="Pop out terminal"
-            aria-label="Pop out terminal"
-            disabled={session?.hold !== 'app' || session.state === 'exited'}
-            onClick={() =>
-              void handlePopOut().catch((err: unknown) => console.error('[command-center] pop-out failed:', err))
-            }
-          >
-            <ExternalLink size={12} /> Pop out
-          </button>
-          <button
-            type="button"
-            className="cfab-cc-zoom-overlay__action"
-            title="Kill session"
-            aria-label="Kill session"
-            disabled={session?.hold !== 'app' || session.state === 'exited'}
-            onClick={() => session && requestKill(session)}
-          >
-            <Skull size={12} /> Kill
-          </button>
-          <button
-            type="button"
-            className="cfab-cc-zoom-overlay__close"
-            aria-label="Close zoomed session"
-            onClick={() => void closeZoom()}
-          >
-            Esc ✕
-          </button>
-        </div>
-      </div>
+      <BotBar
+        id={zoomedSessionId}
+        session={session}
+        onEnd={requestKill}
+        onPopOut={() =>
+          void handlePopOut().catch((err: unknown) => console.error('[command-center] pop-out failed:', err))
+        }
+        onClose={() => void closeZoom()}
+      />
       <div className="cfab-cc-zoom-overlay__body">
         <TerminalView
           key={zoomedSessionId}

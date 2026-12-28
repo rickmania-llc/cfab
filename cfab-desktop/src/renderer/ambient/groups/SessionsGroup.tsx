@@ -2,7 +2,8 @@
 // in the action registry because they spawn a session and have no CLI verb.
 import { useEffect, useMemo } from 'react'
 import { useSessions } from '../../bots/botsStore'
-import { useOpenTerminal, useResumeTerminal, TERMINAL_SPAWN_OPTIONS } from '../../hooks/useOpenTerminal'
+import { openBot } from '../../bots/openBot'
+import { useOpenTerminal, TERMINAL_SPAWN_OPTIONS } from '../../hooks/useOpenTerminal'
 import { AGENT_TYPE_LABELS } from '../../terminal/agentTypeIcon'
 import { StatusBadge, toastCliError } from '../../components/shared'
 import { PaletteRowView, type PaletteRow } from '../CommandPalette'
@@ -16,14 +17,13 @@ export interface SessionsGroupProps {
 
 export function SessionsGroup({ query, activeRowId, onRowsChange, onClosePalette }: SessionsGroupProps) {
   const sessions = useSessions()
-  const resumeTerminal = useResumeTerminal()
   const openTerminal = useOpenTerminal()
 
   const rows: PaletteRow[] = useMemo(() => {
     const needle = query.trim().toLowerCase()
 
     const sessionRows: PaletteRow[] = sessions
-      .filter((session) => session.hold === 'app' && session.state !== 'exited')
+      .filter((session) => session.hold !== 'none' && session.state !== 'exited')
       .filter((session) => !needle || session.name.toLowerCase().includes(needle))
       .map((session) => ({
         id: `session:${session.id}`,
@@ -31,7 +31,7 @@ export function SessionsGroup({ query, activeRowId, onRowsChange, onClosePalette
         breadcrumb: AGENT_TYPE_LABELS[session.agentType],
         rightSlot: <StatusBadge status={session.look} showIcon={false} />,
         onActivate: () => {
-          resumeTerminal(session.id)
+          openBot(session.id)
           onClosePalette()
         }
       }))
@@ -53,7 +53,7 @@ export function SessionsGroup({ query, activeRowId, onRowsChange, onClosePalette
     }))
 
     return [...sessionRows, ...spawnRows]
-  }, [sessions, query, resumeTerminal, onClosePalette, openTerminal])
+  }, [sessions, query, onClosePalette, openTerminal])
 
   useEffect(() => {
     onRowsChange(rows)

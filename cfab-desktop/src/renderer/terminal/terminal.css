@@ -9,27 +9,36 @@
   padding: 4px;
 }
 
-.cfab-terminal-cc-button {
+.cfab-terminal-place {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.cfab-terminal-place > .cfab-terminal-view {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.cfab-view-notice {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--cfab-muted-foreground);
-  cursor: pointer;
-}
-
-.cfab-terminal-cc-button:hover {
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  background: var(--cfab-card);
+  border-top: 1px solid var(--cfab-border);
   color: var(--cfab-foreground);
-  background: var(--cfab-muted);
+  font-size: 0.75rem;
 }
 
-.cfab-terminal-cc-button:disabled {
-  cursor: default;
-  opacity: 0.5;
+.cfab-terminal-status-row__size {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 
 .cfab-terminal-exited-bar {
@@ -109,63 +118,6 @@
   min-height: 0;
   background: var(--cfab-terminal-bg);
   border-top: 1px solid var(--cfab-border);
-}
-
-.cfab-terminal-drawer__header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  padding: 4px 8px;
-  background: var(--cfab-card);
-  border-bottom: 1px solid var(--cfab-border);
-  font-size: 0.75rem;
-  color: var(--cfab-muted-foreground);
-}
-
-.cfab-terminal-drawer__title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cfab-terminal-drawer__actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.cfab-terminal-drawer__minimize,
-.cfab-terminal-drawer__popout,
-.cfab-terminal-drawer__kill {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--cfab-muted-foreground);
-  cursor: pointer;
-}
-
-.cfab-terminal-drawer__minimize:hover,
-.cfab-terminal-drawer__popout:hover:not(:disabled),
-.cfab-terminal-drawer__kill:hover:not(:disabled) {
-  color: var(--cfab-foreground);
-  background: var(--cfab-muted);
-}
-
-.cfab-terminal-drawer__popout:disabled,
-.cfab-terminal-drawer__kill:disabled {
-  cursor: default;
-  opacity: 0.5;
 }
 
 .cfab-terminal-drawer__body {

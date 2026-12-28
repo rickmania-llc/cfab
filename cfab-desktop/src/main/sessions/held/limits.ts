@@ -14,3 +14,15 @@ export const HELPER_FACTS_WAIT_MS = 1000
 export const PROCESS_LOOK_EVERY_MS = 5000
 export const SETTLE_EVERY_MS = 10_000
 export const CHANGED_EVERY_MS = 100
+
+/** A helper that has taken a connection and says nothing for so long is as good as gone. */
+export const WELCOME_WAIT_MS = 5000
+/** When a broken connection is tried again, counted from the break. */
+export const CONNECT_AGAIN_AT_MS = [250, 1000, 3000]
+/** A connection that held for so long starts the counting anew when it breaks. */
+export const CONNECTION_HOLDS_AFTER_MS = 5000
+
+export const TYPING_VIEW_FLUSH_MS = 16
+export const TYPING_VIEW_FLUSH_BYTES = 64 * 1024
+export const WATCHING_VIEW_FLUSH_MS = 300
+export const WATCHING_VIEW_MOST_BYTES = 512 * 1024

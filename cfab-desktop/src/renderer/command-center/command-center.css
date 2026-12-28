@@ -233,40 +233,6 @@
   background: var(--cfab-background);
 }
 
-.cfab-cc-zoom-overlay__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 10px;
-  background: var(--cfab-card);
-  border-bottom: 1px solid var(--cfab-border);
-  font-size: 0.75rem;
-}
-
-.cfab-cc-zoom-overlay__actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.cfab-cc-zoom-overlay__action,
-.cfab-cc-zoom-overlay__close {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  border: 1px solid var(--cfab-border);
-  background: transparent;
-  color: var(--cfab-foreground);
-  cursor: pointer;
-}
-
-.cfab-cc-zoom-overlay__action:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
-
 .cfab-cc-zoom-overlay__body {
   flex: 1;
   min-height: 0;

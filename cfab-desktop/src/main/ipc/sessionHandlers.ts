@@ -11,12 +11,16 @@ import type {
   AgentLaunchRequestResult,
   CapabilityScope,
   CfabEventChannel,
+  PixelSize,
+  SessionAttached,
   SessionInfo,
   SessionLaunchStatePayload,
   SessionRemovedPayload,
   SessionSpawnArgs,
   SessionStatePayload,
-  SessionViewRole
+  SessionViewArgs,
+  SessionViewRole,
+  TerminalFacts
 } from '../../shared/ipc'
 
 export interface SessionService {
@@ -24,12 +28,15 @@ export interface SessionService {
   list(): Promise<SessionInfo[]>
   listEnded(): Promise<SessionInfo[]>
   write(id: string, webContents: Electron.WebContents, data: string): void
-  resize(id: string, webContents: Electron.WebContents, cols: number, rows: number): void
+  resize(id: string, webContents: Electron.WebContents, cols: number, rows: number, px?: PixelSize): void
+  focus(id: string, webContents: Electron.WebContents, isFocused: boolean): void
+  takeControl(id: string, webContents: Electron.WebContents): void
+  setFacts(facts: TerminalFacts): void
   kill(id: string): Promise<void>
   remove(id: string): void | Promise<void>
   getScrollback(id: string, webContents: Electron.WebContents): Uint8Array
-  attachView(id: string, webContents: Electron.WebContents, role: SessionViewRole): void
-  detachView(id: string, webContents: Electron.WebContents): void
+  attachView(id: string, webContents: Electron.WebContents, role: SessionViewRole, view?: SessionViewArgs): SessionAttached
+  detachView(id: string, webContents: Electron.WebContents, key?: string): void
   recordAck(id: string, webContents: Electron.WebContents, n: number): void
   killAll(): Promise<void>
 }
@@ -117,9 +124,19 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
 
   ipcMain.handle(
     IPC_CHANNELS.sessionsResize,
-    (event: IpcMainInvokeEvent, id: string, cols: number, rows: number) =>
-      sessionService.resize(id, event.sender, cols, rows)
+    (event: IpcMainInvokeEvent, id: string, cols: number, rows: number, px?: PixelSize) =>
+      sessionService.resize(id, event.sender, cols, rows, px)
   )
+
+  ipcMain.handle(IPC_CHANNELS.sessionsFocus, (event: IpcMainInvokeEvent, id: string, isFocused: boolean) =>
+    sessionService.focus(id, event.sender, isFocused)
+  )
+
+  ipcMain.handle(IPC_CHANNELS.sessionsTakeControl, (event: IpcMainInvokeEvent, id: string) =>
+    sessionService.takeControl(id, event.sender)
+  )
+
+  ipcMain.handle(IPC_CHANNELS.sessionsSetFacts, (_event, facts: TerminalFacts) => sessionService.setFacts(facts))
 
   ipcMain.handle(IPC_CHANNELS.sessionsKill, async (_event, id: string) => {
     await sessionService.kill(id)
@@ -137,12 +154,12 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
 
   ipcMain.handle(
     IPC_CHANNELS.sessionsAttach,
-    (event: IpcMainInvokeEvent, id: string, role: SessionViewRole) =>
-      sessionService.attachView(id, event.sender, role)
+    (event: IpcMainInvokeEvent, id: string, role: SessionViewRole, view?: SessionViewArgs) =>
+      sessionService.attachView(id, event.sender, role, view)
   )
 
-  ipcMain.handle(IPC_CHANNELS.sessionsDetach, (event: IpcMainInvokeEvent, id: string) =>
-    sessionService.detachView(id, event.sender)
+  ipcMain.handle(IPC_CHANNELS.sessionsDetach, (event: IpcMainInvokeEvent, id: string, key?: string) =>
+    sessionService.detachView(id, event.sender, key)
   )
 
   ipcMain.handle(IPC_CHANNELS.sessionAck, (event: IpcMainInvokeEvent, id: string, n: number) =>

@@ -433,25 +433,65 @@ export interface SessionSpawnArgs {
 /** Only an `interactive` view's input and resize are honored, and only its acks can pause the pty. */
 export type SessionViewRole = 'interactive' | 'passive'
 
+/** What a terminal answered to the questions of `terminalFacts.ts`, each text as it came. */
+export interface TerminalFacts {
+  background?: string
+  foreground?: string
+  cursor_colour?: string
+  attributes?: string
+  secondary?: string
+  version?: string
+  keyboard?: true
+  status?: true
+  modes?: number[]
+}
+
+export type PixelSize = [width: number, height: number]
+
+/** What a view says about itself when it attaches. */
+export interface SessionViewArgs {
+  /** Made by the view for itself, so that its late clean-up cannot take away the view that came after it. */
+  key: string
+  cols: number
+  rows: number
+  px: PixelSize
+  /** Null while the window does not know them yet. */
+  facts: TerminalFacts | null
+}
+
+export interface SessionAttached {
+  /** Who holds the terminal. The helper's output starts by itself; for the app's, `getScrollback` starts it. */
+  by: 'helper' | 'app'
+}
+
 export interface SessionsApi {
   spawn(args: SessionSpawnArgs): Promise<SessionInfo>
   list(): Promise<SessionInfo[]>
   /** Ended sessions that `list` leaves out, the latest first. */
   listEnded(): Promise<SessionInfo[]>
-  /** Input to the pty; rejected from a passive view. */
+  /** What was typed; rejected from a passive view. */
   write(id: string, data: string): Promise<void>
-  /** Takes `(cols, rows)`; swapped values silently transpose the terminal. Interactive views only. */
-  resize(id: string, cols: number, rows: number): Promise<void>
+  /**
+   * Takes `(cols, rows)`; swapped values silently transpose the terminal. Interactive views only. To a helper this is
+   * an offer: `session:view` says what size the session has.
+   */
+  resize(id: string, cols: number, rows: number, px?: PixelSize): Promise<void>
+  /** The terminal of the view has gained or lost the focus. */
+  focus(id: string, focused: boolean): Promise<void>
+  /** Makes the view's size the session's, also when another window is smaller. */
+  takeControl(id: string): Promise<void>
+  /** What this window's terminals can do, for the views that are open. */
+  setFacts(facts: TerminalFacts): Promise<void>
   /** Kills the pty and removes the record; `session:removed` follows. An exited session is removed outright. */
   kill(id: string): Promise<void>
   /** Rejects for a session that is still alive. An unknown id is no error: a second window may remove it too. */
   remove(id: string): Promise<void>
   /** The scrollback ring's contents, to replay into a view that just attached. */
   getScrollback(id: string): Promise<Uint8Array>
-  /** Registers this view for output. Call `getScrollback` after it: that takes the replay and starts live delivery. */
-  attach(id: string, role: SessionViewRole): Promise<void>
-  /** A view is also detached when its webContents is destroyed. */
-  detach(id: string): Promise<void>
+  /** Registers this view for output. Listen for it before the call: a helper's output comes right after the answer. */
+  attach(id: string, role: SessionViewRole, view?: SessionViewArgs): Promise<SessionAttached>
+  /** Without a key it takes every view of this window away. A view is also detached when its webContents is destroyed. */
+  detach(id: string, key?: string): Promise<void>
   /** Backpressure: how many characters were processed since the last ack, in steps of `CHAR_COUNT_ACK_SIZE`. */
   ack(id: string, n: number): Promise<void>
   /** Kills every pty. */
@@ -640,6 +680,16 @@ export interface SessionStatePayload {
   meta?: SessionStateMeta
 }
 
+/** Payload of `session:view`: what a helper says about the view, in order with its output. */
+export interface SessionViewPayload {
+  id: string
+  /** `opening` is a fresh start: the kept output follows. */
+  what: 'opening' | 'size' | 'parked' | 'unparked' | 'notice' | 'ended' | 'lost' | 'refused'
+  cols?: number
+  rows?: number
+  text?: string
+}
+
 /** Sent once, after every view is detached, so no data or state for this id can follow. */
 export interface SessionRemovedPayload {
   id: string
@@ -660,6 +710,7 @@ export type CfabEventChannel =
   /** Without content: read `sessions.list()` again. */
   | 'sessions:changed'
   | 'session:data'
+  | 'session:view'
   | 'session:state'
   | 'session:launch-state'
   | 'session:removed'
@@ -686,6 +737,8 @@ export type CfabEventPayload<Channel extends CfabEventChannel> = Channel extends
         ? undefined
         : Channel extends 'session:data'
         ? SessionDataPayload
+        : Channel extends 'session:view'
+        ? SessionViewPayload
           : Channel extends 'session:state'
             ? SessionStatePayload
             : Channel extends 'session:launch-state'
@@ -829,6 +882,9 @@ export const IPC_CHANNELS = {
   sessionsGetScrollback: 'sessions.getScrollback',
   sessionsAttach: 'sessions.attach',
   sessionsDetach: 'sessions.detach',
+  sessionsFocus: 'sessions.focus',
+  sessionsTakeControl: 'sessions.takeControl',
+  sessionsSetFacts: 'sessions.setFacts',
   sessionsKillAll: 'sessions.killAll',
   /** Spelled with a colon, unlike the other invoke channels. */
   sessionAck: 'session:ack',

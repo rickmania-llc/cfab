@@ -1,4 +1,5 @@
 // The one list of bots and shells that every component of a window reads.
+import { useState } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import type { SessionInfo } from '../../shared/ipc'
@@ -50,6 +51,14 @@ export function useSessions(): readonly SessionInfo[] {
 
 export function useSession(id: string | null): SessionInfo | undefined {
   return useBotsStore((state) => state.sessions.find((session) => session.id === id))
+}
+
+/** As `useSession`, but a session that has left the list stays as it was, only ended: its last picture is still shown. */
+export function useOpenSession(id: string | null): SessionInfo | undefined {
+  const session = useSession(id)
+  const [last, setLast] = useState(session)
+  if (session && session !== last) setLast(session)
+  return session ?? (last && last.id === id ? { ...last, look: 'ended', need: null } : undefined)
 }
 
 /** The sessions that *isWanted* picks; the same list as long as none of them changed. */

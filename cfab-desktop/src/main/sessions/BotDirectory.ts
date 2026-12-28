@@ -4,10 +4,14 @@ import { join } from 'node:path'
 import type { WebContents } from 'electron'
 import type {
   AgentLaunchMetadata,
+  PixelSize,
+  SessionAttached,
   SessionInfo,
   SessionSpawnArgs,
   SessionState,
-  SessionViewRole
+  SessionViewArgs,
+  SessionViewRole,
+  TerminalFacts
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
 import { botStatus, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
@@ -20,21 +24,17 @@ import { homeOf, type Account } from './held/places'
 import { botOfRecord, isNotEnded, statusFactsOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
 import type { RecordStore, StoredRecord } from './held/RecordStore'
 import { SettlingRunner } from './held/settling'
+import type { AppViews, ViewGate } from './viewGate'
 
 /** What the directory needs of `SessionRegistry`. */
-export interface AppSessions {
+export interface AppSessions extends AppViews {
   spawn(args: SessionSpawnArgs): Promise<SessionInfo>
   createAgentSession(args: CreateAgentSessionArgs): Promise<SessionInfo>
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void
   list(): Promise<SessionInfo[]>
-  write(id: string, webContents: WebContents, data: string): void
-  resize(id: string, webContents: WebContents, cols: number, rows: number): void
   kill(id: string): Promise<void>
   remove(id: string): void
   getScrollback(id: string, webContents?: WebContents): Uint8Array
-  attachView(id: string, webContents: WebContents, role: SessionViewRole): void
-  detachView(id: string, webContents: WebContents): void
-  recordAck(id: string, webContents: WebContents, n: number): void
   killAll(): Promise<void>
 }
 
@@ -59,6 +59,7 @@ export interface BotDirectoryDeps {
   store: () => Promise<string>
   epicTitle: (epic: string) => Promise<string | undefined>
   settle: () => Promise<unknown>
+  views: ViewGate
   /** How many windows of a held session are this app's own. */
   ownWindows?: (id: string) => number
   known?: (id: string) => Omit<KnownOfBot, 'worked'>
@@ -112,6 +113,7 @@ export class BotDirectory {
   /** For each bot the start and the last beginning of work that this run of the app saw. */
   private readonly worked = new Map<string, { startedAt: number; since: number }>()
   private readonly activity = new Map<string, { at: number; line: string }>()
+  private readonly elsewhere = new Map<string, { written: string; windows: number }>()
   private lastStore = ''
   private lastSent = ''
   private lastSentAt = -Infinity
@@ -206,11 +208,23 @@ export class BotDirectory {
   }
 
   write(id: string, webContents: WebContents, data: string): void {
-    this.deps.app.write(id, webContents, data)
+    this.deps.views.write(id, webContents, data)
   }
 
-  resize(id: string, webContents: WebContents, cols: number, rows: number): void {
-    this.deps.app.resize(id, webContents, cols, rows)
+  resize(id: string, webContents: WebContents, cols: number, rows: number, px?: PixelSize): void {
+    this.deps.views.resize(id, webContents, cols, rows, px)
+  }
+
+  focus(id: string, webContents: WebContents, isFocused: boolean): void {
+    this.deps.views.focus(id, webContents, isFocused)
+  }
+
+  takeControl(id: string, webContents: WebContents): void {
+    this.deps.views.takeControl(id, webContents)
+  }
+
+  setFacts(facts: TerminalFacts): void {
+    this.deps.views.setFacts(facts)
   }
 
   kill(id: string): Promise<void> {
@@ -225,16 +239,16 @@ export class BotDirectory {
     return this.deps.app.getScrollback(id, webContents)
   }
 
-  attachView(id: string, webContents: WebContents, role: SessionViewRole): void {
-    this.deps.app.attachView(id, webContents, role)
+  attachView(id: string, webContents: WebContents, role: SessionViewRole, view?: SessionViewArgs): SessionAttached {
+    return this.deps.views.attach(id, webContents, role, view)
   }
 
-  detachView(id: string, webContents: WebContents): void {
-    this.deps.app.detachView(id, webContents)
+  detachView(id: string, webContents: WebContents, key?: string): void {
+    this.deps.views.detach(id, webContents, key)
   }
 
   recordAck(id: string, webContents: WebContents, n: number): void {
-    this.deps.app.recordAck(id, webContents, n)
+    this.deps.views.drawn(id, webContents, n)
   }
 
   killAll(): Promise<void> {
@@ -324,7 +338,13 @@ export class BotDirectory {
   private openElsewhere(record: SessionRecordFile, bot: RecordedBot): number {
     if (bot.hold === 'none') return bot.ended ? 0 : 1
     const open = record.windows?.open
-    return Math.max(0, (typeof open === 'number' ? open : 0) - (this.deps.ownWindows?.(record.id) ?? 0))
+    // The record follows a view that joins or leaves a moment later, so the two are compared when it is written.
+    const written = `${String(record.revision)} ${String(open)}`
+    const seen = this.elsewhere.get(record.id)
+    if (seen?.written === written) return seen.windows
+    const windows = Math.max(0, (typeof open === 'number' ? open : 0) - (this.deps.ownWindows?.(record.id) ?? 0))
+    this.elsewhere.set(record.id, { written, windows })
+    return windows
   }
 
   private activityOf(record: SessionRecordFile): string {

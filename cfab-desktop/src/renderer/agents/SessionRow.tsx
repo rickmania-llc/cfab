@@ -17,15 +17,15 @@ export function SessionRow({ session, now, onJump, onKillRequest }: SessionRowPr
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const Icon = AGENT_TYPE_ICONS[session.agentType]
 
-  const isElsewhere = session.hold !== 'app'
+  const isUnreachable = session.hold === 'none'
   const items: ContextMenuItem[] = [
-    { label: 'Jump to terminal', action: onJump, disabled: isElsewhere },
+    { label: 'Jump to terminal', action: onJump, disabled: isUnreachable },
     {
       label: 'Open in Command Center',
       action: () => void window.cfab.windows.openCommandCenter(session.id),
-      disabled: isElsewhere
+      disabled: isUnreachable
     },
-    { label: 'Kill session', action: onKillRequest, destructive: true, disabled: isElsewhere }
+    { label: 'Kill session', action: onKillRequest, destructive: true, disabled: session.hold !== 'app' }
   ]
 
   const durationSuffix =

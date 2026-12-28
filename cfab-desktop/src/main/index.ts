@@ -28,10 +28,13 @@ import { fireWarmupPing } from './cli/warmup'
 import { SessionRegistry } from './sessions/SessionRegistry'
 import { BotDirectory, claudeSessionsFolder } from './sessions/BotDirectory'
 import { systemClock } from './sessions/held/clock'
+import { connectToSocket } from './sessions/held/HelperConnection'
+import { HeldSessions } from './sessions/held/HeldSessions'
 import { systemWatch } from './sessions/held/folderWatch'
 import { resolvePlaces } from './sessions/held/places'
 import { Processes } from './sessions/held/processes'
 import { RecordStore } from './sessions/held/RecordStore'
+import { ViewGate } from './sessions/viewGate'
 import { AgentLaunchCoordinator } from './sessions/AgentLaunchCoordinator'
 import { AgentCapabilityService } from './agents/AgentCapabilityService'
 import { CapabilityCache } from './agents/capabilityCache'
@@ -129,19 +132,32 @@ const sessionRegistry = new SessionRegistry({
   onLaunchState: (id, launchStartup) => broadcastSessionLaunchState({ id, launchStartup })
 })
 const account = { env: process.env, uid: process.getuid?.() ?? 0, home: homedir() }
+const processes = new Processes('/proc')
 const recordStore = new RecordStore({
   records: resolvePlaces(account).records,
   uid: account.uid,
-  processes: new Processes('/proc'),
+  processes,
   clock: systemClock,
   watch: systemWatch,
   onChanged: () => botDirectory.changed(),
   onGone: () => botDirectory.processGone()
 })
+const viewGate = new ViewGate(sessionRegistry, new HeldSessions({
+  record: (id) => recordStore.get(id),
+  processes,
+  clock: systemClock,
+  connect: connectToSocket,
+  uid: account.uid,
+  version: app.getVersion(),
+  showBots: () => void windowManager.createWorkbench(),
+  onJoined: () => botDirectory.changed()
+}))
 // In front of the registry: every list, view and start goes through it.
 const botDirectory = new BotDirectory({
   records: recordStore,
   app: sessionRegistry,
+  views: viewGate,
+  ownWindows: (id) => viewGate.joined(id),
   clock: systemClock,
   watch: systemWatch,
   namesFolder: claudeSessionsFolder(account),

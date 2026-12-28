@@ -15,6 +15,7 @@ type Json = Record<string, unknown>
 export interface SessionRecordFile {
   id: string
   record_version?: unknown
+  revision?: unknown
   name?: unknown
   given_name?: string | null
   agent?: (ProcessIdentity & { name?: unknown }) | null

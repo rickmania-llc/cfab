@@ -1,12 +1,11 @@
 // The bottom drawer, showing one session at a time. Minimizing unmounts the TerminalView, which detaches and
 // never kills; reopening attaches again and replays the scrollback.
 import { useEffect, type FC } from 'react'
-import { ChevronDown, ExternalLink, RotateCcw, Skull, X } from 'lucide-react'
+import { RotateCcw, X } from 'lucide-react'
 import { dragSashHandlers } from '../workbench/dragSash'
 import { useViewportSize } from '../workbench/useViewportSize'
-import { useSessions } from '../bots/botsStore'
-import { AGENT_TYPE_ICONS } from './agentTypeIcon'
-import { CommandCenterButton } from './CommandCenterButton'
+import { BotBar } from '../bots/BotBar'
+import { useOpenSession } from '../bots/botsStore'
 import { TerminalStatusRow } from './TerminalStatusRow'
 import { TerminalView } from './TerminalView'
 import { useKillSessionConfirm } from './useKillSessionConfirm'
@@ -23,7 +22,6 @@ export const TerminalDrawer: FC = () => {
   const closeDrawer = useTerminalStore((state) => state.closeDrawer)
   const replaceSession = useTerminalStore((state) => state.replaceSession)
   const { openAgentLaunch } = useAgentLaunch()
-  const sessions = useSessions()
   // `drawerHeight` stays the user's preference; only the rendered height is clamped to the viewport, so the
   // dock above never collapses to 0px and a window that grows again gets the preferred height back.
   const { height: viewportHeight } = useViewportSize()
@@ -46,14 +44,13 @@ export const TerminalDrawer: FC = () => {
     onResize: setDrawerHeight
   })
 
-  const session = sessions.find((info) => info.id === activeSessionId)
+  const session = useOpenSession(activeSessionId)
 
   /** A shell respawns directly, an agent through the launch dialog; the drawer rebinds to the new session id. */
   function handleRestart(oldId: string): void {
-    const info = sessions.find((candidate) => candidate.id === oldId)
-    if (!info) return
-    if (info.agentType === 'shell') {
-      void window.cfab.sessions.spawn({ agentType: 'shell', cwd: info.cwd })
+    if (!session) return
+    if (session.agentType === 'shell') {
+      void window.cfab.sessions.spawn({ agentType: 'shell', cwd: session.cwd })
         .then((next) => replaceSession(oldId, next.id))
         .catch((err: unknown) => console.error('[terminal] restart failed:', err))
       return
@@ -84,7 +81,12 @@ export const TerminalDrawer: FC = () => {
       .catch((err: unknown) => console.error('[terminal] pop-out failed:', err))
   }
 
-  const Icon = session ? AGENT_TYPE_ICONS[session.agentType] : null
+  function handleOpenOnWall(id: string): void {
+    closeDrawer()
+    void window.cfab.windows
+      .openCommandCenter(id)
+      .catch((err: unknown) => console.error('[terminal] opening on the wall failed:', err))
+  }
 
   return (
     <div className="cfab-terminal-drawer" style={{ height: fittedHeight }}>
@@ -95,44 +97,14 @@ export const TerminalDrawer: FC = () => {
         aria-label="Resize terminal drawer"
         onPointerDown={sash.onPointerDown}
       />
-      <div className="cfab-terminal-drawer__header">
-        <span className="cfab-terminal-drawer__title" title={session ? session.name : activeSessionId}>
-          {Icon && <Icon size={13} aria-hidden="true" />}
-          {session ? session.name : activeSessionId}
-        </span>
-        <div className="cfab-terminal-drawer__actions">
-          <CommandCenterButton />
-          <button
-            type="button"
-            className="cfab-terminal-drawer__popout"
-            title="Pop out terminal"
-            aria-label="Pop out terminal"
-            disabled={session?.hold !== 'app' || session.state === 'exited'}
-            onClick={() => handlePopOut(activeSessionId)}
-          >
-            <ExternalLink size={14} />
-          </button>
-          <button
-            type="button"
-            className="cfab-terminal-drawer__kill"
-            title="Kill session"
-            aria-label="Kill session"
-            disabled={session?.hold !== 'app' || session.state === 'exited'}
-            onClick={() => session && requestKill(session)}
-          >
-            <Skull size={14} />
-          </button>
-          <button
-            type="button"
-            className="cfab-terminal-drawer__minimize"
-            title="Minimize terminal"
-            aria-label="Minimize terminal"
-            onClick={closeDrawer}
-          >
-            <ChevronDown size={14} />
-          </button>
-        </div>
-      </div>
+      <BotBar
+        id={activeSessionId}
+        session={session}
+        onEnd={requestKill}
+        onOpenOnWall={() => handleOpenOnWall(activeSessionId)}
+        onPopOut={() => handlePopOut(activeSessionId)}
+        onHide={closeDrawer}
+      />
       <div className="cfab-terminal-drawer__body">
         <TerminalView
           key={activeSessionId}
@@ -140,7 +112,7 @@ export const TerminalDrawer: FC = () => {
           isVisible={drawerOpen}
         />
       </div>
-      {session?.state === 'exited' && (
+      {session?.hold === 'app' && session.state === 'exited' && (
         <div className="cfab-terminal-exited-bar" role="status">
           <span>Process exited</span>
           <div className="cfab-terminal-exited-bar__actions">

@@ -68,7 +68,7 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
   ipcMain.handle(IPC_CHANNELS.windowsOpenTerminalWindow, async (_event, sessionId: string) => {
     const info = (await sessionService.list()).find((session) => session.id === sessionId)
     if (!info) throw new Error('windows.openTerminalWindow rejected: unknown session')
-    if (info.hold !== 'app') throw new Error('windows.openTerminalWindow rejected: the app does not hold this session')
+    if (info.hold === 'none') throw new Error('windows.openTerminalWindow rejected: this session is not connected')
     if (info.state === 'exited') throw new Error('windows.openTerminalWindow rejected: session has exited')
     return windowService.openTerminalWindow(sessionId, info.name)
   })

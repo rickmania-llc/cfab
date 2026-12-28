@@ -1,9 +1,8 @@
 // The pop-out window's root. It has no Escape listener, because Escape belongs to the terminal here.
 // Closing the window detaches from the session and never kills it.
 import { useEffect, useState } from 'react'
-import { Skull } from 'lucide-react'
-import { useSessions } from '../bots/botsStore'
-import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
+import { BotBar } from '../bots/BotBar'
+import { useOpenSession } from '../bots/botsStore'
 import TerminalView from '../terminal/TerminalView'
 import { useKillSessionConfirm } from '../terminal/useKillSessionConfirm'
 import './terminal-window.css'
@@ -18,11 +17,10 @@ export function TerminalWindowApp() {
 }
 
 function TerminalWindow({ sessionId }: { sessionId: string }) {
-  const sessions = useSessions()
   const [removed, setRemoved] = useState(false)
   const { requestKill, dialog: killDialog } = useKillSessionConfirm()
 
-  const session = sessions.find((candidate) => candidate.id === sessionId)
+  const session = useOpenSession(sessionId)
   const label = session ? session.name : sessionId
 
   // The window title follows document.title, so main formats no label.
@@ -39,28 +37,9 @@ function TerminalWindow({ sessionId }: { sessionId: string }) {
 
   if (removed) return null
 
-  const Icon = session ? AGENT_TYPE_ICONS[session.agentType] : null
-
   return (
     <div className="cfab-tw-app">
-      <div className="cfab-tw-header">
-        <span className="cfab-tw-header__title" title={label}>
-          {Icon && <Icon size={13} aria-hidden="true" />}
-          {label}
-        </span>
-        <div className="cfab-tw-header__actions">
-          <button
-            type="button"
-            className="cfab-tw-header__kill"
-            title="Kill session"
-            aria-label="Kill session"
-            disabled={session?.hold !== 'app' || session.state === 'exited'}
-            onClick={() => session && requestKill(session)}
-          >
-            <Skull size={14} />
-          </button>
-        </div>
-      </div>
+      <BotBar id={sessionId} session={session} onEnd={requestKill} />
       <div className="cfab-tw-body">
         <TerminalView key={sessionId} sessionId={sessionId} isVisible />
       </div>

@@ -4,6 +4,7 @@ import { Activity, Plus } from 'lucide-react'
 import { ContextMenu, type ContextMenuItem } from '../components/shared'
 import type { SessionState } from '../../shared/ipc'
 import { useSessions } from '../bots/botsStore'
+import { openBot } from '../bots/openBot'
 import { useOpenTerminal, TERMINAL_SPAWN_OPTIONS, type TerminalSpawnOption } from '../hooks/useOpenTerminal'
 import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
 import { useTerminalStore } from '../terminal/terminalStore'
@@ -29,7 +30,6 @@ export const RightRail: FC = () => {
   const sessions = useSessions()
   const activeSessionId = useTerminalStore((state) => state.activeSessionId)
   const drawerOpen = useTerminalStore((state) => state.drawerOpen)
-  const openInDrawer = useTerminalStore((state) => state.openInDrawer)
   const openTerminal = useOpenTerminal()
   const [spawnMenuAnchor, setSpawnMenuAnchor] = useState<{ x: number; y: number } | null>(null)
   const spawnButtonRef = useRef<HTMLButtonElement>(null)
@@ -87,8 +87,8 @@ export const RightRail: FC = () => {
                 (isShowing ? ' cfab-right-rail__button--active' : '') +
                 (session.state === 'exited' ? ' cfab-right-rail__session--exited' : '')
               }
-              disabled={session.hold !== 'app'}
-              onClick={() => openInDrawer(session.id)}
+              disabled={session.hold === 'none'}
+              onClick={() => openBot(session.id)}
             >
               <Icon size={18} />
               <span className={dotClassName(session.state)} aria-hidden="true" />

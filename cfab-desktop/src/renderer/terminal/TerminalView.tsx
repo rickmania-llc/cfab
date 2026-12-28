@@ -1,14 +1,16 @@
-// The xterm surface of one session. It attaches and replays the scrollback on mount, and detaches on unmount.
-import { useEffect, useRef } from 'react'
+// The xterm surface of one session, whoever holds it. It attaches when it has a size and detaches on unmount.
+import { useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import './terminal.css'
 import { CHAR_COUNT_ACK_SIZE } from '../../shared/ipc'
-import type { SessionStatePayload } from '../../shared/ipc'
+import type { PixelSize, SessionAttached, SessionStatePayload, SessionViewPayload } from '../../shared/ipc'
 import { getEffectiveAppearance, subscribeAppearance } from '../components/shared/appearanceRuntime'
 import { terminalOptionsFor } from './terminalAppearance'
+import { terminalFacts } from './terminalProbe'
+import { ViewNotice } from './ViewNotice'
 import { createWebglPolicy, type WebglPolicyHandle } from './webglPolicy'
 import { isAgentLaunchModalActive } from './modalActive'
 
@@ -20,18 +22,53 @@ export interface TerminalViewProps {
   onExited?: (code: number | undefined) => void
 }
 
+interface ViewHandle {
+  terminal: Terminal
+  webglPolicy: WebglPolicyHandle
+  refit: () => void
+  tryAgain: () => void
+}
+
+let lastKey = 0
+
+/** Only what is on the screen has a size: with a box of zero pixels the fit add-on says 2 columns and 1 row. */
+function measure(terminal: Terminal, fitAddon: FitAddon, container: HTMLElement): { cols: number; rows: number; px: PixelSize } | null {
+  if (container.clientWidth === 0 || container.clientHeight === 0) return null
+  const proposed = fitAddon.proposeDimensions()
+  const screen = terminal.element?.querySelector('.xterm-screen')
+  if (!proposed || !screen || !Number.isFinite(proposed.cols) || !Number.isFinite(proposed.rows)) return null
+  const px: PixelSize = [
+    Math.round((screen.clientWidth / terminal.cols) * proposed.cols),
+    Math.round((screen.clientHeight / terminal.rows) * proposed.rows)
+  ]
+  return px[0] > 0 && px[1] > 0 ? { cols: proposed.cols, rows: proposed.rows, px } : null
+}
+
+/** Puts what the agent copied into the clipboard. A window without the focus may not do that, which is no error. */
+function copyFromAgent(data: string): void {
+  const text = data.slice(data.indexOf(';') + 1)
+  if (text === '?' || text === '') return
+  try {
+    const bytes = Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
+    void navigator.clipboard.writeText(new TextDecoder().decode(bytes)).catch(() => {})
+  } catch {
+    // Not base64: there is nothing to copy.
+  }
+}
+
 export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const terminalRef = useRef<Terminal | null>(null)
-  const fitAddonRef = useRef<FitAddon | null>(null)
-  const webglPolicyRef = useRef<WebglPolicyHandle | null>(null)
+  const viewRef = useRef<ViewHandle | null>(null)
   const isVisibleRef = useRef(isVisible)
+  const [told, setTold] = useState<SessionViewPayload | null>(null)
 
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
     let disposed = false
-    let isAttached = false
+    let isAsked = false
+    let by: SessionAttached['by'] | null = null
+    let key = ''
     let ackAccumulator = 0
 
     const terminal = new Terminal({
@@ -40,22 +77,13 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
     })
     const fitAddon = new FitAddon()
     const webLinksAddon = new WebLinksAddon()
-    // WebGL and DOM rendering measure cells differently, so a renderer swap needs a re-fit. A size found before
-    // attach reaches the pty through `attachAndReplay`.
+    // WebGL and DOM rendering measure cells differently, so a renderer swap needs a re-fit.
     const webglPolicy = createWebglPolicy(() => {
-      if (disposed) return
-      if (isAttached) propagateResize()
-      else fitAddon.fit()
+      if (!disposed) refit()
     })
     terminal.loadAddon(fitAddon)
     terminal.loadAddon(webLinksAddon)
     terminal.open(container)
-
-    terminalRef.current = terminal
-    fitAddonRef.current = fitAddon
-    webglPolicyRef.current = webglPolicy
-
-    setTimeout(() => fitAddon.fit(), 10)
 
     /** Acks once xterm has processed the bytes (flow control). They stay bytes: xterm decodes UTF-8 across writes. */
     function writeChunk(chunk: Uint8Array): void {
@@ -69,17 +97,65 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
       })
     }
 
-    /** `sessions.resize` takes (cols, rows); swapped arguments silently transpose the terminal. */
-    function propagateResize(): void {
+    /** In the callback of a write: what came before is drawn at the old size, what comes after at the new one. */
+    function takeSize({ what, cols, rows }: SessionViewPayload): void {
+      terminal.write('', () => {
+        if (disposed) return
+        if (what === 'opening') terminal.reset()
+        if (cols && rows) terminal.resize(cols, rows)
+      })
+    }
+
+    /** The app's own terminal takes the size of the view; to a helper it is an offer, and `session:view` answers. */
+    function refit(): void {
+      if (by === null) return attach()
+      if (by === 'app') {
+        fitAddon.fit()
+        // `sessions.resize` takes (cols, rows); swapped arguments silently transpose the terminal.
+        void window.cfab.sessions.resize(sessionId, terminal.cols, terminal.rows).catch(() => {})
+        return
+      }
+      const size = measure(terminal, fitAddon, container as HTMLElement)
+      if (size) void window.cfab.sessions.resize(sessionId, size.cols, size.rows, size.px).catch(() => {})
+    }
+
+    function hasFocus(): boolean {
+      return document.hasFocus() && document.activeElement === terminal.textarea
+    }
+
+    function reportFocus(): void {
+      if (isAsked) void window.cfab.sessions.focus(sessionId, hasFocus()).catch(() => {})
+    }
+
+    /** Waits for a size: a view that is not on the screen has none and must not be counted. */
+    function attach(): void {
+      const size = isAsked || disposed ? null : measure(terminal, fitAddon, container as HTMLElement)
+      if (!size) return
+      isAsked = true
+      key = `view-${(lastKey += 1)}`
+      void window.cfab.sessions.attach(sessionId, 'interactive', { key, ...size, facts: terminalFacts() }).then(
+        (answer) => (disposed ? undefined : attached(answer)),
+        () => {
+          if (!disposed) setTold({ id: sessionId, what: 'lost' })
+        }
+      )
+      reportFocus()
+    }
+
+    async function attached(answer: SessionAttached): Promise<void> {
+      by = answer.by
+      if (by !== 'app') return
+      // The replay is taken after the attach: together they fix the boundary, so replay then live output never tears.
+      const scrollback = await window.cfab.sessions.getScrollback(sessionId)
+      if (disposed) return
       fitAddon.fit()
-      const { rows, cols } = terminal
-      void window.cfab.sessions.resize(sessionId, cols, rows).catch(() => {})
+      if (scrollback.length > 0) writeChunk(scrollback)
+      refit()
     }
 
     // Listeners go on before attach(): a push that nothing is listening for is lost.
     const unsubData = window.cfab.events.on('session:data', (payload) => {
-      if (payload.id !== sessionId) return
-      writeChunk(payload.chunk)
+      if (payload.id === sessionId) writeChunk(payload.chunk)
     })
 
     const unsubState = window.cfab.events.on('session:state', (payload: SessionStatePayload) => {
@@ -93,16 +169,30 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
       }
     })
 
-    // Input typed before attach() resolves is dropped, not queued.
+    const unsubView = window.cfab.events.on('session:view', (payload) => {
+      if (payload.id !== sessionId) return
+      if (payload.what === 'opening' || payload.what === 'size') takeSize(payload)
+      if (payload.what === 'opening') setTold(null)
+      if (payload.what === 'ended' || payload.what === 'lost' || payload.what === 'refused') setTold(payload)
+      if (payload.what === 'ended') onExited?.(undefined)
+    })
+
+    // Input typed before the attach is answered is dropped, not queued.
     terminal.onData((data) => {
-      if (isAgentLaunchModalActive()) return
-      if (!isAttached) return
+      if (isAgentLaunchModalActive() || by === null) return
       void window.cfab.sessions.write(sessionId, data).catch(() => {})
     })
 
-    const resizeObserver = new ResizeObserver(() => {
-      if (isAttached) propagateResize()
+    terminal.parser.registerOscHandler(52, (data) => {
+      if (by !== 'helper') return false
+      copyFromAgent(data)
+      return true
     })
+
+    terminal.textarea?.addEventListener('focus', reportFocus)
+    terminal.textarea?.addEventListener('blur', reportFocus)
+
+    const resizeObserver = new ResizeObserver(() => refit())
     resizeObserver.observe(container)
 
     // A hidden view is skipped: a fit at 0px computes garbage, and the visible-transition re-fit covers it.
@@ -115,28 +205,25 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
       terminal.clearTextureAtlas()
       cancelAnimationFrame(refitFrame)
       refitFrame = requestAnimationFrame(() => {
-        if (disposed || !isVisibleRef.current) return
-        if (isAttached) propagateResize()
-        else fitAddon.fit()
+        if (!disposed && isVisibleRef.current) refit()
       })
     })
 
-    async function attachAndReplay(): Promise<void> {
-      // attach before getScrollback: together they fix the replay boundary, so replay then live output never tears.
-      await window.cfab.sessions.attach(sessionId, 'interactive')
-      if (disposed) return
-      isAttached = true
-      const scrollback = await window.cfab.sessions.getScrollback(sessionId)
-      if (disposed) return
-      if (scrollback.length > 0) writeChunk(scrollback)
-      // No resize event may have fired before the attach, so send the fitted size now.
-      propagateResize()
-    }
-    void attachAndReplay().catch((err: unknown) => {
-      console.error(`[terminal] failed to attach session ${sessionId}:`, err)
-    })
-
+    // The first measuring needs the terminal's own first drawing.
+    setTimeout(attach, 10)
     terminal.focus()
+
+    viewRef.current = {
+      terminal,
+      webglPolicy,
+      refit,
+      tryAgain: () => {
+        void window.cfab.sessions.detach(sessionId, key).catch(() => {})
+        isAsked = false
+        by = null
+        attach()
+      }
+    }
 
     return () => {
       disposed = true
@@ -145,13 +232,12 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
       unsubAppearance()
       unsubData()
       unsubState()
-      // Detach, never kill: the pty outlives this view.
-      void window.cfab.sessions.detach(sessionId).catch(() => {})
+      unsubView()
+      // Detach, never kill: the session outlives this view.
+      if (isAsked) void window.cfab.sessions.detach(sessionId, key).catch(() => {})
       webglPolicy.dispose()
       terminal.dispose()
-      terminalRef.current = null
-      fitAddonRef.current = null
-      webglPolicyRef.current = null
+      viewRef.current = null
     }
     // `onExited` is left out on purpose: a new callback identity must not re-attach and replay the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -160,22 +246,22 @@ export function TerminalView({ sessionId, isVisible, onExited }: TerminalViewPro
   // A hidden view is 0px, so it is re-fitted when it becomes visible; WebGL is held only while visible.
   useEffect(() => {
     isVisibleRef.current = isVisible
-    const fitAddon = fitAddonRef.current
-    const terminal = terminalRef.current
-    const webglPolicy = webglPolicyRef.current
-    if (!fitAddon || !terminal || !webglPolicy) return
-
+    const view = viewRef.current
+    if (!view) return
     if (isVisible) {
-      fitAddon.fit()
-      const { rows, cols } = terminal
-      void window.cfab.sessions.resize(sessionId, cols, rows).catch(() => {})
-      webglPolicy.onVisible(terminal)
+      view.refit()
+      view.webglPolicy.onVisible(view.terminal)
     } else {
-      webglPolicy.onHidden()
+      view.webglPolicy.onHidden()
     }
   }, [isVisible, sessionId])
 
-  return <div ref={containerRef} className="cfab-terminal-view" />
+  return (
+    <div className="cfab-terminal-place">
+      <div ref={containerRef} className="cfab-terminal-view" />
+      {told && <ViewNotice told={told} onTryAgain={() => viewRef.current?.tryAgain()} />}
+    </div>
+  )
 }
 
 export default TerminalView

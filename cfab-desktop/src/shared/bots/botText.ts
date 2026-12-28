@@ -190,6 +190,22 @@ export function howItEnded(ended: NonNullable<SessionInfo['ended']>): string {
   }
 }
 
+/** `isShared`: another window shows the session too, and the smallest one decides. */
+export function sizeText(cols: number, rows: number, isShared: boolean): string {
+  return `${cols} × ${rows}${isShared ? ', the size of the smallest open window' : ''}`
+}
+
+export const CONNECTION_LOST = 'The connection to this bot was lost.'
+export const HELPER_STOPPED = 'Its helper stopped, and the bot with it.'
+export const CONNECTION_NOT_PRIVATE = "This bot can't be opened here: its connection is open to other users."
+
+/** What a view says below the last picture when the agent is gone. */
+export function endOfView({ how, code, signal }: { how: 'ended' | 'unexpected'; code: number | null; signal: string | null }): string {
+  if (how === 'ended') return 'This bot ended.'
+  const cause = signal === null ? 'crash' : 'signal'
+  return `This bot stopped unexpectedly: ${howItEnded({ at: 0, how, cause, exitCode: code, signal })}.`
+}
+
 export function countsText({ bots, needYou }: BotCounts): string {
   const all = `${bots} ${bots === 1 ? 'bot' : 'bots'}`
   return needYou > 0 ? `${all}, ${needYou} ${needYou === 1 ? 'needs' : 'need'} you` : all

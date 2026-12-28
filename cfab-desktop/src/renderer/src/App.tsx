@@ -8,7 +8,7 @@ import StatusBar from '../workbench/StatusBar'
 import { QuitConfirmDialog } from '../workbench/QuitConfirmDialog'
 import { useStoreReloaded } from '../hooks/useStoreReloaded'
 import { useSetupLaunchNotice } from '../hooks/useSystemInfo'
-import { useResumeTerminal } from '../hooks/useOpenTerminal'
+import { openBot } from '../bots/openBot'
 import { ToastLayer } from '../components/shared'
 import { CommandPalette } from '../ambient/CommandPalette'
 import { useActivityIngest } from '../ambient/useActivityIngest'
@@ -17,13 +17,12 @@ import { AgentLaunchProvider } from '../terminal/AgentLaunchProvider'
 
 /** Opens the session or entity of a clicked notification; main has already focused the workbench. */
 function useNotificationNavigate(): void {
-  const resumeTerminal = useResumeTerminal()
   useEffect(() => {
     return window.cfab.events.on('notification:navigate', (payload) => {
-      if (payload.sessionRef) resumeTerminal(payload.sessionRef)
+      if (payload.sessionRef) openBot(payload.sessionRef)
       else if (payload.entityRef) openEntity(payload.entityRef)
     })
-  }, [resumeTerminal])
+  }, [])
 }
 
 function App() {
