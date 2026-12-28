@@ -10,6 +10,7 @@ import {
   renderInitialPrompt
 } from '../../shared/agentLaunch'
 import { madeName } from '../../shared/bots/appSessionName'
+import { shortPath } from '../../shared/bots/botText'
 import { agentLaunchDialogKeyAction, canSubmitAgentLaunch, formatCapabilityAge, type AgentLaunchFormState } from './agentLaunchForm'
 import './agentLaunchDialog.css'
 
@@ -181,7 +182,7 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
               </label>
               <dl className="cfab-agent-launch__review">
                 <div><dt>Initial request</dt><dd>{prompt ?? 'No initial request'}</dd></div>
-                <div><dt>Directory</dt><dd>{preparation.context.cwd}</dd></div>
+                <div><dt>Directory</dt><dd title={preparation.context.cwd}>{shortPath(preparation.context.cwd, window.cfab.home)}</dd></div>
                 <div><dt>Attachment</dt><dd>{preparation.context.attachment?.ref ?? 'None'}</dd></div>
               </dl>
               <label className="cfab-agent-launch__checkbox">

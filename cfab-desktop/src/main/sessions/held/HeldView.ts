@@ -124,7 +124,7 @@ export class HeldView {
   }
 
   factsChanged(): void {
-    if (!this.drives || !this.isWanted) return
+    if (!this.isWanted) return
     if (this.connection) this.connection.say('facts', { facts: this.deps.facts(), complete: true })
     else if (this.tries === 0) this.connect()
   }
@@ -154,7 +154,8 @@ export class HeldView {
     const facts = this.deps.facts()
     const hello = message('hello', {
       proto: HELPER_PROTO, min_proto: HELPER_MIN_PROTO, client: 'desktop', version: this.deps.version,
-      role: this.drives ? 'drive' : 'watch', ...this.size, history: this.drives, any_size: !this.drives, facts: {}
+      role: this.drives ? 'drive' : 'watch', ...this.size, history: this.drives, any_size: !this.drives,
+      facts: this.drives ? {} : (facts ?? {})
     })
     return this.drives && facts ? Buffer.concat([hello, message('facts', { facts, complete: true })]) : hello
   }

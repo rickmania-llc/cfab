@@ -25,7 +25,6 @@ import type {
   EndResult,
   ReopenResult,
   TerminalFacts,
-  TerminalSize,
   ViewSeen
 } from '../../shared/ipc'
 
@@ -34,14 +33,14 @@ export interface SessionService {
   list(): Promise<SessionInfo[]>
   listEnded(): Promise<SessionInfo[]>
   write(id: string, webContents: Electron.WebContents, data: string): void
-  resize(id: string, webContents: Electron.WebContents, cols: number, rows: number, px?: PixelSize): void
+  resize(id: string, webContents: Electron.WebContents, cols: number, rows: number, px?: PixelSize, key?: string): void
   show(id: string, webContents: Electron.WebContents, key: string, seen: ViewSeen): void
   focus(id: string, webContents: Electron.WebContents, isFocused: boolean): void
   takeControl(id: string, webContents: Electron.WebContents): void
   setFacts(facts: TerminalFacts): void
   endFacts(ids: string[]): Promise<EndFacts[]>
   end(ids: string[]): Promise<EndResult[]>
-  reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]>
+  reopen(ids: string[], view?: SessionViewArgs): Promise<ReopenResult[]>
   rename(id: string, name: string | null): Promise<string | null>
   dismiss(ids: string[]): Promise<void>
   rest(id: string): Promise<void>
@@ -137,8 +136,8 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
 
   ipcMain.handle(
     IPC_CHANNELS.sessionsResize,
-    (event: IpcMainInvokeEvent, id: string, cols: number, rows: number, px?: PixelSize) =>
-      sessionService.resize(id, event.sender, cols, rows, px)
+    (event: IpcMainInvokeEvent, id: string, cols: number, rows: number, px?: PixelSize, key?: string) =>
+      sessionService.resize(id, event.sender, cols, rows, px, key)
   )
 
   ipcMain.handle(IPC_CHANNELS.sessionsShow, (event: IpcMainInvokeEvent, id: string, key: string, seen: ViewSeen) =>
@@ -161,7 +160,7 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
     for (const { id, reason } of results) if (reason === null) agentLaunchService.markSessionRemoved(id)
     return results
   })
-  ipcMain.handle(IPC_CHANNELS.sessionsReopen, (_event, ids: string[], view?: TerminalSize) => sessionService.reopen(ids, view))
+  ipcMain.handle(IPC_CHANNELS.sessionsReopen, (_event, ids: string[], view?: SessionViewArgs) => sessionService.reopen(ids, view))
   ipcMain.handle(IPC_CHANNELS.sessionsRename, (_event, id: string, name: string | null) => sessionService.rename(id, name))
   ipcMain.handle(IPC_CHANNELS.sessionsDismiss, (_event, ids: string[]) => sessionService.dismiss(ids))
   ipcMain.handle(IPC_CHANNELS.sessionsRest, (_event, id: string) => sessionService.rest(id))

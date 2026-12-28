@@ -1,7 +1,7 @@
 import type { SessionInfo } from '../../shared/ipc'
 import { useNowTick } from './uptime'
 import { useViewState } from './viewStore'
-import { duration, sizeText } from '../../shared/bots/botText'
+import { longDuration, shortPath, sizeText } from '../../shared/bots/botText'
 import './terminal.css'
 
 export interface TerminalStatusRowProps {
@@ -16,9 +16,9 @@ export function TerminalStatusRow({ session }: TerminalStatusRowProps) {
   return (
     <div className="cfab-terminal-status-row">
       <span className="cfab-terminal-status-row__cwd" title={session.cwd}>
-        {session.cwd}
+        {shortPath(session.cwd, window.cfab.home)}
       </span>
-      <span className="cfab-terminal-status-row__uptime">{duration(now - session.spawnedAt)}</span>
+      <span className="cfab-terminal-status-row__uptime">{longDuration(now - session.spawnedAt)}</span>
       {session.launchStartup?.state === 'queued-at-launch' && (
         <span className="cfab-terminal-status-row__hint">initial request queued</span>
       )}
@@ -45,7 +45,7 @@ export function TerminalStatusRow({ session }: TerminalStatusRowProps) {
           created with warning — check launch details
         </span>
       ))}
-      {size && session.hold === 'helper' && (
+      {size && (
         <span className="cfab-terminal-status-row__size">{sizeText(size.cols, size.rows, session.openElsewhere > 0)}</span>
       )}
     </div>

@@ -10,6 +10,8 @@ import { BotFace } from '../bots/BotFace'
 import { BotWork } from '../bots/BotWork'
 import { tooltipOf } from '../bots/tooltip'
 import { StatusBadge } from '../components/shared'
+import { keepFromCard } from '../bots/keepFromCard'
+import { ViewNotice } from '../terminal/ViewNotice'
 import { usePassiveTerminal } from './tileRenderCore'
 
 export interface SessionTileProps {
@@ -70,7 +72,7 @@ export function SessionTile(props: SessionTileProps) {
       </div>
       <div className="cfab-cc-tile__meta">
         <div className="cfab-cc-tile__row">
-          <span className="cfab-cc-tile__face" title={tooltipOf(bot)}><BotFace job={bot.job} look={bot.look} need={bot.need} size={26} /></span>
+          <span className="cfab-cc-tile__face" title={tooltipOf(bot)}><BotFace job={bot.job} look={bot.look} need={bot.need} size={22} /></span>
           <span className="cfab-cc-tile__name" title={bot.name}>{bot.name}</span>
           {hasAnswer(bot) && (
             <button type="button" className="cfab-crew-button cfab-crew-button--needs-you cfab-cc-tile__answer" onClick={only(zoom)}>Answer</button>
@@ -129,7 +131,7 @@ function Picture({ bot, isPageShown }: Pick<SessionTileProps, 'bot' | 'isPageSho
   const terminal = useRef<HTMLDivElement>(null)
   const isInSight = useIsInSight(frame)
   // Declared before the sizes are looked for, because it makes the element whose size is the picture's own.
-  usePassiveTerminal(terminal, {
+  const { told, tryAgain } = usePassiveTerminal(terminal, {
     sessionId: bot.id, isHeld: bot.hold === 'helper', startedAt: bot.spawnedAt, isShown: isInSight, isPageShown
   })
   const room = useSizeOf(() => frame.current)
@@ -139,6 +141,11 @@ function Picture({ bot, isPageShown }: Pick<SessionTileProps, 'bot' | 'isPageSho
   return (
     <div ref={frame} className="cfab-cc-tile__frame">
       <div ref={terminal} className="cfab-cc-tile__terminal-natural" style={{ transform: `scale(${scale})` }} />
+      {told && (
+        <div className="cfab-cc-tile__notice" onClick={keepFromCard} onKeyDown={keepFromCard}>
+          <ViewNotice told={told} onTryAgain={tryAgain} />
+        </div>
+      )}
     </div>
   )
 }

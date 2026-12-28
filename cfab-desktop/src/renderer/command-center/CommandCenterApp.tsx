@@ -29,8 +29,11 @@ function WallWindow() {
   const { openAgentLaunch } = useAgentLaunch()
   const zoomSession = useCommandCenterStore((state) => state.zoomSession)
   const menu = useBotMenu({ openOnWall: zoomSession })
-  const send = (bot: BotToSend): Promise<unknown> =>
-    (bot.agentType === 'shell' ? window.cfab.sessions.spawn(bot) : openAgentLaunch({ kind: 'new', ...bot }))
+  async function send(bot: BotToSend): Promise<void> {
+    if (bot.agentType === 'shell') return zoomSession((await window.cfab.sessions.spawn(bot)).id)
+    const result = await openAgentLaunch({ kind: 'new', ...bot })
+    if (result.kind === 'created') zoomSession(result.session.id)
+  }
   return (
     <div className="cfab-bots-page cfab-wall-window">
       <header className="cfab-bots-page__head">

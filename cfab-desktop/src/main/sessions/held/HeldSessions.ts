@@ -107,7 +107,10 @@ export class HeldSessions {
   }
 
   setFacts(given: unknown): void {
-    this.facts = cleanFacts(given)
+    const facts = cleanFacts(given)
+    // Every view that attaches says them, and each change goes to every helper.
+    if (JSON.stringify(facts) === JSON.stringify(this.facts)) return
+    this.facts = facts
     for (const view of this.views) view.factsChanged()
   }
 }

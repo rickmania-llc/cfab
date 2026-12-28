@@ -1,27 +1,31 @@
 // Stands in front of both ways of holding a session and decides which view of a window is joined.
 
-import type { WebContents } from 'electron'
-import type { PixelSize, SessionAttached, SessionViewArgs, SessionViewRole, TerminalFacts, ViewSeen } from '../../shared/ipc'
+import type { PixelSize, SessionAttached, SessionViewArgs, SessionViewPayload, SessionViewRole, TerminalFacts, ViewSeen } from '../../shared/ipc'
 import type { Clock } from './held/clock'
 import type { HeldSessions, ViewWindow } from './held/HeldSessions'
 import type { HeldView } from './held/HeldView'
 import { WATCHING_VIEW_STAYS_MS } from './held/limits'
 import { isSize } from './held/wire'
 
+/** What the gate needs of the window a view is in. */
+export interface GateWindow extends ViewWindow {
+  once(event: 'destroyed', listener: () => void): unknown
+}
+
 /** What the gate needs of `SessionRegistry`. */
 export interface AppViews {
   has(id: string): boolean
-  attachView(id: string, webContents: WebContents, role: SessionViewRole): void
-  detachView(id: string, webContents: WebContents): void
-  write(id: string, webContents: WebContents, data: string): void
-  resize(id: string, webContents: WebContents, cols: number, rows: number): void
-  recordAck(id: string, webContents: WebContents, n: number): void
+  attachView(id: string, window: GateWindow, role: SessionViewRole): void
+  detachView(id: string, window: GateWindow): void
+  write(id: string, window: GateWindow, data: string): void
+  resize(id: string, window: GateWindow, cols: number, rows: number): void
+  recordAck(id: string, window: GateWindow, n: number): void
 }
 
 interface GatedView {
   key: string
   role: SessionViewRole
-  window: WebContents
+  window: GateWindow
   isJoined: boolean
   seen: ViewSeen
   /** Set while a tile that went out of sight is still joined. */
@@ -46,12 +50,12 @@ export class ViewGate {
   private readonly app: AppViews
   private readonly held: HeldSessions
   private readonly views = new Map<string, GatedView[]>()
-  private readonly known = new WeakSet<WebContents>()
+  private readonly known = new WeakSet<GateWindow>()
 
   /** Windows that are minimised or hidden: not every desktop tells the page. */
-  private readonly unseen = new WeakSet<WebContents>()
+  private readonly unseen = new WeakSet<GateWindow>()
   /** The window that has the focus, or null while another program has it. */
-  private focused: WebContents | null = null
+  private focused: GateWindow | null = null
   private readonly clock: Clock
 
   constructor(app: AppViews, held: HeldSessions, clock: Clock) {
@@ -65,7 +69,12 @@ export class ViewGate {
     return (this.views.get(id) ?? []).filter((view) => view.held?.isJoined).length
   }
 
-  focusMoved(window: WebContents | null): void {
+  /** Whether a view of this app that types shows the session, in whatever window. */
+  isOpenHere(id: string): boolean {
+    return (this.views.get(id) ?? []).some((view) => view.role === 'interactive' && (view.held ? view.held.isJoined : view.isJoined))
+  }
+
+  focusMoved(window: GateWindow | null): void {
     this.focused = window
   }
 
@@ -77,7 +86,7 @@ export class ViewGate {
       view.role === 'interactive' && isOnScreen(view.seen, true) && (view.held ? view.held.isJoined : view.isJoined))
   }
 
-  attach(id: string, window: WebContents, role: SessionViewRole, args?: SessionViewArgs): SessionAttached {
+  attach(id: string, window: GateWindow, role: SessionViewRole, args?: SessionViewArgs): SessionAttached {
     const by = this.holderOf(id)
     const isTyping = role === 'interactive'
     if (by === 'helper' && isTyping && !(args && isShownSize(args.cols, args.rows, args.px))) {
@@ -90,14 +99,15 @@ export class ViewGate {
     this.views.set(id, views)
     if (views.some((view) => view.window === window && view.key === key)) return { by }
     const size = args && { cols: args.cols, rows: args.rows, px: args.px }
-    const held = by === 'helper' ? this.held.open(id, window as ViewWindow, role, size) : null
-    views.push({ key, role, window, isJoined: false, seen: args?.seen ?? ON_SCREEN, stopLeaving: null, held })
-    this.decide(id, window)
+    const held = by === 'helper' ? this.held.open(id, window, role, size) : null
+    const view: GatedView = { key, role, window, isJoined: false, seen: args?.seen ?? ON_SCREEN, stopLeaving: null, held }
+    views.push(view)
+    this.decide(id, window, view)
     return { by }
   }
 
   /** Without a key every view of the window goes. */
-  detach(id: string, window: WebContents, key?: string): void {
+  detach(id: string, window: GateWindow, key?: string): void {
     const views = this.views.get(id) ?? []
     const isMeant = (view: GatedView): boolean => view.window === window && (key === undefined || view.key === key)
     const left = views.filter((view) => !isMeant(view))
@@ -111,35 +121,37 @@ export class ViewGate {
   }
 
   /** What the page says about a view of a held session. For the app's own, a view stays joined while it is there. */
-  show(id: string, window: WebContents, key: string, seen: ViewSeen): void {
+  show(id: string, window: GateWindow, key: string, seen: ViewSeen): void {
     const view = this.inWindow(id, window).find((each) => each.key === key)
     if (!view) return
     view.seen = seen
     this.decide(id, window)
   }
 
-  windowSeen(window: WebContents, isSeen: boolean): void {
+  windowSeen(window: GateWindow, isSeen: boolean): void {
     if (isSeen) this.unseen.delete(window)
     else this.unseen.add(window)
     for (const id of [...this.views.keys()]) this.decide(id, window)
   }
 
-  write(id: string, window: WebContents, data: string): void {
+  write(id: string, window: GateWindow, data: string): void {
     if (this.app.has(id)) return this.app.write(id, window, data)
     this.typingView(id, window)?.held?.write(data)
   }
 
-  resize(id: string, window: WebContents, cols: number, rows: number, px?: PixelSize): void {
+  /** With a key it is that view's size: a view says its size before it is joined again. */
+  resize(id: string, window: GateWindow, cols: number, rows: number, px?: PixelSize, key?: string): void {
     if (!isShownSize(cols, rows, px)) return
-    if (this.app.has(id)) return this.app.resize(id, window, cols, rows)
-    this.typingView(id, window)?.held?.resize({ cols, rows, px: px ?? [0, 0] })
+    const view = key === undefined ? this.typingView(id, window) : this.inWindow(id, window).find((each) => each.key === key)
+    if (!this.app.has(id)) view?.held?.resize({ cols, rows, px: px ?? [0, 0] })
+    else if (key === undefined || view?.isJoined) this.app.resize(id, window, cols, rows)
   }
 
-  focus(id: string, window: WebContents, isFocused: boolean): void {
+  focus(id: string, window: GateWindow, isFocused: boolean): void {
     this.typingView(id, window)?.held?.focus(isFocused)
   }
 
-  takeControl(id: string, window: WebContents): void {
+  takeControl(id: string, window: GateWindow): void {
     this.typingView(id, window)?.held?.takeControl()
   }
 
@@ -147,7 +159,7 @@ export class ViewGate {
     this.held.setFacts(facts)
   }
 
-  drawn(id: string, window: WebContents, bytes: number): void {
+  drawn(id: string, window: GateWindow, bytes: number): void {
     if (this.app.has(id)) return this.app.recordAck(id, window, bytes)
     this.inWindow(id, window).find((view) => view.isJoined)?.held?.drawn(bytes)
   }
@@ -159,16 +171,18 @@ export class ViewGate {
     return 'helper'
   }
 
-  private inWindow(id: string, window: WebContents): GatedView[] {
+  private inWindow(id: string, window: GateWindow): GatedView[] {
     return (this.views.get(id) ?? []).filter((view) => view.window === window)
   }
 
-  private typingView(id: string, window: WebContents): GatedView | undefined {
-    return this.inWindow(id, window).findLast((view) => view.role === 'interactive')
+  /** The joined one, which is not the newest while that is hidden. Before any is joined the newest keeps the focus. */
+  private typingView(id: string, window: GateWindow): GatedView | undefined {
+    const typing = this.inWindow(id, window).filter((view) => view.role === 'interactive')
+    return typing.find((view) => view.isJoined) ?? typing.at(-1)
   }
 
   /** One view per window: the newest that types, or else the newest that watches. A hidden one gives up its place. */
-  private decide(id: string, window: WebContents): void {
+  private decide(id: string, window: GateWindow, attaching?: GatedView): void {
     const views = this.inWindow(id, window)
     const canBeSeen = views.filter((view) => !view.held || isOnScreen(view.seen, !this.unseen.has(window)))
     const chosen = canBeSeen.findLast((view) => view.role === 'interactive') ?? canBeSeen.at(-1)
@@ -176,20 +190,22 @@ export class ViewGate {
       if (chosen || view.role === 'interactive') this.part(id, view)
       else this.partLater(id, view)
     }
-    if (chosen) this.join(id, chosen)
+    if (chosen) this.join(id, chosen, chosen === attaching)
   }
 
   private partLater(id: string, view: GatedView): void {
     if (view.isJoined) view.stopLeaving ??= this.clock.after(WATCHING_VIEW_STAYS_MS, () => this.part(id, view))
   }
 
-  private join(id: string, view: GatedView): void {
+  /** A view that attaches takes its replay by itself; one that gets its place back would only queue until it is told. */
+  private join(id: string, view: GatedView, isAttaching: boolean): void {
     view.stopLeaving?.()
     view.stopLeaving = null
     if (view.isJoined) return
     view.isJoined = true
-    if (view.held) view.held.join()
-    else this.app.attachView(id, view.window, view.role)
+    if (view.held) return view.held.join()
+    this.app.attachView(id, view.window, view.role)
+    if (!isAttaching && !view.window.isDestroyed()) view.window.send('session:view', { id, what: 'opening' } satisfies SessionViewPayload)
   }
 
   private part(id: string, view: GatedView): void {
@@ -201,7 +217,7 @@ export class ViewGate {
     else this.app.detachView(id, view.window)
   }
 
-  private watchWindow(window: WebContents): void {
+  private watchWindow(window: GateWindow): void {
     if (this.known.has(window)) return
     this.known.add(window)
     window.once('destroyed', () => {

@@ -8,8 +8,9 @@ import type { Account } from '../../src/main/sessions/held/places'
 import { SessionRegistry } from '../../src/main/sessions/SessionRegistry'
 import { spawnSessionPty } from '../../src/main/sessions/spawn'
 import type { AgentLaunchAttachment, AgentLaunchCommitArgs, AgentLaunchCommitResult, NonShellAgentType } from '../../src/shared/agentLaunch'
-import { DEFAULT_SETTINGS, type AgentClient, type SessionInfo, type Settings, type TerminalFacts } from '../../src/shared/ipc'
+import { DEFAULT_SETTINGS, type AgentClient, type SessionInfo, type SessionViewArgs, type Settings, type TerminalFacts } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
+import { viewArgs } from './viewLab'
 import { writeProcess } from './fixtures'
 import { Lab, wait, type LabOptions } from './doubles'
 
@@ -88,7 +89,7 @@ export interface Wanted {
   job?: NonShellAgentType
   client?: AgentClient
   attachment?: AgentLaunchAttachment
-  view?: { cols: number; rows: number }
+  view?: Partial<SessionViewArgs>
   request?: string
   name?: string
 }
@@ -150,7 +151,7 @@ export class StartLab {
           processes: lab.processes,
           clock: lab.clock,
           records: () => lab.store.all().map((entry) => entry.record),
-          facts: () => options.facts ?? null,
+          facts: () => options.facts ?? lab.held.knownFacts(),
           store: async () => null,
           open: (command, cwd, size, store) => spawnSessionPty({ agentType: 'agent', cwd, launchCommand: command, size, store, start: startTerminal }),
           cli: () => '/opt/app/cfab',
@@ -187,7 +188,7 @@ export class StartLab {
   }
 
   commitArgs(launchRequestId: string, { client = 'claude', view, name }: Wanted = {}): AgentLaunchCommitArgs {
-    return { launchRequestId, client, choices: PLAIN, saveDefaults: false, view, name }
+    return { launchRequestId, client, choices: PLAIN, saveDefaults: false, view: view && viewArgs('likely', { facts: null, ...view }), name }
   }
 
   /** Commits, and lets it go as far as it can without anything happening. */

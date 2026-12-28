@@ -14,6 +14,7 @@ import { Lab, settled, wait } from './doubles'
 import { a_link, aRecord, SECOND, SID, stamp, STORE, T0, writeProcess } from './fixtures'
 import type { Definition } from './runner'
 import { putFile, STOCK_ALERTS, withStarts, type StartLab, type StartOptions } from './startLab'
+import { viewArgs } from './viewLab'
 
 const TWO = '4b7e2d1c9a8f6053'
 const THREE = '5c8f3e2d0b9a7164'
@@ -90,7 +91,7 @@ class Reopening {
 
 async function reopen(start: StartLab): Promise<Reopening> {
   const waiting = new Reopening()
-  void start.lab.directory.reopen([SID], { cols: 120, rows: 40 }).then(([answered]) => { waiting.answer = answered })
+  void start.lab.directory.reopen([SID], viewArgs('likely')).then(([answered]) => { waiting.answer = answered })
   await wait()
   return waiting
 }

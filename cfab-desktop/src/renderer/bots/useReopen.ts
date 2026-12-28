@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReopenResult } from '../../shared/ipc'
 import { toast } from '../components/shared/useToast'
-import { likelyViewSize } from '../terminal/likelySize'
+import { likelyView } from '../terminal/likelySize'
 
 export interface Reopen {
   /** The sessions that run again. */
@@ -19,7 +19,7 @@ export function useReopen(): Reopen {
     setPending((count) => count + 1)
     setReasons({})
     try {
-      const results = await window.cfab.sessions.reopen(ids, likelyViewSize())
+      const results = await window.cfab.sessions.reopen(ids, likelyView())
       setReasons(Object.fromEntries(results.flatMap(({ id, reason }) => (reason ? [[id, reason]] : []))))
       for (const { note } of results) if (note) toast(note)
       return results.filter(({ session }) => session !== undefined)

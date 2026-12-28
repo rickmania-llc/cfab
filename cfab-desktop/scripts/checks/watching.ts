@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import type { WebContents } from 'electron'
 import { InteractiveBackpressureTracker } from '../../src/main/sessions/backpressure'
 import { SessionSinkManager } from '../../src/main/sessions/sinks'
-import { tileNote } from '../../src/shared/bots/botText'
+import type { GateWindow } from '../../src/main/sessions/viewGate'
+import { tileNote, whereText } from '../../src/shared/bots/botText'
 import type { SessionViewRole, ViewSeen } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { appSessions, Lab, settled } from './doubles'
@@ -132,7 +132,7 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
       assert.deepEqual(roles(drawer.helper), ['drive', 'watch'])
     }],
     ['[R6-T12] the same rule holds for bots the app holds itself', async () => {
-      const attached = new Map<WebContents, SessionViewRole>()
+      const attached = new Map<GateWindow, SessionViewRole>()
       const got: string[] = []
       const app = appSessions([aBot({ id: 'app-1', hold: 'app' })], {
         // As the registry does it: a second view of one window is passed over.
@@ -150,6 +150,55 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
       lab.directory.write('app-1', contents, 'hello')
       assert.deepEqual(got, ['hello'])
     }],
+    ['a bot of the app that gets back to an earlier view tells it to take its replay again', async () => {
+      const app = appSessions([aBot({ id: 'app-1', hold: 'app' })], { attachView: () => {}, detachView: () => {} })
+      const lab = await new Lab(account, { app }).begin()
+      const window = new HandWindow()
+      lab.directory.attachView('app-1', window.contents, 'interactive', viewArgs('drawer'))
+      lab.directory.attachView('app-1', window.contents, 'interactive', viewArgs('zoomed'))
+      assert.deepEqual(window.told('opening'), [])
+      lab.directory.detachView('app-1', window.contents, 'zoomed')
+      assert.deepEqual(window.told('opening').map(({ id }) => id), ['app-1'])
+    }],
+    ['what is typed goes to the view that is joined, not to a newer one that is hidden', async () => {
+      const lab = await new Lab(account).begin()
+      const window = new HandWindow()
+      const drawer = await openView(lab, { id: ONE, key: 'drawer', window })
+      const zoomed = await openView(lab, { id: ONE, key: 'zoomed', window })
+      show(zoomed, { isPageShown: false })
+      await settled()
+      drawer.type('a')
+      await settled()
+      assert.deepEqual(drawer.side.heard().filter(({ type }) => type === 'K').map(({ data }) => data.toString()), ['a'])
+    }],
+    ['the size of a hidden view is kept for it and not given to the one that is joined', async () => {
+      const lab = await new Lab(account).begin()
+      const window = new HandWindow()
+      const drawer = await openView(lab, { id: ONE, key: 'drawer', window })
+      const zoomed = await openView(lab, { id: ONE, key: 'zoomed', window })
+      lab.directory.resize(ONE, window.contents, 90, 20, [900, 400], 'drawer')
+      await settled()
+      assert.deepEqual(zoomed.side.messages('size'), [])
+      zoomed.detach()
+      await settled()
+      const { cols, rows } = drawer.side.messages('hello')[0]
+      assert.deepEqual([cols, rows], [90, 20])
+    }],
+    ['a tile says what the terminals of the app can do', async () => {
+      const view = await aView(account, { role: 'passive' })
+      assert.deepEqual(view.side.messages('hello')[0].facts, viewArgs('').facts)
+    }],
+    ['a bot is open in this app while a view that types shows it', async () => {
+      const lab = await new Lab(account).begin()
+      const where = async (): Promise<string> => whereText((await lab.directory.list())[0])
+      const tile = await openView(lab, { id: ONE, key: 'tile', role: 'passive' })
+      assert.equal(await where(), 'not open anywhere')
+      const drawer = await openView(lab, { id: ONE, key: 'drawer' })
+      assert.equal(await where(), 'open in this app')
+      show(drawer, { isShown: false })
+      assert.equal(await where(), 'not open anywhere')
+      tile.detach()
+    }],
     ['[R20-T5] tiles are not connected while their page is not the one shown', async () => {
       const lab = await new Lab(account).begin()
       const window = new HandWindow()
@@ -165,7 +214,7 @@ export function watchingChecks(account: ThrowawayAccount): Definition[] {
       assert.deepEqual(tiles.map(({ helper }) => roles(helper)), [['watch'], ['watch']])
     }],
     ['[R20-T6] a bot of the app that is open in the drawer can be typed in beside its tile', async () => {
-      const attached = new Map<WebContents, SessionViewRole>()
+      const attached = new Map<GateWindow, SessionViewRole>()
       const got: string[] = []
       const app = appSessions([aBot({ id: 'app-1', hold: 'app' })], {
         attachView: (_id, contents, role) => { if (!attached.has(contents)) attached.set(contents, role) },

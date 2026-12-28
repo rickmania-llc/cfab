@@ -30,7 +30,6 @@ import type {
   EndResult,
   ReopenResult,
   TerminalFacts,
-  TerminalSize,
   ViewSeen,
   SourceSubscribeOptions,
   WorkbenchSessionState
@@ -110,6 +109,7 @@ if (startupAppearance) {
 
 // `window.cfab` is the only global added: no raw `ipcRenderer`. Members are thin invokes into `main/ipc` handlers.
 const bridge: CfabBridge = {
+  home: process.env.HOME ?? process.env.USERPROFILE ?? '',
   settings: {
     get: (): Promise<Settings> => ipcRenderer.invoke(IPC_CHANNELS.settingsGet),
     set: (patch: SettingsPatch): Promise<Settings> =>
@@ -241,8 +241,8 @@ const bridge: CfabBridge = {
     write: (id: string, data: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsWrite, id, data),
     // (cols, rows): swapped arguments silently transpose the terminal.
-    resize: (id: string, cols: number, rows: number, px?: PixelSize): Promise<void> =>
-      ipcRenderer.invoke(IPC_CHANNELS.sessionsResize, id, cols, rows, px),
+    resize: (id: string, cols: number, rows: number, px?: PixelSize, key?: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionsResize, id, cols, rows, px, key),
     show: (id: string, key: string, seen: ViewSeen): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsShow, id, key, seen),
     focus: (id: string, focused: boolean): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsFocus, id, focused),
@@ -250,7 +250,7 @@ const bridge: CfabBridge = {
     setFacts: (facts: TerminalFacts): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsSetFacts, facts),
     endFacts: (ids: string[]): Promise<EndFacts[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsEndFacts, ids),
     end: (ids: string[]): Promise<EndResult[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsEnd, ids),
-    reopen: (ids: string[], view?: TerminalSize): Promise<ReopenResult[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsReopen, ids, view),
+    reopen: (ids: string[], view?: SessionViewArgs): Promise<ReopenResult[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsReopen, ids, view),
     rename: (id: string, name: string | null): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.sessionsRename, id, name),
     dismiss: (ids: string[]): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsDismiss, ids),
     rest: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsRest, id),

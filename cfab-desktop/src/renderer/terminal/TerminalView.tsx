@@ -10,6 +10,7 @@ import type { PixelSize, SessionAttached, SessionStatePayload, SessionViewPayloa
 import { getEffectiveAppearance, subscribeAppearance } from '../components/shared/appearanceRuntime'
 import { terminalOptionsFor } from './terminalAppearance'
 import { terminalFacts } from './terminalProbe'
+import { noteOwnSize } from './viewStore'
 import { ParkedLayer, ViewNotice } from './ViewNotice'
 import { createWebglPolicy, type WebglPolicyHandle } from './webglPolicy'
 import { isAgentLaunchModalActive } from './modalActive'
@@ -117,11 +118,12 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
       if (by === 'app') {
         fitAddon.fit()
         // `sessions.resize` takes (cols, rows); swapped arguments silently transpose the terminal.
-        void window.cfab.sessions.resize(sessionId, terminal.cols, terminal.rows).catch(() => {})
+        void window.cfab.sessions.resize(sessionId, terminal.cols, terminal.rows, undefined, key).catch(() => {})
+        noteOwnSize(sessionId, terminal.cols, terminal.rows)
         return
       }
       const size = measure(terminal, fitAddon, container as HTMLElement)
-      if (size) void window.cfab.sessions.resize(sessionId, size.cols, size.rows, size.px).catch(() => {})
+      if (size) void window.cfab.sessions.resize(sessionId, size.cols, size.rows, size.px, key).catch(() => {})
     }
 
     function seenNow(): ViewSeen {
@@ -164,8 +166,11 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
 
     async function attached(answer: SessionAttached): Promise<void> {
       by = answer.by
-      if (by !== 'app') return
-      // The replay is taken after the attach: together they fix the boundary, so replay then live output never tears.
+      if (by === 'app') await takeReplay()
+    }
+
+    /** Only after a join: together they fix the boundary, so replay then live output never tears. */
+    async function takeReplay(): Promise<void> {
       const scrollback = await window.cfab.sessions.getScrollback(sessionId)
       if (disposed) return
       fitAddon.fit()
@@ -193,6 +198,8 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
       if (payload.id !== sessionId) return
       if (payload.what === 'opening' || payload.what === 'size') takeSize(payload)
       if (payload.what === 'opening') setTold(null)
+      // The app's own session was joined again after another view of this window had it.
+      if (payload.what === 'opening' && by === 'app') void takeReplay().catch(() => {})
       if (payload.what !== 'notice' && payload.what !== 'size') setParked(payload.what === 'parked' ? payload : null)
       if (payload.what === 'ended' || payload.what === 'lost' || payload.what === 'refused') setTold(payload)
       if (payload.what === 'ended') onExited?.(undefined)

@@ -5,11 +5,13 @@ import { openBotsPage } from '../workbench/openEntity'
 import { useBotsStore } from './botsStore'
 import type { BotPlaces } from './useBotMenu'
 
-/** Shows a session in the drawer, or in Crew when there is no terminal to show. */
+/** Shows a session in the drawer and no longer over the Wall, or in Crew when there is no terminal to show. */
 export function openBot(id: string): void {
   const bot = useBotsStore.getState().sessions.find((session) => session.id === id)
-  if (bot && placeOfClick(bot) === 'crew') openBotsPage('crew', id)
-  else useTerminalStore.getState().openInDrawer(id)
+  if (bot && placeOfClick(bot) === 'crew') return openBotsPage('crew', id)
+  const zoom = useCommandCenterStore.getState()
+  if (zoom.zoomedSessionId === id) zoom.closeZoom()
+  useTerminalStore.getState().openInDrawer(id)
 }
 
 /** The drawer goes, or the bot would be shown twice in one window. */
