@@ -39,7 +39,7 @@ function App() {
       {/* Only the left navigator is a dockview dock (in DockLayout); the other panels are plain React around it. */}
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <ActivityRail />
-        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 }}>
+        <div className="cfab-terminal-column" style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 }}>
           <div style={{ flex: 1, minHeight: 0 }}>
             <DockLayout />
           </div>
