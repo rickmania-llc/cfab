@@ -92,7 +92,6 @@ class Row:
         self.chars, self.styles, self.styled, self.runs_on = chars, styles, styled, runs_on
 
     def used(self) -> int:
-        """How many cells hold something that can be seen."""
         if not self.styled:
             return len("".join([char or BLANK for char in self.chars]).rstrip(" \0"))
         end = len(self.chars)
@@ -104,7 +103,7 @@ class Row:
         return "".join(self.chars).replace(FILLER, BLANK).rstrip()
 
     def drawn(self) -> bytes:
-        """The row as text that begins and ends without any setting."""
+        """The row as text that begins and ends without any setting, so that each line can stand alone."""
         if not self.styled:
             text = "".join(self.chars)
             text = text.replace(FILLER, "") if self.runs_on else text.replace(FILLER, BLANK).rstrip(BLANK)
@@ -208,7 +207,6 @@ class Page:
         self.size, self._cutting = 0, False
 
     def text(self, data: bytes) -> None:
-        """Text and the control characters in it."""
         if self.second:
             return
         if data.isascii() and not self._broken:
@@ -296,7 +294,6 @@ class Page:
         self._move_on(size)
 
     def _mark(self, mark: str) -> None:
-        """Put a combining mark to the character before the cursor."""
         at = self.x if self._at_edge else self.x - 1
         chars = self.grid[self.y].chars
         if at > 0 and chars[at] == "":
@@ -390,7 +387,6 @@ class Page:
             self._pieces(self._decoder.decode(b"", True))
 
     def control(self, whole: bytes) -> None:
-        """A short sequence, an escape and what follows it."""
         self._end_text()
         if whole == b"\x1bc":
             self.second = False
@@ -480,7 +476,6 @@ class Page:
             self._wraps = on
 
     def _moves(self, final: bytes, count: int, numbers: list[int]) -> Optional[tuple[int, int]]:
-        """Where the cursor goes, or None for a sequence that is no move."""
         x, y = self.x, self.y
         if final in b"Hf":
             self._low = -1
@@ -522,7 +517,6 @@ class Page:
             self.grid[y].runs_on = False
 
     def _shift(self, final: bytes, count: int) -> None:
-        """Take characters out of the cursor's row, blank them, or make room for new ones."""
         if self._at_edge:
             return
         row, count = self.grid[self.y], min(count, self.cols - self.x)
@@ -587,7 +581,6 @@ class Page:
         return min(len(self.grid), used + (self._low >= used))
 
     def _take_back(self, count: int) -> list[Row]:
-        """The latest finished rows, as rows of the screen again."""
         found: list[Row] = []
         while len(found) < count and self._done:
             done = self._done.pop()
@@ -617,7 +610,6 @@ class Page:
                 self._low = len(self.grid) - 1
 
     def _folded(self, chars: list[str], styles: list[Style], runs_on: bool) -> list[Row]:
-        """These cells as rows of the present width."""
         rows, start = [], 0
         styled = any(style is not PLAIN for style in styles)
         while True:
@@ -652,7 +644,7 @@ def _style(settings: tuple[tuple[str, str], ...], link: str) -> Style:
 
 
 def _cells(data: bytes) -> tuple[list[str], list[Style]]:
-    """A finished row as cells again."""
+    """The way back from ``drawn``, for a row that returns to a screen that grew."""
     chars: list[str] = []
     styles: list[Style] = []
     now: tuple[tuple[str, str], ...] = ()

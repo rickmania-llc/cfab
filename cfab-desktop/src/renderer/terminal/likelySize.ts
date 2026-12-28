@@ -5,10 +5,7 @@ import { terminalCell, terminalFacts } from './terminalProbe'
 const BARS_PX = 96
 const SCROLLBAR_PX = 14
 
-/**
- * A guess at the view that will show a new bot: a start with its size spares the agent a redraw. It must not be larger
- * than that view, because then the view would change the size once more.
- */
+/** A guess at the view that will show a new bot, which spares the agent a redraw unless it is larger than that view. */
 export function likelyView(): SessionViewArgs | undefined {
   const facts = terminalFacts()
   const cell = terminalCell()

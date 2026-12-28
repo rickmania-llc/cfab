@@ -44,7 +44,7 @@ for (const channel of ['sessions:changed', 'session:state', 'session:removed', '
 }
 void refreshBots()
 
-/** Everything in the list, in the order of the strip. */
+/** Everything in the list, by place. The right bar groups it besides. */
 export function useSessions(): readonly SessionInfo[] {
   return useBotsStore((state) => state.sessions)
 }

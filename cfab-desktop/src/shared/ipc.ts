@@ -443,7 +443,7 @@ export interface SessionInfo {
   openHere?: boolean
   /** A view that takes typing shows it in a window of the app other than the workbench, also while that is minimised. */
   inOtherWindow?: true
-  /** Never changes for a bot: its place in the strip. */
+  /** Never changes for a bot, so that it orders those of one group in the right bar. */
   place: number
   /** The IDs of other running bots with the same conversation. */
   sameConversation: string[]

@@ -40,7 +40,7 @@ function isOn({ id, link }: SessionInfo, work: Work): boolean {
   }
 }
 
-/** Those that need the user first, then in the order of the strip. */
+/** Those that need the user first, then by place. */
 export function botsOn(sessions: readonly SessionInfo[], work: Work): SessionInfo[] {
   return sessions.filter((bot) => bot.look !== 'ended' && isOn(bot, work))
     .sort((one, other) => Number(one.need === null) - Number(other.need === null) || byPlace(one, other))

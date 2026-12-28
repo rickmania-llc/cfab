@@ -6,13 +6,12 @@ export const useOpenBotStore = create<OpenView>(() => ({ id: null }))
 
 let hadFocus: Element | null = null
 
-/** The focus is noted before the pages are covered, which takes it from them. */
+/** The focus is noted before the pages are covered, which takes it from them. A page that is opened instead has its own. */
 export function tellOpenBot(event: OpenViewEvent): void {
   const before = useOpenBotStore.getState()
   const after = openViewAfter(before, event)
   if (after.id === before.id) return
   if (before.id === null) hadFocus = document.activeElement
-  // The page that was opened instead has a focus of its own.
   if (event.what === 'page') hadFocus = null
   useOpenBotStore.setState(after)
 }
