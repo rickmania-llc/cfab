@@ -454,3 +454,16 @@ export function tileNote({ isZoomed, isOpenBelow }: { isZoomed: boolean; isOpenB
 export function tileGuess({ hold, guessedWords }: Pick<SessionInfo, 'hold' | 'guessedWords'>): string | null {
   return hold === 'app' ? (guessedWords ?? null) : null
 }
+
+const QUESTION_WORDS: Partial<Record<BotNeed, string>> = {
+  permission: 'It asks for permission.',
+  question: 'It has a question.',
+  auth: 'It asks you to sign in.'
+}
+
+/** A notification can be read by whoever looks at the screen, so of a held bot it has only the kind of its question. */
+export function waitNotice(bot: Pick<SessionInfo, 'name' | 'need' | 'link' | 'hold' | 'guessedWords'>): { title: string; body: string } {
+  const kind = (bot.need && QUESTION_WORDS[bot.need]) ?? ''
+  const body = tileGuess(bot) ?? (bot.link ? `${titleOfLink(bot.link)}. ${kind}` : kind)
+  return { title: `${bot.name} needs you`, body }
+}

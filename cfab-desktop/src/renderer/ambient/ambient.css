@@ -365,6 +365,10 @@
   color: var(--cfab-muted-foreground);
 }
 
+.cfab-bell__row--over {
+  opacity: 0.5;
+}
+
 .cfab-bell__row {
   display: flex;
   align-items: flex-start;

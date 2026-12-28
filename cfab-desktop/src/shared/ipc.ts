@@ -221,12 +221,14 @@ export interface NotificationRecord {
   id: string
   sessionRef: string
   agentType: SessionAgentType
-  /** Human-readable line, e.g. `"planner needs input — atlas-portal/checkout-v2"`. */
+  /** Human-readable line, e.g. `"factory: session-limits needs you"`. */
   classification: string
   entityRef?: EntityRef
   timestamp: number
   kind: 'waiting' | 'run-lifecycle'
   seen: boolean
+  /** The bot no longer waits. */
+  isOver?: true
 }
 
 /** Payload of `notification:navigate`: what a clicked notification should show. One of the fields is set. */
@@ -237,6 +239,10 @@ export interface NotificationNavigatePayload {
   entityRef?: EntityRef
   /** A view of the page Bots, and a bot to lead to. */
   bots?: { view: BotsView; id?: string }
+}
+
+export interface NotificationClearedPayload {
+  id: string
 }
 
 export interface NotificationsApi {
@@ -794,6 +800,8 @@ export type CfabEventChannel =
   | 'activity:entry'
   | 'cli:progress'
   | 'notification:fired'
+  /** With the ID of the entry whose wait is over. */
+  | 'notification:cleared'
   | 'notification:navigate'
   | 'quit:requested'
   | 'system:changed'
@@ -824,6 +832,8 @@ export type CfabEventPayload<Channel extends CfabEventChannel> = Channel extends
               ? SessionRemovedPayload
               : Channel extends 'notification:fired'
                 ? NotificationRecord
+                : Channel extends 'notification:cleared'
+                ? NotificationClearedPayload
                 : Channel extends 'notification:navigate'
                   ? NotificationNavigatePayload
                   : Channel extends 'quit:requested'

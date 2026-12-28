@@ -9,7 +9,8 @@ import { crewGroups } from '../../src/shared/bots/crew'
 import { DEFAULT_SETTINGS, type SessionInfo } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { Lab, settled, wait } from './doubles'
-import { aRecord, CONTEXT, MINUTE, RULES, SECOND, SID, stamp, STORE, T0 } from './fixtures'
+import { aRecord, CONTEXT, MINUTE, RULES, SECOND, SID, STORE, T0 } from './fixtures'
+import { aNoticeLab, waits, WORKING } from './notifications'
 import type { Definition } from './runner'
 import { putFile, withStarts, type StartLab, type StartOptions } from './startLab'
 
@@ -260,18 +261,20 @@ export function namingChecks(account: ThrowawayAccount): Definition[] {
       })
     }],
     ['[R23-T43] a new name moves no bot and raises no notification', async () => {
-      const lab = await new Lab(account).begin()
-      const record = { ...lab.live(), status: { state: 'waiting', kind: 'permission', report: 'blocked', source: 'agent', since: stamp(T0) } }
+      const { lab, notices, say } = await aNoticeLab(account)
+      await say(SID, { status: WORKING })
+      const record = { ...lab.live(), status: waits('permission', T0 + SECOND), revision: 3 }
       lab.write(SID, record)
       await lab.clock.advance(SECOND)
       const before = await shown(lab)
       lab.sentAt.length = 0
-      lab.write(SID, { ...record, ...NAMED, revision: 2 })
+      lab.write(SID, { ...record, ...NAMED, revision: 4 })
       await lab.clock.advance(SECOND)
       const after = await shown(lab)
       const kept = ({ look, need, since, place }: SessionInfo): unknown[] => [look, need, since, place]
       assert.equal(lab.sentAt.length, 1)
       assert.deepEqual([after.name, ...kept(after), crewGroups([after])[0].key], ['Cart bot', ...kept(before), crewGroups([before])[0].key])
+      assert.deepEqual(notices.shown.map(({ isClosed }) => isClosed), [false])
     }]
   ]
 }

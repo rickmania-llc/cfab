@@ -1,17 +1,12 @@
-// Main-process notifications: the waiting-for-input trigger from session state, and the opt-in run-lifecycle
-// triggers (a run's terminal status, each testing pause), each deduped, with a bounded history for the bell.
-import { Notification } from 'electron'
+// Main-process notifications: one for each wait of a bot, and the opt-in run-lifecycle triggers (a run's terminal
+// status, each testing pause), each deduped, with a bounded history for the bell.
 import { randomUUID } from 'node:crypto'
-import type {
-  NotificationRecord,
-  SessionInfo,
-  SessionState,
-  SessionStateMeta,
-  Settings
-} from '../../shared/ipc'
+import type { NotificationRecord, SessionInfo, Settings } from '../../shared/ipc'
 import type { RunStatus } from '../../shared/runStatus'
 import type { TestingPause } from '../../shared/types/factory'
+import { waitNotice } from '../../shared/bots/botText'
 import { shouldNotify } from './policy'
+import { Waits } from './waits'
 import { attachmentToEntityRef } from './attachmentEntityRef'
 import type { WindowManager } from '../WindowManager'
 
@@ -21,7 +16,18 @@ const MAX_HISTORY = 50
 export interface NotificationServiceDeps {
   /** Read on every event, so a policy change applies at once. */
   getSettings: () => Promise<Settings>
-  windowManager: WindowManager
+  windowManager: Pick<WindowManager, 'focusWorkbenchAndNavigate'>
+  /** The list of bots, read again after every change of it. */
+  bots: () => Promise<readonly SessionInfo[]>
+  /** Null where the system shows no notifications. */
+  make: (words: { title: string; body: string }) => SystemNotification | null
+}
+
+/** What is used of Electron's own, so that plain Node can load this file. */
+export interface SystemNotification {
+  on(event: 'click' | 'close', listener: () => void): unknown
+  show(): void
+  close(): void
 }
 
 function describeRunStatus(status: RunStatus): string {
@@ -51,11 +57,17 @@ export class NotificationService {
   private readonly deps: NotificationServiceDeps
   private readonly history: NotificationRecord[] = []
   private unseenCount = 0
+  private readonly waits = new Waits()
+  /** By the bot. The system's notification is held until the wait is over, or its click could get lost. */
+  private readonly waiting = new Map<string, { record: NotificationRecord; notification: SystemNotification | null }>()
+  private reading: Promise<void> | null = null
+  private isAskedAgain = false
   /** Run ids already handled, so a finished run notifies at most once. */
   private readonly notifiedTerminalRuns = new Set<string>()
   /** Keyed by run and pause time, so each pause notifies once and a later pause of the same run still can. */
   private readonly notifiedPauses = new Set<string>()
   private onFired?: (record: NotificationRecord) => void
+  private onCleared?: (id: string) => void
 
   constructor(deps: NotificationServiceDeps) {
     this.deps = deps
@@ -66,29 +78,58 @@ export class NotificationService {
     this.onFired = listener
   }
 
-  /** Receives every state change; only `waiting-for-input` notifies. */
-  async notifySessionState(session: SessionInfo, state: SessionState, meta?: SessionStateMeta): Promise<void> {
-    if (state !== 'waiting-for-input') return
+  onRecordCleared(listener: (id: string) => void): void {
+    this.onCleared = listener
+  }
+
+  /** One reading at a time and in order, so that a wait that ended meanwhile is still cleared after it was raised. */
+  botsChanged(): Promise<void> {
+    this.isAskedAgain = true
+    this.reading ??= this.readBots().finally(() => { this.reading = null })
+    return this.reading
+  }
+
+  private async readBots(): Promise<void> {
+    while (this.isAskedAgain) {
+      this.isAskedAgain = false
+      try {
+        const { began, over } = this.waits.next(await this.deps.bots())
+        for (const id of over) this.clear(id)
+        for (const bot of began) await this.raise(bot)
+      } catch (error) {
+        console.error('[notifications] a wait could not be notified:', error)
+      }
+    }
+  }
+
+  private async raise(bot: SessionInfo): Promise<void> {
     const settings = await this.deps.getSettings()
     if (!shouldNotify(settings.notificationPolicy.mode, 'waiting')) return
-
-    const attachmentLabel = session.attachment?.ref
-    // For example: `planner needs input — atlas-portal/checkout-v2`.
-    const classification = `${session.agentType} needs input${attachmentLabel ? ` — ${attachmentLabel}` : ''}`
-
+    const { title, body } = waitNotice(bot)
     const record: NotificationRecord = {
       id: randomUUID(),
-      sessionRef: session.id,
-      agentType: session.agentType,
-      classification,
-      entityRef: attachmentToEntityRef(session.attachment),
+      sessionRef: bot.id,
+      agentType: bot.agentType,
+      classification: title,
+      entityRef: attachmentToEntityRef(bot.attachment),
       timestamp: Date.now(),
       kind: 'waiting',
       seen: false
     }
     this.pushRecord(record)
-    // The prompt excerpt goes to the OS notification only; the history keeps the title line.
-    this.fireOsNotification(classification, meta?.promptExcerpt, record)
+    // The words below the title go to the system's notification only; the history keeps the title.
+    this.waiting.set(bot.id, { record, notification: this.fireOsNotification(title, body, record) })
+  }
+
+  private clear(id: string): void {
+    const wait = this.waiting.get(id)
+    if (!wait) return
+    this.waiting.delete(id)
+    wait.notification?.close()
+    if (!wait.record.seen) this.unseenCount = Math.max(0, this.unseenCount - 1)
+    wait.record.seen = true
+    wait.record.isOver = true
+    this.onCleared?.(wait.record.id)
   }
 
   /** A run's terminal status, once per run, and only under the opt-in `all` policy. */
@@ -126,7 +167,7 @@ export class NotificationService {
       seen: false
     }
     this.pushRecord(record)
-    this.fireOsNotification(classification, undefined, record)
+    this.fireOsNotification(classification, classification, record)
   }
 
   /** Most recent first. */
@@ -151,13 +192,14 @@ export class NotificationService {
   }
 
   /** A click opens the session of a `waiting` record in the drawer, or the run. */
-  private fireOsNotification(title: string, promptExcerpt: string | undefined, record: NotificationRecord): void {
-    if (!Notification.isSupported()) return
-    const notification = new Notification({ title, body: promptExcerpt ?? title })
+  private fireOsNotification(title: string, body: string, record: NotificationRecord): SystemNotification | null {
+    const notification = this.deps.make({ title, body })
+    if (!notification) return null
     notification.on('click', () => {
       const target = record.kind === 'waiting' ? { sessionRef: record.sessionRef } : { entityRef: record.entityRef }
       void this.deps.windowManager.focusWorkbenchAndNavigate(target)
     })
     notification.show()
+    return notification
   }
 }

@@ -1,0 +1,260 @@
+import assert from 'node:assert/strict'
+import { rmSync } from 'node:fs'
+import { NotificationService, type SystemNotification } from '../../src/main/notifications/NotificationService'
+import { waitNotice } from '../../src/shared/bots/botText'
+import { DEFAULT_SETTINGS, type NotificationNavigatePayload, type NotificationPolicyMode, type SessionInfo, type Settings } from '../../src/shared/ipc'
+import type { ThrowawayAccount } from '../throwawayAccount'
+import { Lab, settled } from './doubles'
+import { a_link, aBot, SECOND, SID, stamp, T0 } from './fixtures'
+import type { Definition } from './runner'
+import { putFile, STOCK_ALERTS, withStarts, type StartLab } from './startLab'
+
+const OTHER = '1111111111111111'
+
+class MadeUpNotification implements SystemNotification {
+  readonly title: string
+  readonly body: string
+  isShown = false
+  isClosed = false
+  private readonly listeners = new Map<string, () => void>()
+
+  constructor({ title, body }: { title: string; body: string }) {
+    this.title = title
+    this.body = body
+  }
+
+  on(event: string, listener: () => void): void { this.listeners.set(event, listener) }
+  show(): void { this.isShown = true }
+  close(): void { this.isClosed = true }
+  click(): void { this.listeners.get('click')?.() }
+}
+
+/** The service with everything around it made up. */
+export class Notices {
+  readonly shown: MadeUpNotification[] = []
+  readonly cleared: string[] = []
+  readonly asked: NotificationNavigatePayload[] = []
+  walls = 0
+  readonly service: NotificationService
+
+  constructor(bots: () => Promise<readonly SessionInfo[]>, mode: NotificationPolicyMode = 'waitingOnly', settings?: () => Promise<Settings>) {
+    const windowManager = {
+      focusWorkbenchAndNavigate: async (payload: NotificationNavigatePayload) => void this.asked.push(payload),
+      openCommandCenter: async () => void (this.walls += 1)
+    }
+    this.service = new NotificationService({
+      getSettings: settings ?? (async () => ({ ...DEFAULT_SETTINGS, notificationPolicy: { mode } })),
+      windowManager,
+      bots,
+      make: (words) => {
+        const made = new MadeUpNotification(words)
+        this.shown.push(made)
+        return made
+      }
+    })
+    this.service.onRecordCleared((id) => this.cleared.push(id))
+  }
+
+  get titles(): string[] {
+    return this.shown.map(({ title }) => title)
+  }
+}
+
+export const WORKING = { state: 'working', kind: null, report: 'busy', source: 'agent', since: stamp(T0) }
+export const waits = (kind: string, since = T0): Record<string, unknown> => ({ state: 'waiting', kind, report: 'blocked', source: 'agent', since: stamp(since) })
+const LIMITS = { name: 'factory: session-limits', type: 'factory', link: a_link({ feature: 'session-limits', title: 'Session limits' }) }
+
+interface NoticeLab { lab: Lab; notices: Notices; say: (id: string, over: Record<string, unknown>) => Promise<void> }
+
+/** An app that is running, told of its bots as the real one is. */
+export async function aNoticeLab(account: ThrowawayAccount, prepare: (lab: Lab) => void = () => {}, mode?: NotificationPolicyMode, settings?: () => Promise<Settings>): Promise<NoticeLab> {
+  const known = new Map<string, Record<string, unknown>>()
+  const notices: Notices = new Notices(() => lab.directory.list(), mode, settings)
+  const lab: Lab = new Lab(account, { onChanged: () => void notices.service.botsChanged() })
+  prepare(lab)
+  await lab.begin()
+  await settled()
+  let revision = 1
+  const say = async (id: string, over: Record<string, unknown>): Promise<void> => {
+    const record = { ...(known.get(id) ?? lab.live()), ...over, revision: (revision += 1) }
+    known.set(id, record)
+    lab.write(id, record)
+    await lab.clock.advance(SECOND)
+    await settled()
+  }
+  return { lab, notices, say }
+}
+
+async function aNotifiedWait(account: ThrowawayAccount): Promise<NoticeLab> {
+  const made = await aNoticeLab(account)
+  await made.say(SID, { ...LIMITS, status: WORKING })
+  await made.say(SID, { status: waits('permission', T0 + SECOND) })
+  assert.equal(made.notices.shown.length, 1)
+  return made
+}
+
+const until = async (isSo: () => boolean): Promise<void> => {
+  for (let turn = 0; turn < 200 && !isSo(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+}
+
+/** An agent of the app that asks something, by the guess about its screen. */
+async function aGuessedWait(account: ThrowawayAccount, check: (start: StartLab, notices: Notices) => Promise<void>): Promise<void> {
+  const notices: Notices = new Notices(() => lab?.directory.list() ?? Promise.resolve([]))
+  let lab: Lab | undefined
+  const options = {
+    prepare: (_: unknown, root: string) => putFile(`${root}/c/cfab/sessions.off`),
+    settings: { waitingDetectionThresholds: { ...DEFAULT_SETTINGS.waitingDetectionThresholds, idleMs: 5 } },
+    lab: { onChanged: () => void notices.service.botsChanged() }
+  }
+  await withStarts(account, options, async (start) => {
+    lab = start.lab
+    await notices.service.botsChanged()
+    start.nextPid = 700
+    await start.start({ attachment: STOCK_ALERTS })
+    start.terminal.say('Proceed? (y/n)')
+    await until(() => start.told.some(([, state]) => state === 'waiting-for-input'))
+    await start.lab.clock.advance(SECOND)
+    await settled()
+    await check(start, notices)
+  })
+}
+
+export function notificationChecks(account: ThrowawayAccount): Definition[] {
+  return [
+    ['[R14-T1] a bot that begins to wait raises one notification with its name, its work and its question\'s kind', async () => {
+      const { notices } = await aNotifiedWait(account)
+      assert.deepEqual(notices.shown.map(({ title, body, isShown }) => [title, body, isShown]),
+        [['factory: session-limits needs you', 'Session limits. It asks for permission.', true]])
+    }],
+    ['[R14-T2] each kind has its own words', () => {
+      const [question, auth] = (['question', 'auth'] as const).map((need) => waitNotice(aBot({ look: 'waiting', need })).body)
+      assert.ok(question.endsWith('It has a question.') && auth.endsWith('It asks you to sign in.'), `${question} ${auth}`)
+    }],
+    ['[R14-T3] the same wait raises nothing twice', async () => {
+      const { notices, say } = await aNotifiedWait(account)
+      for (let turn = 0; turn < 3; turn += 1) await say(SID, {})
+      await say(SID, { windows: { open: 2 } })
+      assert.equal(notices.shown.length, 1)
+    }],
+    ['[R14-T4] another question right after the first is a new wait', async () => {
+      const { notices, say } = await aNotifiedWait(account)
+      await say(SID, { status: waits('question', T0 + 6 * SECOND) })
+      assert.deepEqual(notices.shown.map(({ isClosed }) => isClosed), [true, false])
+    }],
+    ['[R14-T5] a bot that already waits when the app starts raises nothing', async () => {
+      const { lab, notices } = await aNoticeLab(account, (lab) => lab.put(SID, { ...lab.live(), status: waits('permission') }))
+      await lab.clock.advance(10 * SECOND)
+      assert.equal((await lab.directory.list())[0].need, 'permission')
+      assert.deepEqual(notices.titles, [])
+    }],
+    ['[R14-T6] a bot that waits again after the start is notified', async () => {
+      const { notices, say } = await aNoticeLab(account, (lab) => lab.put(SID, { ...lab.live(), status: waits('permission') }))
+      await say(SID, { status: { ...WORKING, since: stamp(T0 + SECOND) } })
+      await say(SID, { status: waits('permission', T0 + 2 * SECOND) })
+      assert.equal(notices.shown.length, 1)
+    }],
+    ['[R14-T7] an answer anywhere clears the notification', async () => {
+      const { notices, say } = await aNotifiedWait(account)
+      const [entry] = notices.service.list()
+      assert.equal(entry.seen, false)
+      await say(SID, { status: { ...WORKING, since: stamp(T0 + 5 * SECOND) } })
+      assert.equal(notices.shown[0].isClosed, true)
+      assert.deepEqual(notices.cleared, [entry.id])
+      assert.equal(notices.service.list()[0].seen, true)
+    }],
+    ['[R14-T8] the end of a bot that waits clears its notification', async () => {
+      const { lab, notices, say } = await aNotifiedWait(account)
+      await say(OTHER, { status: waits('auth', T0 + SECOND) })
+      assert.equal(notices.shown.length, 2)
+      await say(SID, { ended: { at: stamp(T0 + 9 * SECOND), how: 'ended', cause: 'exit', exit_code: 0, signal: null } })
+      rmSync(lab.path(OTHER))
+      lab.watch.tell(lab.path(OTHER))
+      await lab.clock.advance(SECOND)
+      await settled()
+      assert.deepEqual(notices.shown.map(({ isClosed }) => isClosed), [true, true])
+    }],
+    ['[R14-T9] an entry that is cleared before it was seen lowers the number at the bell', async () => {
+      const { notices, say } = await aNotifiedWait(account)
+      await say(OTHER, { status: waits('auth', T0 + SECOND) })
+      const numbers = [notices.service.getUnseenCount()]
+      const later = { status: { ...WORKING, since: stamp(T0 + 5 * SECOND) } }
+      await say(SID, later)
+      numbers.push(notices.service.getUnseenCount())
+      notices.service.markSeen()
+      numbers.push(notices.service.getUnseenCount())
+      await say(OTHER, later)
+      numbers.push(notices.service.getUnseenCount())
+      assert.deepEqual(numbers, [2, 1, 0, 0])
+    }],
+    ['[R14-T10] a turn that ended raises nothing', async () => {
+      const { lab, notices, say } = await aNoticeLab(account)
+      await say(SID, { status: WORKING })
+      await say(OTHER, { status: { ...WORKING, source: 'screen' } })
+      const idle = { state: 'idle', kind: null, report: 'idle', since: stamp(T0 + 40 * SECOND) }
+      await lab.clock.advance(40 * SECOND)
+      await say(SID, { status: { ...idle, source: 'agent' } })
+      await say(OTHER, { status: { ...idle, source: 'screen' } })
+      await lab.clock.advance(20 * SECOND)
+      assert.deepEqual((await lab.directory.list()).map(({ need }) => need).sort(), ['quiet', 'stopped-turn'])
+      assert.deepEqual(notices.titles, [])
+    }],
+    ['[R14-T11] with notifications turned off a wait raises nothing and has nothing to clear', async () => {
+      const { notices, say } = await aNoticeLab(account, undefined, 'none')
+      await say(SID, { status: WORKING })
+      await say(SID, { status: waits('permission', T0 + SECOND) })
+      await say(SID, { status: { ...WORKING, since: stamp(T0 + 5 * SECOND) } })
+      assert.deepEqual([notices.titles, notices.cleared, notices.service.list()], [[], [], []])
+    }],
+    ['[R14-T12] a bot the app holds is notified from the app\'s guess, with the words it found', () => aGuessedWait(account, async (_, notices) => {
+      assert.deepEqual(notices.shown.map(({ body }) => body), ['Proceed? (y/n)'])
+    })],
+    ['[R14-T13] one bot is never notified from two sources', () => aGuessedWait(account, async (start, notices) => {
+      const pid = start.terminal.pid
+      start.lab.write(SID, {
+        connection: 'not_connected', helper: null, agent: { name: 'claude', pid, start: pid, boot: 'boot-a' },
+        status: { state: 'unknown', kind: null, source: 'none', since: stamp(T0) }
+      })
+      await start.lab.clock.advance(SECOND)
+      await settled()
+      assert.equal((await start.lab.directory.list()).length, 1)
+      assert.equal(notices.shown.length, 1)
+    })],
+    ['[R14-T14] a notification for a held bot never has the words of its question', async () => {
+      const { title, body } = waitNotice(aBot({ look: 'waiting', need: 'permission', guessedWords: 'Run rm -rf build?' }))
+      const { notices } = await aNotifiedWait(account)
+      assert.ok(title && body)
+      assert.ok(!`${title} ${body} ${JSON.stringify([notices.shown, notices.service.list()])}`.includes('rm -rf'))
+    }],
+    ['[R14-T15] a click opens the bot in the drawer of the workbench', async () => {
+      const { notices } = await aNotifiedWait(account)
+      notices.shown[0].click()
+      assert.deepEqual([notices.asked, notices.walls], [[{ sessionRef: SID }], 0])
+    }],
+    ['[R14-T16] settings that cannot be read do not break the watching', async () => {
+      const unhandled: unknown[] = []
+      const note = (reason: unknown): void => void unhandled.push(reason)
+      process.on('unhandledRejection', note)
+      let reads = 0
+      const settings = async (): Promise<Settings> => {
+        if ((reads += 1) === 1) throw new Error('cannot be read')
+        return DEFAULT_SETTINGS
+      }
+      try {
+        const { notices, say } = await aNoticeLab(account, undefined, undefined, settings)
+        await say(SID, { ...LIMITS, status: waits('permission', T0 + SECOND) })
+        await say(OTHER, { name: 'Cart bot', status: waits('permission', T0 + SECOND) })
+        assert.ok(notices.titles.includes('Cart bot needs you'))
+        assert.deepEqual(unhandled, [])
+      } finally {
+        process.off('unhandledRejection', note)
+      }
+    }],
+    ['[R14-T17] runs are notified as before', async () => {
+      const { service, titles, shown } = new Notices(async () => [], 'all')
+      assert.deepEqual(titles, [])
+      for (let turn = 0; turn < 2; turn += 1) await service.notifyRunPaused('r1', { reason: 'no device', paused_at: stamp(T0) })
+      for (let turn = 0; turn < 2; turn += 1) await service.notifyRunTerminal('r1', 'completed')
+      assert.deepEqual(shown.map(({ title }) => title), ['run r1 paused — waiting for you: no device', 'run r1 completed'])
+    }]
+  ]
+}

@@ -1,4 +1,4 @@
-// The popover behind the status bar's bell: notification history, updated by `notification:fired`.
+// The popover behind the status bar's bell: notification history, updated when one is fired or cleared.
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Bell, Factory as FactoryIcon } from 'lucide-react'
 import { EntityChip } from '../components/shared'
@@ -47,7 +47,8 @@ export function NotificationBell() {
 
   useEffect(() => {
     refresh()
-    return window.cfab.events.on('notification:fired', () => refresh())
+    const stops = (['notification:fired', 'notification:cleared'] as const).map((channel) => window.cfab.events.on(channel, () => refresh()))
+    return () => { for (const stop of stops) stop() }
   }, [])
 
   // The subscription captures `refresh` once, so it reads the open state from a ref.
@@ -110,7 +111,7 @@ export function NotificationBell() {
             records.map((record) => {
               const Icon = record.kind === 'run-lifecycle' ? FactoryIcon : AlertTriangle
               return (
-                <div key={record.id} className="cfab-bell__row">
+                <div key={record.id} className={`cfab-bell__row${record.isOver ? ' cfab-bell__row--over' : ''}`}>
                   <Icon size={13} className="cfab-bell__icon" aria-hidden="true" />
                   <div className="cfab-bell__body">
                     <span className="cfab-bell__text">{record.classification}</span>

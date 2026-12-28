@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu } from 'electron'
+import { app, BrowserWindow, Menu, Notification } from 'electron'
 import { constants as fsConstants, statSync } from 'node:fs'
 import { access, readFile, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -49,7 +49,7 @@ import { isAllowedProjectRoot, ProjectRootCache } from './watch/projectRootAllow
 import { loadDiffArtifact, reconstructDiffFile } from './code/diffArtifactLoader'
 import type { DiffLoaderService } from './ipc/codeHandlers'
 import { NotificationService } from './notifications/NotificationService'
-import { broadcastNotificationFired } from './ipc/notificationHandlers'
+import { broadcastNotificationCleared, broadcastNotificationFired } from './ipc/notificationHandlers'
 import { runScopedTopicRunId } from './watch/factoryTopics'
 import { isPaused, isTerminal } from '../shared/runStatus'
 import { getRun as getFactoryRunState, getRuns as getFactoryRuns } from './store/loaders/factory'
@@ -111,16 +111,18 @@ const storeReader = new StoreReader({
 // Built before SessionRegistry and WatcherService, whose hooks call it.
 const notificationService = new NotificationService({
   getSettings: () => settingsStore.get(),
-  windowManager
+  windowManager,
+  bots: () => botDirectory.list(),
+  make: (words) => (Notification.isSupported() ? new Notification(words) : null)
 })
 notificationService.onRecordFired((record) => broadcastNotificationFired(record))
+notificationService.onRecordCleared((id) => broadcastNotificationCleared(id))
 
 // `onSessionState` also reaches the windows with no view attached to the session (status dots and counts).
 // Attached ones are skipped: the session's own sink already serves them.
 const sessionRegistry = new SessionRegistry({
   getSettings: () => settingsStore.get(),
   onSessionState: (session, state, meta) => {
-    void notificationService.notifySessionState(session, state, meta)
     botDirectory.changed()
     broadcastSessionStateToUnattachedViews(
       { id: session.id, state, meta },
@@ -200,7 +202,10 @@ const botDirectory = new BotDirectory({
     run: (store, id) => getFactoryRunState(store, id)
   }),
   processes,
-  onChanged: () => broadcastSessionsChanged()
+  onChanged: () => {
+    broadcastSessionsChanged()
+    void notificationService.botsChanged()
+  }
 })
 const capabilityService = new AgentCapabilityService({
   cache: new CapabilityCache(join(app.getPath('userData'), 'agent-capabilities.json'))
