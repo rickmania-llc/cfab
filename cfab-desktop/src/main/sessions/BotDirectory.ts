@@ -4,7 +4,11 @@ import { join } from 'node:path'
 import type { WebContents } from 'electron'
 import type {
   AgentLaunchMetadata,
+  EndFacts,
+  EndResult,
   PixelSize,
+  ReopenResult,
+  TerminalSize,
   SessionAttached,
   SessionInfo,
   SessionSpawnArgs,
@@ -16,8 +20,10 @@ import type {
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
 import { botStatus, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
-import { SESSIONS_ARE_OFF } from '../../shared/bots/botText'
+import { CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, startedAgainText } from '../../shared/bots/botText'
 import { byPlace } from '../../shared/bots/crew'
+import type { BotRuns } from './botRuns'
+import { EndBots, type EndBotsDeps } from './endBots'
 import { describeCorrelation, linkOfAttachment, matchesAttachment } from './attachmentMatch'
 import type { Clock } from './held/clock'
 import { FolderWatch, type StartWatch } from './held/folderWatch'
@@ -25,7 +31,7 @@ import type { HeldLauncher } from './held/HeldLauncher'
 import type { RunningTerminal } from './held/HiddenTerminal'
 import { CHANGED_EVERY_MS } from './held/limits'
 import { homeOf, type Account } from './held/places'
-import { botOfRecord, isNotEnded, isRecordOfProcess, statusFactsOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
+import { botOfRecord, isNotEnded, isRecordOfProcess, statusFactsOf, textOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
 import type { ProcessIdentity, Processes } from './held/processes'
 import type { RecordStore, StoredRecord } from './held/RecordStore'
 import { SettlingRunner } from './held/settling'
@@ -54,7 +60,7 @@ export interface CreateAgentSessionArgs {
   launchMetadata: AgentLaunchMetadata
   beforeSpawn?: () => Promise<void>
   /** The likely size of the view that will show it. */
-  view?: { cols: number; rows: number }
+  view?: TerminalSize
   running?: RunningTerminal
   notHeld?: string
 }
@@ -71,13 +77,16 @@ export interface BotDirectoryDeps {
   epicTitle: (epic: string) => Promise<string | undefined>
   settle: () => Promise<unknown>
   /** `cfab sessions end` for held bots. */
-  endSessions: (ids: string[]) => Promise<unknown>
+  endSessions: EndBotsDeps['endSessions']
+  /** A held bot was ended from this app. */
+  onEnded?: (id: string) => void
+  runs: Pick<BotRuns, 'activeOf'>
   processes: Processes
   views: ViewGate
   /** How many windows of a held session are this app's own. */
   ownWindows?: (id: string) => number
   /** Left out where every agent is held by the app. */
-  launcher?: Pick<HeldLauncher, 'canHold' | 'start' | 'hasWindow' | 'isSwitchedOff'>
+  launcher?: Pick<HeldLauncher, 'canHold' | 'start' | 'reopen' | 'hasWindow' | 'isSwitchedOff'>
   known?: (id: string) => Omit<KnownOfBot, 'worked'>
   /** Something that a screen shows is different. */
   onChanged: () => void
@@ -138,6 +147,10 @@ export class BotDirectory {
   private readonly activity = new Map<string, { at: number; line: string }>()
   private readonly elsewhere = new Map<string, { written: string; windows: number }>()
   private readonly notes: LaunchNotes
+  private readonly endings: EndBots
+  private readonly reopenings = new Map<string, Promise<ReopenResult>>()
+  /** The end of a bot that did not start again, which the user was told of where it was asked for. */
+  private readonly told = new Map<string, string>()
   /** The processes of the agents that the app holds, kept from when they ran: a number can be given again later. */
   private readonly processes = new Map<string, ProcessIdentity>()
   private lastStore = ''
@@ -149,6 +162,15 @@ export class BotDirectory {
   constructor(deps: BotDirectoryDeps) {
     this.deps = deps
     this.notes = new LaunchNotes(deps.clock, () => this.changed())
+    this.endings = new EndBots({
+      app: deps.app,
+      record: (id) => deps.records.get(id),
+      refresh: () => deps.records.readAll(),
+      processes: deps.processes,
+      runs: deps.runs,
+      endSessions: deps.endSessions,
+      onEnded: (id) => deps.onEnded?.(id)
+    })
     this.settling = new SettlingRunner(() => this.settle(), deps.clock)
     this.names = new FolderWatch(deps.namesFolder, deps.watch, {
       onName: () => this.settling.ask(),
@@ -252,10 +274,54 @@ export class BotDirectory {
     return this.deps.launcher?.isSwitchedOff() ? SESSIONS_ARE_OFF : null
   }
 
-  async end(ids: string[]): Promise<void> {
-    const own = ids.filter((id) => this.deps.app.has(id))
-    const held = ids.filter((id) => !own.includes(id))
-    await Promise.all([...own.map((id) => this.deps.app.kill(id)), ...(held.length > 0 ? [this.deps.endSessions(held)] : [])])
+  async endFacts(ids: string[]): Promise<EndFacts[]> {
+    const sessions = await this.list()
+    return this.endings.facts(ids.flatMap((id) => sessions.find((session) => session.id === id) ?? []))
+  }
+
+  async end(ids: string[]): Promise<EndResult[]> {
+    const results = await this.endings.end(ids)
+    this.changed()
+    return results
+  }
+
+  async memory(): Promise<Record<string, number>> {
+    const bots = (await this.list()).flatMap(({ id, look, agentType }) => {
+      const pid = this.deps.app.processOf(id) ?? this.deps.records.get(id)?.agent?.pid
+      return typeof pid === 'number' && look !== 'ended' && look !== 'stopped' && agentType !== 'shell' ? [{ id, pid }] : []
+    })
+    const sizes = this.deps.processes.memoryOf(bots.map(({ pid }) => pid))
+    return Object.fromEntries(bots.map(({ id }, index) => [id, sizes[index]]))
+  }
+
+  /** Asked for twice, a bot is started once. */
+  async reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]> {
+    return Promise.all([...new Set(ids)].map((id) => {
+      const running = this.reopenings.get(id) ?? this.reopenOne(id, view).finally(() => this.reopenings.delete(id))
+      this.reopenings.set(id, running)
+      return running
+    }))
+  }
+
+  private async reopenOne(id: string, view?: TerminalSize): Promise<ReopenResult> {
+    const record = this.deps.records.get(id)
+    const { launcher } = this.deps
+    if (!record || !launcher) return { id, reason: 'This bot is not known any more.' }
+    if (!record.conversation?.id) return { id, reason: CONVERSATION_UNKNOWN }
+    try {
+      const reason = await launcher.reopen(record, view)
+      if (reason !== null) {
+        const end = this.deps.records.get(id)?.ended?.at
+        if (typeof end === 'string' && end !== record.ended?.at) this.told.set(id, end)
+        return { id, reason }
+      }
+      const session = (await this.list()).find((each) => each.id === id)
+      return { id, session, note: startedAgainText(record.start_options) ?? undefined }
+    } catch (error) {
+      return { id, reason: error instanceof Error ? error.message : String(error) }
+    } finally {
+      this.changed()
+    }
   }
 
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void {
@@ -286,10 +352,6 @@ export class BotDirectory {
 
   setFacts(facts: TerminalFacts): void {
     this.deps.views.setFacts(facts)
-  }
-
-  kill(id: string): Promise<void> {
-    return this.deps.app.kill(id)
   }
 
   remove(id: string): void {
@@ -408,7 +470,10 @@ export class BotDirectory {
 
   private knownOf(record: SessionRecordFile): KnownOfBot {
     const worked = this.worked.get(record.id)
-    return { ...this.deps.known?.(record.id), worked: worked?.startedAt === timeOf(record.started_at) }
+    const known = { ...this.deps.known?.(record.id), worked: worked?.startedAt === timeOf(record.started_at) }
+    // While a bot is being reopened, how that ends is said where it was asked for.
+    const told = this.reopenings.has(record.id) ? textOf(record.ended?.at) : this.told.get(record.id)
+    return told ? { ...known, dismissed: told } : known
   }
 
   private knownOfApp(session: SessionInfo): KnownOfBot {

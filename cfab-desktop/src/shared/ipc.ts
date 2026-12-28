@@ -476,6 +476,41 @@ export interface SessionAttached {
   by: 'helper' | 'app'
 }
 
+/** What is true of a session at the moment somebody wants to end it. */
+export interface EndFacts {
+  id: string
+  name: string
+  agentType: SessionAgentType
+  hold: SessionHold
+  look: BotLook
+  need: BotNeed | null
+  /** Its factory runs that go on, with the phase as the run writes it. */
+  runs: { id: string; phase: string; isPaused: boolean; done: number; total: number }[]
+  /** Other programs below the agent, by name only. */
+  programs: string[]
+  isConversationKnown: boolean
+}
+
+/** `reason` says why it still runs; null when it is gone. */
+export interface EndResult {
+  id: string
+  reason: string | null
+}
+
+/** Either the session that runs again or why it does not. */
+export interface ReopenResult {
+  id: string
+  session?: SessionInfo
+  /** With which options it was started again, when there are some. */
+  note?: string
+  reason?: string
+}
+
+export interface TerminalSize {
+  cols: number
+  rows: number
+}
+
 export interface SessionsApi {
   spawn(args: SessionSpawnArgs): Promise<SessionInfo>
   list(): Promise<SessionInfo[]>
@@ -496,8 +531,14 @@ export interface SessionsApi {
   takeControl(id: string): Promise<void>
   /** What this window's terminals can do, for the views that are open. */
   setFacts(facts: TerminalFacts): Promise<void>
-  /** Kills the pty and removes the record; `session:removed` follows. An exited session is removed outright. */
-  kill(id: string): Promise<void>
+  /** What the question before an end has to say. Ends nothing. */
+  endFacts(ids: string[]): Promise<EndFacts[]>
+  /** Ends sessions, whoever holds them; `session:removed` follows for each that is gone. */
+  end(ids: string[]): Promise<EndResult[]>
+  /** Starts ended bots again; `view` is the likely size of the view that will show one. */
+  reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]>
+  /** The memory of each bot's agent and everything below it, in bytes. */
+  memory(): Promise<Record<string, number>>
   /** Rejects for a session that is still alive. An unknown id is no error: a second window may remove it too. */
   remove(id: string): Promise<void>
   /** The scrollback ring's contents, to replay into a view that just attached. */
@@ -508,8 +549,6 @@ export interface SessionsApi {
   detach(id: string, key?: string): Promise<void>
   /** Backpressure: how many characters were processed since the last ack, in steps of `CHAR_COUNT_ACK_SIZE`. */
   ack(id: string, n: number): Promise<void>
-  /** Kills every pty. */
-  killAll(): Promise<void>
 }
 
 export interface AgentLaunchApi {
@@ -891,7 +930,10 @@ export const IPC_CHANNELS = {
   sessionsListEnded: 'sessions.listEnded',
   sessionsWrite: 'sessions.write',
   sessionsResize: 'sessions.resize',
-  sessionsKill: 'sessions.kill',
+  sessionsEndFacts: 'sessions.endFacts',
+  sessionsEnd: 'sessions.end',
+  sessionsReopen: 'sessions.reopen',
+  sessionsMemory: 'sessions.memory',
   sessionsRemove: 'sessions.remove',
   sessionsGetScrollback: 'sessions.getScrollback',
   sessionsAttach: 'sessions.attach',
@@ -900,7 +942,6 @@ export const IPC_CHANNELS = {
   sessionsFocus: 'sessions.focus',
   sessionsTakeControl: 'sessions.takeControl',
   sessionsSetFacts: 'sessions.setFacts',
-  sessionsKillAll: 'sessions.killAll',
   /** Spelled with a colon, unlike the other invoke channels. */
   sessionAck: 'session:ack',
   layoutSave: 'layout.save',

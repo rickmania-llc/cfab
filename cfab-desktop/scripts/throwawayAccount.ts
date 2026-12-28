@@ -73,4 +73,6 @@ export interface MadeUpProcess {
   exe?: string
   argv?: string[]
   memoryKb?: number
+  /** Its share cannot be read then, only this. */
+  residentKb?: number
 }

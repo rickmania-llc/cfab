@@ -8,6 +8,7 @@ import type {
   PhaseTimings,
   RequirementStatus,
   RunArtifactEntry,
+  RunSession,
   RunsFilter,
   RunStateSnapshot,
   TestContractState,
@@ -74,6 +75,7 @@ interface RawRunState {
   test_contract?: unknown
   artifacts?: unknown
   models?: unknown
+  session?: unknown
 }
 
 const KNOWN_REQUIREMENT_STATUSES: readonly RequirementStatus[] = ['pending', 'in_progress', 'complete', 'failed']
@@ -143,6 +145,12 @@ function mapTesting(raw: unknown): TestingProgress | null {
     started_at: asString(testing.started_at),
     ended_at: asString(testing.ended_at)
   }
+}
+
+function mapSession(raw: unknown): RunSession | null {
+  const session = asObject(raw)
+  if (!session) return null
+  return { id: asString(session.id), agent: asString(session.agent), conversation_id: asString(session.conversation_id) }
 }
 
 function mapTestContract(raw: unknown): TestContractState | null {
@@ -228,7 +236,8 @@ export async function getRuns(cfabDir: string, filter?: RunsFilter): Promise<Fac
       rd_slug: asString(state.rd_slug),
       test_status: asString(state.test_status),
       test_track: track ? { id: track.id, label: track.label } : null,
-      testing_pause: pause ? { reason: pause.reason, step: pause.step, paused_at: pause.paused_at } : null
+      testing_pause: pause ? { reason: pause.reason, step: pause.step, paused_at: pause.paused_at } : null,
+      session: mapSession(state.session)
     }
 
     if (!filter?.status || summary.status === filter.status) {
@@ -330,6 +339,7 @@ export async function getRun(cfabDir: string, runId: string): Promise<RunStateSn
     testing_pause: pause,
     test_contract: mapTestContract(state.test_contract),
     artifacts,
-    models: asObject(state.models)
+    models: asObject(state.models),
+    session: mapSession(state.session)
   }
 }

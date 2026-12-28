@@ -1,10 +1,12 @@
 // The pop-out window's root. It has no Escape listener, because Escape belongs to the terminal here.
-// Closing the window detaches from the session and never kills it.
+// Closing the window detaches from the session and never ends it.
 import { useEffect, useState } from 'react'
 import { BotBar } from '../bots/BotBar'
-import { useOpenSession } from '../bots/botsStore'
+import { ReopenBar } from '../bots/ReopenBar'
+import { useOpenSession, useViewKey } from '../bots/botsStore'
+import { useEndBots } from '../bots/useEndBots'
+import { ToastLayer } from '../components/shared'
 import TerminalView from '../terminal/TerminalView'
-import { useKillSessionConfirm } from '../terminal/useKillSessionConfirm'
 import './terminal-window.css'
 import { LaunchConfigurationDetails } from '../terminal/LaunchConfigurationDetails'
 
@@ -18,9 +20,10 @@ export function TerminalWindowApp() {
 
 function TerminalWindow({ sessionId }: { sessionId: string }) {
   const [removed, setRemoved] = useState(false)
-  const { requestKill, dialog: killDialog } = useKillSessionConfirm()
+  const { requestEnd, dialog: endDialog } = useEndBots()
 
   const session = useOpenSession(sessionId)
+  const viewKey = useViewKey(sessionId, session)
   const label = session ? session.name : sessionId
 
   // The window title follows document.title, so main formats no label.
@@ -39,12 +42,14 @@ function TerminalWindow({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="cfab-tw-app">
-      <BotBar id={sessionId} session={session} onEnd={requestKill} />
+      <BotBar id={sessionId} session={session} onEnd={(each) => requestEnd([each])} />
       <div className="cfab-tw-body">
-        <TerminalView key={sessionId} sessionId={sessionId} isVisible />
+        <TerminalView key={viewKey} sessionId={sessionId} isVisible />
       </div>
+      {session?.hold === 'helper' && (session.look === 'ended' || session.look === 'stopped') && <ReopenBar session={session} />}
       {session && <LaunchConfigurationDetails session={session} />}
-      {killDialog}
+      {endDialog}
+      <ToastLayer />
     </div>
   )
 }

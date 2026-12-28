@@ -10,10 +10,10 @@ export interface SessionRowProps {
   session: SessionInfo
   now: number
   onJump: () => void
-  onKillRequest: () => void
+  onEndRequest: () => void
 }
 
-export function SessionRow({ session, now, onJump, onKillRequest }: SessionRowProps) {
+export function SessionRow({ session, now, onJump, onEndRequest }: SessionRowProps) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const Icon = AGENT_TYPE_ICONS[session.agentType]
 
@@ -25,7 +25,7 @@ export function SessionRow({ session, now, onJump, onKillRequest }: SessionRowPr
       action: () => void window.cfab.windows.openCommandCenter(session.id),
       disabled: isUnreachable
     },
-    { label: 'Kill session', action: onKillRequest, destructive: true, disabled: session.hold !== 'app' }
+    { label: 'Kill session', action: onEndRequest, destructive: true, disabled: isUnreachable }
   ]
 
   const durationSuffix =

@@ -61,6 +61,14 @@ export function useOpenSession(id: string | null): SessionInfo | undefined {
   return session ?? (last && last.id === id ? { ...last, look: 'ended', need: null } : undefined)
 }
 
+/** Another key when a bot runs again after its end: the old view shows its last picture and joins nothing any more. */
+export function useViewKey(id: string | null, session: SessionInfo | undefined): string {
+  const isOver = session?.look === 'ended' || session?.look === 'stopped'
+  const [seen, setSeen] = useState({ isOver, runs: 0 })
+  if (isOver !== seen.isOver) setSeen({ isOver, runs: seen.runs + (isOver ? 0 : 1) })
+  return `${id}:${seen.runs}`
+}
+
 /** The sessions that *isWanted* picks; the same list as long as none of them changed. */
 export function useSessionsWhere(isWanted: (session: SessionInfo) => boolean): readonly SessionInfo[] {
   return useBotsStore(useShallow((state) => state.sessions.filter(isWanted)))

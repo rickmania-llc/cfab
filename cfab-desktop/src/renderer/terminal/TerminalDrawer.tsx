@@ -5,10 +5,11 @@ import { RotateCcw, X } from 'lucide-react'
 import { dragSashHandlers } from '../workbench/dragSash'
 import { useViewportSize } from '../workbench/useViewportSize'
 import { BotBar } from '../bots/BotBar'
-import { useOpenSession } from '../bots/botsStore'
+import { ReopenBar } from '../bots/ReopenBar'
+import { useOpenSession, useViewKey } from '../bots/botsStore'
+import { useEndBots } from '../bots/useEndBots'
 import { TerminalStatusRow } from './TerminalStatusRow'
 import { TerminalView } from './TerminalView'
-import { useKillSessionConfirm } from './useKillSessionConfirm'
 import { DRAWER_HEIGHT_MAX, DRAWER_HEIGHT_MIN, fitDrawerHeight, useTerminalStore } from './terminalStore'
 import './terminal.css'
 import { useAgentLaunch } from './AgentLaunchContext'
@@ -26,7 +27,7 @@ export const TerminalDrawer: FC = () => {
   // dock above never collapses to 0px and a window that grows again gets the preferred height back.
   const { height: viewportHeight } = useViewportSize()
   const fittedHeight = fitDrawerHeight(drawerHeight, viewportHeight)
-  const { requestKill, dialog: killDialog } = useKillSessionConfirm({ onKilled: () => closeDrawer() })
+  const { requestEnd, dialog: endDialog } = useEndBots({ onEnded: () => closeDrawer() })
 
   // A session can be removed from another window, so the drawer closes its view of it.
   useEffect(() => {
@@ -45,6 +46,7 @@ export const TerminalDrawer: FC = () => {
   })
 
   const session = useOpenSession(activeSessionId)
+  const viewKey = useViewKey(activeSessionId, session)
 
   /** A shell respawns directly, an agent through the launch dialog; the drawer rebinds to the new session id. */
   function handleRestart(oldId: string): void {
@@ -100,14 +102,14 @@ export const TerminalDrawer: FC = () => {
       <BotBar
         id={activeSessionId}
         session={session}
-        onEnd={requestKill}
+        onEnd={(each) => requestEnd([each])}
         onOpenOnWall={() => handleOpenOnWall(activeSessionId)}
         onPopOut={() => handlePopOut(activeSessionId)}
         onHide={closeDrawer}
       />
       <div className="cfab-terminal-drawer__body">
         <TerminalView
-          key={activeSessionId}
+          key={viewKey}
           sessionId={activeSessionId}
           isVisible={drawerOpen}
         />
@@ -133,9 +135,10 @@ export const TerminalDrawer: FC = () => {
           </div>
         </div>
       )}
+      {session?.hold === 'helper' && (session.look === 'ended' || session.look === 'stopped') && <ReopenBar session={session} />}
       {session && <TerminalStatusRow session={session} />}
       {session && <LaunchConfigurationDetails session={session} />}
-      {killDialog}
+      {endDialog}
     </div>
   )
 }

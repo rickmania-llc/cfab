@@ -1,6 +1,6 @@
 // Every text about bots. Time, time zone and home folder are passed in, so the words are the same everywhere.
 
-import type { BotJob, BotLink, BotLook, BotNeed, SessionInfo, SessionState } from '../ipc'
+import type { BotJob, BotLink, BotLook, BotNeed, EndFacts, SessionInfo, SessionState } from '../ipc'
 import type { BotCounts } from './crew'
 
 const SECOND = 1000
@@ -220,6 +220,79 @@ export function refusedText(id: string, message: unknown): string {
 
 export function parkedText(cols: number, rows: number): string {
   return `This session is ${cols}×${rows} in another window.`
+}
+
+export const STARTED_WITH = 'Started again with:'
+
+/** So that a bot which skips permission prompts never comes back unannounced. */
+export function startedAgainText(options: { args?: unknown[] | null; env?: Record<string, unknown> | null } | null | undefined): string | null {
+  const said = [...Object.entries(options?.env ?? {}).map(([name, value]) => `${name}=${String(value)}`), ...(options?.args ?? []).map(String)]
+  return said.length > 0 ? `${STARTED_WITH} ${plainLine(said.join(' '))}` : null
+}
+
+export function notStartedAgainText(lastLine: string): string {
+  return lastLine ? `The agent did not start again: ${lastLine}` : 'The agent did not start again.'
+}
+
+export const CONVERSATION_UNKNOWN = "CFAB does not know its conversation, so it can't be reopened."
+
+/** The phases of a factory run in Crew's words, by the names that a run's state may hold. */
+const PHASE_WORDS: Record<string, string> = {
+  init: 'Set up',
+  initialized: 'Set up',
+  stub_author: 'Contract',
+  execute: 'Build',
+  executing: 'Build',
+  qc: 'Check',
+  triage: 'Fix',
+  triaging: 'Fix',
+  testing: 'Test'
+}
+
+export function phaseWord(phase: string): string {
+  return Object.hasOwn(PHASE_WORDS, phase) ? PHASE_WORDS[phase] : phase
+}
+
+const WAITS_FOR: Partial<Record<BotNeed, string>> = {
+  permission: 'It is waiting for permission.',
+  question: 'It is waiting for an answer.',
+  auth: 'It is waiting for a sign-in.',
+  'stopped-turn': 'It is waiting for you.',
+  quiet: 'It may be waiting for you.'
+}
+
+function runSentence({ phase, isPaused, done, total }: EndFacts['runs'][number]): string {
+  if (isPaused) return 'Its factory run is paused and waits for you.'
+  const isBuilding = phaseWord(phase) === 'Build' && total > 0
+  const where = isBuilding ? `at step ${Math.min(done + 1, total)} of ${total}` : `in the phase ${phaseWord(phase)}`
+  return `Its factory run is still going${phase ? `, ${where}` : ''}.`
+}
+
+/** Only what is true, in this order. */
+function endSentences(facts: EndFacts): string[] {
+  if (facts.agentType === 'shell') return ['The shell and everything running in it end.']
+  return [
+    ...(facts.look === 'working' ? ["It is working right now. Helpers inside the agent can't be seen from here."] : []),
+    ...(facts.look === 'waiting' && facts.need ? [WAITS_FOR[facts.need] ?? ''] : []),
+    ...facts.runs.map(runSentence),
+    ...(facts.runs.length > 0 ? ["Ending the bot stops the work, but it doesn't cancel the run. You can resume the run later."] : []),
+    ...(facts.programs.length > 0 ? [`Still running in it: ${facts.programs.map(plainLine).join(', ')}.`] : []),
+    ...(facts.isConversationKnown ? ['The conversation is kept, so you can also reopen the bot.'] : []),
+    ...(facts.hold === 'app' ? ["It is held by this app, so it can't be reopened here."] : [])
+  ].filter((sentence) => sentence !== '')
+}
+
+export interface EndQuestion {
+  title: string
+  button: string
+  bots: { id: string; name: string; sentences: string[] }[]
+}
+
+export function endQuestion(facts: EndFacts[]): EndQuestion {
+  const [only] = facts
+  const bots = facts.map((each) => ({ id: each.id, name: each.name, sentences: endSentences(each) }))
+  if (facts.length !== 1) return { title: `End ${facts.length} bots?`, button: `End ${facts.length} bots`, bots }
+  return { title: `End ${only.name}?`, button: only.agentType === 'shell' ? 'End shell' : 'End bot', bots }
 }
 
 /** What a view says below the last picture when the agent is gone. */

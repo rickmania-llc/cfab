@@ -3,8 +3,8 @@ import { Bot } from 'lucide-react'
 import { EmptyState } from '../components/shared'
 import { useSessions } from '../bots/botsStore'
 import { openBot } from '../bots/openBot'
+import { useEndBots } from '../bots/useEndBots'
 import { TERMINAL_SPAWN_OPTIONS } from '../hooks/useOpenTerminal'
-import { useKillSessionConfirm } from '../terminal/useKillSessionConfirm'
 import { useNowTick } from '../terminal/uptime'
 import { SessionRow } from './SessionRow'
 import { QuickActionButton } from './QuickActionButton'
@@ -13,7 +13,7 @@ import './agents.css'
 export function AgentsNavigator() {
   const sessions = useSessions()
   const now = useNowTick()
-  const { requestKill, dialog } = useKillSessionConfirm()
+  const { requestEnd, dialog } = useEndBots()
 
   // Exited sessions stay in the roster until removed, but there is nothing left to do with them here.
   const liveSessions = sessions.filter((session) => session.state !== 'exited')
@@ -36,7 +36,7 @@ export function AgentsNavigator() {
               session={session}
               now={now}
               onJump={() => openBot(session.id)}
-              onKillRequest={() => requestKill(session)}
+              onEndRequest={() => requestEnd([session])}
             />
           ))}
         </div>

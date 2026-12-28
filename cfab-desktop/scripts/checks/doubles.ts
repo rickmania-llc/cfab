@@ -192,6 +192,7 @@ export class Lab {
       settle: async () => { this.settles += 1 },
       endSessions: async () => { throw new Error('not expected here') },
       processes: this.processes,
+      runs: { activeOf: async () => [] },
       ...options,
       launcher: this.launcher,
       namesFolder: this.names,

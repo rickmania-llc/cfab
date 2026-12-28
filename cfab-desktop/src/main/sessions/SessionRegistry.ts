@@ -297,7 +297,7 @@ export class SessionRegistry {
       await this.signalAndAwaitExit(record, 'SIGKILL')
     }
     if (record.info.state !== 'exited') {
-      throw new Error(`sessions.kill failed: session ${id} did not report an exit after the termination signals`)
+      throw new Error('It did not end: its process survived both signals.')
     }
     this.remove(id)
   }

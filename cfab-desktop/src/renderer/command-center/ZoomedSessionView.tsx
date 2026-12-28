@@ -2,8 +2,9 @@
 import { useEffect } from 'react'
 import TerminalView from '../terminal/TerminalView'
 import { BotBar } from '../bots/BotBar'
-import { useOpenSession } from '../bots/botsStore'
-import { useKillSessionConfirm } from '../terminal/useKillSessionConfirm'
+import { ReopenBar } from '../bots/ReopenBar'
+import { useOpenSession, useViewKey } from '../bots/botsStore'
+import { useEndBots } from '../bots/useEndBots'
 import { useCommandCenterStore } from './commandCenterStore'
 import './command-center.css'
 import { isAgentLaunchModalActive } from '../terminal/modalActive'
@@ -14,12 +15,13 @@ export function ZoomedSessionView() {
   const closeZoom = useCommandCenterStore((state) => state.closeZoom)
   // The list may not have this id yet (after a notification click). The terminal works from the id alone.
   const session = useOpenSession(zoomedSessionId)
+  const viewKey = useViewKey(zoomedSessionId, session)
   const {
-    requestKill,
-    dialog: killDialog,
-    isOpen: killDialogOpen,
-    dismiss: dismissKill
-  } = useKillSessionConfirm({ onKilled: () => closeZoom() })
+    requestEnd,
+    dialog: endDialog,
+    isOpen: isAsking,
+    dismiss: dismissQuestion
+  } = useEndBots({ onEnded: () => closeZoom() })
 
   // Esc returns to the grid. It is taken in the capture phase because the focused xterm would otherwise send it to
   // the pty and stop it from spreading.
@@ -30,16 +32,16 @@ export function ZoomedSessionView() {
       if (event.key !== 'Escape') return
       event.preventDefault()
       event.stopPropagation()
-      // Stopping the event here also keeps it from the kill dialog's own Escape listener, so dismiss the dialog.
-      if (killDialogOpen) {
-        dismissKill()
+      // Stopping the event here also keeps it from the dialog's own Escape listener, so dismiss the dialog.
+      if (isAsking) {
+        dismissQuestion()
         return
       }
       closeZoom()
     }
     document.addEventListener('keydown', handleKeyDown, true)
     return () => document.removeEventListener('keydown', handleKeyDown, true)
-  }, [zoomedSessionId, closeZoom, killDialogOpen, dismissKill])
+  }, [zoomedSessionId, closeZoom, isAsking, dismissQuestion])
 
   // A session removed from elsewhere closes its zoom.
   useEffect(() => {
@@ -62,7 +64,7 @@ export function ZoomedSessionView() {
       <BotBar
         id={zoomedSessionId}
         session={session}
-        onEnd={requestKill}
+        onEnd={(each) => requestEnd([each])}
         onPopOut={() =>
           void handlePopOut().catch((err: unknown) => console.error('[command-center] pop-out failed:', err))
         }
@@ -70,14 +72,18 @@ export function ZoomedSessionView() {
       />
       <div className="cfab-cc-zoom-overlay__body">
         <TerminalView
-          key={zoomedSessionId}
+          key={viewKey}
           sessionId={zoomedSessionId}
           isVisible
-          onExited={() => closeZoom()}
+          onExited={() => {
+            // The last picture of a held bot stays, with the way to reopen it.
+            if (session?.hold === 'app') closeZoom()
+          }}
         />
       </div>
+      {session?.hold === 'helper' && (session.look === 'ended' || session.look === 'stopped') && <ReopenBar session={session} />}
       {session && <LaunchConfigurationDetails session={session} />}
-      {killDialog}
+      {endDialog}
     </div>
   )
 }

@@ -125,3 +125,12 @@
   cursor: default;
   opacity: 0.5;
 }
+
+.cfab-end-question {
+  margin: 0 0 8px;
+}
+
+.cfab-reopen-bar {
+  flex-shrink: 0;
+  background: var(--cfab-card);
+}

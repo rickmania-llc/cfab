@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import type { NotificationNavigatePayload } from '../../shared/ipc'
 import { useCommandCenterStore } from './commandCenterStore'
 import { CCHeader } from './CCHeader'
+import { ToastLayer } from '../components/shared'
 import { TileGrid } from './TileGrid'
 import { ZoomedSessionView } from './ZoomedSessionView'
 import './command-center.css'
@@ -27,6 +28,7 @@ export function CommandCenterApp() {
       <CCHeader />
       <div className="cfab-cc-app__body">
         <TileGrid />
+        <ToastLayer />
         <ZoomedSessionView />
       </div>
     </div>

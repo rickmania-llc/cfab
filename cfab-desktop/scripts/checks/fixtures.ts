@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { MappingContext, SessionRecordFile } from '../../src/main/sessions/held/record'
@@ -115,5 +115,7 @@ export function writeProcess(folder: string, made: MadeUpProcess): void {
   mkdirSync(at, { recursive: true })
   writeFileSync(join(at, 'stat'), `${pid} (${name}) ${state} ${parent} ${pid} ${pid} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${start} 0`)
   if (made.argv) writeFileSync(join(at, 'cmdline'), `${made.argv.join('\0')}\0`)
+  if (made.exe) symlinkSync(made.exe, join(at, 'exe'))
+  if (made.residentKb !== undefined) writeFileSync(join(at, 'status'), `Name: x\nVmRSS:\t   ${made.residentKb} kB\n`)
   if (made.memoryKb !== undefined) writeFileSync(join(at, 'smaps_rollup'), `Rss: 1 kB\nPss:   ${made.memoryKb} kB\n`)
 }

@@ -3,19 +3,15 @@
 import { basename } from 'node:path'
 import type { IPty } from 'node-pty'
 import type { AgentClient, AgentLaunchAttachment } from '../../../shared/agentLaunch'
-import type { TerminalFacts } from '../../../shared/ipc'
+import { notStartedAgainText, STARTED_WITH } from '../../../shared/bots/botText'
+import type { TerminalFacts, TerminalSize } from '../../../shared/ipc'
 import type { Clock } from './clock'
 import { HiddenTerminal, type RunningTerminal } from './HiddenTerminal'
-import { START_LOOK_EVERY_MS, START_WAIT_MS, START_WINDOW_COUNTS_MS, START_WINDOW_STAYS_MS } from './limits'
-import type { Account } from './places'
+import { REOPEN_PROVES_MS, REOPEN_WAIT_MS, START_LOOK_EVERY_MS, START_WAIT_MS, START_WINDOW_COUNTS_MS, START_WINDOW_STAYS_MS } from './limits'
+import { homeOf, type Account } from './places'
 import type { Processes } from './processes'
 import { isLive, type SessionRecordFile } from './record'
 import { canHold, heldStartLine, isSwitchedOff, type CanHold, type HeldRuntime } from './runtime'
-
-export interface TerminalSize {
-  cols: number
-  rows: number
-}
 
 export interface HeldLauncherDeps {
   platform: string
@@ -27,6 +23,10 @@ export interface HeldLauncherDeps {
   /** The data folder named in Settings, or null for the usual one. */
   store: () => Promise<string | null>
   open: (command: { file: string; args: string[] }, cwd: string, size: TerminalSize | undefined, store: string | null) => IPty
+  /** The program that runs as `cfab` in this app. */
+  cli: () => string
+  /** Reads every record again. */
+  refresh: () => void
   /** A start's own window no longer counts. */
   onChanged: () => void
 }
@@ -99,20 +99,58 @@ export class HeldLauncher {
     const pty = this.deps.open({ file, args }, start.cwd, start.size, store)
     const terminal = new HiddenTerminal(pty, this.deps.facts)
     const until = this.deps.clock.now() + START_WAIT_MS
+    const outcome = await this.lookUntil(terminal, () => this.outcomeOf(terminal, runtime, start.client, until))
+    if (outcome.by === 'helper') this.keepWindow(outcome.id, terminal)
+    return outcome
+  }
+
+  /** Looks again and again, and at once when the launcher has ended, until there is an answer. */
+  private lookUntil<Answer>(terminal: HiddenTerminal, answerOf: () => Answer | null): Promise<Answer> {
     return new Promise((resolve) => {
       let stop = (): void => {}
       const look = (): void => {
         stop()
-        const outcome = this.outcomeOf(terminal, runtime, start.client, until)
-        if (outcome) {
-          terminal.onEnd = () => {}
-          if (outcome.by === 'helper') this.keepWindow(outcome.id, terminal)
-          resolve(outcome)
-        } else stop = this.deps.clock.after(START_LOOK_EVERY_MS, look)
+        const answer = answerOf()
+        if (answer === null) {
+          stop = this.deps.clock.after(START_LOOK_EVERY_MS, look)
+          return
+        }
+        terminal.onEnd = () => {}
+        resolve(answer)
       }
       terminal.onEnd = look
       look()
     })
+  }
+
+  /** `cfab sessions open`, which starts an ended session as the same one. Null when it runs, or why it does not. */
+  async reopen(record: SessionRecordFile, size?: TerminalSize): Promise<string | null> {
+    const { id } = record
+    const store = await this.deps.store()
+    const command = { file: this.deps.cli(), args: ['sessions', 'open', id] }
+    const terminal = new HiddenTerminal(this.deps.open(command, homeOf(this.deps.account), size, store), this.deps.facts)
+    const until = this.deps.clock.now() + REOPEN_WAIT_MS
+    let runsSince: number | null = null
+    const answer = await this.lookUntil(terminal, () => {
+      if (terminal.exitCode !== null) this.deps.refresh()
+      const now = this.deps.clock.now()
+      const found = this.deps.records().find((each) => each.id === id)
+      if (found && isLive(found, this.deps.processes)) {
+        runsSince ??= now
+        // An agent that no longer has the conversation starts, says so and ends.
+        return found.status?.source === 'agent' || now - runsSince >= REOPEN_PROVES_MS ? { reason: null } : null
+      }
+      if (terminal.exitCode !== null) {
+        const hasStarted = runsSince !== null || found?.ended?.at !== record.ended?.at
+        const words = (terminal.lines().filter((line) => !line.startsWith(STARTED_WITH)).at(-1) ?? '').replace(/^cfab: /, '')
+        if (hasStarted) return { reason: notStartedAgainText(words) }
+        return { reason: words || `cfab sessions open ended with code ${terminal.exitCode} and said nothing.` }
+      }
+      return now < until ? null : { reason: 'It did not start again in time.' }
+    })
+    if (answer.reason === null) this.keepWindow(id, terminal)
+    else terminal.close()
+    return answer.reason
   }
 
   private outcomeOf(terminal: HiddenTerminal, runtime: HeldRuntime, client: AgentClient, until: number): Outcome | null {

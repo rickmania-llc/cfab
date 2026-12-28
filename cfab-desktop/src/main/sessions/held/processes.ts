@@ -1,7 +1,7 @@
 // Facts about processes, read from a process folder that is passed in, by the rules of the runtime's `procs.py`.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import { basename, join } from 'node:path'
 
 export interface ProcessIdentity {
   pid?: unknown
@@ -51,6 +51,56 @@ export class Processes {
     if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return false
     const found = this.facts(pid)
     return found !== null && found.state !== 'Z' && found.state !== 'X' && found.start === who?.start && who?.boot === this.bootId()
+  }
+
+  /** The names of the programs below a process, each once; their arguments may hold what nobody should see. */
+  programsBelow(pid: number): string[] {
+    const names = this.trees([pid])[0].slice(1).map((each) => this.programName(each))
+    return [...new Set(names.filter((name) => name !== ''))].sort()
+  }
+
+  /** The memory of each process and everything below it, in bytes; what ends meanwhile counts nothing. */
+  memoryOf(pids: number[]): number[] {
+    return this.trees(pids).map((tree) => tree.reduce((sum, pid) => sum + this.memory(pid), 0))
+  }
+
+  /** Each process with everything below it. */
+  private trees(pids: number[]): number[][] {
+    const children = new Map<number, number[]>()
+    for (const name of pids.length > 0 ? this.names() : []) {
+      const parent = this.facts(Number(name))?.parent
+      if (parent) children.set(parent, [...(children.get(parent) ?? []), Number(name)])
+    }
+    return pids.map((pid) => {
+      const tree = new Set([pid])
+      for (const each of tree) for (const child of children.get(each) ?? []) tree.add(child)
+      return [...tree]
+    })
+  }
+
+  private names(): string[] {
+    try {
+      return readdirSync(this.folder).filter((name) => /^\d+$/.test(name))
+    } catch {
+      return []
+    }
+  }
+
+  private programName(pid: number): string {
+    try {
+      return basename(readlinkSync(join(this.folder, String(pid), 'exe')))
+    } catch {
+      return ''
+    }
+  }
+
+  /** A process's share of the memory it uses, or all it uses where the share cannot be read. */
+  private memory(pid: number): number {
+    for (const [name, field] of [['smaps_rollup', /^Pss:\s+(\d+)/m], ['status', /^VmRSS:\s+(\d+)/m]] as const) {
+      const found = field.exec(readText(join(this.folder, String(pid), name)) ?? '')
+      if (found) return Number(found[1]) * 1024
+    }
+    return 0
   }
 
   argv(pid: number): string[] {

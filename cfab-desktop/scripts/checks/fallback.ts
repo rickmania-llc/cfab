@@ -144,9 +144,9 @@ export function fallbackChecks(account: ThrowawayAccount): Definition[] {
     })],
     ['[R12-T13] bots that are held already can still be opened and ended with sessions off', () => {
       const calls: string[][] = []
-      const endSessions = async (ids: string[]): Promise<[]> => {
+      const endSessions = async (ids: string[]): Promise<{ id: string; how: string; reason: null }[]> => {
         calls.push(ids)
-        return []
+        return ids.map((id) => ({ id, how: 'ended', reason: null }))
       }
       return withStarts(account, { ...OFF, lab: { endSessions } }, async (start) => {
         const helper = start.lab.bot(SID, {}, new MadeUpHelper())

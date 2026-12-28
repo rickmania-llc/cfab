@@ -2,7 +2,8 @@
 // command comes back as a typed result instead of a throw.
 
 import { randomUUID } from 'node:crypto'
-import { spawnCfab, type SpawnResult } from './spawn'
+import { sessionEndAnswers, type SessionEndAnswer } from './sessionAnswers'
+import { spawnCfab } from './spawn'
 import { toCliResult, toQueryResult, toValidateResult, toDataResult, toRoadmapDataResult, diffValidateIssues, type DataResult } from './envelope'
 import { MutationQueue } from './queue'
 import {
@@ -43,6 +44,11 @@ const DEEP_SEARCH_TIMEOUT_MS = 15_000
 /** Settling waits for locks and looks at every record. */
 export const SESSIONS_TIMEOUT_MS = 30_000
 
+/** The runtime ends so many sessions at a time, and waits so long for each: for the answer, the end and the last output. */
+const SESSIONS_ENDED_AT_ONCE = 8
+const SESSIONS_END_WAIT_MS = 11_000
+const SESSIONS_END_MARGIN_MS = 10_000
+
 /** `setup --check` reads every deployed file; a slow disk must not be mistaken for a hang. */
 export const SETUP_CHECK_TIMEOUT_MS = 30_000
 export const SETUP_RUN_TIMEOUT_MS = LONG_OP_TIMEOUT_MS
@@ -80,9 +86,10 @@ export class CliInvoker {
   }
 
   /** `cfab sessions end` for held sessions. Never queued: a long export must not hold it up. */
-  async endSessions(ids: string[]): Promise<SpawnResult> {
+  async endSessions(ids: string[]): Promise<SessionEndAnswer[] | null> {
     const cfabDir = await this.deps.getCfabDir()
-    return this.spawn(['sessions', 'end', ...ids, '--yes', '--json'], { cfabDir, timeoutMs: SESSIONS_TIMEOUT_MS })
+    const timeoutMs = Math.ceil(ids.length / SESSIONS_ENDED_AT_ONCE) * SESSIONS_END_WAIT_MS + SESSIONS_END_MARGIN_MS
+    return sessionEndAnswers(await this.spawn(['sessions', 'end', ...ids, '--yes', '--json'], { cfabDir, timeoutMs }))
   }
 
   /** Read-only `setup --check`; never queued, so it answers while a write is running. */

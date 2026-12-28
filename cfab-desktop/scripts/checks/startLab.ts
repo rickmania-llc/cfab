@@ -34,6 +34,7 @@ export function aHeldAccount(root: string, version: string | null = '1.0.3'): Ac
 export class MadeUpTerminal {
   readonly pid: number
   readonly command: string[]
+  readonly env: Record<string, string | undefined>
   readonly size: { cols: number; rows: number }
   readonly written: string[] = []
   readonly signals: string[] = []
@@ -41,8 +42,9 @@ export class MadeUpTerminal {
   private readonly ends = new Set<(event: { exitCode: number }) => void>()
   private isOver = false
 
-  constructor(pid: number, command: string[], size: { cols: number; rows: number }) {
+  constructor(pid: number, command: string[], size: { cols: number; rows: number }, env: Record<string, string | undefined> = {}) {
     this.pid = pid
+    this.env = env
     this.command = command
     this.size = size
   }
@@ -116,9 +118,9 @@ export class StartLab {
 
   constructor(throwaway: ThrowawayAccount, options: StartOptions = {}) {
     const settings: Settings = { ...DEFAULT_SETTINGS, agentLaunch: { ...DEFAULT_SETTINGS.agentLaunch, enabledClients: 'all' }, ...options.settings }
-    const startTerminal = ((file: string, args: string[], given: { cols: number; rows: number }) => {
+    const startTerminal = ((file: string, args: string[], given: { cols: number; rows: number; env: Record<string, string | undefined> }) => {
       if (options.refuses) throw new Error(options.refuses)
-      const terminal = new MadeUpTerminal(this.nextPid, [file, ...args], { cols: given.cols, rows: given.rows })
+      const terminal = new MadeUpTerminal(this.nextPid, [file, ...args], { cols: given.cols, rows: given.rows }, given.env)
       this.nextPid += 100
       writeProcess(this.lab.proc, { pid: terminal.pid, start: terminal.pid, argv: terminal.command })
       this.terminals.push(terminal)
@@ -145,6 +147,8 @@ export class StartLab {
           facts: () => options.facts ?? null,
           store: async () => null,
           open: (command, cwd, size, store) => spawnSessionPty({ agentType: 'agent', cwd, launchCommand: command, size, store, start: startTerminal }),
+          cli: () => '/opt/app/cfab',
+          refresh: () => lab.store.readAll(),
           onChanged: () => lab.directory.changed()
         })
       },

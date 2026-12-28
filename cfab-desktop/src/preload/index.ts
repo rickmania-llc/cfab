@@ -22,7 +22,11 @@ import type {
   SessionViewRole,
   Settings,
   SettingsPatch,
+  EndFacts,
+  EndResult,
+  ReopenResult,
   TerminalFacts,
+  TerminalSize,
   ViewSeen,
   SourceSubscribeOptions,
   WorkbenchSessionState
@@ -239,15 +243,17 @@ const bridge: CfabBridge = {
     focus: (id: string, focused: boolean): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsFocus, id, focused),
     takeControl: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsTakeControl, id),
     setFacts: (facts: TerminalFacts): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsSetFacts, facts),
-    kill: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsKill, id),
+    endFacts: (ids: string[]): Promise<EndFacts[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsEndFacts, ids),
+    end: (ids: string[]): Promise<EndResult[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsEnd, ids),
+    reopen: (ids: string[], view?: TerminalSize): Promise<ReopenResult[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsReopen, ids, view),
+    memory: (): Promise<Record<string, number>> => ipcRenderer.invoke(IPC_CHANNELS.sessionsMemory),
     remove: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsRemove, id),
     getScrollback: (id: string): Promise<Uint8Array> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsGetScrollback, id),
     attach: (id: string, role: SessionViewRole, view?: SessionViewArgs): Promise<SessionAttached> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsAttach, id, role, view),
     detach: (id: string, key?: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsDetach, id, key),
-    ack: (id: string, n: number): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionAck, id, n),
-    killAll: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsKillAll)
+    ack: (id: string, n: number): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionAck, id, n)
   },
   layout: {
     save: (name: string, state: WorkbenchSessionState): Promise<void> =>

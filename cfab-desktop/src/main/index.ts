@@ -30,6 +30,7 @@ import { spawnSessionPty } from './sessions/spawn'
 import { BotDirectory, claudeSessionsFolder } from './sessions/BotDirectory'
 import { systemClock } from './sessions/held/clock'
 import { connectToSocket } from './sessions/held/HelperConnection'
+import { BotRuns } from './sessions/botRuns'
 import { HeldLauncher } from './sessions/held/HeldLauncher'
 import { HeldSessions } from './sessions/held/HeldSessions'
 import { systemWatch } from './sessions/held/folderWatch'
@@ -50,7 +51,7 @@ import { NotificationService } from './notifications/NotificationService'
 import { broadcastNotificationFired } from './ipc/notificationHandlers'
 import { runScopedTopicRunId } from './watch/factoryTopics'
 import { isPaused, isTerminal } from '../shared/runStatus'
-import { getRun as getFactoryRunState } from './store/loaders/factory'
+import { getRun as getFactoryRunState, getRuns as getFactoryRuns } from './store/loaders/factory'
 import type { WorkbenchSessionState } from '../shared/ipc'
 import { THEMES } from '../shared/themes'
 import standardLayoutJson from '../renderer/workbench/standardLayout.json'
@@ -165,6 +166,8 @@ const heldLauncher = new HeldLauncher({
   records: () => recordStore.all().map((entry) => entry.record),
   facts: () => heldSessions.knownFacts(),
   store: async () => namedCfabDir(await settingsStore.get()),
+  cli: () => getCliExecutable().executable,
+  refresh: () => recordStore.readAll(),
   open: (command, cwd, size, store) => spawnSessionPty({ agentType: 'agent', cwd, launchCommand: command, size, store }),
   onChanged: () => botDirectory.changed()
 })
@@ -182,6 +185,15 @@ const botDirectory = new BotDirectory({
   epicTitle: async (epic) => (await storeReader.getEpic(epic))?.name,
   settle: () => cliInvoker.settleSessions(),
   endSessions: (ids) => cliInvoker.endSessions(ids),
+  onEnded: (id) => {
+    windowManager.closeTerminalWindow(id)
+    broadcastSessionRemoved({ id })
+  },
+  runs: new BotRuns({
+    store: async () => resolveCfabDir(await settingsStore.get()),
+    runs: (store) => getFactoryRuns(store),
+    run: (store, id) => getFactoryRunState(store, id)
+  }),
   processes,
   onChanged: () => broadcastSessionsChanged()
 })

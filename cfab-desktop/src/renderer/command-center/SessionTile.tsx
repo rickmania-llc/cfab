@@ -24,7 +24,7 @@ export interface SessionTileProps {
   /** Opens or focuses the session's pop-out window; the tile keeps its preview. */
   onPopOut: (id: string) => void
   /** The grid owns the confirm dialog. */
-  onKillRequest: (session: SessionInfo) => void
+  onEndRequest: (session: SessionInfo) => void
   /** Removes an exited session. */
   onClose: (id: string) => void
 }
@@ -44,7 +44,7 @@ function LiveTile({
   now,
   onZoom,
   onPopOut,
-  onKillRequest,
+  onEndRequest,
   onClose
 }: SessionTileProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -189,10 +189,10 @@ function LiveTile({
               className="cfab-cc-tile__action"
               title="Kill session"
               aria-label="Kill session"
-              disabled={isExited || session.hold !== 'app'}
+              disabled={isExited || isUnreachable}
               onClick={(event) => {
                 event.stopPropagation()
-                onKillRequest(session)
+                onEndRequest(session)
               }}
             >
               <Skull size={12} />

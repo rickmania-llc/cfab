@@ -4,7 +4,7 @@ import { MonitorPlay } from 'lucide-react'
 import { EmptyState } from '../components/shared'
 import { needYouFirst } from '../../shared/bots/crew'
 import { useSessions } from '../bots/botsStore'
-import { useKillSessionConfirm } from '../terminal/useKillSessionConfirm'
+import { useEndBots } from '../bots/useEndBots'
 import { useNowTick } from '../terminal/uptime'
 import { useCommandCenterStore } from './commandCenterStore'
 import { SessionTile } from './SessionTile'
@@ -16,8 +16,7 @@ export function TileGrid() {
 
   const zoomedSessionId = useCommandCenterStore((state) => state.zoomedSessionId)
   const zoomSession = useCommandCenterStore((state) => state.zoomSession)
-  // The grid owns the one kill dialog for every tile (the navigator's list-owns-dialog pattern).
-  const { requestKill, dialog: killDialog } = useKillSessionConfirm()
+  const { requestEnd, dialog: endDialog } = useEndBots()
 
   const [visibleIds, setVisibleIds] = useState<ReadonlySet<string>>(new Set())
   const observerRef = useRef<IntersectionObserver | null>(null)
@@ -97,14 +96,14 @@ export function TileGrid() {
                 now={now}
                 onZoom={(id) => zoomSession(id)}
                 onPopOut={handlePopOut}
-                onKillRequest={requestKill}
+                onEndRequest={(each) => requestEnd([each])}
                 onClose={handleClose}
               />
             </div>
           ))}
         </div>
       )}
-      {killDialog}
+      {endDialog}
     </>
   )
 }

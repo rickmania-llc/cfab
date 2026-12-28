@@ -20,7 +20,11 @@ import type {
   SessionStatePayload,
   SessionViewArgs,
   SessionViewRole,
+  EndFacts,
+  EndResult,
+  ReopenResult,
   TerminalFacts,
+  TerminalSize,
   ViewSeen
 } from '../../shared/ipc'
 
@@ -34,13 +38,15 @@ export interface SessionService {
   focus(id: string, webContents: Electron.WebContents, isFocused: boolean): void
   takeControl(id: string, webContents: Electron.WebContents): void
   setFacts(facts: TerminalFacts): void
-  kill(id: string): Promise<void>
+  endFacts(ids: string[]): Promise<EndFacts[]>
+  end(ids: string[]): Promise<EndResult[]>
+  reopen(ids: string[], view?: TerminalSize): Promise<ReopenResult[]>
+  memory(): Promise<Record<string, number>>
   remove(id: string): void | Promise<void>
   getScrollback(id: string, webContents: Electron.WebContents): Uint8Array
   attachView(id: string, webContents: Electron.WebContents, role: SessionViewRole, view?: SessionViewArgs): SessionAttached
   detachView(id: string, webContents: Electron.WebContents, key?: string): void
   recordAck(id: string, webContents: Electron.WebContents, n: number): void
-  killAll(): Promise<void>
 }
 
 export interface RegisterSessionIpcHandlersDeps {
@@ -144,10 +150,14 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
 
   ipcMain.handle(IPC_CHANNELS.sessionsSetFacts, (_event, facts: TerminalFacts) => sessionService.setFacts(facts))
 
-  ipcMain.handle(IPC_CHANNELS.sessionsKill, async (_event, id: string) => {
-    await sessionService.kill(id)
-    agentLaunchService.markSessionRemoved(id)
+  ipcMain.handle(IPC_CHANNELS.sessionsEndFacts, (_event, ids: string[]) => sessionService.endFacts(ids))
+  ipcMain.handle(IPC_CHANNELS.sessionsEnd, async (_event, ids: string[]) => {
+    const results = await sessionService.end(ids)
+    for (const { id, reason } of results) if (reason === null) agentLaunchService.markSessionRemoved(id)
+    return results
   })
+  ipcMain.handle(IPC_CHANNELS.sessionsReopen, (_event, ids: string[], view?: TerminalSize) => sessionService.reopen(ids, view))
+  ipcMain.handle(IPC_CHANNELS.sessionsMemory, () => sessionService.memory())
 
   ipcMain.handle(IPC_CHANNELS.sessionsRemove, async (_event, id: string) => {
     await sessionService.remove(id)
@@ -171,8 +181,6 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
   ipcMain.handle(IPC_CHANNELS.sessionAck, (event: IpcMainInvokeEvent, id: string, n: number) =>
     sessionService.recordAck(id, event.sender, n)
   )
-
-  ipcMain.handle(IPC_CHANNELS.sessionsKillAll, () => sessionService.killAll())
 
   ipcMain.handle(IPC_CHANNELS.agentLaunchPrepare, (event: IpcMainInvokeEvent, args: AgentLaunchPrepareArgs) => {
     if (!launchOwners.has(event.sender)) {

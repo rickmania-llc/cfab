@@ -19,6 +19,10 @@ export const START_LOOK_EVERY_MS = 100
 export const START_WAIT_MS = 20_000
 export const START_WINDOW_STAYS_MS = 10_000
 export const START_WINDOW_COUNTS_MS = 2000
+/** The runtime first waits for what the last agent left, and then for the helper. */
+export const REOPEN_WAIT_MS = 30_000
+/** A reopened agent that says nothing itself counts as running after so long. */
+export const REOPEN_PROVES_MS = 2000
 /** One conservative observation window for the first request; it never triggers a write to the terminal. */
 export const LAUNCH_OBSERVATION_MS = 30_000
 

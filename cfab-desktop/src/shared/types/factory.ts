@@ -38,6 +38,14 @@ export interface FactoryRunSummary {
   test_status: string | null
   test_track: TestTrackRef | null
   testing_pause: TestingPauseSummary | null
+  session: RunSession | null
+}
+
+/** The agent session a run says it goes on in; each part is null where the run does not know it. */
+export interface RunSession {
+  id: string | null
+  agent: string | null
+  conversation_id: string | null
 }
 
 export interface TestTrackRef {
@@ -189,6 +197,7 @@ export interface RunStateSnapshot {
   artifacts: Record<string, RunArtifactEntry> | null
   /** Carried through for completeness; nothing displays it. */
   models: Record<string, unknown> | null
+  session: RunSession | null
 }
 
 /** The run monitor's state: the snapshot plus the live log, connection flag and sequence the renderer's store keeps. */

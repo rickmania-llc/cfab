@@ -57,7 +57,7 @@ export function BotBar({ id, session, onEnd, onOpenOnWall, onShowBelow, onPopOut
         <button
           type="button"
           className="cfab-bot-bar__button cfab-bot-bar__button--framed"
-          disabled={!isRunning || session.hold !== 'app'}
+          disabled={!isRunning || session.hold === 'none'}
           onClick={() => session && onEnd(session)}
         >
           <Square size={11} /> End
