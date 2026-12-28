@@ -9,6 +9,8 @@ const TRANSITION_DEBOUNCE_MS = 120
 export interface WebglPolicyHandle {
   /** Loads WebGL, unless an earlier load already failed. */
   onVisible(terminal: Terminal): void
+  /** The same at once, for a caller about to measure: true when it changed the renderer, which is then not reported. */
+  loadNow(terminal: Terminal): boolean
   /** Disposes WebGL; xterm then goes back to DOM rendering by itself. */
   onHidden(): void
   dispose(): void
@@ -22,6 +24,8 @@ export function createWebglPolicy(onRendererChanged?: () => void): WebglPolicyHa
   let addon: WebglAddon | null = null
   /** Set when WebGL fails to load (no WebGL2), so it is not retried on every show. */
   let domLatched = false
+  /** The caller measures after a loss too, and must not bring back at once what the browser just took away. */
+  let isLost = false
   let timer: ReturnType<typeof setTimeout> | null = null
 
   function clearTimer(): void {
@@ -31,20 +35,22 @@ export function createWebglPolicy(onRendererChanged?: () => void): WebglPolicyHa
     }
   }
 
-  function loadWebgl(terminal: Terminal): void {
-    if (domLatched || addon) return
+  function loadWebgl(terminal: Terminal): boolean {
+    if (domLatched || addon) return false
     try {
       const webgl = new WebglAddon()
       webgl.onContextLoss(() => {
         webgl.dispose()
+        isLost = true
         if (addon === webgl) addon = null
         onRendererChanged?.()
       })
       terminal.loadAddon(webgl)
       addon = webgl
-      onRendererChanged?.()
+      return true
     } catch {
       domLatched = true
+      return false
     }
   }
 
@@ -57,9 +63,13 @@ export function createWebglPolicy(onRendererChanged?: () => void): WebglPolicyHa
   return {
     onVisible(terminal: Terminal) {
       clearTimer()
-      timer = setTimeout(() => loadWebgl(terminal), TRANSITION_DEBOUNCE_MS)
+      timer = setTimeout(() => {
+        if (loadWebgl(terminal)) onRendererChanged?.()
+      }, TRANSITION_DEBOUNCE_MS)
     },
+    loadNow: (terminal) => !isLost && loadWebgl(terminal),
     onHidden() {
+      isLost = false
       clearTimer()
       timer = setTimeout(() => disposeWebgl(), TRANSITION_DEBOUNCE_MS)
     },

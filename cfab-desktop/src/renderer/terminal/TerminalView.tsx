@@ -114,6 +114,16 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
       })
     }
 
+    /**
+     * WebGL comes first, because its characters are narrower: a view that asks for fewer columns than the session had
+     * gets none of its earlier lines from the helper, and growing a moment later does not bring them back.
+     */
+    function sizeNow(): ReturnType<typeof measure> {
+      const size = measure(terminal, fitAddon, container as HTMLElement)
+      const isShown = isVisibleRef.current && isPageShownRef.current
+      return size && isShown && webglPolicy.loadNow(terminal) ? measure(terminal, fitAddon, container as HTMLElement) : size
+    }
+
     /** The app's own terminal takes the size of the view; to a helper it is an offer, and `session:view` answers. */
     function refit(): void {
       if (by === null) return attach()
@@ -126,7 +136,7 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
         noteOwnSize(sessionId, terminal.cols, terminal.rows)
         return
       }
-      const size = measure(terminal, fitAddon, container as HTMLElement)
+      const size = sizeNow()
       if (size) void window.cfab.sessions.resize(sessionId, size.cols, size.rows, size.px, key).catch(() => {})
     }
 
@@ -155,7 +165,7 @@ export function TerminalView({ sessionId, isVisible, isPageShown = true, onExite
 
     /** Waits for a size: a view that is not on the screen has none and must not be counted. */
     function attach(): void {
-      const size = isAsked || disposed ? null : measure(terminal, fitAddon, container as HTMLElement)
+      const size = isAsked || disposed ? null : sizeNow()
       if (!size) return
       isAsked = true
       key = `view-${(lastKey += 1)}`
