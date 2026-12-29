@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { reconstructDiffFile } from '../src/main/code/diffArtifactLoader'
 import { GitService } from '../src/main/git/GitService'
 import { isSafeBranchName, isSafeRelPath, isWatchedGitPath, splitNul } from '../src/main/git/gitParse'
 import { runGit } from '../src/main/git/gitRunner'
@@ -346,6 +347,27 @@ async function main(): Promise<void> {
       assert.equal(capped.truncated, true)
       assert.deepEqual(splitNul(capped.stdout.toString('utf-8')), ['app/-dash.txt', 'app/.gitignore'])
       await assert.rejects(() => runGit('commit' as never, ['-m', 'x'], { cwd: repo }))
+    })
+
+    await check('a range in a DIFF.md reaches git only as a commit, never as an option', async () => {
+      const store = join(tmp, 'store')
+      const victim = join(tmp, 'victim')
+      const patch = ['diff --git a/app/src/a.ts b/app/src/a.ts', '--- a/app/src/a.ts', '+++ b/app/src/a.ts', '@@ -1,1 +1,1 @@', '-one', '+uno']
+      const artifact = (range: string): string => [`- **Range:** \`${range}\``, `- **Project:** \`${repo}\``, '```diff', ...patch, '```', ''].join('\n')
+      const load = async (range: string): ReturnType<typeof reconstructDiffFile> => {
+        await write(join(store, 'DIFF.md'), artifact(range))
+        return reconstructDiffFile(store, 'DIFF.md', 'app/src/a.ts')
+      }
+      const good = await load('main...HEAD')
+      assert.equal(good.degraded, false)
+      assert.ok(good.entry?.original.includes('two'))
+      // git would open `victim:x`, so the file name must need no folder.
+      patch.splice(0, 3, 'diff --git a/x b/x', '--- a/x', '+++ b/x')
+      for (const range of [`--output=${victim}...HEAD`, `HEAD...--output=${victim}`, `--output=${victim}...--output=${victim}`]) {
+        await write(join(store, 'DIFF.md'), artifact(range))
+        await reconstructDiffFile(store, 'DIFF.md', 'x')
+        assert.deepEqual((await readdir(tmp)).filter((name) => name.startsWith('victim')), [], range)
+      }
     })
 
     const after = await Promise.all(gitDirs.map(hashTree))

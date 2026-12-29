@@ -240,6 +240,8 @@ function truncateIfNeeded(text: string): { text: string; truncated: boolean } {
 
 /** `git show <ref>:<path>`; resolves `null` on any failure, so the caller tries the next way of rebuilding. */
 function gitShow(cwd: string, ref: string, relPath: string): Promise<string | null> {
+  // The ref comes from the file: git would take one with a dash as an option, and `--output=` writes a file.
+  if (ref.startsWith('-')) return Promise.resolve(null)
   return new Promise((resolvePromise) => {
     let child: ReturnType<typeof spawn>
     try {
