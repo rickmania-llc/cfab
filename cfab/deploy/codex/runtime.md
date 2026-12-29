@@ -51,8 +51,8 @@ bookkeeping must receive the same `CFAB_DIR`. Branch operations still select
 the system-wide active store; do not switch branches as an implicit setup step.
 Do not run two writers against the same planning entity or factory workspace.
 
-Only `knowledge/` and `planning/` are gated data: use `cfab` for their reads and
-writes. Shared templates/guides and authorized factory run/worktree files can be
+Only `knowledge/`, `planning/`, and `backlogs/` are gated data: use `cfab` for
+their reads and writes. Shared templates/guides and authorized factory run/worktree files can be
 read directly. Factory workers may also read the exact plan/RD paths supplied
 by their orchestrator. These specific exceptions qualify broad wording about
 never reading anything under `~/.cfab`; they do not allow raw registry edits.

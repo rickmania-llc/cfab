@@ -98,6 +98,7 @@ class TestAgyDeployRender(unittest.TestCase):
         self.assertEqual(
             skill_files,
             [
+                "skills/cfab-backlog/SKILL.md",
                 "skills/cfab-factory/SKILL.md",
                 "skills/cfab-index/SKILL.md",
                 "skills/cfab-knowledge/SKILL.md",
@@ -109,7 +110,7 @@ class TestAgyDeployRender(unittest.TestCase):
         )
 
         agent_files = sorted(k for k in outputs if k.startswith("agents/") and k.endswith(".md"))
-        self.assertEqual(len(agent_files), 20)
+        self.assertEqual(len(agent_files), 21)
         self.assertIn("agents/index-mapper.md", agent_files)
         self.assertIn("agents/index-finalizer.md", agent_files)
         self.assertIn("agents/factory-qc.md", agent_files)
@@ -326,8 +327,8 @@ class TestAgyDeployLifecycle(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         report = json.loads(proc.stdout)
-        self.assertEqual(report["components"]["agents"], 20)
-        self.assertEqual(report["components"]["skills"], 7)
+        self.assertEqual(report["components"]["agents"], 21)
+        self.assertEqual(report["components"]["skills"], 8)
         self.assertEqual(report["components"]["rules"], 1)
 
 

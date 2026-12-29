@@ -3,7 +3,7 @@
 CFAB is installed on this machine and shared with Claude Code (and Codex, if
 installed). Use the `cfab` skill for knowledge/planning access through the
 `cfab` CLI. The store is `$CFAB_DIR`, defaulting to `~/.cfab`; never
-hand-edit its `knowledge/` or `planning/` records directly.
+hand-edit its `knowledge/`, `planning/`, or `backlogs/` records directly.
 
 Knowledge connects indexed projects, directory code-maps, functional systems,
 and cross-project integrations. Planning groups work into epics. Quests contain
@@ -25,9 +25,10 @@ Explicit workflows (activate only when requested):
 - `/cfab-planner` — epics, quests, shards, grails, features, RDs, plans, roadmaps
 - `/cfab-factory` — automated plan execution pipeline
 - `/cfab-review` — completed factory run review and sign-off
+- `/cfab-backlog` — per-project bug, fix, and vulnerability backlogs
 - `/cfab-sessions` — the list of running sessions, to go to another one
 
-All 20 specialized CFAB agents are installed in `@@PLUGIN_DIR@@/agents/` and
+All 21 specialized CFAB agents are installed in `@@PLUGIN_DIR@@/agents/` and
 exposed natively to `invoke_subagent` by `TypeName`:
 - Knowledge & Index: `knowledge-index`, `knowledge-systems`,
   `knowledge-integrations`, `knowledge-candidates`, `index-mapper`,
@@ -37,6 +38,7 @@ exposed natively to `invoke_subagent` by `TypeName`:
 - Factory: `factory-init`, `factory-stub-author`, `factory-execute`,
   `factory-qc`, `factory-contract-checker`, `factory-triage`,
   `factory-tester`, `factory-fixer`
+- Backlog: `backlog-checker`
 
 Delegate to these roles via `invoke_subagent` with `TypeName: "<role>"`.
 Use `invoke_subagent` rather than spawning nested `agy`, `claude`, or `codex`

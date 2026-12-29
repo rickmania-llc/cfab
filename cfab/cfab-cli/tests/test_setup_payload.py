@@ -239,8 +239,8 @@ def test_R14_T1_real_payload_carries_the_index_skill_and_its_agents():
 def test_R5_T19_real_payload_has_every_agent_and_skill():
     payload = _payload()
     files = list(payload.enumerate_files(payload.locate(None)))
-    assert len([f for f in files if f.kind == "agent"]) == 20
-    assert len({f.dest.split("/", 1)[0] for f in files if f.kind == "skill"}) == 7
+    assert len([f for f in files if f.kind == "agent"]) == 21
+    assert len({f.dest.split("/", 1)[0] for f in files if f.kind == "skill"}) == 8
     assert "templates/factory/factory_bookkeeping/__main__.py" in [f.dest for f in files if f.kind == "shared"]
 
 

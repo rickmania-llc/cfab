@@ -37,7 +37,7 @@ WRITE_TOOLS = ("write_file", "edit_file")
 SUBAGENT_TOOLS = ("define_subagent", "invoke_subagent", "manage_subagents")
 
 # Roles barred from direct file-edit tools on the worktree (reports/bookkeeping go via run_command).
-NO_FILE_WRITE_AGENTS = frozenset({"factory-qc", "factory-contract-checker"})
+NO_FILE_WRITE_AGENTS = frozenset({"factory-qc", "factory-contract-checker", "backlog-checker"})
 # Roles that dispatch nested subagents (lenses, checkers, traceability, test checkers).
 NESTED_SUBAGENT_AGENTS = frozenset({"factory-qc", "factory-triage", "factory-tester", "factory-fixer"})
 

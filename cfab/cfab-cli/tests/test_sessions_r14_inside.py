@@ -277,7 +277,7 @@ def skills_of(files):
 def test_R14_T16_for_both_agents_and_not_for_codex(tmp_path):
     agy = skills_of(outputs(rendered("agy", tmp_path, tmp_path / "config")))
     codex = skills_of(outputs(rendered("codex", tmp_path, tmp_path / ".codex", tmp_path / "skills")))
-    assert len(agy) == 7 and "cfab-sessions" in agy
+    assert len(agy) == 8 and "cfab-sessions" in agy
     assert codex and "cfab-sessions" not in codex
 
 
@@ -297,7 +297,7 @@ def test_R14_T18_the_text_for_when_the_hook_did_not_run():
 def test_R14_T19_setup_places_it():
     files = payload.enumerate_files(REPO_DEPLOY_DIR)
     skills = {each.dest.split("/", 1)[0] for each in files if each.kind == "skill"}
-    assert len(skills) == 7 and "cfab-sessions" in skills
+    assert len(skills) == 8 and "cfab-sessions" in skills
 
 
 def test_R14_R16_a_window_that_was_too_small_while_its_list_was_open(lab):

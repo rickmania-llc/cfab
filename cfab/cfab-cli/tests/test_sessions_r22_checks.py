@@ -349,8 +349,8 @@ def test_R22_T19_the_other_documents():
         text = text_of(DEPLOY / f"claude-skills/{name}/SKILL.md")
         assert not re.search(r"alias:? (of |for )?`?cfab doctor|`validate`/`doctor`|validate`/`doctor`", text), name
     skills = [path for path in (DEPLOY / "claude-skills").iterdir() if (path / "SKILL.md").exists()]
-    assert len(skills) == 7
-    assert "7 CFAB **skills**" in text_of(DEPLOY / "claude-skills/README.md")
+    assert len(skills) == 8
+    assert "8 CFAB **skills**" in text_of(DEPLOY / "claude-skills/README.md")
     assert "7 cfab skill dirs" in text_of(DEPLOY / "README.md")
     said = re.sub(r"\s+", " ", envelope.__doc__)
     assert "One group is an exception: ``cfab sessions``" in said and "``--json``" in said
