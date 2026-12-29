@@ -182,6 +182,13 @@ export function startingChecks(account: ThrowawayAccount): Definition[] {
       assert.ok(commit.failure.includes('no such model'), commit.failure)
       assert.doesNotMatch(commit.failure, /\p{Cc}|\bone\b/u)
     })],
+    ['[R8-T14] what puts the terminal right again after the last line is not taken for words', () => withStarts(account, {}, async (start) => {
+      const commit = await start.start()
+      start.terminal.say('no such model\r\n\x1b[?25h\x1b[0 q\x1b(B\x0f\x1b[m\x1b>\x1b]104\x1b\\')
+      start.terminal.end(1)
+      await settled()
+      assert.equal(commit.failure, 'The agent did not start: no such model')
+    })],
     ['[R8-T15] a start that fails without a word still says something', () => withStarts(account, {}, async (start) => {
       const commit = await start.start()
       start.terminal.end(127)

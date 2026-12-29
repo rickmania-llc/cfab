@@ -109,6 +109,7 @@ export function wordChecks(): Definition[] {
     ['[R7-T21] what an index bot does is its count', () => {
       assert.equal(doing({ index: { mapped: 34, total: 52, reason: null } }), '34 of 52 folders mapped')
       assert.equal(countedText({ mapped: 3, total: null, reason: null }), null)
+      assert.equal(countedText({ mapped: 0, total: 0, reason: null }), null)
     }],
     ['[R7-T22] the first source that is known gives the line', () => {
       const helpers = (title: string): DoingFacts['helpers'] => [{ id: 'h-1', title, since: 1 }]

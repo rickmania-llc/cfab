@@ -102,6 +102,12 @@ export class Following {
     return this.bots.get(id)?.live ?? null
   }
 
+  /** Its helper is being asked and has not answered yet. */
+  isAwaited(id: string): boolean {
+    const bot = this.bots.get(id)
+    return bot !== undefined && bot.live === null && !bot.isOlder
+  }
+
   /** Its helper has said that it cannot be followed. */
   isOlder(id: string): boolean {
     return this.bots.get(id)?.isOlder ?? false

@@ -7,13 +7,14 @@ import { alertWords } from '../../src/shared/bots/botText'
 import { DEFAULT_SETTINGS, type BotNeed, type BotRequest, type NotificationPolicyMode, type SessionInfo, type Settings } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { appSessions, HandClock, Lab, settled } from './doubles'
-import { a_link, aBot, aBotsRun, DESKTOP_ROOT, HOUR, MINUTE, SECOND, SID, stamp, T0 } from './fixtures'
+import { a_link, aBot, aBotsRun, DESKTOP_ROOT, HOUR, MINUTE, SECOND, SID, stamp, STORE, T0 } from './fixtures'
 import { HandWindow } from './madeUpHelper'
 import { aNoticeLab, Notices, waits, WORKING } from './notifications'
-import { aPermission, FollowLab } from './requests'
+import { aPermission, FollowLab, lastFollowing, live, newHelper } from './requests'
 import type { Definition } from './runner'
 import { openView } from './viewLab'
 
+const OTHER = '1111111111111111'
 const SECRET = 'zebra-4711'
 const LINK = { kind: 'feature', epic: 'store-ops', feature: 'stock-alerts', title: 'Stock alerts', here: true, inBranch: true } as SessionInfo['link']
 const FACTORY = { job: 'factory', agentType: 'factory' } as const
@@ -142,7 +143,7 @@ export function alertChecks(account: ThrowawayAccount): Definition[] {
     ['[R8-T4] a visit in a terminal and one in the app are both noticed', async () => {
       const lab = await new FollowLab(account).bots({ [SID]: {} })
       const { directory, clock } = lab.lab
-      assert.deepEqual(directory.attendance(SID), { isAt: false, last: null })
+      assert.deepEqual(directory.attendance(SID), { isAt: false, last: null, isUnsure: true })
       await lab.live({ at: true }, SID)
       await lab.live({ at: false }, SID)
       const { isAt, last } = directory.attendance(SID)
@@ -155,6 +156,21 @@ export function alertChecks(account: ThrowawayAccount): Definition[] {
       await clock.advance(MINUTE)
       directory.windowBlurred()
       assert.deepEqual(directory.attendance(SID), { isAt: false, last: clock.now() })
+    }],
+    ['[R8-T4] what a bot asks right after its start waits until its helper says whether the user is there', async () => {
+      const titles = async (at: boolean | null): Promise<number[]> => {
+        const { lab, notices } = await aNoticeLab(account, undefined, 'all', undefined, { follows: true })
+        const helper = lab.bot(SID, { type: 'planner', status: waits('question') }, newHelper())
+        lab.store.readAll()
+        await lab.clock.advance(SECOND)
+        await settled()
+        const before = notices.titles.length
+        if (at !== null) lastFollowing(helper).tell('live', live({ status: waits('question'), at }))
+        await lab.clock.advance(5 * SECOND)
+        await settled()
+        return [before, notices.titles.length]
+      }
+      assert.deepEqual([await titles(true), await titles(false), await titles(null)], [[0, 0], [0, 1], [0, 1]])
     }],
     ['[R8-T4] an answer from the app counts as a visit', async () => {
       const lab = await new FollowLab(account).bots({ [SID]: {} })
@@ -436,6 +452,21 @@ export function alertChecks(account: ThrowawayAccount): Definition[] {
       assert.deepEqual([bot.need, notices.titles.length], ['run-failed', 1], notices.titles.join())
       await lab.directory.dismiss(['app-1'])
       assert.equal((await lab.directory.list())[0].need, null)
+    }],
+    ['a run that fails seconds after its bot started still needs the user, and an old failed index does not', async () => {
+      const start = { job: 'factory', agentType: 'factory', hold: 'app', state: 'idle', spawnedAt: T0, since: T0 + 12 * SECOND } as const
+      const lab = new Lab(account, {
+        app: appSessions([aBot({ ...start, id: 'app-1' })], { processOf: () => 700 }),
+        runs: { activeOf: async () => [], shownOf: async ({ id }) => (id === SID ? aBotsRun({ id: 'r1', status: 'failed' }) : undefined) },
+        indexFailure: async () => 'The run was given up.'
+      })
+      lab.process(700)
+      await lab.begin()
+      const times = { started_at: stamp(T0), status: { state: 'idle', kind: null, source: 'agent', since: stamp(T0 + 12 * SECOND) } }
+      lab.write(SID, { type: 'factory', connection: 'not_connected', helper: null, agent: { name: 'claude', pid: 700, start: 700, boot: 'boot-a' }, ...times })
+      lab.write(OTHER, { ...lab.live(), ...times, type: 'index', link: { kind: 'project', project: 'storefront', store: STORE, did: [] } })
+      const needs = new Map((await lab.directory.list()).map(({ id, need }) => [id, need]))
+      assert.deepEqual([needs.get('app-1'), needs.get(OTHER)], ['run-failed', null])
     }],
     ['[R8-T24] an alert is taken away when its wait is over', async () => {
       const lab = await aLab(FACTORY)

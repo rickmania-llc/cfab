@@ -8,7 +8,7 @@ import { ScrollbackRing } from '../scrollback'
 
 const QUESTION = /\x1b\]1([012]);\?(?:\x07|\x1b\\)|\x1b\]7501;\?(?:\x07|\x1b\\)|\x1b\[(\?u|>0?q|>0?c|0?c)|\x1b\[\?(\d{1,9})\$p/g
 const BEGUN_QUESTION = /\x1b(?:\[(?:[?>]\d{0,9}\$?|0)?|\](?:\d{1,4}(?:;\??\x1b?)?)?)?$/
-const CONTROL = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P_^X][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b./g
+const CONTROL = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P_^X][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[ -/]*[0-~]/g
 const COLOURS = { 0: 'foreground', 1: 'background', 2: 'cursor_colour' } as const
 
 /** What the app says for its terminals, or nothing where it does not know. */

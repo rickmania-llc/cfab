@@ -18,6 +18,8 @@ export class Waits {
   private before: Map<string, SessionInfo> | null = null
   private begunAt = 0
   private readonly memories = new Map<string, AlertMemory>()
+  /** Since when nobody can say who is at a bot. */
+  private readonly unsure = new Map<string, number>()
   /** Every end that needed the user, with the time it was first seen; null once it is alerted. */
   private readonly ends = new Map<string, number | null>()
 
@@ -28,18 +30,36 @@ export class Waits {
     this.before = new Map(sessions.map((bot) => [bot.id, bot]))
     const began = sessions.flatMap((bot) => {
       const last = before?.get(bot.id) ?? null
-      const { raised, memory } = alertFor(last, bot, at(bot.id), this.memoryOf(bot, last), now)
+      const attendance = at(bot.id)
+      const known = this.memoryOf(bot, last)
+      this.noteUnsure(bot.id, attendance, now)
+      if (before && this.unsureUntil(bot.id, now) !== null) {
+        this.memories.set(bot.id, known)
+        return []
+      }
+      const { raised, memory } = alertFor(last, bot, attendance, known, now)
       this.memories.set(bot.id, before ? memory : { known: new Set([...memory.known, ...reasonsOf(bot, Infinity).map(({ key }) => key)]), alertedAt: null })
       return before ? raised.filter(({ key }) => !this.isOlder(bot, key)).map((reason) => ({ bot, reason })) : []
     })
     const { stopped, next } = this.stoppedNow(sessions, now, before === null)
-    const later = sessions.flatMap((bot) => whenSure(bot, now) ?? [])
+    const later = sessions.flatMap((bot) => [whenSure(bot, now), this.unsureUntil(bot.id, now)].filter((time) => time !== null))
     return { began, stopped, next: [...later, ...(next === null ? [] : [next])].sort((one, other) => one - other)[0] ?? null }
   }
 
   /** A helper tells its requests a moment after the first list, those from before the app too. */
   private isOlder({ requests }: SessionInfo, key: string): boolean {
     return requests.some(({ kind, id, since }) => key === `${kind} ${id}` && since < this.begunAt)
+  }
+
+  private noteUnsure(id: string, { isUnsure }: Attendance, now: number): void {
+    if (!isUnsure) this.unsure.delete(id)
+    else if (!this.unsure.has(id)) this.unsure.set(id, now)
+  }
+
+  /** Until when an alert waits for the helper to say whether the user is there; a silent helper holds it back no longer. */
+  private unsureUntil(id: string, now: number): number | null {
+    const until = (this.unsure.get(id) ?? -Infinity) + ALERT_WAITS_MS
+    return now < until ? until : null
   }
 
   /** Nothing was shown for it, so the next call of this bot is its first. */

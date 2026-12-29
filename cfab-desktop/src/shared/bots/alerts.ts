@@ -22,6 +22,8 @@ export interface Attendance {
   isAt: boolean
   /** When he was last there or dealt with it, or null. */
   last: number | null
+  /** Its helper has not said yet whether somebody is there. */
+  isUnsure?: boolean
 }
 
 export interface AlertMemory {

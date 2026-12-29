@@ -57,10 +57,10 @@ export function placeInRun(run: Pick<RunStateSnapshot, 'phase' | 'requirements' 
   return `Requirement ${at + 1} of ${requirements.length}${title ? `: ${title}` : ''}`
 }
 
-/** Null while nobody has counted. */
+/** Null while nobody has counted; an index that has not begun counts none. */
 export function countedText(index: SessionInfo['index']): string | null {
   if (!index || index.reason !== null) return null
-  return index.total === null ? null : `${index.mapped} of ${index.total} folders mapped`
+  return !index.total ? null : `${index.mapped} of ${index.total} folders mapped`
 }
 
 export interface DoingFacts {

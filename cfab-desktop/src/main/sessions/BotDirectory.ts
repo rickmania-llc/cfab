@@ -28,6 +28,7 @@ import type {
   WorkRef
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
+import type { Attendance } from '../../shared/bots/alerts'
 import { botStatus, isOpenFailure, isUnseenStop, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
 import { CONVERSATION_GONE, CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, canRest, startedAgainText, unreadableText, AWAY } from '../../shared/bots/botText'
 import { byPlace, isOver } from '../../shared/bots/crew'
@@ -121,7 +122,7 @@ export interface BotDirectoryDeps {
   /** Looks for typing in these stopped bots, each with the time of its stop. */
   watchInput?: (stops: Map<string, string>) => void
   /** Left out where every helper is too old to be followed. */
-  following?: Pick<Following, 'follow' | 'of' | 'isOlder' | 'answer' | 'reply' | 'files'>
+  following?: Pick<Following, 'follow' | 'of' | 'isOlder' | 'isAwaited' | 'answer' | 'reply' | 'files'>
   /** Which documents a feature of the app's store has. */
   documentsOf?: (epic: string, feature: string) => Promise<DocumentsOfFeature | undefined>
   /** Why the index of a project was given up; null when it was not. */
@@ -311,11 +312,13 @@ export class BotDirectory {
   }
 
   /** Whether the user is at the bot, and when he last was. Typing somewhere else counts as being there. */
-  attendance(id: string): { isAt: boolean; last: number | null } {
+  attendance(id: string): Attendance {
     const now = this.deps.clock.now()
     if (this.isAttended(id)) this.attended.set(id, now)
     const typed = Date.parse(this.deps.following?.of(id)?.lastInputAt ?? '') || 0
-    return { isAt: this.isAttended(id), last: Math.max(this.attended.get(id) ?? 0, typed) || null }
+    const isAt = this.isAttended(id)
+    const isUnsure = !isAt && this.deps.following?.isAwaited(id) === true
+    return { isAt, last: Math.max(this.attended.get(id) ?? 0, typed) || null, ...(isUnsure ? { isUnsure } : {}) }
   }
 
   async answer(id: string, requestId: string, answer: BotAnswer): Promise<string | null> {
@@ -784,7 +787,7 @@ export class BotDirectory {
       const whole = bot ? withRecord(known, bot) : known
       const run = own && whole.state !== 'exited' ? await this.runOf(own, whole) : undefined
       const failed = own && whole.state !== 'exited' ? await this.failureOf(own, whole, run) : null
-      const failure = failed && own ? { failure: failed.key, worked: this.knownOf(own).worked } : {}
+      const failure = failed && own ? { worked: this.knownOf(own).worked, ...failed.known } : {}
       const before = { ...this.knownOfApp(session), run: runStands(run), ...failure }
       const info = { ...this.shownOfApp(whole, stops, this.putAway(session.id, factsOfApp(whole), before, failures)), run }
       held.push({ ...info, ...this.otherWindowOf(session.id), ...await this.workOf(info, own, null, failed?.reason ?? null) })
@@ -804,7 +807,7 @@ export class BotDirectory {
       const isPast = botStatus(facts, this.knownOf(record), this.deps.clock.now()).look === 'ended'
       const run = isPast ? undefined : await this.runOf(record, bot)
       const failed = isPast ? null : await this.failureOf(record, bot, run)
-      const before = { ...this.knownOf(record), run: runStands(run), failure: failed?.key }
+      const before = { ...this.knownOf(record), run: runStands(run), ...failed?.known }
       const known = this.look(record.id, facts, this.putAway(record.id, facts, before, failures), stops)
       const now = this.deps.clock.now()
       const status = botStatus(facts, known, now)
@@ -884,14 +887,15 @@ export class BotDirectory {
   }
 
   /** The name of an index's failure holds until the bot has worked again, since its project keeps no time of it. */
-  private async failureOf(record: SessionRecordFile, { job, link }: Pick<SessionInfo, 'job' | 'link'>, run: BotRun | undefined): Promise<{ key: string; reason: string | null } | null> {
-    if (run?.status === 'failed') return { key: `run ${run.id}`, reason: null }
+  private async failureOf(record: SessionRecordFile, { job, link }: Pick<SessionInfo, 'job' | 'link'>, run: BotRun | undefined): Promise<{ known: Pick<KnownOfBot, 'failure' | 'worked'>; reason: string | null } | null> {
+    // A run that failed since the bot started is work, however short the bot has been there.
+    if (run?.status === 'failed') return { known: { failure: `run ${run.id}`, worked: true }, reason: null }
     if (job !== 'index' || !link?.here || !link.project) return null
     const { project } = link
     const known = this.indexFailures.get(project) ?? this.deps.indexFailure?.(project).catch(() => null) ?? Promise.resolve(null)
     this.indexFailures.set(project, known)
     const reason = await known
-    return reason === null ? null : { key: `index ${project} ${String(record.status?.since)}`, reason }
+    return reason === null ? null : { known: { failure: `index ${project} ${String(record.status?.since)}` }, reason }
   }
 
   /** A failure is put away by whoever is at the bot; any other goes into *failures*. */
