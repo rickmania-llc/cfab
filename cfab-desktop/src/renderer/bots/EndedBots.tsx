@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { SessionInfo } from '../../shared/ipc'
-import { dayAndTime, howItEnded } from '../../shared/bots/botText'
+import { dayAndTime, howItEnded, whyNoReopen } from '../../shared/bots/botText'
 import { endedPage, tableLook } from '../../shared/bots/crew'
 import { searchBots } from '../../shared/bots/botSearch'
 import { BotFace } from './BotFace'
@@ -47,17 +47,17 @@ function EndedRow({ bot, menu }: { bot: SessionInfo; menu: BotMenu }) {
   return (
     <tr onContextMenu={(event) => menu.openMenu(event, bot)}>
       <td><span className="cfab-ended__bot"><BotFace job={bot.job} look={look} size={30} /> <strong>{bot.name}</strong></span></td>
-      <td><BotWork bot={bot} /></td>
+      <td><BotWork bot={bot} onChange={() => menu.act('change-work', bot)} /></td>
       <td>{bot.ended && <Ticking text={(now) => dayAndTime(bot.ended?.at ?? now, now, TIME_ZONE)} />}</td>
       <td className={look === 'stopped' ? 'cfab-ended__unexpected' : undefined}>{menu.reasons[bot.id] ?? (bot.ended && howItEnded(bot.ended))}</td>
       <td className="cfab-ended__action">
-        {bot.canReopen
+        {whyNoReopen(bot) === null
           ? (
             <button type="button" className="cfab-crew-button" disabled={menu.isPending} onClick={() => menu.act('reopen', bot)}>
               <RotateCcw size={12} /> Reopen
             </button>
           )
-          : <span className="cfab-crew-card__where">conversation unknown</span>}
+          : <span className="cfab-crew-card__where">{whyNoReopen(bot)}</span>}
       </td>
     </tr>
   )

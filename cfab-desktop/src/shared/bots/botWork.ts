@@ -1,16 +1,17 @@
 // What a bot works on, as something that has a page.
 
 import type { EntityRef } from '../entity'
-import type { BotLink, InitialIntent, SessionAttachment, SessionInfo, WorkflowName } from '../ipc'
+import type { BotLink, BotStep, InitialIntent, SessionAttachment, SessionInfo, WorkflowName } from '../ipc'
 import type { Feature } from '../types/planning'
 import { workflowIntent } from '../agentLaunch'
 import { executedHolds } from '../reviewState'
+import { workText } from './botText'
 import { byPlace, isOver } from './crew'
 import { FOLDER_GONE, hasRunThatGoesOn, runToReview, type KnownRun } from './nextStep'
 
 /** The page of the work; null for work of another store, which this app cannot show. */
 export function entityOfLink(link: BotLink | undefined): EntityRef | null {
-  if (!link?.here) return null
+  if (!link?.here || !link.inBranch) return null
   const { kind, epic, feature, roadmap, project, runId } = link
   if (kind === 'run' && runId) return { entityType: 'run', ref: { run: runId } }
   if (kind === 'project' && project) return { entityType: 'project', ref: { project } }
@@ -18,6 +19,14 @@ export function entityOfLink(link: BotLink | undefined): EntityRef | null {
   if (kind === 'feature' && feature) return { entityType: 'feature', ref: { epic, feature } }
   if (kind === 'roadmap' && roadmap) return { entityType: 'roadmap', ref: { epic, roadmap } }
   return kind === 'epic' ? { entityType: 'epic', ref: { epic } } : null
+}
+
+/** The words of a bot's tag, and what its tooltip adds. */
+export function workTag(bot: Pick<SessionInfo, 'link' | 'cwd'>): { text: string; tooltip: string } {
+  if (!bot.link) return { text: 'No work yet', tooltip: `No work yet, in ${bot.cwd}` }
+  const text = workText(bot)
+  if (!bot.link.inBranch) return { text, tooltip: `${text}. Not in the branch that is open now` }
+  return { text, tooltip: entityOfLink(bot.link) ? `Go to ${text}` : text }
 }
 
 /** A run also names the session that works on it. */
@@ -55,6 +64,16 @@ export function botsInRow(sessions: readonly SessionInfo[], epic: string, isOpen
 
 export function facesOf<Bot>(bots: readonly Bot[], most: number): { faces: Bot[]; more: string | null } {
   return { faces: bots.slice(0, most), more: bots.length > most ? `+${bots.length - most}` : null }
+}
+
+export type CardRow = 'rds' | 'plans'
+
+const ROW_OF_STEP: Partial<Record<BotStep, CardRow>> = { rd: 'rds', plan: 'plans', factory: 'plans', review: 'plans' }
+
+/** Where each bot on a feature stands on its card: beside the count of what it makes, else in the foot. */
+export function botsOnCard(bots: readonly SessionInfo[]): Record<CardRow | 'foot', SessionInfo[]> {
+  const at = (row: CardRow | undefined): SessionInfo[] => bots.filter(({ step }) => (step ? ROW_OF_STEP[step] : undefined) === row)
+  return { rds: at('rds'), plans: at('plans'), foot: at(undefined) }
 }
 
 export function botsHere(count: number): string {

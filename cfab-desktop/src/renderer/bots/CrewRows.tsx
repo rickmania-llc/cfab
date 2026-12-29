@@ -3,6 +3,7 @@ import { NOT_CONNECTED, memoryText, restingLine, runNote, whereText } from '../.
 import { BotFace } from './BotFace'
 import { BotWork } from './BotWork'
 import type { BotCardProps } from './CrewCards'
+import { NextStepOfBot } from './NextStepOfBot'
 import { tooltipOf } from './tooltip'
 import { Ticking } from './botClock'
 
@@ -21,12 +22,13 @@ export function RestingRow({ bot, menu, memory, isTicked, onTick }: RestingRowPr
       <span className="cfab-crew-row__face" title={tooltipOf(bot)}><BotFace job={bot.job} look={bot.look} size={34} /></span>
       <span className="cfab-crew-row__name" title={bot.name}>{bot.name}</span>
       <span className="cfab-crew-row__work">
-        <BotWork bot={bot} />
+        <BotWork bot={bot} onChange={() => menu.act('change-work', bot)} />
         {note && <span className="cfab-crew-row__note">{note}</span>}
       </span>
       <span className="cfab-crew-row__fact"><Ticking text={(now) => restingLine(bot, now)} /></span>
       <span className="cfab-crew-row__fact">{memory === undefined ? '' : memoryText(memory)}</span>
       <span className="cfab-crew-row__fact">{whereText(bot)}</span>
+      <NextStepOfBot bot={bot} />
       <button type="button" className="cfab-crew-button" onClick={() => menu.act('open', bot)}>Open</button>
       <button type="button" className="cfab-crew-button" onClick={() => menu.act('end', bot)}>End</button>
     </li>

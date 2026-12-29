@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import type { Feature } from '../../shared/types/planning'
-import { botsForFeature, type BotForFeature } from '../../shared/bots/botWork'
+import { botsForFeature, botsOnCard, type BotForFeature, type Work } from '../../shared/bots/botWork'
 import { BotChips } from '../bots/BotChips'
 import { useKnownRuns } from '../factory/knownRuns'
 import { keepFromCard } from '../bots/keepFromCard'
@@ -15,12 +15,15 @@ type FeatureFacts = Pick<Feature, 'slug' | 'name' | 'type' | 'status' | 'plans' 
 export interface FeatureBotsProps {
   epicSlug: string
   feature: FeatureFacts
+  /** The rows beside it show the bots of their step. */
+  hasRows?: boolean
 }
 
-/** The bots on a feature, or the button that sends one. */
-export function FeatureBots({ epicSlug, feature }: FeatureBotsProps) {
+/** The bots on a feature that have no row of their own, or the button that sends one while there is none at all. */
+export function FeatureBots({ epicSlug, feature, hasRows }: FeatureBotsProps) {
   const bots = useBotsOn({ kind: 'feature', epic: epicSlug, feature: feature.slug })
-  return bots.length > 0 ? <BotChips bots={bots} /> : <SendToFeature epicSlug={epicSlug} feature={feature} />
+  const work: Work = { kind: 'feature', epic: epicSlug, feature: feature.slug }
+  return bots.length > 0 ? <BotChips bots={hasRows ? botsOnCard(bots).foot : bots} work={work} /> : <SendToFeature epicSlug={epicSlug} feature={feature} />
 }
 
 function SendToFeature({ epicSlug, feature }: FeatureBotsProps) {

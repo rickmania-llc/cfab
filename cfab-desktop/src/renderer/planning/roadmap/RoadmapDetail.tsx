@@ -8,6 +8,7 @@ import { openPlanningBoardPanel } from '../../workbench/openEntity'
 import { EmptyState, MarkdownSkeleton, StatusBadge, Tab, TabPanel, Tabs, TabsList } from '../../components/shared'
 import { useRoadmap } from '../hooks/usePlanning'
 import { BotChips } from '../../bots/BotChips'
+import { EarlierBots } from '../../bots/EarlierBots'
 import { useBotsStore } from '../../bots/botsStore'
 import { sessionsForRoadmap } from '../planningSessions'
 import { RelativeDate } from './RelativeDate'
@@ -206,7 +207,8 @@ export function RoadmapDetail({ epicSlug, slug, viewState, onViewStateChange, on
             <RelativeDate at={view.latest_log.at} className="cfab-roadmap-muted" />
           </div>
         )}
-        <BotChips bots={bots} />
+        <BotChips bots={bots} work={{ kind: 'roadmap', epic: epicSlug, roadmap: slug }} />
+        <EarlierBots work={{ kind: 'roadmap', epic: epicSlug, roadmap: slug }} />
       </div>
 
       {view.issues.length > 0 && (

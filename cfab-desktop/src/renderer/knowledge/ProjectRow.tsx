@@ -133,7 +133,7 @@ export function ProjectRow({ project, integrations, capabilities, onOpenEntity }
           {isReindexing && <span className="cfab-project-row__reindexing" title="Re-index in progress">●</span>}
           <StalenessBadge staleness={staleness} isLoading={stalenessLoading} className="cfab-project-row__staleness" />
         </button>
-        <BotFaces bots={bots} />
+        <BotFaces bots={bots} work={{ kind: 'project', project: project.id }} />
       </div>
 
       {expanded && (

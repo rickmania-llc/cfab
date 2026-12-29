@@ -7,6 +7,10 @@ import { ProgressBadge, StatusBadge } from '../components/shared'
 import { cx } from '../components/shared/classNames'
 import { FeatureBots } from './FeatureBots'
 import { useFeature } from './hooks/usePlanning'
+import { botsOnCard } from '../../shared/bots/botWork'
+import { BotFaces } from '../bots/BotFaces'
+import { EarlierFaces } from '../bots/EarlierBots'
+import { useBotsOn } from './planningSessions'
 import { NextStepButton } from '../bots/NextStepButton'
 import './planning.css'
 import './epicDetail.css'
@@ -33,6 +37,11 @@ export function FeatureCard({ epicSlug, feature, onOpenEntity }: FeatureCardProp
   const questProgress = parseProgress(feature.quest_progress)
   const rdProgress = parseProgress(feature.rd_progress)
   const planProgress = parseProgress(feature.plan_progress)
+
+  const work = { kind: 'feature' as const, epic: epicSlug, feature: feature.slug }
+  const bots = useBotsOn(work)
+  const hasRows = !isDevFrd && rdProgress !== null && planProgress !== null
+  const { rds, plans } = botsOnCard(hasRows ? bots : [])
 
   const questRefs = detail?.quest_refs ?? []
   const questPills = questRefs.slice(0, MAX_QUEST_PILLS)
@@ -69,12 +78,14 @@ export function FeatureCard({ epicSlug, feature, onOpenEntity }: FeatureCardProp
             <div className="cfab-feature-card__progress-row">
               <FileText size={13} className="cfab-feature-card__row-icon" aria-hidden="true" />
               <ProgressBadge current={rdProgress.current} total={rdProgress.total} label="RDs" />
+              <BotFaces bots={rds} work={work} />
             </div>
           )}
           {planProgress && (
             <div className="cfab-feature-card__progress-row">
               <ListChecks size={13} className="cfab-feature-card__row-icon" aria-hidden="true" />
               <ProgressBadge current={planProgress.current} total={planProgress.total} label="Plans" />
+              <BotFaces bots={plans} work={work} />
             </div>
           )}
         </div>
@@ -95,7 +106,8 @@ export function FeatureCard({ epicSlug, feature, onOpenEntity }: FeatureCardProp
       )}
 
       <div className="cfab-feature-card__bots">
-        <FeatureBots epicSlug={epicSlug} feature={detail ?? { ...feature, plans: [], factory_runs: [] }} />
+        <FeatureBots epicSlug={epicSlug} feature={detail ?? { ...feature, plans: [], factory_runs: [] }} hasRows={hasRows} />
+        <EarlierFaces work={work} />
       </div>
 
       <div className="cfab-feature-card__footer">

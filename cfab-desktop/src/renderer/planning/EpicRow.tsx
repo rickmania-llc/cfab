@@ -185,7 +185,7 @@ export function EpicRow({ epic, capabilities, roadmaps, roadmapsAvailable, onOpe
           <span className="cfab-planning-row__name">{epic.name}</span>
           <StatusBadge status={epic.status} type="epic" showIcon={false} className="cfab-planning-row__badge--mini" />
         </button>
-        <BotFaces bots={bots} />
+        <BotFaces bots={bots} work={{ kind: 'epic', epic: epic.slug }} />
       </div>
 
       {expanded && (

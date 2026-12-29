@@ -1,6 +1,6 @@
 // Every text about bots. Time, time zone and home folder are passed in, so the words are the same everywhere.
 
-import type { AgentClient, BotJob, BotLink, BotLook, BotNeed, EndFacts, SessionInfo, SessionState } from '../ipc'
+import type { AgentClient, BotJob, BotLink, BotLook, BotNeed, BotStep, EndFacts, SessionInfo, SessionState } from '../ipc'
 import type { RunStatus } from '../runStatus'
 import type { AlertKind } from './alerts'
 import { worksWithYou } from './botStatus'
@@ -362,6 +362,34 @@ export function stripLabel(session: Pick<SessionInfo, 'name' | 'agentType' | 'jo
   const { name, agentType, job, look, need } = session
   const ofShell = look === 'waiting' ? `, ${lookWords(look)}` : ''
   return `${name}${agentType === 'shell' ? ofShell : `, ${faceLabel(job, look, need)}`}${windowWords(session)}`
+}
+
+export function helpersText(count: number): string {
+  return count === 0 ? '' : count === 1 ? '1 helper' : `${count} helpers`
+}
+
+/** The job of a bot, and for a planner what it writes. */
+export function jobWithStep({ job, step }: Pick<SessionInfo, 'job' | 'step'>): string {
+  if (!job) return 'Bot'
+  const making = job === 'planner' && step && MAKING[step]
+  return making ? `${JOB_NAMES[job]}, ${making}` : JOB_NAMES[job]
+}
+
+/** What it is doing just now, for a sentence. */
+export const MAKING: Record<BotStep, string> = {
+  frd: 'writing the FRD', rd: 'writing the RD', plan: 'writing the plan', factory: 'building', review: 'reviewing',
+  document: 'writing down what it learned', index: 'mapping folders'
+}
+
+export const NO_EARLIER_BOTS = 'No earlier bots on this computer. Bots are only known where they ran.'
+
+export function earlierText(count: number): string {
+  return count === 0 ? '' : count === 1 ? '1 earlier bot' : `${count} earlier bots`
+}
+
+/** Why an ended bot has no button to come back; null when it has one. */
+export function whyNoReopen({ canReopen, isConversationThere }: Pick<SessionInfo, 'canReopen' | 'isConversationThere'>): string | null {
+  return isConversationThere === false ? CONVERSATION_GONE : canReopen ? null : 'conversation unknown'
 }
 
 /** The words of `cfab sessions`, so that the two can be compared. */

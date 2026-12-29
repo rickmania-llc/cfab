@@ -24,6 +24,7 @@ import { openPlanningBoardPanel } from '../workbench/openEntity'
 import { epicDescriptionFilePath } from './planningDocPath'
 import { botsHere } from '../../shared/bots/botWork'
 import { BotFaces } from '../bots/BotFaces'
+import { EarlierBots } from '../bots/EarlierBots'
 import { useBotsStore } from '../bots/botsStore'
 import { sessionsForEpic, useWhyNoDelete } from './planningSessions'
 import { RoadmapStrip } from './roadmap/RoadmapStrip'
@@ -139,7 +140,7 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
           <Mountain size={22} className="cfab-page-header__title-icon" aria-hidden="true" />
           <h1 className="cfab-page-header__title">{epic.name}</h1>
           <div className="cfab-page-header__actions">
-            <BotFaces bots={bots} size={30} most={6} />
+            <BotFaces bots={bots} size={30} most={6} work={{ kind: 'epic', epic: epicSlug }} />
             {bots.length > 0 && <span className="cfab-page-header__bots">{botsHere(bots.length)}</span>}
             <button
               type="button"
@@ -192,6 +193,7 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
             </span>
           ))}
         </div>
+        <EarlierBots work={{ kind: 'epic', epic: epicSlug }} />
       </div>
 
       <RoadmapStrip epicSlug={epicSlug} roadmaps={roadmaps} onOpenEntity={onOpenEntity} />

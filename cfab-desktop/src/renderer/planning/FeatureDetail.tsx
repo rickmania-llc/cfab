@@ -27,6 +27,10 @@ import { RunArtifactDocument } from '../artifacts/RunArtifactDocument'
 import { executedHolds, type ExecutedHold } from '../../shared/reviewState'
 import { toCliToast } from '../cliError'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
+import { botsOnCard } from '../../shared/bots/botWork'
+import { BotFaces } from '../bots/BotFaces'
+import { EarlierBots } from '../bots/EarlierBots'
+import { useBotsOn } from './planningSessions'
 import { NextStepButton } from '../bots/NextStepButton'
 import { openPlanningBoardPanel } from '../workbench/openEntity'
 import { featureFrdFilePath } from './planningDocPath'
@@ -272,6 +276,8 @@ export function FeatureDetail({
   const { data: feature, isLoading } = useFeature(epicSlug, featureSlug)
   const { capabilities } = useCliCapabilities()
   const { updateFeatureStatus, isPending: statusPending } = useUpdateFeatureStatus()
+  const work = { kind: 'feature' as const, epic: epicSlug, feature: featureSlug }
+  const bots = useBotsOn(work)
   const roadmaps = useRoadmaps()
   const epicHasRoadmaps = roadmaps.read?.state === 'ok' && roadmaps.read.data.some((entry) => entry.epic === epicSlug)
   const roadmapItems = useFeatureRoadmapItems(epicSlug, featureSlug, { enabled: epicHasRoadmaps })
@@ -296,6 +302,8 @@ export function FeatureDetail({
   const markable = isDevFrd ? feature.status !== 'executed' : feature.status === 'complete'
   const canMarkExecuted = markExecutedAvailable && markable
   const holds = isDevFrd ? [] : executedHolds(feature)
+  const hasRows = feature.rds.length > 0 && feature.plans.length > 0
+  const { rds: rdBots, plans: planBots } = botsOnCard(hasRows ? bots : [])
   const sizeParts = feature.size_details ? sizeScopeParts(feature.size_details) : []
   const questsComplete = feature.quest_refs.filter((ref) => ref.status === 'complete').length
   const rdsComplete = feature.rds.filter((rd) => rd.status === 'complete').length
@@ -415,12 +423,14 @@ export function FeatureDetail({
             <span className="cfab-page-header__meta-item">
               <FileText size={14} aria-hidden="true" />
               <ProgressBadge current={rdsComplete} total={feature.rds.length} label="RDs" />
+              <BotFaces bots={rdBots} work={work} />
             </span>
           )}
           {feature.plans.length > 0 && (
             <span className="cfab-page-header__meta-item">
               <ListChecks size={14} aria-hidden="true" />
               <ProgressBadge current={plansComplete} total={feature.plans.length} label="Plans" />
+              <BotFaces bots={planBots} work={work} />
             </span>
           )}
           {feature.related_projects.map((projectId) => (
@@ -437,7 +447,8 @@ export function FeatureDetail({
             />
           )}
         </div>
-        <FeatureBots epicSlug={epicSlug} feature={feature} />
+        <FeatureBots epicSlug={epicSlug} feature={feature} hasRows={hasRows} />
+        <EarlierBots work={work} />
       </div>
 
       <LinkedRunsStrip runs={feature.factory_runs} onOpenEntity={onOpenEntity} />

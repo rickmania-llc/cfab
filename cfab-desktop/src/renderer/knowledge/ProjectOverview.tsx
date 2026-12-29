@@ -16,6 +16,7 @@ import {
 } from '../components/shared'
 import { useProject, useProjects, useStaleness } from './hooks/useKnowledge'
 import { BotChips } from '../bots/BotChips'
+import { EarlierBots } from '../bots/EarlierBots'
 import { useBotsOn, useIsBeingUpdated } from '../planning/planningSessions'
 import { useSendBot } from '../bots/useSendBot'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
@@ -241,7 +242,8 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
             {project.files.length} files
           </span>
         </div>
-        <BotChips bots={bots} />
+        <BotChips bots={bots} work={{ kind: 'project', project: projectId }} />
+        <EarlierBots work={{ kind: 'project', project: projectId }} />
       </div>
 
       <div className="cfab-project-overview__staleness">

@@ -51,7 +51,7 @@ export function RoadmapRow({ entry, onOpenEntity }: RoadmapRowProps) {
           </span>
         )}
       </button>
-      <BotFaces bots={bots} />
+      <BotFaces bots={bots} work={{ kind: 'roadmap', epic: entry.epic, roadmap: entry.slug }} />
       {menu && <ContextMenu items={menuItems} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
     </div>
   )

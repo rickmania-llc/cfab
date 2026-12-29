@@ -110,7 +110,7 @@ export function ProjectCard({ project, isUpdating, onUpdate, onOpenEntity }: Pro
         ) : (
           <span />
         )}
-        <BotFaces bots={bots} />
+        <BotFaces bots={bots} work={{ kind: 'project', project: project.id }} />
         <span className="cfab-card-view">View →</span>
       </div>
     </div>

@@ -3,7 +3,7 @@
 import type { BotRequest, BotStep, SessionInfo } from '../ipc'
 import { REPLIES, type RunReply } from '../runStatus'
 import { worksWithYou } from './botStatus'
-import { CONVERSATION_GONE, CONVERSATION_UNKNOWN, NOT_CONNECTED, canRest, stoppedReason } from './botText'
+import { CONVERSATION_GONE, CONVERSATION_UNKNOWN, MAKING, NOT_CONNECTED, canRest, stoppedReason } from './botText'
 import { editOf, visibleText, type ShownEdit } from './shownText'
 
 export type CardButton = 'desk' | 'open' | 'reopen' | 'resume-run' | 'dismiss' | 'rest'
@@ -35,11 +35,6 @@ export interface BotCard {
 export interface Refusals {
   answer?: string | null
   reply?: string | null
-}
-
-const MAKING: Record<BotStep, string> = {
-  frd: 'writing the FRD', rd: 'writing the RD', plan: 'writing the plan', factory: 'building', review: 'reviewing',
-  document: 'writing down what it learned', index: 'mapping folders'
 }
 
 export function stoppedWhile(step: BotStep | null): string {

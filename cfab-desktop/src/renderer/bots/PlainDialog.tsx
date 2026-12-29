@@ -1,0 +1,48 @@
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+
+export interface PlainDialogProps {
+  title: string
+  isPending?: boolean
+  onClose: () => void
+  children: ReactNode
+  /** The buttons beside `Cancel`. */
+  actions?: ReactNode
+}
+
+const STOPS = 'input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)'
+
+/** A dialog that keeps the focus and gives it back. */
+export function PlainDialog({ title, isPending = false, onClose, children, actions }: PlainDialogProps) {
+  const dialog = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (!dialog.current?.contains(before)) dialog.current?.querySelector<HTMLElement>(STOPS)?.focus()
+    return () => before?.focus()
+  }, [])
+
+  function handleKeyDown(event: KeyboardEvent): void {
+    event.stopPropagation()
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Escape' && !isPending) onClose()
+    if (event.key !== 'Tab') return
+    const stops = [...(dialog.current?.querySelectorAll<HTMLElement>(STOPS) ?? [])]
+    const next = stops.indexOf(document.activeElement as HTMLElement) + (event.shiftKey ? -1 : 1)
+    event.preventDefault()
+    stops.at(next % stops.length)?.focus()
+  }
+
+  return (
+    <div className="cfab-dialog-overlay" data-cfab-modal-active="true" onClick={(event) => event.stopPropagation()}>
+      <div ref={dialog} className="cfab-dialog" role="dialog" aria-modal="true" aria-label={title} onKeyDown={handleKeyDown}>
+        <div className="cfab-dialog__header"><h2 className="cfab-dialog__title">{title}</h2></div>
+        <div className="cfab-dialog__body">
+          {children}
+          <div className="cfab-dialog__actions">
+            <button type="button" className="cfab-dialog__btn cfab-dialog__btn--cancel" disabled={isPending} onClick={onClose}>Cancel</button>
+            {actions}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -53,7 +53,7 @@ export function RoadmapCard({ entry, onOpenEntity, onContinue }: RoadmapCardProp
         <div className="cfab-roadmap-card__title">
           <AlertTriangle size={14} className="cfab-roadmap-warning" aria-hidden="true" />
           <span>{entry.slug}</span>
-          <BotFaces bots={bots} />
+          <BotFaces bots={bots} work={{ kind: 'roadmap', epic: entry.epic, roadmap: entry.slug }} />
         </div>
         <div className="cfab-roadmap-muted">Can&apos;t read this roadmap: {n} problem{n === 1 ? '' : 's'}</div>
         {actions}
@@ -66,7 +66,7 @@ export function RoadmapCard({ entry, onOpenEntity, onContinue }: RoadmapCardProp
       <div className="cfab-roadmap-card__title" title={entry.summary ?? undefined}>
         <Route size={14} aria-hidden="true" />
         <span className="cfab-roadmap-ellipsis">{entry.name}</span>
-        <BotFaces bots={bots} />
+        <BotFaces bots={bots} work={{ kind: 'roadmap', epic: entry.epic, roadmap: entry.slug }} />
       </div>
       <StatusBar entry={entry} />
       <div className="cfab-roadmap-card__meta">

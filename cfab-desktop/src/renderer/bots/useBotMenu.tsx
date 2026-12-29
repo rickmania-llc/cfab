@@ -5,6 +5,7 @@ import { botMenu, type BotAction } from '../../shared/bots/crew'
 import { ContextMenu } from '../components/shared'
 import { popOut } from './openBotStore'
 import { showWork } from './showWork'
+import { useChangeWork } from './useChangeWork'
 import { useEndBots } from './useEndBots'
 import { useRenameBot } from './useRenameBot'
 import { useReopen, type Reopen } from './useReopen'
@@ -17,6 +18,8 @@ export interface BotPlaces {
 export interface BotMenu extends Reopen {
   isMenuOpen: boolean
   openMenu: (event: MouseEvent, bot: SessionInfo) => void
+  /** Whether there is a terminal to go to. */
+  canOpen: (bot: SessionInfo) => boolean
   act: (action: BotAction, bot: SessionInfo) => void
   requestEnd: (bots: readonly SessionInfo[]) => void
   dismiss: (bots: readonly SessionInfo[]) => void
@@ -28,6 +31,7 @@ export function useBotMenu({ open }: BotPlaces): BotMenu {
   const [menu, setMenu] = useState<{ x: number; y: number; bot: SessionInfo } | null>(null)
   const { requestEnd, dialog } = useEndBots()
   const { requestRename, dialog: renameDialog } = useRenameBot()
+  const { requestChange, dialog: workDialog } = useChangeWork()
   const reopening = useReopen()
 
   async function reopenAndShow(bot: SessionInfo): Promise<void> {
@@ -41,6 +45,7 @@ export function useBotMenu({ open }: BotPlaces): BotMenu {
       'pop-out': () => popOut(bot.id),
       reopen: () => reopenAndShow(bot),
       work: () => showWork(bot.link),
+      'change-work': () => requestChange(bot),
       rename: () => requestRename(bot),
       rest: () => window.cfab.sessions.rest(bot.id),
       end: () => requestEnd([bot])
@@ -73,7 +78,8 @@ export function useBotMenu({ open }: BotPlaces): BotMenu {
       )}
       {dialog}
       {renameDialog}
+      {workDialog}
     </>
   )
-  return { ...reopening, isMenuOpen: menu !== null, openMenu, act, requestEnd, dismiss, layer }
+  return { ...reopening, isMenuOpen: menu !== null, openMenu, canOpen: (bot) => itemsOf(bot).some(({ key }) => key === 'open'), act, requestEnd, dismiss, layer }
 }

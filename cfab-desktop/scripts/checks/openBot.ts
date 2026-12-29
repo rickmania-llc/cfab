@@ -123,7 +123,7 @@ export function openBotChecks(): Definition[] {
     ['[R6-T19][F6-T19] the menu of a running bot no longer leads to the Wall', () => {
       const link = { kind: 'feature', epic: 'checkout-v2', feature: 'cart-sync', title: 'Cart sync', epicTitle: 'Checkout v2', here: true, inBranch: true } as const
       assert.deepEqual(labels(aBot({ job: 'planner', link, look: 'waiting', need: 'stopped-turn' })),
-        ['Open', 'Pop out', 'Go to its work', 'Rename', 'Set to resting', 'End'])
+        ['Open', 'Pop out', 'Go to its work', 'Change its work', 'Rename', 'Set to resting', 'End'])
     }],
     ['[R6-T20][F6-T20] a bot that cannot be shown is not offered to be opened', () => {
       for (const bot of [LOST, STOPPED]) assert.deepEqual(labels(bot).filter((label) => label === 'Open' || label === 'Pop out'), [])

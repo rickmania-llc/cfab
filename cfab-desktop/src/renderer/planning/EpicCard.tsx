@@ -130,7 +130,7 @@ export function EpicCard({ epic, roadmapSummary, onOpenEntity, onExport, canExpo
 
       <div className="cfab-epic-card__footer">
         {roadmapSummary && <RoadmapBadge epicSlug={epic.slug} summary={roadmapSummary} onOpenEntity={onOpenEntity} />}
-        <BotFaces bots={bots} />
+        <BotFaces bots={bots} work={{ kind: 'epic', epic: epic.slug }} />
         <span className="cfab-card-view">View →</span>
       </div>
     </div>

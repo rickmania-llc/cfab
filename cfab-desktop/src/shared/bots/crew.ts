@@ -95,13 +95,14 @@ export function isInTheMiddle({ look, need, requests }: Pick<SessionInfo, 'look'
   return look === 'working' || requests.length > 0 || need === 'permission' || need === 'question' || need === 'auth'
 }
 
-export type BotAction = 'open' | 'pop-out' | 'reopen' | 'work' | 'rename' | 'rest' | 'end'
+export type BotAction = 'open' | 'pop-out' | 'reopen' | 'work' | 'change-work' | 'rename' | 'rest' | 'end'
 
 const ACTIONS: { key: BotAction; label: string; fits: (bot: SessionInfo) => boolean }[] = [
   { key: 'open', label: 'Open', fits: (bot) => botRule(bot).isOpenable },
   { key: 'pop-out', label: 'Pop out', fits: (bot) => botRule(bot).isOpenable },
   { key: 'reopen', label: 'Reopen', fits: (bot) => isOver(bot) && bot.canReopen },
-  { key: 'work', label: 'Go to its work', fits: ({ link }) => link?.here === true },
+  { key: 'work', label: 'Go to its work', fits: ({ link }) => link?.here === true && link.inBranch },
+  { key: 'change-work', label: 'Change its work', fits: isBot },
   { key: 'rename', label: 'Rename', fits: isBot },
   { key: 'rest', label: 'Set to resting', fits: ({ need }) => canRest(need) },
   { key: 'end', label: 'End', fits: (bot) => botRule(bot).isEndable }

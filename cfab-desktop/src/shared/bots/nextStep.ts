@@ -117,6 +117,12 @@ export function requestOf(step: NextStep, { epic, feature }: Pick<StepFacts, 'ep
 
 const isLinked = ({ link }: SessionInfo, epic: string, feature: string): boolean => link?.here === true && link.epic === epic && link.feature === feature
 
+/** It rests, or a planner waits for a word, and there is a feature here that may need another bot now. */
+export function hasFinished(bot: SessionInfo): boolean {
+  const isDone = bot.look === 'resting' || (bot.job === 'planner' && isWaitingAfterTurn(bot))
+  return isDone && bot.link?.here === true && bot.link.inBranch && bot.link.feature !== undefined
+}
+
 const JOB_BEFORE: Record<NextStep['job'], BotJob> = { factory: 'planner', review: 'factory', planner: 'review' }
 
 /** The bot whose card has the button, else the latest one at rest that did the step before. */

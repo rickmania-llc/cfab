@@ -62,7 +62,7 @@ export function FeatureRow({ epicSlug, feature, capabilities, onOpenEntity }: Fe
         <span className="cfab-planning-row__name">{feature.name}</span>
         {feature.type === 'dev_frd' && <span className="cfab-planning-row__tag">Dev FRD</span>}
       </button>
-      <BotFaces bots={bots} />
+      <BotFaces bots={bots} work={{ kind: 'feature', epic: epicSlug, feature: feature.slug }} />
       {menu && <ContextMenu items={menuItems} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
     </div>
   )

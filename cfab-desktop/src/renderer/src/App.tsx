@@ -3,6 +3,7 @@ import ActivityRail from '../workbench/ActivityRail'
 import ActivityPanel from '../workbench/ActivityPanel'
 import DockLayout from '../workbench/DockLayout'
 import RightRail from '../workbench/RightRail'
+import { BotPopover } from '../bots/BotPopover'
 import { NotificationNotice } from '../workbench/NotificationNotice'
 import StatusBar from '../workbench/StatusBar'
 import { QuitConfirmDialog } from '../workbench/QuitConfirmDialog'
@@ -45,6 +46,7 @@ function App() {
         <RightRail />
       </div>
       <NotificationNotice />
+      <BotPopover />
       <StatusBar />
       <CommandPalette />
       <ToastLayer />
