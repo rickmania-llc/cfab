@@ -9,6 +9,7 @@ import { switchUniverse } from './universeStore'
 import BranchIndicator from './BranchIndicator'
 import { NotificationBell } from '../ambient/NotificationBell'
 import VersionLabel from './VersionLabel'
+import UsageMeter from './UsageMeter'
 import { useBotCounts } from '../bots/botsStore'
 import { countsText } from '../../shared/bots/botText'
 import { toastWatcherWarning } from '../components/shared'
@@ -189,6 +190,7 @@ export function StatusBar() {
           <Play size={12} />
           {activeRunCount === null ? 'runs --' : `${activeRunCount} run${activeRunCount === 1 ? '' : 's'}`}
         </button>
+        <UsageMeter />
         <VersionLabel />
         <NotificationBell />
       </div>

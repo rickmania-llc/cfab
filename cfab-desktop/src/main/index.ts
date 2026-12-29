@@ -22,8 +22,10 @@ import { getCliExecutable, resolveCliExecutable, setCliExecutable } from './cli/
 import { SetupService } from './system/SetupService'
 import { parseCliVersion, readBuildInfo } from './system/buildInfo'
 import { findPathCli } from './system/pathCli'
+import { UsageWatch } from './system/UsageWatch'
 import { spawnCfab } from './cli/spawn'
 import { broadcastSystemChanged } from './ipc/systemHandlers'
+import { broadcastUsageChanged } from './ipc/usageHandlers'
 import { broadcastCliProgress } from './ipc/cliHandlers'
 import { fireWarmupPing } from './cli/warmup'
 import { SessionSetupService } from './sessions/SessionSetupService'
@@ -47,7 +49,7 @@ import { CrewSince } from './sessions/crewSince'
 import { SeenStops } from './sessions/seenStops'
 import { ViewGate } from './sessions/viewGate'
 import { AgentLaunchCoordinator } from './sessions/AgentLaunchCoordinator'
-import { AgentCapabilityService } from './agents/AgentCapabilityService'
+import { AgentCapabilityService, resolveExecutable, runBoundedCommand } from './agents/AgentCapabilityService'
 import { CapabilityCache } from './agents/capabilityCache'
 import { LayoutStore } from './LayoutStore'
 import { SourceRootReader } from './code/sourceRootReader'
@@ -254,7 +256,17 @@ const botDirectory = new BotDirectory({
   onChanged: () => {
     broadcastSessionsChanged()
     void notificationService.botsChanged()
+    void botDirectory.list().then((bots) => usageWatch.botsChanged(bots), () => undefined)
   }
+})
+const usageWatch = new UsageWatch({
+  clock: systemClock,
+  env: process.env,
+  settings: async () => (await settingsStore.get()).usage,
+  find: (client) => resolveExecutable(client, process.env),
+  run: async (executable, argv, cwd, env, limitMs) => (await runBoundedCommand(executable, argv, cwd, env, undefined, limitMs)).stdout,
+  isSeen: () => BrowserWindow.getAllWindows().some((win) => !win.isDestroyed() && win.isVisible() && !win.isMinimized()),
+  onChanged: broadcastUsageChanged
 })
 const capabilityService = new AgentCapabilityService({
   cache: new CapabilityCache(join(app.getPath('userData'), 'agent-capabilities.json'))
@@ -290,6 +302,7 @@ const agentLaunchCoordinator = new AgentLaunchCoordinator({
 settingsStore.onChanged((settings) => {
   botDirectory.storeChanged()
   crewSince.storeChanged()
+  void usageWatch.settingsChanged()
   const background = THEMES[settings.appearance.theme].colors.background
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed()) continue
@@ -455,7 +468,8 @@ app.whenReady().then(async () => {
       home: homedir(),
       onChanged: () => void setupService.recheck().catch((error: unknown) => console.error('[setup] checking again failed:', error))
     }),
-    systemService: setupService
+    systemService: setupService,
+    usage: usageWatch
   })
 
   // Not awaited, so it cannot delay the window; it never throws.
@@ -476,12 +490,16 @@ app.whenReady().then(async () => {
   switchWatch.start()
   // The directory has just read the file.
   seenStops.noteStart()
-  app.on('browser-window-focus', (_event, window) => botDirectory.windowFocused(window.webContents))
+  app.on('browser-window-focus', (_event, window) => {
+    botDirectory.windowFocused(window.webContents)
+    usageWatch.windowSeen()
+  })
   app.on('browser-window-blur', () => botDirectory.windowBlurred())
 
   // `loadURL` resolves only once the page has loaded, so a `did-finish-load` listener added after it never fires.
   await windowManager.createWorkbench()
   console.log(`[startup] cold start to interactive: ${Date.now() - readyAt}ms`)
+  usageWatch.start()
   // Off the first-paint path, so neither the warm-up ping nor the setup check delays the window.
   void settingsStore.get().then((settings) => fireWarmupPing(resolveCfabDir(settings)))
   void setupService.evaluateAtLaunch().catch((err: unknown) => {
@@ -507,5 +525,6 @@ app.on('before-quit', (event) => {
   else {
     botDirectory.stop()
     switchWatch.stop()
+    usageWatch.stop()
   }
 })

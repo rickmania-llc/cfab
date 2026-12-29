@@ -319,7 +319,7 @@ function exactVersion(output: string): string {
   return match[0]
 }
 
-async function resolveExecutable(client: AgentClient, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<string> {
+export async function resolveExecutable(client: AgentClient, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<string> {
   const pathEntries = (env.PATH ?? '').split(delimiter).filter(Boolean)
   const extensions = process.platform === 'win32' ? (env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';') : ['']
   const candidates = pathEntries.flatMap((entry) => extensions.map((extension) => join(entry, `${client}${extension}`)))

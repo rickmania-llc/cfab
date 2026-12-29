@@ -7,6 +7,7 @@ import {
   mergeAgentLaunchSettings,
   normalizeAgentLaunchSettings
 } from '../shared/agentLaunch'
+import { normalizeUsageSettings } from '../shared/usage'
 import { mergeAppearance, normalizeAppearance, validateAppearance } from '../shared/appearance'
 import { normalizeLegacyClaudeArgs } from './sessions/legacyClaudeArgs'
 
@@ -74,7 +75,8 @@ export class SettingsStore {
         current.claudeArgsMigration.status === 'pendingPersistence'
           ? { ...current.claudeArgsMigration, status: 'migrated' }
           : current.claudeArgsMigration,
-      appearance: mergeAppearance(current.appearance, patch.appearance)
+      appearance: mergeAppearance(current.appearance, patch.appearance),
+      usage: normalizeUsageSettings({ ...current.usage, ...patch.usage })
       }
       if (patch.claudeArgs !== undefined) next = this.applyClaudeArgsNormalization(next, patch)
       this.validate(next)
@@ -142,7 +144,8 @@ export class SettingsStore {
             : DEFAULT_SETTINGS.defaultCwd,
         ...this.loadAgentLaunch(parsed.agentLaunch),
         claudeArgsMigration: this.normalizeMigration(parsed.claudeArgsMigration),
-        appearance: normalizeAppearance(parsed.appearance)
+        appearance: normalizeAppearance(parsed.appearance),
+        usage: normalizeUsageSettings(parsed.usage)
       }
       if (parsed.notificationDefaults !== DEFAULT_SETTINGS.notificationDefaults && !loaded.agentLaunchIssue) {
         // What is not written is changed again at the next start, and the next save writes it.
@@ -204,7 +207,8 @@ export class SettingsStore {
           ? [...settings.claudeArgsMigration.reasonCodes]
           : undefined
       },
-      appearance: { ...settings.appearance }
+      appearance: { ...settings.appearance },
+      usage: { ...settings.usage, hidden: [...settings.usage.hidden] }
     }
   }
 

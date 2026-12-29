@@ -1,0 +1,137 @@
+/* How much of the subscriptions is left: the mark in the status bar and its panel. */
+.cfab-usage-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cfab-usage-meter:focus-visible {
+  outline: 1px solid var(--cfab-primary);
+}
+
+.cfab-usage--low {
+  color: var(--cfab-status-warning);
+  font-weight: 600;
+}
+
+.cfab-usage--veryLow {
+  color: var(--cfab-status-error);
+  font-weight: 600;
+}
+
+.cfab-usage-panel {
+  position: fixed;
+  right: 8px;
+  bottom: 32px;
+  z-index: 1500;
+  width: min(360px, calc(100vw - 16px));
+  max-height: calc(100vh - 48px);
+  padding: 14px 16px 10px;
+  overflow-y: auto;
+  border: 1px solid var(--cfab-border);
+  border-radius: 10px;
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--cfab-shadow) 50%, transparent);
+  font-size: 0.8125rem;
+}
+
+.cfab-usage-panel:focus {
+  outline: none;
+}
+
+.cfab-usage-panel__title {
+  margin: 0 0 10px;
+  font-size: 0.875rem;
+}
+
+.cfab-usage-panel__program {
+  margin-bottom: 14px;
+}
+
+.cfab-usage-panel__program h3 {
+  margin: 0 0 6px;
+  font-size: 0.8125rem;
+}
+
+.cfab-usage-panel__program p {
+  margin: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-usage-limit {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 12px;
+  margin-bottom: 9px;
+}
+
+.cfab-usage-limit__bar,
+.cfab-usage-limit__reset {
+  grid-column: 1 / -1;
+}
+
+.cfab-usage-limit__bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--cfab-muted);
+}
+
+.cfab-usage-limit__fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--cfab-status-success);
+}
+
+.cfab-usage-limit__fill--low {
+  background: var(--cfab-status-warning);
+}
+
+.cfab-usage-limit__fill--veryLow {
+  background: var(--cfab-status-error);
+}
+
+.cfab-usage-limit__reset {
+  color: var(--cfab-muted-foreground);
+  font-size: 0.75rem;
+}
+
+.cfab-usage-panel__foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cfab-border);
+  color: var(--cfab-muted-foreground);
+  font-size: 0.75rem;
+}
+
+.cfab-usage-panel__foot span {
+  flex: 1;
+}
+
+.cfab-usage-panel__foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  color: var(--cfab-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cfab-usage-panel__foot button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

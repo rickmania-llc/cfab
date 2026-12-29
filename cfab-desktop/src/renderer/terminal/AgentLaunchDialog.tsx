@@ -12,7 +12,9 @@ import { madeName } from '../../shared/bots/appSessionName'
 import type { HandOverBox } from '../../shared/bots/nextStep'
 import type { LaunchOptions } from '../../shared/bots/sendBot'
 import { shortPath } from '../../shared/bots/botText'
+import { lowWarning } from '../../shared/usage'
 import { HandOverPicture } from '../bots/HandOverPicture'
+import { useUsage } from '../hooks/useUsage'
 import { agentLaunchDialogKeyAction, canSubmitAgentLaunch, capabilityWords, factorySettingsNote, formatCapabilityAge, type AgentLaunchFormState } from './agentLaunchForm'
 import './agentLaunchDialog.css'
 
@@ -54,6 +56,8 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
   const effortValues = selectedModel?.efforts ?? []
   const words = form && capabilityWords(form.client, form.capability, form.loadingCapabilities ? undefined : form.error)
   const factoryNote = preparation && factorySettingsNote(preparation.context.agentType)
+  const usage = useUsage()
+  const lowNote = form && lowWarning(usage.view, usage.hidden, form.client, usage.now)
   const canSubmit = Boolean(preparation && form && canSubmitAgentLaunch(form, preparation))
   const modelValues = useMemo(() => form?.capability?.models ?? [], [form?.capability])
 
@@ -198,6 +202,7 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
                   </button>
                 </div>
               )}
+              {lowNote && <p className="cfab-agent-launch__low" role="status">{lowNote}</p>}
               {factoryNote && <p>{factoryNote}</p>}
               <label>Name (optional)
                 <input

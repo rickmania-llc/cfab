@@ -186,6 +186,10 @@
   gap: 8px;
 }
 
+.cfab-settings-dialog__field--inner {
+  margin-left: 24px;
+}
+
 .cfab-settings-dialog__roots {
   display: grid;
   gap: 4px;

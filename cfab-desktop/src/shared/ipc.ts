@@ -62,6 +62,7 @@ import {
   type AgentLaunchSettings,
   type AgentLaunchSettingsPatch
 } from './agentLaunch'
+import { DEFAULT_USAGE_SETTINGS, type UsageSettings, type UsageView } from './usage'
 import { DEFAULT_APPEARANCE, type Appearance, type AppearancePatch, type AppearanceSnapshot } from './appearance'
 
 export type {
@@ -130,6 +131,8 @@ export interface Settings {
   claudeArgsMigration: ClaudeArgsMigration
   /** Theme and font preferences, applied live in every window. */
   appearance: Appearance
+  /** Which subscriptions are asked how much is left, and which of their limits are not shown. */
+  usage: UsageSettings
   /** Main-owned field error when stored agentLaunch was malformed and defaults are in use; cleared by the next save. */
   agentLaunchIssue?: string
 }
@@ -153,6 +156,7 @@ export type SettingsPatch = Partial<{
   defaultCwd: Settings['defaultCwd']
   agentLaunch: AgentLaunchSettingsPatch
   appearance: AppearancePatch
+  usage: Partial<UsageSettings>
   claudeArgsMigration: never
   agentLaunchIssue: never
 }>
@@ -184,7 +188,8 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultCwd: null,
   agentLaunch: DEFAULT_AGENT_LAUNCH_SETTINGS,
   claudeArgsMigration: { version: 1, status: 'notRequired', originalRaw: '' },
-  appearance: DEFAULT_APPEARANCE
+  appearance: DEFAULT_APPEARANCE,
+  usage: DEFAULT_USAGE_SETTINGS
 }
 
 /** The views of the page Bots. */
@@ -220,6 +225,12 @@ export interface QuitRequestedPayload {
   ending: { id: string; name: string; what: string; job: BotJob | null }[]
   /** How many held bots go on. */
   staying: number
+}
+
+export interface UsageApi {
+  get(): Promise<UsageView>
+  /** Asks again, unless an answer has just come. */
+  refresh(): Promise<UsageView>
 }
 
 export interface SystemApi {
@@ -999,6 +1010,7 @@ export type CfabEventChannel =
   | 'notification:navigate'
   | 'quit:requested'
   | 'system:changed'
+  | 'usage:changed'
   | `topic:${string}`
 
 /** The payload type of each event channel. */
@@ -1034,7 +1046,9 @@ export type CfabEventPayload<Channel extends CfabEventChannel> = Channel extends
                     ? QuitRequestedPayload
                     : Channel extends 'system:changed'
                       ? SystemInfo
-                      : unknown
+                      : Channel extends 'usage:changed'
+                        ? UsageView
+                        : unknown
 
 export interface CfabEventsApi {
   /** Returns an unsubscribe function. */
@@ -1099,6 +1113,7 @@ export interface CfabBridge {
   app: AppApi
   sessionSetup: SessionSetupApi
   system: SystemApi
+  usage: UsageApi
 }
 
 // Backpressure constants from VS Code's terminal. `CHAR_COUNT_ACK_SIZE <= LOW_WATERMARK_CHARS` must hold;
@@ -1230,5 +1245,7 @@ export const IPC_CHANNELS = {
   sessionSetupSetLeaveKey: 'sessionSetup.setLeaveKey',
   systemGetInfo: 'system.getInfo',
   systemRecheck: 'system.recheck',
-  systemRunSetup: 'system.runSetup'
+  systemRunSetup: 'system.runSetup',
+  usageGet: 'usage.get',
+  usageRefresh: 'usage.refresh'
 } as const

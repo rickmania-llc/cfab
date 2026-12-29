@@ -29,6 +29,7 @@ import { parseCliVersion, readBuildInfo } from '../src/main/system/buildInfo'
 import { findPathCli } from '../src/main/system/pathCli'
 import { isPathCliFlagged } from '../src/shared/pathCliFlag'
 import { buildAboutCopyText, prerequisitesChecked } from '../src/shared/aboutText'
+import { usageChecks } from './checks/usage'
 
 interface Check { id: string; description: string; pass: boolean; detail?: string }
 type Definition = [string, () => void | Promise<void>]
@@ -1135,7 +1136,7 @@ function notIndexedChecks(): Definition[] {
 
 async function main(): Promise<void> {
   const checks = await runChecks([
-    ...cliPathChecks(), ...setupChecks(), ...attentionChecks(), ...aboutChecks(), ...indexHintChecks(), ...notIndexedChecks()
+    ...cliPathChecks(), ...setupChecks(), ...attentionChecks(), ...aboutChecks(), ...indexHintChecks(), ...notIndexedChecks(), ...usageChecks()
   ])
   await Promise.all(TEMP_DIRS.map((dir) => rm(dir, { recursive: true, force: true })))
   for (const check of checks) {

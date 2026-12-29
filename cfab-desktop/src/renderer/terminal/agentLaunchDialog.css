@@ -58,6 +58,9 @@
   color: var(--cfab-destructive);
   overflow-wrap: anywhere;
 }
+.cfab-agent-launch__low {
+  color: var(--cfab-status-warning);
+}
 .cfab-agent-launch__error .cfab-dialog__btn { margin-left: 8px; min-width: 0; padding: 3px 8px; }
 .cfab-agent-launch__body p[role='status'] { margin: 0; color: var(--cfab-muted-foreground); }
 .cfab-agent-launch__refresh { justify-self: start; }

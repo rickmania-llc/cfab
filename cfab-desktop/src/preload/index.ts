@@ -47,6 +47,7 @@ import { IPC_CHANNELS } from '../shared/ipc'
 import { appearanceToCssText, decodeAppearanceArg, DEFAULT_APPEARANCE } from '../shared/appearance'
 import type { WatcherStatus } from '../shared/types/topics'
 import type { FeatureRoadmapItems, RoadmapListEntry, RoadmapLog, RoadmapRead, RoadmapView } from '../shared/types/roadmap'
+import type { UsageView } from '../shared/usage'
 import type { RunSetupOptions, RunSetupResult, SystemInfo } from '../shared/types/system'
 import type {
   CodeMapTreeResponse,
@@ -346,6 +347,10 @@ const bridge: CfabBridge = {
     getInfo: (): Promise<SystemInfo> => ipcRenderer.invoke(IPC_CHANNELS.systemGetInfo),
     recheck: (): Promise<SystemInfo> => ipcRenderer.invoke(IPC_CHANNELS.systemRecheck),
     runSetup: (options?: RunSetupOptions): Promise<RunSetupResult> => ipcRenderer.invoke(IPC_CHANNELS.systemRunSetup, options)
+  },
+  usage: {
+    get: (): Promise<UsageView> => ipcRenderer.invoke(IPC_CHANNELS.usageGet),
+    refresh: (): Promise<UsageView> => ipcRenderer.invoke(IPC_CHANNELS.usageRefresh)
   },
   events: {
     on<Channel extends CfabEventChannel>(

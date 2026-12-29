@@ -2,7 +2,7 @@
 // component, its fields in settingsForm.ts and an entry here. This stays .ts for the react-refresh lint rule, so
 // render uses createElement. State outside the form (as Project roots has) also needs a context slice and isDirty.
 import { createElement, type ReactNode } from 'react'
-import { Bell, Bot, FolderOpen, Info, Layers, Palette, SquareTerminal, type LucideIcon } from 'lucide-react'
+import { Bell, Bot, FolderOpen, Gauge, Info, Layers, Palette, SquareTerminal, type LucideIcon } from 'lucide-react'
 import type { AgentCapabilityResponse, AgentClient } from '../../../shared/ipc'
 import type { SystemInfo } from '../../../shared/types/system'
 import { AboutSection } from './AboutSection'
@@ -12,6 +12,7 @@ import { LocationsSection } from './LocationsSection'
 import { NotificationsSection } from './NotificationsSection'
 import { SessionsSection } from './SessionsSection'
 import { TerminalSection } from './TerminalSection'
+import { UsageSection } from './UsageSection'
 import {
   projectRootsDirty,
   type ProjectRootsState,
@@ -101,6 +102,14 @@ const notifications: SettingsSectionDef = {
   render: (ctx) => createElement(NotificationsSection, ctx)
 }
 
+const usage: SettingsSectionDef = {
+  id: 'usage',
+  label: 'Usage',
+  icon: Gauge,
+  fields: ['usageClaude', 'usageAgy', 'usageHidden'],
+  render: (ctx) => createElement(UsageSection, ctx)
+}
+
 const appearance: SettingsSectionDef = {
   id: 'appearance',
   label: 'Appearance',
@@ -119,7 +128,7 @@ const about: SettingsSectionDef = {
   render: (ctx) => createElement(AboutSection, ctx)
 }
 
-export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [locations, agents, sessions, terminal, notifications, appearance, about]
+export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [locations, agents, sessions, terminal, notifications, usage, appearance, about]
 
 export function isSectionDirty(section: SettingsSectionDef, ctx: SettingsSectionContext): boolean {
   return section.fields.some((key) => ctx.form[key] !== ctx.initialForm[key]) || (section.isDirty?.(ctx) ?? false)

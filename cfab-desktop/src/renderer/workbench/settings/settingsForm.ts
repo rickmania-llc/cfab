@@ -45,6 +45,10 @@ export interface SettingsFormState {
   monoFontFamily: string
   uiFontSize: string
   terminalFontSize: string
+  usageClaude: boolean
+  usageAgy: boolean
+  /** IDs, one in each line: one text, so that a change is seen by comparing. */
+  usageHidden: string
 }
 
 export type SettingsFormErrors = Partial<Record<keyof SettingsFormState, string>>
@@ -96,8 +100,20 @@ export function toForm(settings: Settings): SettingsFormState {
     uiFontFamily: settings.appearance.uiFontFamily ?? '',
     monoFontFamily: settings.appearance.monoFontFamily ?? '',
     uiFontSize: String(settings.appearance.uiFontSize),
-    terminalFontSize: String(settings.appearance.terminalFontSize)
+    terminalFontSize: String(settings.appearance.terminalFontSize),
+    usageClaude: settings.usage.claude,
+    usageAgy: settings.usage.agy,
+    usageHidden: settings.usage.hidden.join('\n')
   }
+}
+
+export function hiddenLimits(field: string): string[] {
+  return field === '' ? [] : field.split('\n')
+}
+
+export function withLimit(field: string, id: string, isShown: boolean): string {
+  const others = hiddenLimits(field).filter((each) => each !== id)
+  return (isShown ? others : [...others, id]).sort().join('\n')
 }
 
 export function buildSettingsPatch(form: SettingsFormState, initialForm: SettingsFormState): SettingsPatch {
@@ -149,6 +165,11 @@ export function buildSettingsPatch(form: SettingsFormState, initialForm: Setting
     appearancePatch.terminalFontSize = Number(form.terminalFontSize)
   }
   if (Object.keys(appearancePatch).length > 0) patch.appearance = appearancePatch
+  const usagePatch: NonNullable<SettingsPatch['usage']> = {}
+  if (form.usageClaude !== initialForm.usageClaude) usagePatch.claude = form.usageClaude
+  if (form.usageAgy !== initialForm.usageAgy) usagePatch.agy = form.usageAgy
+  if (form.usageHidden !== initialForm.usageHidden) usagePatch.hidden = hiddenLimits(form.usageHidden)
+  if (Object.keys(usagePatch).length > 0) patch.usage = usagePatch
   return patch
 }
 

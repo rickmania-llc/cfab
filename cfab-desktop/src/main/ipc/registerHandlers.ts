@@ -12,6 +12,7 @@ import { registerCodeIpcHandlers, type DiffLoaderService, type SourceReaderServi
 import { registerGitIpcHandlers } from './gitHandlers'
 import { registerNotificationIpcHandlers, type NotificationService } from './notificationHandlers'
 import { registerAppIpcHandlers, type QuitService } from './appHandlers'
+import { registerUsageIpcHandlers, type UsageService } from './usageHandlers'
 import { registerSystemIpcHandlers, type SystemService } from './systemHandlers'
 
 // Method shapes only, so this module does not depend on the concrete services.
@@ -45,6 +46,7 @@ export interface RegisterIpcHandlersDeps {
   gitService: GitApi
   notificationService: NotificationService
   systemService: SystemService
+  usage: UsageService
 }
 
 /** Registers every `ipcMain.handle` channel; the schema is `src/shared/ipc.ts`. */
@@ -65,7 +67,8 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
     diffLoader,
     gitService,
     notificationService,
-    systemService
+    systemService,
+    usage
   } = deps
 
   ipcMain.handle(IPC_CHANNELS.settingsGet, () => settingsService.get())
@@ -98,4 +101,5 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
   registerAppIpcHandlers({ quitting })
   registerSessionSetupIpcHandlers({ sessionSetup })
   registerSystemIpcHandlers({ systemService })
+  registerUsageIpcHandlers({ usage })
 }
