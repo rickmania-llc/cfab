@@ -12,7 +12,7 @@ _SYSTEM_PATH_RE = re.compile(
     r"(?<![A-Za-z0-9_])(?:"
     r"file://[^\s`\"'<>)\]]+"
     r"|~/[^\s`\"'<>)\]]*"
-    r"|[A-Za-z]:\\[^\s`\"'<>)\]]+"
+    r"|[A-Za-z]:[\\/][^\s`\"'<>)\]]+"
     r"|/(?:home|Users|root|tmp|var|etc|opt|usr|srv|mnt|media|run)(?:/[^\s`\"'<>)\]]*)"
     r")"
 )
@@ -28,12 +28,28 @@ _PRIVATE_IP_RE = re.compile(
 _AT_ADDR_RE = re.compile(r"(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+)(?![A-Za-z0-9.-])")
 
 
+_DOMAIN_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
+_VERSION_HOST_RE = re.compile(r"^v?\d+(?:\.\d+)+")
+
+
+def _looks_like_email_domain(host_lower: str) -> bool:
+    """True for plausible email hostnames, excluding package/action versions like 18.2.0 or v4.1.0."""
+    if "." not in host_lower or _VERSION_HOST_RE.match(host_lower):
+        return False
+    labels = host_lower.split(".")
+    if any(not _DOMAIN_LABEL_RE.fullmatch(lbl) for lbl in labels):
+        return False
+    tld = labels[-1]
+    return bool(re.fullmatch(r"[a-z]{2,}", tld) or tld.startswith("xn--"))
+
+
 @dataclass
 class PrivateTextContext:
     project_id: str = ""
     project_root: str | None = None
     other_projects: dict[str, str | None] = field(default_factory=dict)
     store_root: str | None = None
+    extra_store_roots: list[str] = field(default_factory=list)
     login_name: str | None = None
     git_user_name: str | None = None
     git_user_email: str | None = None
@@ -55,7 +71,7 @@ def _collect_spans(text: str, ctx: PrivateTextContext) -> list[tuple[int, int, s
         if end > start:
             spans.append((start, end, kind, replacement, text[start:end]))
 
-    # 1. Project root (converted to relative path below project)
+    # 1. Project root (subpath -> relative path; bare root -> [path])
     if ctx.project_root:
         pr = ctx.project_root.rstrip("/")
         if pr:
@@ -65,9 +81,13 @@ def _collect_spans(text: str, ctx: PrivateTextContext) -> list[tuple[int, int, s
                 rel_trimmed = _trim_path_punctuation(m.group(1))
                 end = m.start() + len(full_trimmed)
                 add_span(m.start(), end, "path", rel_trimmed)
+            bare_pat = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(pr) + r"/?(?![A-Za-z0-9_/-])")
+            for m in bare_pat.finditer(text):
+                trimmed = _trim_path_punctuation(m.group(0))
+                add_span(m.start(), m.start() + len(trimmed), "path", "[path]")
 
-    # 2. Store root & other registered project roots -> [path]
-    for root in [ctx.store_root, *(r for r in ctx.other_projects.values() if r)]:
+    # 2. Store roots & other registered project roots -> [path]
+    for root in [ctx.store_root, *ctx.extra_store_roots, *(r for r in ctx.other_projects.values() if r)]:
         if not root:
             continue
         cleaned_root = root.rstrip("/")
@@ -116,7 +136,7 @@ def _collect_spans(text: str, ctx: PrivateTextContext) -> list[tuple[int, int, s
             # user@host -> [computer]
             if host_lower != "localhost" and (host_lower in known_hosts or (ctx.login_name and local_part.lower() == ctx.login_name.lower())):
                 add_span(m.start(), end, "computer", "[computer]")
-        else:
+        elif _looks_like_email_domain(host_lower):
             # Email address -> [name]
             add_span(m.start(), end, "name", "[name]")
 

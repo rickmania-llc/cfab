@@ -860,48 +860,128 @@ def _check_planning(manifest: Manifest, contents: dict[str, bytes]) -> None:
         raise _reject("The bundle's planning section disagrees with its planning entries", "content")
 
 
+def validate_backlog_entry(name: str, raw: bytes | None) -> tuple[EntryRef, dict[str, Any]]:
+    """Validate one serialized backlog file against bundle import rules, returning (ref, parsed_dict)."""
+    from . import backlog as bl
+    from ..validation.errors import ValidationError as _ValidationError
+
+    ref = parse_entry_name(name)
+    if ref is None or ref.section != "backlogs" or ref.id is None or not is_safe_id(ref.id):
+        raise _reject(f"Bundle entry {name!r} is not a valid backlog file", "backlog_entry", entry=name)
+    data = parsed_json(raw)
+    if not isinstance(data, dict):
+        raise _reject(f"Bundle backlog file {name!r} is not a JSON object", "backlog_entry", entry=name)
+    schema_ver = data.get("schema_version")
+    if isinstance(schema_ver, bool) or not isinstance(schema_ver, int) or schema_ver < 1:
+        raise _reject(f"Bundle backlog file {name!r} has an invalid schema_version", "backlog_entry", entry=name)
+    if schema_ver > bl.SCHEMA_VERSION:
+        raise _reject(
+            f"Bundle backlog file {name!r} has schema_version {schema_ver}; update cfab on this machine",
+            "version", entry=name,
+        )
+    if ref.kind == "backlog_meta":
+        if data.get("project_id") not in (None, ref.id):
+            raise _reject(f"Bundle backlog meta {name!r} disagrees with folder {ref.id!r}", "backlog_entry", entry=name)
+        nxt = data.get("next_number")
+        if nxt is not None and (isinstance(nxt, bool) or not isinstance(nxt, int) or nxt < 1):
+            raise _reject(f"Bundle backlog meta {name!r} has an invalid next_number", "backlog_entry", entry=name)
+    elif ref.kind == "backlog_item":
+        m = _BACKLOG_ITEM_FILE.fullmatch(ref.rel.split("/", 1)[1])
+        expected_num = int(m.group(1)) if m else -1
+        raw_num = data.get("number")
+        if isinstance(raw_num, bool) or not isinstance(raw_num, int) or raw_num != expected_num:
+            raise _reject(
+                f"Bundle backlog item {name!r} has number {raw_num!r}, expected {expected_num}",
+                "backlog_entry", entry=name,
+            )
+        if not isinstance(data.get("uid"), str) or not bl.UID_RE.fullmatch(data["uid"]):
+            raise _reject(f"Bundle backlog item {name!r} has an invalid uid", "backlog_entry", entry=name)
+        if data.get("type") not in bl.TYPES or data.get("impact") not in bl.IMPACTS or data.get("state") not in bl.STATES:
+            raise _reject(f"Bundle backlog item {name!r} has an invalid type, impact, or state", "backlog_entry", entry=name)
+        if "type_sure" in data and not isinstance(data.get("type_sure"), bool):
+            raise _reject(f"Bundle backlog item {name!r} has a non-boolean type_sure", "backlog_entry", entry=name)
+        if not isinstance(data.get("title"), str) or not data["title"].strip():
+            raise _reject(f"Bundle backlog item {name!r} is missing a title", "backlog_entry", entry=name)
+        merged_into = data.get("merged_into")
+        if merged_into is not None and (isinstance(merged_into, bool) or not isinstance(merged_into, int) or merged_into < 1):
+            raise _reject(f"Bundle backlog item {name!r} has an invalid merged_into", "backlog_entry", entry=name)
+        plan = data.get("plan")
+        if plan is not None:
+            if (
+                not isinstance(plan, dict)
+                or not isinstance(plan.get("epic"), str)
+                or not is_safe_id(plan["epic"])
+                or not isinstance(plan.get("feature"), str)
+                or not is_safe_id(plan["feature"])
+            ):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid plan reference", "backlog_entry", entry=name)
+        resolution = data.get("resolution")
+        if resolution is not None:
+            if not isinstance(resolution, dict):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid resolution", "backlog_entry", entry=name)
+            res_feat = resolution.get("feature")
+            if res_feat is not None:
+                if (
+                    not isinstance(res_feat, dict)
+                    or not isinstance(res_feat.get("epic"), str)
+                    or not is_safe_id(res_feat["epic"])
+                    or not isinstance(res_feat.get("feature"), str)
+                    or not is_safe_id(res_feat["feature"])
+                ):
+                    raise _reject(f"Bundle backlog item {name!r} has an invalid resolution.feature", "backlog_entry", entry=name)
+            res_commit = resolution.get("commit")
+            if res_commit is not None and (not isinstance(res_commit, str) or not bl.HEX_SHA_RE.fullmatch(res_commit)):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid resolution.commit", "backlog_entry", entry=name)
+        place = data.get("place")
+        if place is not None:
+            if not isinstance(place, dict):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid place", "backlog_entry", entry=name)
+            p_path = place.get("path")
+            if p_path is not None:
+                try:
+                    bl.validate_place_path(p_path)
+                except _ValidationError:
+                    raise _reject(f"Bundle backlog item {name!r} has an invalid place.path", "backlog_entry", entry=name)
+            p_line = place.get("line")
+            if p_line is not None and (isinstance(p_line, bool) or not isinstance(p_line, int) or p_line < 1):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid place.line", "backlog_entry", entry=name)
+            p_sym = place.get("symbol")
+            if p_sym is not None and not isinstance(p_sym, str):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid place.symbol", "backlog_entry", entry=name)
+            p_commit = place.get("commit")
+            if p_commit is not None and (not isinstance(p_commit, str) or not bl.HEX_SHA_RE.fullmatch(p_commit)):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid place.commit", "backlog_entry", entry=name)
+        last_check = data.get("last_check")
+        if last_check is not None:
+            if not isinstance(last_check, dict):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid last_check", "backlog_entry", entry=name)
+            lc_commit = last_check.get("commit")
+            if lc_commit is not None and (not isinstance(lc_commit, str) or not bl.HEX_SHA_RE.fullmatch(lc_commit)):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid last_check.commit", "backlog_entry", entry=name)
+        sightings = data.get("sightings")
+        if sightings is not None:
+            if not isinstance(sightings, list):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid sightings list", "backlog_entry", entry=name)
+            for sighting in sightings:
+                if isinstance(sighting, dict) and isinstance(sighting.get("place"), dict):
+                    s_commit = sighting["place"].get("commit")
+                    if s_commit is not None and (not isinstance(s_commit, str) or not bl.HEX_SHA_RE.fullmatch(s_commit)):
+                        raise _reject(f"Bundle backlog item {name!r} has an invalid sighting place.commit", "backlog_entry", entry=name)
+    return ref, data
+
+
 def _check_backlogs(manifest: Manifest, contents: dict[str, bytes]) -> None:
     if manifest.backlogs is None:
         return
-    from . import backlog as bl
-
     entries = {name: f for name, f in manifest.files.items() if name.startswith(BACKLOGS_PREFIX)}
     projects_seen: set[str] = set()
     item_count = 0
     for name in sorted(entries):
-        ref = parse_entry_name(name)
-        if ref is None or ref.section != "backlogs" or ref.id is None:
-            raise _reject(f"Bundle entry {name!r} is not a valid backlog file", "backlog_entry", entry=name)
+        ref, _data = validate_backlog_entry(name, contents.get(name))
+        assert ref.id is not None
         projects_seen.add(ref.id)
-        data = parsed_json(contents.get(name))
-        if not isinstance(data, dict):
-            raise _reject(f"Bundle backlog file {name!r} is not a JSON object", "backlog_entry", entry=name)
-        schema_ver = data.get("schema_version")
-        if not isinstance(schema_ver, int) or isinstance(schema_ver, bool):
-            raise _reject(f"Bundle backlog file {name!r} has an invalid schema_version", "backlog_entry", entry=name)
-        if schema_ver > bl.SCHEMA_VERSION:
-            raise _reject(
-                f"Bundle backlog file {name!r} has schema_version {schema_ver}; update cfab on this machine",
-                "version", entry=name,
-            )
-        if ref.kind == "backlog_meta":
-            if data.get("project_id") not in (None, ref.id):
-                raise _reject(f"Bundle backlog meta {name!r} disagrees with folder {ref.id!r}", "backlog_entry", entry=name)
-        elif ref.kind == "backlog_item":
+        if ref.kind == "backlog_item":
             item_count += 1
-            m = _BACKLOG_ITEM_FILE.fullmatch(ref.rel.split("/", 1)[1])
-            expected_num = int(m.group(1)) if m else -1
-            if data.get("number") != expected_num:
-                raise _reject(
-                    f"Bundle backlog item {name!r} has number {data.get('number')!r}, expected {expected_num}",
-                    "backlog_entry", entry=name,
-                )
-            if not isinstance(data.get("uid"), str) or not bl.UID_RE.fullmatch(data["uid"]):
-                raise _reject(f"Bundle backlog item {name!r} has an invalid uid", "backlog_entry", entry=name)
-            if data.get("type") not in bl.TYPES or data.get("impact") not in bl.IMPACTS or data.get("state") not in bl.STATES:
-                raise _reject(f"Bundle backlog item {name!r} has an invalid type, impact, or state", "backlog_entry", entry=name)
-            if not isinstance(data.get("title"), str) or not data["title"].strip():
-                raise _reject(f"Bundle backlog item {name!r} is missing a title", "backlog_entry", entry=name)
     declared = manifest.backlogs
     if (declared.project_count, declared.item_count, declared.file_count, declared.bytes) != (
         len(projects_seen), item_count, len(entries), sum(f.size for f in entries.values())

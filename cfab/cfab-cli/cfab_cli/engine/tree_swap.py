@@ -377,7 +377,12 @@ def _settle(store: Path, record: dict[str, Any]) -> None:
     target = store / record["target"]
     staged = store / record["staged"]
     old = store / record["old"]
-    absent = _target_is_absent(target)
+    # Once staged has been moved onto target, an intentionally empty backlogs/ import
+    # is the committed target and must not be deleted and rolled back to old.
+    if not staged.exists() and record.get("kind") == KIND_BACKLOGS and target.is_dir() and not target.is_symlink():
+        absent = False
+    else:
+        absent = _target_is_absent(target)
     if staged.exists():
         if absent and old.exists():
             target.parent.mkdir(parents=True, exist_ok=True)

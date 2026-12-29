@@ -14,7 +14,7 @@ from ..io.json_ops import read_json_optional
 from ..validation.errors import PreconditionError, ValidationError
 from .bundle import is_safe_id
 from .hooks import now_utc
-from .transaction import Transaction
+from .transaction import Transaction, shared_advisory_lock
 
 SCHEMA_VERSION = 1
 NEWER_SCHEMA_MESSAGE = "Update cfab on this machine"
@@ -43,6 +43,8 @@ CHECK_RESULTS: tuple[str, ...] = ("still_there", "moved", "gone", "impact_change
 UID_RE = re.compile(r"^[0-9a-f]{32}$")
 HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{4,40}$")
 _ITEM_FILE_RE = re.compile(r"^[1-9][0-9]*\.json$")
+_ASCII_POS_INT_RE = re.compile(r"^[1-9][0-9]*$")
+_DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:")
 
 
 @dataclass
@@ -97,7 +99,7 @@ def items_dir(cfab_dir: Path, project_id: str) -> Path:
 
 
 def item_path(cfab_dir: Path, project_id: str, number: int) -> Path:
-    if not isinstance(number, int) or number < 1:
+    if isinstance(number, bool) or not isinstance(number, int) or number < 1:
         raise ValidationError(f"Invalid item number: {number!r}", details={"reason": "unknown_item"})
     return items_dir(cfab_dir, project_id) / f"{number}.json"
 
@@ -115,7 +117,7 @@ def parse_item_ref(ref: str) -> tuple[str, int] | None:
     if not isinstance(ref, str) or "-" not in ref:
         return None
     proj, num_str = ref.rsplit("-", 1)
-    if not proj or not num_str.isdigit() or num_str.startswith("0"):
+    if not proj or not _ASCII_POS_INT_RE.fullmatch(num_str):
         return None
     if not is_safe_id(proj):
         return None
@@ -192,25 +194,36 @@ def load_backlog(cfab_dir: Path, project_id: str) -> LoadedBacklog:
         return LoadedBacklog(project_id=project_id, meta=None, items={}, exists=False)
 
     meta_file = bdir / "backlog.json"
-    meta = _read_checked_json(meta_file) if meta_file.exists() else None
+    lock_file = meta_file.with_name(meta_file.name + ".lock")
 
-    items: dict[int, dict[str, Any]] = {}
-    idir = bdir / "items"
-    if idir.is_dir():
-        for entry in sorted(idir.iterdir(), key=lambda p: p.name):
-            if not entry.is_file() or not entry.name.endswith(".json"):
+    for attempt in range(3):
+        with shared_advisory_lock(meta_file) as locked:
+            try:
+                meta = _read_checked_json(meta_file) if meta_file.exists() else None
+                items: dict[int, dict[str, Any]] = {}
+                idir = bdir / "items"
+                if idir.is_dir():
+                    for entry in sorted(idir.iterdir(), key=lambda p: p.name):
+                        if not entry.is_file() or not entry.name.endswith(".json"):
+                            continue
+                        if not _ITEM_FILE_RE.fullmatch(entry.name):
+                            raise PreconditionError(
+                                f"Unreadable backlog file {entry}: invalid item filename",
+                                details={"reason": "unreadable_backlog", "path": str(entry)},
+                            )
+                        data = _read_checked_json(entry)
+                        items[int(entry.stem)] = data
+            except PreconditionError as exc:
+                # A writer may have started between checking lock_file and reading during _atomic_flush.
+                if not locked and attempt < 2 and isinstance(exc.__cause__, FileNotFoundError):
+                    continue
+                raise
+            # If a writer created the lock file while we read unlocked, re-read under LOCK_SH.
+            if not locked and lock_file.exists() and attempt < 2:
                 continue
-            data = _read_checked_json(entry)
-            stem = entry.stem
-            if not stem.isdigit() or stem.startswith("0"):
-                raise PreconditionError(
-                    f"Unreadable backlog file {entry}: invalid item filename",
-                    details={"reason": "unreadable_backlog", "path": str(entry)},
-                )
-            num = int(stem)
-            items[num] = data
+            return LoadedBacklog(project_id=project_id, meta=meta, items=items, exists=True)
 
-    return LoadedBacklog(project_id=project_id, meta=meta, items=items, exists=True)
+    return LoadedBacklog(project_id=project_id, meta=None, items={}, exists=True)
 
 
 def allocate_next_number(meta: dict[str, Any] | None, items: dict[int, dict[str, Any]]) -> int:
@@ -252,18 +265,27 @@ def normalize_place(place: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def validate_place_path(path: str | None) -> str | None:
-    """Ensure a relative path neither starts at root nor traverses upward."""
+    """Ensure a relative path neither starts at root/home/scheme/drive nor traverses upward."""
     if path is None:
         return None
+    if not isinstance(path, str):
+        raise ValidationError(
+            f"Invalid place path '{path}': must be a string",
+            details={"reason": "bad_place", "path": path},
+        )
     cleaned = path.strip()
     if not cleaned:
         return None
-    if cleaned.startswith("/") or cleaned.startswith("\\") or ".." in Path(cleaned).parts:
+    if (
+        cleaned.startswith(("/", "\\", "~"))
+        or "://" in cleaned
+        or ".." in cleaned.replace("\\", "/").split("/")
+    ):
         raise ValidationError(
             f"Invalid place path '{path}': must be a relative path without '..'",
             details={"reason": "bad_place", "path": path},
         )
-    if re.match(r"^[A-Za-z]:[\\/]", cleaned):
+    if _DRIVE_PREFIX_RE.match(cleaned):
         raise ValidationError(
             f"Invalid place path '{path}': must be a relative path without drive letter",
             details={"reason": "bad_place", "path": path},
@@ -383,7 +405,7 @@ def standing_number(items: dict[int, dict[str, Any]], number: int) -> int:
         if not isinstance(item, dict):
             return current
         parent = item.get("merged_into")
-        if not isinstance(parent, int) or parent not in items:
+        if isinstance(parent, bool) or not isinstance(parent, int) or parent not in items:
             return current
         current = parent
     return number
@@ -406,7 +428,9 @@ def _feature_missing(cfab_dir: Path, plan: Any) -> bool:
     feature = plan.get("feature")
     if not epic or not feature:
         return False
-    return not (cfab_dir / "planning" / "epics" / str(epic) / "features" / str(feature) / "feature.json").is_file()
+    if not isinstance(epic, str) or not isinstance(feature, str) or not is_safe_id(epic) or not is_safe_id(feature):
+        return True
+    return not (cfab_dir / "planning" / "epics" / epic / "features" / feature / "feature.json").is_file()
 
 
 def resolved_item_view(
@@ -424,7 +448,7 @@ def resolved_item_view(
     view["feature_missing"] = _feature_missing(cfab_dir, item.get("plan"))
 
     merged_into = item.get("merged_into")
-    if isinstance(merged_into, int):
+    if isinstance(merged_into, int) and not isinstance(merged_into, bool):
         standing = standing_number(items, number)
         view["merged_into_item"] = item_name(project_id, standing)
         hidden = {standing, *joined_numbers(items, standing)}
@@ -493,7 +517,15 @@ def close_item(
     state = item.get("state")
     if state == "fixed":
         existing = item.get("resolution") or {}
-        if existing.get("commit") == commit and existing.get("feature") == feature and (note is None or existing.get("note") == note):
+        existing_feature = existing.get("feature")
+        feature_matches = existing_feature == feature
+        if not feature_matches and feature is None and existing_feature is not None:
+            # Closing a planned item without --feature preserves its prior plan in resolution.feature.
+            for entry in reversed(item.get("history") or []):
+                if isinstance(entry, dict) and entry.get("action") == "closed":
+                    feature_matches = entry.get("plan") == existing_feature
+                    break
+        if existing.get("commit") == commit and feature_matches and (note is None or existing.get("note") == note):
             return False
         raise PreconditionError(
             f"Cannot close item already in state '{state}'",
@@ -971,13 +1003,16 @@ def _validate_item_fields(project_id: str, file_num: int, item: dict[str, Any], 
     version = item.get("schema_version")
     if not isinstance(version, int) or isinstance(version, bool) or version > SCHEMA_VERSION:
         issues.append(f"{prefix}: unsupported schema_version {version!r}")
-    if item.get("number") != file_num:
-        issues.append(f"{prefix}: number {item.get('number')!r} does not match filename {file_num}.json")
+    raw_num = item.get("number")
+    if isinstance(raw_num, bool) or raw_num != file_num:
+        issues.append(f"{prefix}: number {raw_num!r} does not match filename {file_num}.json")
     uid = item.get("uid")
     if not is_uid(uid):
         issues.append(f"{prefix}: invalid uid {uid!r}")
     if item.get("type") not in TYPES:
         issues.append(f"{prefix}: invalid type {item.get('type')!r}")
+    if "type_sure" in item and not isinstance(item.get("type_sure"), bool):
+        issues.append(f"{prefix}: invalid type_sure {item.get('type_sure')!r}")
     if item.get("impact") not in IMPACTS:
         issues.append(f"{prefix}: invalid impact {item.get('impact')!r}")
     state = item.get("state")
@@ -993,8 +1028,49 @@ def _validate_item_fields(project_id: str, file_num: int, item: dict[str, Any], 
     if state in ("fixed", "dismissed"):
         if not isinstance(resolution, dict) or resolution.get("kind") != state:
             issues.append(f"{prefix}: state {state!r} requires resolution with kind {state!r}")
+        elif resolution.get("impact") is not None and resolution.get("impact") not in IMPACTS:
+            issues.append(f"{prefix}: invalid resolution.impact {resolution.get('impact')!r}")
     elif resolution is not None:
         issues.append(f"{prefix}: state {state!r} must have resolution null")
+
+    last_check = item.get("last_check")
+    if last_check is not None:
+        if not isinstance(last_check, dict):
+            issues.append(f"{prefix}: last_check must be an object or null")
+        elif last_check.get("result") not in CHECK_RESULTS:
+            issues.append(f"{prefix}: invalid last_check.result {last_check.get('result')!r}")
+
+    history = item.get("history")
+    if history is not None:
+        if not isinstance(history, list):
+            issues.append(f"{prefix}: history must be a list")
+        else:
+            for idx, entry in enumerate(history):
+                if not isinstance(entry, dict) or entry.get("action") not in HISTORY_ACTIONS:
+                    act = entry.get("action") if isinstance(entry, dict) else entry
+                    issues.append(f"{prefix}: invalid history[{idx}].action {act!r}")
+
+    sightings = item.get("sightings")
+    if sightings is not None:
+        if not isinstance(sightings, list):
+            issues.append(f"{prefix}: sightings must be a list")
+        else:
+            for idx, sighting in enumerate(sightings):
+                if not isinstance(sighting, dict):
+                    issues.append(f"{prefix}: sightings[{idx}] must be an object")
+                    continue
+                if sighting.get("how") not in HOW_VALUES:
+                    issues.append(f"{prefix}: invalid sightings[{idx}].how {sighting.get('how')!r}")
+                chk = sighting.get("check")
+                if chk is not None and chk not in CHECKS:
+                    issues.append(f"{prefix}: invalid sightings[{idx}].check {chk!r}")
+                src = sighting.get("source")
+                if not isinstance(src, dict) or src.get("kind") not in SOURCE_KINDS:
+                    sk = src.get("kind") if isinstance(src, dict) else src
+                    issues.append(f"{prefix}: invalid sightings[{idx}].source.kind {sk!r}")
+                simp = sighting.get("impact")
+                if simp is not None and simp not in IMPACTS:
+                    issues.append(f"{prefix}: invalid sightings[{idx}].impact {simp!r}")
 
 
 def validate_backlogs(cfab_dir: Path) -> list[str]:
@@ -1085,7 +1161,7 @@ def validate_backlogs(cfab_dir: Path) -> list[str]:
                 continue
             visited = {num}
             cur = target
-            while isinstance(cur, int) and cur in parsed_items:
+            while isinstance(cur, int) and not isinstance(cur, bool) and cur in parsed_items:
                 if cur in visited:
                     issues.append(f"backlog/{project_id}/item/{num}: merged_into forms a cycle")
                     break
@@ -1108,7 +1184,7 @@ def validate_backlogs(cfab_dir: Path) -> list[str]:
 
 
 _EVIDENCE_REF_LINE_RE = re.compile(r"^(.+?):(\d+)(?:-\d+)?$")
-_OTHER_PROJ_REF_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*:.+")
+_OTHER_PROJ_REF_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*):(.+)$")
 
 
 def _parse_evidence_ref(ref: Any) -> tuple[str | None, int | None, str | None]:
@@ -1116,11 +1192,12 @@ def _parse_evidence_ref(ref: Any) -> tuple[str | None, int | None, str | None]:
     if not isinstance(ref, str) or not ref.strip():
         return None, None, "evidence ref must be a non-empty string"
     raw = ref.strip()
-    if raw.startswith(("/", "~", "\\")) or "://" in raw:
+    if raw.startswith(("/", "~", "\\")) or "://" in raw or _DRIVE_PREFIX_RE.match(raw):
         return None, None, f"evidence ref {raw!r} must be a relative project path"
-    if _OTHER_PROJ_REF_RE.match(raw):
+    m_other = _OTHER_PROJ_REF_RE.match(raw)
+    if m_other:
         # Distinguish '<project>:<path>' from '<file>:<line>'.
-        head, tail = raw.split(":", 1)
+        tail = m_other.group(2)
         if not re.fullmatch(r"\d+(?:-\d+)?", tail):
             return None, None, f"evidence ref {raw!r} points to another project"
     m = _EVIDENCE_REF_LINE_RE.match(raw)
@@ -1132,7 +1209,7 @@ def _parse_evidence_ref(ref: Any) -> tuple[str | None, int | None, str | None]:
     else:
         path_part = raw
         line_num = None
-    if ".." in Path(path_part).parts or path_part.startswith("/"):
+    if ".." in path_part.replace("\\", "/").split("/") or path_part.startswith(("/", "\\", "~")):
         return None, None, f"evidence ref {raw!r} contains path traversal"
     return path_part, line_num, None
 
@@ -1213,21 +1290,54 @@ def validate_check_record_standalone(
         faults.append({"item": item_label, "field": "place", "message": "place must be an object or null"})
         rec_place = None
 
-    if result == "moved":
-        if not isinstance(rec_place, dict) or not isinstance(rec_place.get("path"), str) or not rec_place["path"].strip():
+    def _validate_rec_place(require_path: bool) -> None:
+        if rec_place is None:
+            if require_path:
+                faults.append({"item": item_label, "field": "place.path", "message": "moved result requires place.path"})
+            return
+        sym = rec_place.get("symbol")
+        if sym is not None and not isinstance(sym, str):
+            faults.append({"item": item_label, "field": "place.symbol", "message": "place.symbol must be a string or null"})
+        has_path_key = "path" in rec_place
+        raw_p = rec_place.get("path")
+        if require_path and (not isinstance(raw_p, str) or not raw_p.strip()):
             faults.append({"item": item_label, "field": "place.path", "message": "moved result requires place.path"})
-        else:
-            p_str = rec_place["path"].strip()
-            if p_str.startswith(("/", "~")) or ".." in Path(p_str).parts:
-                faults.append({"item": item_label, "field": "place.path", "message": f"bad place path {p_str!r}"})
-            else:
-                nlines = file_lines_at(commit, p_str)
+            return
+        target_path: str | None = None
+        if raw_p is not None:
+            if not isinstance(raw_p, str) or not raw_p.strip():
+                faults.append({"item": item_label, "field": "place.path", "message": "place.path must be a non-empty string or null"})
+                return
+            try:
+                target_path = validate_place_path(raw_p)
+            except ValidationError:
+                faults.append({"item": item_label, "field": "place.path", "message": f"bad place path {raw_p!r}"})
+                return
+        elif not has_path_key:
+            target_path = current_place_path
+
+        ln = rec_place.get("line")
+        if target_path is not None:
+            if raw_p is not None:
+                nlines = file_lines_at(commit, target_path)
                 if nlines is None:
-                    faults.append({"item": item_label, "field": "place.path", "message": f"{p_str!r} does not exist at commit {commit}"})
-                else:
-                    ln = rec_place.get("line")
-                    if ln is not None and (isinstance(ln, bool) or not isinstance(ln, int) or ln < 1 or ln > nlines):
-                        faults.append({"item": item_label, "field": "place.line", "message": f"line {ln!r} outside {p_str!r} ({nlines} lines)"})
+                    faults.append({"item": item_label, "field": "place.path", "message": f"{target_path!r} does not exist at commit {commit}"})
+                    return
+            else:
+                nlines = file_lines_at(commit, target_path) if ln is not None else None
+            if ln is not None:
+                if isinstance(ln, bool) or not isinstance(ln, int) or ln < 1:
+                    faults.append({"item": item_label, "field": "place.line", "message": f"invalid line {ln!r}"})
+                elif nlines is not None and ln > nlines:
+                    faults.append({"item": item_label, "field": "place.line", "message": f"line {ln!r} outside {target_path!r} ({nlines} lines)"})
+        elif ln is not None:
+            if isinstance(ln, bool) or not isinstance(ln, int) or ln < 1:
+                faults.append({"item": item_label, "field": "place.line", "message": f"invalid line {ln!r}"})
+
+    if result == "moved":
+        _validate_rec_place(require_path=True)
+    elif result == "still_there":
+        _validate_rec_place(require_path=False)
 
     elif result == "gone":
         evidence = record.get("evidence")
@@ -1265,6 +1375,7 @@ def validate_check_record_standalone(
             faults.append({"item": item_label, "field": "impact", "message": "impact_changed requires a valid impact"})
         elif current_impact is not None and new_impact == current_impact:
             faults.append({"item": item_label, "field": "impact", "message": f"impact is already {new_impact!r}"})
+        _validate_rec_place(require_path=False)
 
     elif result == "unclear":
         note = record.get("note")
@@ -1309,9 +1420,16 @@ def apply_check_record(
         if rec_place is None:
             return
         cur_place = item.get("place") if isinstance(item.get("place"), dict) else {"path": None, "line": None, "symbol": None, "commit": None}
-        new_path = rec_place.get("path", cur_place.get("path"))
-        new_line = rec_place.get("line", cur_place.get("line"))
-        new_symbol = rec_place.get("symbol", cur_place.get("symbol"))
+        raw_new_path = rec_place["path"] if "path" in rec_place else cur_place.get("path")
+        new_path = raw_new_path.strip() if isinstance(raw_new_path, str) and raw_new_path.strip() else None
+        # Do not inherit stale line/symbol from an old path after a move or path change.
+        path_changed = result == "moved" or new_path != cur_place.get("path")
+        if path_changed:
+            new_line = rec_place.get("line")
+            new_symbol = rec_place.get("symbol")
+        else:
+            new_line = rec_place["line"] if "line" in rec_place else cur_place.get("line")
+            new_symbol = rec_place["symbol"] if "symbol" in rec_place else cur_place.get("symbol")
         item["place"] = {
             **cur_place,
             "path": new_path,
@@ -1333,67 +1451,52 @@ def apply_check_record(
     if result == "still_there":
         _update_place_from_record()
         if item["state"] == "fixed":
-            item["state"] = "open"
-            item["resolution"] = None
-            item["history"].append({
-                "at": stamp,
-                "by": by,
-                "action": "reopened",
-                "from": "fixed",
-                "to": "open",
-                "note": note_str or "still present on check",
-            })
+            reopen_item(item, by=by, note=note_str or "still present on check", now=stamp, found_again=True)
     elif result == "moved":
         _update_place_from_record()
         if item["state"] == "fixed":
-            item["state"] = "open"
-            item["resolution"] = None
-            item["history"].append({
-                "at": stamp,
-                "by": by,
-                "action": "reopened",
-                "from": "fixed",
-                "to": "open",
-                "note": note_str or "moved on check",
-            })
+            reopen_item(item, by=by, note=note_str or "moved on check", now=stamp, found_again=True)
     elif result == "gone":
         prior_state = item["state"]
+        prior_plan = copy.deepcopy(item.get("plan")) if isinstance(item.get("plan"), dict) else None
         item["state"] = "fixed"
         item["plan"] = None
         item["resolution"] = {
             "kind": "fixed",
             "commit": record.get("fixed_in") or commit,
-            "feature": None,
+            "feature": prior_plan,
             "by": by,
             "at": stamp,
             "note": note_str,
         }
-        item["history"].append({
+        closed_entry: dict[str, Any] = {
             "at": stamp,
             "by": by,
             "action": "closed",
             "from": prior_state,
             "to": "fixed",
             "note": note_str,
-        })
+        }
+        if prior_plan is not None:
+            closed_entry["plan"] = prior_plan
+        item["history"].append(closed_entry)
     elif result == "impact_changed":
         new_impact = record["impact"]
         item["impact"] = new_impact
         _update_place_from_record()
-        if item["state"] == "dismissed":
+        if item["state"] == "fixed":
+            reopen_item(item, by=by, note=note_str or f"impact changed to {new_impact}", now=stamp, found_again=True)
+        elif item["state"] == "dismissed":
             res = item.get("resolution") if isinstance(item.get("resolution"), dict) else {}
             dismissed_impact = res.get("impact")
             if dismissed_impact in IMPACT_RANK and IMPACT_RANK[new_impact] < IMPACT_RANK[dismissed_impact]:
-                item["state"] = "open"
-                item["resolution"] = None
-                item["history"].append({
-                    "at": stamp,
-                    "by": by,
-                    "action": "reopened",
-                    "from": "dismissed",
-                    "to": "open",
-                    "note": f"impact raised from {dismissed_impact} to {new_impact}",
-                })
+                reopen_item(
+                    item,
+                    by=by,
+                    note=f"impact raised from {dismissed_impact} to {new_impact}",
+                    now=stamp,
+                    found_again=True,
+                )
     # result == "unclear": only last_check (and optional type) updated.
 
     item["updated_at"] = stamp

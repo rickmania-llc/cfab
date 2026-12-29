@@ -16,7 +16,7 @@ from . import backlog as bl
 from . import likeness as lk
 from . import problem_place as pp
 from .hooks import now_utc
-from .transaction import Transaction
+from .transaction import Transaction, advisory_lock, atomic_write_json
 
 SUPPORTED_FINDINGS_VERSIONS = (1, 2)
 MAX_LOCK_RETRIES = 5
@@ -367,7 +367,7 @@ def prepare_run_filing(
         return plan
 
     schema_ver = doc.get("schema_version")
-    if schema_ver not in SUPPORTED_FINDINGS_VERSIONS:
+    if isinstance(schema_ver, bool) or schema_ver not in SUPPORTED_FINDINGS_VERSIONS:
         plan.summary["problem"] = f"Unsupported findings.json schema_version: {schema_ver!r}"
         return plan
 
@@ -417,10 +417,11 @@ def prepare_run_filing(
             if known_obj is not None
             else (check.get("evidence") if check is not None else [])
         )
+        raw_loc_line = loc.get("line")
         place_res = pp.resolve_finding_place(
             projects,
             raw_path=loc.get("path"),
-            line=loc.get("line") if isinstance(loc.get("line"), int) else None,
+            line=raw_loc_line if isinstance(raw_loc_line, int) and not isinstance(raw_loc_line, bool) and raw_loc_line >= 1 else None,
             symbol=loc.get("symbol") if isinstance(loc.get("symbol"), str) else None,
             evidence=raw_evidence if isinstance(raw_evidence, list) else [],
             run_state=run_state,
@@ -898,7 +899,8 @@ def prepare_review_filing(
             cons_raw = str(extra.get("consequence") or "")
             place_in = extra.get("place") if isinstance(extra.get("place"), Mapping) else {}
             raw_path = place_in.get("path")
-            raw_line = place_in.get("line") if isinstance(place_in.get("line"), int) else None
+            raw_line_val = place_in.get("line")
+            raw_line = raw_line_val if isinstance(raw_line_val, int) and not isinstance(raw_line_val, bool) and raw_line_val >= 1 else None
             raw_symbol = place_in.get("symbol") if isinstance(place_in.get("symbol"), str) else None
             raw_evidence = extra.get("evidence") if isinstance(extra.get("evidence"), list) else []
             source_kind = "review"
@@ -929,7 +931,8 @@ def prepare_review_filing(
                 cons_raw = str(t_item.get("consequence") or "")
                 loc = t_item.get("location") if isinstance(t_item.get("location"), Mapping) else {}
                 raw_path = loc.get("path")
-                raw_line = loc.get("line") if isinstance(loc.get("line"), int) else None
+                raw_line_val = loc.get("line")
+                raw_line = raw_line_val if isinstance(raw_line_val, int) and not isinstance(raw_line_val, bool) and raw_line_val >= 1 else None
                 raw_symbol = loc.get("symbol") if isinstance(loc.get("symbol"), str) else None
                 raw_evidence = t_item.get("evidence") if isinstance(t_item.get("evidence"), list) else []
                 source_kind = "review"
@@ -956,7 +959,8 @@ def prepare_review_filing(
                 cons_raw = str((chk or {}).get("consequence") or "")
                 loc = f_item.get("location") if isinstance(f_item.get("location"), Mapping) else {}
                 raw_path = loc.get("path")
-                raw_line = loc.get("line") if isinstance(loc.get("line"), int) else None
+                raw_line_val = loc.get("line")
+                raw_line = raw_line_val if isinstance(raw_line_val, int) and not isinstance(raw_line_val, bool) and raw_line_val >= 1 else None
                 raw_symbol = loc.get("symbol") if isinstance(loc.get("symbol"), str) else None
                 raw_evidence = chk.get("evidence") if (chk and isinstance(chk.get("evidence"), list)) else []
                 source_kind = "run"
@@ -1065,11 +1069,7 @@ _KNOWN_ELIGIBLE_STATES = frozenset({"open", "planned", "dismissed"})
 
 
 def _atomic_write_json(path: Path, data: Mapping[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.parent / f".{path.name}.{os.getpid()}.tmp"
-    payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-    tmp.write_text(payload, encoding="utf-8")
-    os.replace(tmp, path)
+    atomic_write_json(path, data)
 
 
 def _subproject_renames(
@@ -1380,11 +1380,12 @@ def _strip_foreign_and_rename(
             if stripped is not None:
                 cleaned = stripped
                 break
-    cleaned = cleaned.lstrip("./") if cleaned.startswith("./") else cleaned
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
     for old_pref, new_pref in renames:
         if old_pref and cleaned.startswith(old_pref):
             cleaned = new_pref + cleaned[len(old_pref):]
-    if not cleaned or cleaned.startswith(("/", "~")) or ".." in Path(cleaned).parts:
+    if not cleaned or cleaned.startswith(("/", "~", "\\")) or "://" in cleaned or ".." in cleaned.replace("\\", "/").split("/"):
         return None
     return cleaned
 
@@ -1489,7 +1490,8 @@ def gather_project_runs(
             left_out.append({"run_id": run_id, "epic": epic_slug, "feature": feat_slug, "reason": "no_findings"})
             continue
         doc = _read_json_optional_dict(findings_path)
-        if doc is None or not isinstance(doc.get("items"), list) or doc.get("schema_version") not in SUPPORTED_FINDINGS_VERSIONS:
+        sver = doc.get("schema_version") if isinstance(doc, dict) else None
+        if doc is None or not isinstance(doc.get("items"), list) or isinstance(sver, bool) or sver not in SUPPORTED_FINDINGS_VERSIONS:
             left_out.append({"run_id": run_id, "epic": epic_slug, "feature": feat_slug, "reason": "unreadable"})
             continue
 

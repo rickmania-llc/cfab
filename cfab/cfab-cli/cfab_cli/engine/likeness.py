@@ -54,7 +54,7 @@ _CHECK_PREFIX_RE = re.compile(r"^\s*(lint|type_check|unit_tests)\s*:\s*", re.IGN
 _PATH_TOKEN_RE = re.compile(
     r"(?<![A-Za-z0-9_])(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+(?::\d+(?:-\d+)?)?(?![A-Za-z0-9_])"
 )
-_QUOTED_MARK_RE = re.compile(r"`([^`]{3,80})`|\"([^\"]{3,80})\"|'([^']{3,80})'")
+_QUOTED_MARK_RE = re.compile(r"`([^`]{3,80})`|\"([^\"]{3,80})\"|(?<![A-Za-z0-9_])'([^']{3,80})'(?![A-Za-z0-9_])")
 _TEST_NAME_RE = re.compile(r"\b(?:[A-Za-z0-9_]+-)?[A-Z]+\d+-T\d+\b")
 _CODE_MARK_RE = re.compile(r"\b[A-Z]{1,6}-?\d{2,6}\b")
 _HYPHEN_MARK_RE = re.compile(r"\b[A-Za-z0-9]+(?:-[A-Za-z0-9]+){2,}\b")

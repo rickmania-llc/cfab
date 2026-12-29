@@ -1016,12 +1016,13 @@ def unmerge_cmd(ctx: click.Context, source_ref: str, by: str) -> None:
             loaded = bl.load_backlog(cfab_dir, src_pid)
             src_item = loaded.items[src_num]
             prev_target_num = src_item.get("merged_into")
-            target_item = loaded.items.get(prev_target_num) if isinstance(prev_target_num, int) else None
+            valid_prev = isinstance(prev_target_num, int) and not isinstance(prev_target_num, bool)
+            target_item = loaded.items.get(prev_target_num) if valid_prev else None
             changed = bl.unmerge_item(src_item, target_item, by=by, now=stamp)
             statuses = {bl.item_name(src_pid, src_num): "unmerged" if changed else "unchanged"}
             if changed:
                 dirty = {src_num: src_item}
-                if target_item is not None and isinstance(prev_target_num, int):
+                if target_item is not None and valid_prev:
                     dirty[prev_target_num] = target_item
                 touched = bl.stage_backlog_writes(
                     txn,

@@ -13,9 +13,17 @@ from ..index_engine import repo as git_repo
 from ..validation.errors import PreconditionError
 
 _HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
-_CITATION_RE = re.compile(r"^([a-z0-9][a-z0-9_-]*):(.+)$")
+_CITATION_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*):(.+)$")
 _REF_LINE_RE = re.compile(r":(\d+)(?:-\d+)?$")
+_DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:")
 _SCRATCH_PREFIXES = ("/tmp/", "/var/tmp/", "/var/folders/")
+
+
+def _is_safe_git_ref(ref: Any) -> bool:
+    """Reject leading dashes, empty strings, control chars, or whitespace in Git refs."""
+    if not isinstance(ref, str) or not ref or ref.startswith("-"):
+        return False
+    return not any(ch.isspace() or ch == "\x00" for ch in ref)
 
 
 @dataclass(frozen=True)
@@ -118,10 +126,12 @@ def git_toplevel(repo_dir: Path) -> Path | None:
 
 def merge_base(repo_dir: Path, base_branch: str, dev_branch: str) -> str | None:
     """Compute the merge base commit between *base_branch* and *dev_branch*, or None on failure."""
-    if not repo_dir.is_dir() or not base_branch or not dev_branch:
+    if not repo_dir.is_dir() or not _is_safe_git_ref(base_branch) or not _is_safe_git_ref(dev_branch):
         return None
     try:
-        completed = git_repo.run_git(repo_dir, ["merge-base", base_branch, dev_branch], ok_codes=(0, 1, 128))
+        completed = git_repo.run_git(
+            repo_dir, ["merge-base", "--end-of-options", base_branch, dev_branch], ok_codes=(0, 1, 128)
+        )
     except PreconditionError:
         return None
     if completed.returncode != 0:
@@ -133,11 +143,11 @@ def merge_base(repo_dir: Path, base_branch: str, dev_branch: str) -> str | None:
 
 def branch_tip(repo_dir: Path, branch: str) -> str | None:
     """Resolve a branch or ref to its full commit SHA, or None on failure."""
-    if not repo_dir.is_dir() or not branch:
+    if not repo_dir.is_dir() or not _is_safe_git_ref(branch):
         return None
     try:
         completed = git_repo.run_git(
-            repo_dir, ["rev-parse", "--verify", "--quiet", f"{branch}^{{commit}}"], ok_codes=(0, 1, 128)
+            repo_dir, ["rev-parse", "--verify", "--quiet", "--end-of-options", f"{branch}^{{commit}}"], ok_codes=(0, 1, 128)
         )
     except PreconditionError:
         return None
@@ -159,9 +169,18 @@ def _parse_diff_hunks(diff_text: str) -> list[tuple[int, int, int, int]]:
     return hunks
 
 
-def diff_hunks(repo_dir: Path, old_ref: str, new_ref: str | None, repo_rel_path: str) -> list[tuple[int, int, int, int]] | None:
+def diff_hunks(
+    repo_dir: Path,
+    old_ref: str,
+    new_ref: str | None,
+    repo_rel_path: str,
+    *,
+    old_repo_rel_path: str | None = None,
+) -> list[tuple[int, int, int, int]] | None:
     """Read unified-0 diff hunks for *repo_rel_path* between two commits (or working tree if *new_ref* is None)."""
-    if not repo_dir.is_dir() or not old_ref or not repo_rel_path:
+    if not repo_dir.is_dir() or not _is_safe_git_ref(old_ref) or not repo_rel_path:
+        return None
+    if new_ref is not None and not _is_safe_git_ref(new_ref):
         return None
     args = [
         "-c", "diff.noprefix=false",
@@ -169,11 +188,16 @@ def diff_hunks(repo_dir: Path, old_ref: str, new_ref: str | None, repo_rel_path:
         "-c", "core.quotepath=false",
         "diff", "-U0", "--no-ext-diff", "--no-color",
         "--src-prefix=a/", "--dst-prefix=b/",
-        old_ref,
+        "--end-of-options",
     ]
-    if new_ref is not None:
-        args.append(new_ref)
-    args.extend(["--", repo_rel_path])
+    if old_repo_rel_path is not None and old_repo_rel_path != repo_rel_path and new_ref is not None:
+        # Compare old and new blobs directly so renamed files diff against their prior content.
+        args.extend([f"{old_ref}:{old_repo_rel_path}", f"{new_ref}:{repo_rel_path}"])
+    else:
+        args.append(old_ref)
+        if new_ref is not None:
+            args.append(new_ref)
+        args.extend(["--", repo_rel_path])
     try:
         completed = git_repo.run_git(repo_dir, args, ok_codes=(0, 1))
     except PreconditionError:
@@ -216,9 +240,11 @@ def carry_line_forward(
     new_ref: str | None,
     repo_rel_path: str,
     line: int,
+    *,
+    old_repo_rel_path: str | None = None,
 ) -> int | None:
     """Carry a line number forward from *old_commit* to *new_ref*; returns None if that line was modified."""
-    hunks = diff_hunks(repo_dir, old_commit, new_ref, repo_rel_path)
+    hunks = diff_hunks(repo_dir, old_commit, new_ref, repo_rel_path, old_repo_rel_path=old_repo_rel_path)
     if hunks is None:
         return line
     delta = 0
@@ -239,11 +265,14 @@ def carry_line_forward(
 
 def diff_name_status(repo_dir: Path, old_commit: str, new_ref: str | None = None) -> dict[str, tuple[str, str | None]] | None:
     """Run one `git diff --name-status -M -z` and return {old_path: (status_letter, new_path_or_None)}."""
-    if not repo_dir.is_dir() or not old_commit:
+    if not repo_dir.is_dir() or not _is_safe_git_ref(old_commit):
+        return None
+    if new_ref is not None and not _is_safe_git_ref(new_ref):
         return None
     args = [
         "-c", "core.quotepath=false",
         "diff", "--no-ext-diff", "--no-color", "--name-status", "-M", "-z",
+        "--end-of-options",
         old_commit,
     ]
     if new_ref is not None:
@@ -296,14 +325,15 @@ def renames_between(repo_dir: Path, old_commit: str, new_commit: str) -> dict[st
 
 
 def is_scratch_or_traversal(raw: str) -> bool:
-    """True when *raw* points into a scratch/temp folder or uses '..' path traversal."""
+    """True when *raw* points into scratch/non-relative paths or uses '..' path traversal."""
     cleaned = raw.strip()
     if not cleaned:
         return True
     if any(cleaned.startswith(p) for p in _SCRATCH_PREFIXES):
         return True
-    parts = Path(cleaned).parts
-    if ".." in parts:
+    if cleaned.startswith(("~", "\\")) or "://" in cleaned or _DRIVE_PREFIX_RE.match(cleaned):
+        return True
+    if ".." in cleaned.replace("\\", "/").split("/"):
         return True
     return False
 
@@ -389,7 +419,11 @@ def _try_place_candidate(
     # Relative path
     if is_scratch_or_traversal(cleaned):
         return None, None, None
-    rel_clean = cleaned.lstrip("./") if cleaned.startswith("./") else cleaned
+    rel_clean = cleaned
+    while rel_clean.startswith("./"):
+        rel_clean = rel_clean[2:]
+    if not rel_clean:
+        return None, None, None
     base_dir = toplevel or project_root
     if base_dir is not None:
         # Check if relative path resolves against project_root first, then toplevel
@@ -499,19 +533,28 @@ def resolve_finding_place(
 
     commit: str | None = None
     if isinstance(run_state, Mapping) and project_root is not None and project_root.is_dir():
-        base_branch = run_state.get("base_branch")
-        dev_branch = run_state.get("dev_branch")
-        git_dir = toplevel or project_root
-        if deferred_new:
-            if isinstance(dev_branch, str) and dev_branch:
-                commit = branch_tip(git_dir, dev_branch)
-        else:
-            if isinstance(base_branch, str) and isinstance(dev_branch, str) and base_branch and dev_branch:
-                mb = merge_base(git_dir, base_branch, dev_branch)
-                if mb is not None:
-                    commit = mb
-                    if resolved_line is not None and repo_rel is not None:
-                        resolved_line = carry_line_back(git_dir, mb, dev_branch, repo_rel, resolved_line)
+        same_repo = resolved_proj == run_project_id
+        resolved_entry = next((p for p in projects if p.project_id == resolved_proj), None)
+        if not same_repo and toplevel is not None and resolved_entry is not None and resolved_entry.root is not None:
+            resolved_top = git_toplevel(resolved_entry.root) if resolved_entry.root.is_dir() else None
+            if resolved_top is not None and resolved_top == toplevel:
+                same_repo = True
+                if repo_rel is None and resolved_rel is not None:
+                    repo_rel = to_git_path(resolved_rel, subproject_prefix(resolved_entry.root, toplevel))
+        if same_repo:
+            base_branch = run_state.get("base_branch")
+            dev_branch = run_state.get("dev_branch")
+            git_dir = toplevel or project_root
+            if deferred_new:
+                if isinstance(dev_branch, str) and dev_branch:
+                    commit = branch_tip(git_dir, dev_branch)
+            else:
+                if isinstance(base_branch, str) and isinstance(dev_branch, str) and base_branch and dev_branch:
+                    mb = merge_base(git_dir, base_branch, dev_branch)
+                    if mb is not None:
+                        commit = mb
+                        if resolved_line is not None and repo_rel is not None:
+                            resolved_line = carry_line_back(git_dir, mb, dev_branch, repo_rel, resolved_line)
 
     return PlaceResult(
         project_id=resolved_proj,
@@ -564,12 +607,12 @@ def commit_file_lines(repo_dir: Path, commit: str, git_path: str) -> int | None:
 
 def file_existed_before_commit(repo_dir: Path, commit: str, git_path: str) -> bool:
     """True when *git_path* existed in *commit* or any ancestor commit."""
-    if not repo_dir.is_dir() or not commit or not git_path:
+    if not repo_dir.is_dir() or not _is_safe_git_ref(commit) or not git_path:
         return False
     try:
         completed = git_repo.run_git(
             repo_dir,
-            ["log", "-n", "1", "--format=%H", commit, "--", git_path],
+            ["log", "-n", "1", "--format=%H", "--end-of-options", commit, "--", git_path],
             ok_codes=(0,),
         )
     except PreconditionError:
@@ -747,7 +790,9 @@ def compute_backlog_changes(
                     row["status"] = "moved"
                     row["new_path"] = mapped
                     if old_line is not None:
-                        row["new_line"] = carry_line_forward(toplevel, base_commit, head_sha, new_git_path, old_line)
+                        row["new_line"] = carry_line_forward(
+                            toplevel, base_commit, head_sha, new_git_path, old_line, old_repo_rel_path=git_path
+                        )
             else:
                 row["status"] = "changed"
                 if old_line is not None:
@@ -762,6 +807,8 @@ def compute_backlog_changes(
                 else:
                     row["status"] = "changed"
                     row["uncommitted"] = True
+                    if old_line is not None:
+                        row["new_line"] = carry_line_forward(toplevel, base_commit, None, git_path, old_line)
             else:
                 row["status"] = "unchanged"
                 row["new_line"] = old_line

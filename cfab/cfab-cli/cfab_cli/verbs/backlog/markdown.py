@@ -18,6 +18,7 @@ from ...engine import backlog as bl
 from ...engine import backlog_markdown as bmd
 from ...engine import private_text as pt
 from ...engine import problem_place as pp
+from ...engine.transaction import atomic_write_text
 from ...index_engine import repo as git_repo
 from ...validation.errors import PreconditionError, ValidationError
 from . import backlog_group
@@ -87,13 +88,7 @@ def _check_out_path(cfab_dir: Path, out_raw: str, *, force: bool) -> Path:
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
-    tmp = path.parent / f".{path.name}.{os.getpid()}.tmp"
-    try:
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
+    atomic_write_text(path, text)
 
 
 @backlog_group.command("markdown")
@@ -168,7 +163,8 @@ def markdown_cmd(
         vulnerabilities_left_out = 0
         unsure_type_left_out = 0
         for view in views:
-            is_sure = bool(view.get("type_sure", True))
+            raw_sure = view.get("type_sure")
+            is_sure = True if raw_sure is None else (raw_sure is True)
             is_vuln = view.get("type") == "vulnerability"
             if not with_vulnerabilities:
                 if not is_sure:
@@ -208,11 +204,15 @@ def markdown_cmd(
             for p in projects
             if p.project_id != project_id
         }
+        store_real = str(cfab_dir.resolve())
+        store_given = os.path.abspath(str(cfab_dir))
+        extra_store_roots = [store_given] if store_given != store_real else []
         private_ctx = pt.PrivateTextContext(
             project_id=project_id,
             project_root=str(project_root) if project_root is not None else None,
             other_projects=other_projects,
-            store_root=str(cfab_dir.resolve()),
+            store_root=store_real,
+            extra_store_roots=extra_store_roots,
             login_name=login_name,
             git_user_name=git_name,
             git_user_email=git_email,

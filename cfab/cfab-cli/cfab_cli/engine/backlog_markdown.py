@@ -146,25 +146,42 @@ def _render_title(raw: str, ctx: pt.PrivateTextContext | None, found_out: list[d
     return "".join(out)
 
 
+def _match_fence_open(line: str) -> tuple[str, int] | None:
+    """Return (fence_char, fence_len) if *line* opens a CommonMark fenced code block."""
+    m = _FENCE_OPEN_RE.match(line)
+    if not m:
+        return None
+    fence = m.group(2)
+    info = m.group(3)
+    if fence[0] == "`" and "`" in info:
+        return None
+    return fence[0], len(fence)
+
+
+def _is_fence_close(line: str, fence_char: str, fence_len: int) -> bool:
+    """CommonMark §4.5: closing fence has at most 3 leading spaces and only trailing spaces/tabs."""
+    m = re.match(r"^ {0,3}(" + re.escape(fence_char) + r"+)[ \t]*$", line)
+    return bool(m and len(m.group(1)) >= fence_len)
+
+
 def _render_multiline_field(
     raw: str,
     ctx: pt.PrivateTextContext | None,
     found_out: list[dict[str, str]],
-) -> list[str]:
-    """Render a multi-line description or consequence, keeping code fences and closing unclosed ones."""
+) -> tuple[list[str], bool]:
+    """Render a multi-line description or consequence, returning (lines, starts_with_fence)."""
     text = str(raw or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     if not text:
-        return ["not described"]
+        return ["not described"], False
     raw_lines = text.split("\n")
     out_lines: list[str] = []
     fence_char: str | None = None
     fence_len = 0
+    starts_with_fence = _match_fence_open(raw_lines[0]) is not None
 
     for line in raw_lines:
         if fence_char is not None:
-            # Check for closing fence
-            stripped = line.strip()
-            if stripped and set(stripped) == {fence_char} and len(stripped) >= fence_len:
+            if _is_fence_close(line, fence_char, fence_len):
                 out_lines.append(line)
                 fence_char = None
                 fence_len = 0
@@ -174,10 +191,9 @@ def _render_multiline_field(
                 out_lines.append(cleaned)
             continue
 
-        m_open = _FENCE_OPEN_RE.match(line)
-        if m_open:
-            fence_char = m_open.group(2)[0]
-            fence_len = len(m_open.group(2))
+        opened = _match_fence_open(line)
+        if opened is not None:
+            fence_char, fence_len = opened
             cleaned, found = pt.scrub_text(line, ctx)
             found_out.extend(found)
             out_lines.append(cleaned)
@@ -187,7 +203,7 @@ def _render_multiline_field(
 
     if fence_char is not None:
         out_lines.append(fence_char * fence_len)
-    return out_lines
+    return out_lines, starts_with_fence
 
 
 def _backtick_wrap(value: str) -> str:
@@ -197,6 +213,10 @@ def _backtick_wrap(value: str) -> str:
     return f"{ticks} {value} {ticks}"
 
 
+def _one_line(value: Any) -> str:
+    return " ".join(str(value or "").replace("\r", "\n").splitlines()).strip()
+
+
 def _format_place(
     place: Mapping[str, Any] | None,
     ctx: pt.PrivateTextContext | None,
@@ -204,19 +224,27 @@ def _format_place(
 ) -> str:
     if not isinstance(place, Mapping) or not place.get("path"):
         return "not known"
-    raw_path = str(place["path"])
+    raw_path = _one_line(place["path"])
+    if not raw_path:
+        return "not known"
     cleaned_path, found = pt.scrub_text(raw_path, ctx)
     found_out.extend(found)
-    parts = [_backtick_wrap(cleaned_path)]
+    parts = [_backtick_wrap(_one_line(cleaned_path))]
     line = place.get("line")
     if isinstance(line, int) and not isinstance(line, bool):
         parts.append(f"line {line}")
     symbol = place.get("symbol")
     if isinstance(symbol, str) and symbol.strip():
-        parts.append(_backtick_wrap(symbol.strip()))
+        sym_clean, sym_found = pt.scrub_text(_one_line(symbol), ctx)
+        found_out.extend(sym_found)
+        sym_flat = _one_line(sym_clean)
+        if sym_flat:
+            parts.append(_backtick_wrap(sym_flat))
     commit = place.get("commit")
     if isinstance(commit, str) and commit.strip():
-        parts.append(f"seen at `{commit.strip()[:12]}`")
+        commit_flat = _one_line(commit)[:12]
+        if commit_flat:
+            parts.append(f"seen at {_backtick_wrap(commit_flat)}")
     return ", ".join(parts)
 
 
@@ -251,6 +279,7 @@ def _item_context(item: Mapping[str, Any], base_ctx: pt.PrivateTextContext | Non
         project_root=base_ctx.project_root,
         other_projects=dict(base_ctx.other_projects),
         store_root=base_ctx.store_root,
+        extra_store_roots=list(base_ctx.extra_store_roots),
         login_name=base_ctx.login_name,
         git_user_name=base_ctx.git_user_name,
         git_user_email=base_ctx.git_user_email,
@@ -328,12 +357,12 @@ def render_backlog_markdown(
                 warnings.append({"item": name, "field": "place", "found": place_found})
 
             desc_found: list[dict[str, str]] = []
-            desc_lines = _render_multiline_field(str(item.get("description") or ""), item_ctx, desc_found)
+            desc_lines, desc_fence = _render_multiline_field(str(item.get("description") or ""), item_ctx, desc_found)
             if desc_found:
                 warnings.append({"item": name, "field": "description", "found": desc_found})
 
             cons_found: list[dict[str, str]] = []
-            cons_lines = _render_multiline_field(str(item.get("consequence") or ""), item_ctx, cons_found)
+            cons_lines, cons_fence = _render_multiline_field(str(item.get("consequence") or ""), item_ctx, cons_found)
             if cons_found:
                 warnings.append({"item": name, "field": "consequence", "found": cons_found})
 
@@ -341,12 +370,22 @@ def render_backlog_markdown(
             lines.append(f"  <!-- cfab-item {uid} -->")
             lines.append(f"  - Type: {item.get('type')}. State: {_format_state(item)}.")
             lines.append(f"  - Place: {place_md}")
-            lines.append(f"  - Problem: {desc_lines[0]}")
-            for extra in desc_lines[1:]:
-                lines.append(f"    {extra}" if extra else "")
-            lines.append(f"  - If it is not fixed: {cons_lines[0]}")
-            for extra in cons_lines[1:]:
-                lines.append(f"    {extra}" if extra else "")
+            if desc_fence:
+                lines.append("  - Problem:")
+                for extra in desc_lines:
+                    lines.append(f"    {extra}" if extra else "")
+            else:
+                lines.append(f"  - Problem: {desc_lines[0]}")
+                for extra in desc_lines[1:]:
+                    lines.append(f"    {extra}" if extra else "")
+            if cons_fence:
+                lines.append("  - If it is not fixed:")
+                for extra in cons_lines:
+                    lines.append(f"    {extra}" if extra else "")
+            else:
+                lines.append(f"  - If it is not fixed: {cons_lines[0]}")
+                for extra in cons_lines[1:]:
+                    lines.append(f"    {extra}" if extra else "")
             lines.append("  - Note:")
 
     lines.extend([

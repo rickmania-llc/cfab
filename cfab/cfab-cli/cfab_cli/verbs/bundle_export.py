@@ -565,37 +565,94 @@ def _size_warnings(state: _Bundle) -> list[str]:
     return warnings
 
 
+def _snapshot_project_backlog(backlogs_dir: Path, project_id: str) -> tuple[list[tuple[str, bytes, dict[str, Any]]], list[dict[str, str]]]:
+    """Read and validate one project's backlog files under a shared advisory lock."""
+    from ..engine.transaction import shared_advisory_lock
+
+    proj_dir = backlogs_dir / project_id
+    meta_file = proj_dir / "backlog.json"
+    lock_file = meta_file.with_name(meta_file.name + ".lock")
+    for attempt in range(EPIC_EXPORT_ATTEMPTS):
+        with shared_advisory_lock(meta_file) as locked:
+            try:
+                files, skipped = bundle.walk_backlogs(backlogs_dir)
+                proj_files = [rel for rel in files if rel.split("/", 1)[0] == project_id]
+                proj_skipped = [s for s in skipped if s["path"].split("/", 1)[0] == project_id]
+                records: list[tuple[str, bytes, dict[str, Any]]] = []
+                for rel in proj_files:
+                    raw = (backlogs_dir / rel).read_bytes()
+                    entry_name = bundle.backlog_entry_name(rel)
+                    try:
+                        _ref, parsed = bundle.validate_backlog_entry(entry_name, raw)
+                    except ValidationError as exc:
+                        raise PreconditionError(
+                            f"Cannot export backlog file backlogs/{rel}: {exc.message}",
+                            details={"reason": "invalid_backlog", "path": f"backlogs/{rel}", **(exc.details or {})},
+                        ) from exc
+                    records.append((rel, raw, parsed))
+            except FileNotFoundError:
+                if attempt < EPIC_EXPORT_ATTEMPTS - 1:
+                    continue
+                raise PreconditionError(
+                    f"Backlog for project {project_id!r} changed while exporting; run the export again",
+                    details={"project_id": project_id, "rule": "store_changed"},
+                )
+            if not locked and lock_file.exists() and attempt < EPIC_EXPORT_ATTEMPTS - 1:
+                continue
+            return records, proj_skipped
+    raise PreconditionError(
+        f"Backlog for project {project_id!r} kept changing while exporting; run the export again",
+        details={"project_id": project_id, "rule": "store_changed"},
+    )
+
+
 def _export_backlogs(zf: zipfile.ZipFile, state: _Bundle, store: Path) -> tuple[dict[str, Any], int]:
     """Copy every valid backlog file byte-for-byte into the bundle and count open vulnerabilities."""
     backlogs_dir = store / "backlogs"
-    files, skipped = bundle.walk_backlogs(backlogs_dir)
-    state.skipped.extend({"path": f"backlogs/{s['path']}", "reason": s["reason"]} for s in skipped)
+    if not backlogs_dir.is_dir():
+        return {
+            "project_count": 0,
+            "item_count": 0,
+            "file_count": 0,
+            "bytes": 0,
+            "latest_updated_at": None,
+        }, 0
+
+    initial_files, initial_skipped = bundle.walk_backlogs(backlogs_dir)
+    project_ids = sorted({rel.split("/", 1)[0] for rel in initial_files})
+    # Keep skipped entries not belonging to a project folder (e.g. top-level junk/symlinks).
+    top_skipped = [s for s in initial_skipped if s["path"].split("/", 1)[0] not in project_ids]
+    state.skipped.extend({"path": f"backlogs/{s['path']}", "reason": s["reason"]} for s in top_skipped)
+
     total_bytes = 0
     projects_seen: set[str] = set()
+    file_count = 0
     item_count = 0
     open_vulns = 0
     timestamps: list[Any] = []
-    for rel in files:
-        full_path = backlogs_dir / rel
-        total_bytes += _add_file(zf, state, bundle.backlog_entry_name(rel), full_path)
-        parts = rel.split("/")
-        projects_seen.add(parts[0])
-        data = _read_object(full_path)
-        if data is not None:
+
+    for pid in project_ids:
+        records, proj_skipped = _snapshot_project_backlog(backlogs_dir, pid)
+        state.skipped.extend({"path": f"backlogs/{s['path']}", "reason": s["reason"]} for s in proj_skipped)
+        for rel, raw, data in records:
+            _add(zf, state, bundle.backlog_entry_name(rel), raw)
+            total_bytes += len(raw)
+            file_count += 1
+            parts = rel.split("/")
+            projects_seen.add(parts[0])
             timestamps.append(data.get("updated_at"))
-        if len(parts) == 3 and parts[1] == "items":
-            item_count += 1
-            if (
-                data is not None
-                and data.get("type") == "vulnerability"
-                and data.get("state") in ("open", "planned")
-                and data.get("merged_into") is None
-            ):
-                open_vulns += 1
+            if len(parts) == 3 and parts[1] == "items":
+                item_count += 1
+                if (
+                    data.get("type") == "vulnerability"
+                    and data.get("state") in ("open", "planned")
+                    and data.get("merged_into") is None
+                ):
+                    open_vulns += 1
     meta = {
         "project_count": len(projects_seen),
         "item_count": item_count,
-        "file_count": len(files),
+        "file_count": file_count,
         "bytes": total_bytes,
         "latest_updated_at": latest_timestamp(timestamps),
     }
