@@ -17,7 +17,10 @@ const FAST = ['--bare', '--no-session-persistence']
 const MODEL_QUESTION = ['-p', '--output-format', 'json', '/model']
 
 /** The program ended with an error of its own: it did not run out of time and was not cancelled. */
-export class ClientRefusedError extends Error {}
+export class ClientRefusedError extends Error {
+  /** What it wrote before it ended. */
+  output = ''
+}
 
 export interface AgentCapabilityRecord {
   capabilityRef: string
@@ -375,7 +378,12 @@ export async function runBoundedCommand(
     child.once('error', (error) => finish(error))
     // The last output can come after the exit, but a program that it left behind may hold the pipe open for good.
     child.once('exit', (code) => {
-      const end = (): void => finish(code === 0 ? undefined : new ClientRefusedError(`Capability probe exited ${code ?? 'unknown'}`))
+      const end = (): void => {
+        if (code === 0) return finish()
+        const refused = new ClientRefusedError(`Capability probe exited ${code ?? 'unknown'}`)
+        refused.output = Buffer.concat([...errors, ...chunks]).toString('utf8')
+        finish(refused)
+      }
       child.once('close', end)
       setTimeout(end, LAST_OUTPUT_WAIT_MS)
     })

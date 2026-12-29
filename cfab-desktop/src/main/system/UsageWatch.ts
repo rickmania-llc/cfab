@@ -2,10 +2,11 @@
 
 import { tmpdir } from 'node:os'
 import {
-  parseAgyUsage, parseClaudeUsage, USAGE_CLIENTS,
+  parseAgyUsage, parseClaudeUsage, refusedUsage, USAGE_CLIENTS,
   type UsageAnswer, type UsageClient, type UsageReading, type UsageSettings, type UsageView
 } from '../../shared/usage'
 import type { SessionInfo } from '../../shared/ipc'
+import { ClientRefusedError } from '../agents/AgentCapabilityService'
 import type { Clock } from '../sessions/held/clock'
 
 export const USAGE_EVERY_MS = 300_000
@@ -162,7 +163,8 @@ export class UsageWatch {
         : parseAgyUsage(stdout)
     } catch (error) {
       const isLate = error instanceof Error && error.message.includes('timed out')
-      return { state: 'unknown', limits: [], reason: isLate ? 'It did not answer in time.' : 'It ended with an error.' }
+      if (isLate) return { state: 'unknown', limits: [], reason: 'It did not answer in time.' }
+      return refusedUsage(error instanceof ClientRefusedError ? error.output : '')
     }
   }
 }

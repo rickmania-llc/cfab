@@ -7,6 +7,7 @@ import {
 } from '../../src/shared/usage'
 import { DEFAULT_SETTINGS, type SessionInfo, type Settings, type SettingsPatch } from '../../src/shared/ipc'
 import { HandClock, settled } from './doubles'
+import { ClientRefusedError, runBoundedCommand } from '../../src/main/agents/AgentCapabilityService'
 import type { Definition } from './runner'
 
 interface Form { usageAgy: boolean; usageHidden: string }
@@ -161,6 +162,20 @@ export function usageChecks(): Definition[] {
       const [claude] = lab.watch.view().readings
       assert.deepEqual([claude.state, claude.limits, claude.reason], ['unknown', [], 'It did not answer in time.'])
       assert.deepEqual(usageMarks(lab.watch.view(), [], NOW).map(({ text }) => text), ['Claude ?'])
+    }],
+    ['[usage-no-plan] an account without a subscription has no mark, whether the program answers or refuses', async () => {
+      const lab = await UsageLab.started({
+        answers: {
+          claude: async () => JSON.stringify({ is_error: false, result: 'Estimated cost:        $0.0000\nUsage:                 0 input, 0 output' }),
+          agy: async () => (await runBoundedCommand('/bin/sh', ['-c', 'echo "Error: Please sign in to view account usage." >&2; exit 1'], '/', process.env)).stdout
+        }
+      })
+      await lab.watch.refresh()
+      assert.deepEqual([lab.state('claude'), lab.state('agy')], ['none', 'none'])
+      assert.deepEqual(usageMarks(lab.watch.view(), [], NOW), [])
+      lab.answers.agy = async () => { throw new ClientRefusedError('Capability probe exited 1') }
+      await lab.clock.advance(USAGE_EVERY_MS)
+      assert.equal(lab.state('agy'), 'unknown')
     }],
     ['[usage-finished] a finished bot asks its own program, at most once a minute', async () => {
       const lab = await UsageLab.started()

@@ -62,10 +62,15 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 const unknown = (reason: string): UsageAnswer => ({ state: 'unknown', limits: [], reason })
 const UNREADABLE = 'Its answer could not be read. Another version may be needed.'
-const NO_LIMITS = 'It reported no subscription limits. The account may be signed out or pay for each use.'
+const NO_LIMITS = 'It has no subscription limits to show. The account pays for each use, or is signed out.'
 
 function answerOf(limits: UsageLimit[]): UsageAnswer {
   return limits.length > 0 ? { state: 'known', limits, reason: null } : { state: 'none', limits, reason: NO_LIMITS }
+}
+
+/** An error that only says there is no account to ask about is an answer. */
+export function refusedUsage(output: string): UsageAnswer {
+  return /\b(sign|log) ?in\b/i.test(output) ? answerOf([]) : unknown('It ended with an error.')
 }
 
 function parseObject(text: string): Record<string, unknown> | null {

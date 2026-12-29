@@ -13,11 +13,13 @@ export function UsageSection({ form, update }: SettingsSectionContext) {
     <div className="cfab-settings-dialog__section">
       <p className="cfab-settings-dialog__help">
         The status bar shows how much of each subscription is left, and when it resets. The app asks the program itself
-        every few minutes. This uses nothing of the subscription.
+        every few minutes. This uses nothing of the subscription. An account that pays for each use has no limits, so
+        nothing is shown for it.
       </p>
       {USAGE_CLIENTS.map((client) => {
         const field = FIELDS[client]
-        const limits = view.readings.find((reading) => reading.client === client)?.limits ?? []
+        const reading = view.readings.find((each) => each.client === client)
+        const limits = reading?.limits ?? []
         return (
           <fieldset key={client} className="cfab-settings-dialog__group">
             <legend className="cfab-settings-dialog__label">{USAGE_NAMES[client].long}</legend>
@@ -31,7 +33,7 @@ export function UsageSection({ form, update }: SettingsSectionContext) {
                 {label}
               </label>
             ))}
-            {form[field] && limits.length === 0 && <p className="cfab-settings-dialog__help">Its limits can be chosen here once it has answered.</p>}
+            {form[field] && limits.length === 0 && <p className="cfab-settings-dialog__help">{reading?.reason ?? 'Its limits can be chosen here once it has answered.'}</p>}
           </fieldset>
         )
       })}
