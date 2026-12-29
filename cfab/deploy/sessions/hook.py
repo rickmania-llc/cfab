@@ -1,4 +1,4 @@
-"""The agents' hook. It never holds an agent up: whatever happens, it is silent, quick and successful."""
+"""The agents' hook: silent, quick and successful whatever happens. Only a request that a helper holds may wait."""
 
 import os
 import signal
@@ -20,7 +20,8 @@ def main(agent="", form=""):
         sys.path.insert(0, FOLDER)
         from cfab_sessions import HOOK_LIMIT
 
-        signal.signal(signal.SIGALRM, lambda *_: finish(silent))
+        for number in (signal.SIGALRM, signal.SIGTERM):
+            signal.signal(number, lambda *_: finish(silent))
         signal.setitimer(signal.ITIMER_REAL, HOOK_LIMIT)
         os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
         from cfab_sessions import hooking

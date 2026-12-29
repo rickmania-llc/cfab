@@ -41,6 +41,8 @@ class Adapter:
     kept_values: Mapping[str, re.Pattern] = {}
     kept_variables: Mapping[str, re.Pattern] = {}
     stop_code: Optional[int] = None
+    # Hook events in which the agent asks its user something, and waits for the hook.
+    asking_events: frozenset[str] = frozenset()
 
     def _tokens(self, argv: Sequence[str]) -> Iterator[Token]:
         """The options, each with its value, and the words; nothing after a bare ``--`` is looked at."""
@@ -147,6 +149,14 @@ class Adapter:
                 "source": text("source", "reason")}
 
     def block(self, text: str, form: str = "") -> str:
+        raise NotImplementedError
+
+    def read_request(self, given: object) -> Optional[dict]:
+        """What an asking event asks, in the one form of all agents, or None for what has no such form."""
+        return None
+
+    def decide(self, given: dict, answer: dict) -> str:
+        """The text with which the hook hands the user's answer to the agent."""
         raise NotImplementedError
 
     def silent(self, form: str = "") -> str:

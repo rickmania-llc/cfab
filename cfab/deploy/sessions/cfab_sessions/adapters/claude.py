@@ -13,6 +13,71 @@ from ._base import MODEL, SWITCH, WORD, Adapter
 
 CONVERSATION = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
+DENIED = "Denied in CFAB."
+EDITS = ("Edit", "MultiEdit", "Write", "NotebookEdit")
+
+
+def _text(value: object) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _helper_agent(given: dict) -> Optional[dict]:
+    """The helper agent an event is about. One without a type is the agent's own business and none."""
+    name, kind = given.get("agent_id"), given.get("agent_type")
+    return {"id": name, "type": kind} if _text(name) and _text(kind) else None
+
+
+def _permission(tool: str, given: dict) -> dict:
+    if tool == "Bash" and isinstance(given.get("command"), str):
+        return {"text": given["command"], "about": "command"}
+    if tool == "ExitPlanMode":
+        return {"text": "", "about": "plan"}
+    if tool in EDITS:
+        return {"text": _change(given), "about": "edit"}
+    return {"text": f"{tool}\n{json.dumps(given, ensure_ascii=False, indent=2)}", "about": "other"}
+
+
+def _change(given: dict) -> str:
+    """The file's path, then each line that goes behind a minus and each that comes behind a plus."""
+    lines = [_text(given.get("file_path")) or _text(given.get("notebook_path"))]
+    edits = given.get("edits") if isinstance(given.get("edits"), list) else [given]
+    for each in (each for each in edits if isinstance(each, dict)):
+        if each.get("replace_all") is True:
+            lines.append("@@ everywhere in the file @@")
+        elif len(edits) > 1:
+            lines.append("@@")
+        lines += _marked("-", _text(each.get("old_string")))
+        new = next((each[name] for name in ("new_string", "content", "new_source") if _text(each.get(name))), "")
+        lines += _marked("+", new)
+    return "\n".join(lines)
+
+
+def _marked(sign: str, text: str) -> list[str]:
+    return [sign + line for line in text.split("\n")] if text else []
+
+
+def _questions(given: dict) -> Optional[dict]:
+    asked = given.get("questions")
+    if not isinstance(asked, list) or not asked:
+        return None
+    found = []
+    for each in asked:
+        options = each.get("options", []) if isinstance(each, dict) else None
+        if not isinstance(options, list) or not isinstance(each.get("question"), str) or not all(
+                isinstance(option, dict) and isinstance(option.get("label"), str) for option in options):
+            return None
+        found.append({"header": _text(each.get("header")), "text": each["question"],
+                      "choices": [{"label": option["label"], "about": _text(option.get("description"))}
+                                  for option in options],
+                      "several": each.get("multiSelect") is True})
+    return {"questions": found}
+
+
+def _words(asked: dict, answer: dict) -> str:
+    if answer.get("own") is not None:
+        return answer["own"]
+    return ", ".join(asked["options"][number]["label"] for number in answer["choices"])
+
 
 class Claude(Adapter):
     name = "claude"
@@ -40,10 +105,33 @@ class Claude(Adapter):
     kept_values = {"--permission-mode": WORD, "--model": MODEL, "--effort": WORD}
     kept_variables = {"CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS": SWITCH}
     stop_code = 143
+    asking_events = frozenset({"PermissionRequest"})
 
     def block(self, text: str, form: str = "") -> str:
         return json.dumps({"decision": "block", "reason": text, "hookSpecificOutput": {
             "hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}})
+
+    def read_request(self, given: object) -> Optional[dict]:
+        found = given if isinstance(given, dict) else {}
+        tool, tool_input = found.get("tool_name"), found.get("tool_input")
+        if not isinstance(tool, str) or not isinstance(tool_input, dict):
+            return None
+        asked = _questions(tool_input) if tool == "AskUserQuestion" else _permission(tool, tool_input)
+        if asked is None:
+            return None
+        return {"kind": "question" if tool == "AskUserQuestion" else "permission", "tool": tool, "input": asked,
+                "of": _helper_agent(found)}
+
+    def decide(self, given: dict, answer: dict) -> str:
+        """An answer to questions is the tool's own input with the labels filled in under each question's text."""
+        if "questions" in answer:
+            tool_input = given["tool_input"]
+            answers = {asked["question"]: _words(asked, each)
+                       for asked, each in zip(tool_input["questions"], answer["questions"])}
+            decision = {"behavior": "allow", "updatedInput": {**tool_input, "answers": answers}}
+        else:
+            decision = {"behavior": "allow"} if answer["allow"] else {"behavior": "deny", "message": DENIED}
+        return json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}})
 
     def resumes(self, argv: Sequence[str], environ: Optional[Mapping[str, str]] = None) -> Optional[str]:
         """Only an ID names a conversation for good; a name counts while a running session has it, a search never."""

@@ -35,6 +35,9 @@ MESSAGES: dict[tuple[str, str], tuple[str, ...]] = {
     ("info", "control"): (),
     ("end", "control"): ("by",),
     ("follow", "control"): (),
+    ("request", "control"): ("request", "kind", "tool", "input", "of", "conversation"),
+    ("work", "control"): ("event", "of", "tool", "input", "file", "background"),
+    ("answer", "control"): ("request", "answer"),
     ("welcome", "helper"): ("proto", "session", "agent", "version", "features", "cols", "rows", "registered",
                             "status"),
     ("refuse", "helper"): ("reason", "message", "proto", "min_proto"),
@@ -51,6 +54,9 @@ MESSAGES: dict[tuple[str, str], tuple[str, ...]] = {
     ("list_opened", "helper"): ("opened",),
     ("info", "helper"): ("status", "windows", "cols", "rows", "conversation", "registered"),
     ("ending", "helper"): (),
+    ("held", "helper"): ("request",),
+    ("decision", "helper"): ("request", "answer"),
+    ("answered", "helper"): ("id", "is_sent", "why"),
     ("live", "helper"): ("status", "requests", "agents", "at", "last_input_at"),
 }
 _FROM_WINDOWS = {name for name, sender in MESSAGES if sender != "helper"}

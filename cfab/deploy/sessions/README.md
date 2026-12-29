@@ -165,7 +165,7 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 
 ```json
 {"t": "welcome", "proto": 1, "session": "3f9a1c0b7d2e4f68", "agent": "claude", "version": "<cfab version>",
- "features": [], "cols": 120, "rows": 40, "registered": true, "status": {}}
+ "features": ["requests"], "cols": 120, "rows": 40, "registered": true, "status": {}}
 ```
 
 ```json
@@ -185,6 +185,8 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 - **Versions.** Both sides use the lower of the two `proto` numbers, when it is not below either `min_proto`. Otherwise
   the helper sends `refuse`. A new message, field or entry in `features` does not raise `proto`; only a change an older
   side would misread does. `min_proto` stays 1 as long as a session started by such a version can still be running.
+- **`features`** names what a helper can do beyond protocol 1. `requests` stands for everything under "Requests" below. A helper
+  without it is asked for none of it: its agent's requests stay in the terminal.
 - A second `hello` is ignored. Unknown messages and unknown fields are ignored in both directions.
 
 ### Messages
@@ -200,6 +202,9 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 | `take_control` | window | take control without any input |
 | `leave` | window | it goes, on purpose; a session that is not registered yet registers |
 | `event` | control | from an agent's hook: `event`, `conversation`, `source` |
+| `request` | control | from an agent's hook: the agent asks its user (see "Requests"). The connection stays open and belongs to this request |
+| `work` | control | from an agent's hook: news of the agent's work that asks for no answer, by `event` |
+| `answer` | control | the user's `answer` to the `request` with this ID; answered with `answered` |
 | `record_changed` | control | somebody wrote the record; the helper writes its own fields |
 | `list_requested` | control | open the list in the window that typed; answered with `list_opened` |
 | `info` | control | answered with `info` |
@@ -220,6 +225,9 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 | `list_opened` | helper | `opened`: whether a window shows the list |
 | `info` | helper | `status`, `windows`, `cols`, `rows`, `conversation`, `registered` |
 | `ending` | helper | the agent was told to stop |
+| `held` | helper | the helper has the `request`, and its hook may wait |
+| `decision` | helper | the `answer` to the `request`, or null: the agent asks in its terminal |
+| `answered` | helper | what became of an answer: its `id`, `is_sent`, and `why` not |
 | `live` | helper | the whole state for a follower: `status` as in the record, `requests`, `agents`, `at` and `last_input_at`. At most every 100 ms, and to nobody who has not sent `follow` |
 
 **`at`** says whether somebody is at the session: a `drive` window has told that it has the focus, or a `K` frame came
@@ -228,6 +236,46 @@ told, until its next report or key. What the agent hears of the focus is worked 
 
 Listing needs no message: it reads records. No message holds a file descriptor, a pid the other side must act on, or a
 path that must exist on both sides, so the same messages can be carried over another connection.
+
+### Requests: what the agent asks its user
+
+Claude Code runs the hook of `PermissionRequest` while its own prompt stands in the terminal and works. The hook gives
+the request to the helper and waits; whichever comes first, a key in the terminal or an answer over the socket, is taken.
+
+```json
+{"t": "request", "request": "0123456789abcdef", "kind": "permission", "tool": "Bash", "of": null,
+ "input": {"text": "npm run build", "about": "command"}, "conversation": "c-1"}
+```
+
+```json
+{"t": "answer", "request": "0123456789abcdef", "answer": {"allow": true}}
+```
+
+- `kind` is `permission` or `question`. `of` is null for the main agent, else `{"id", "type"}` of a helper agent.
+- **`input`** has one form for all agents. For a permission `{"text", "about"}`: the whole command or change, and
+  `command`, `edit`, `plan` or `other`. An `edit` is the file's path in the first line, then lines behind `-` and `+`.
+  For a question `{"questions": [{"header", "text", "choices": [{"label", "about"}], "several"}]}`.
+- **An answer** is `{"allow": true}`, `{"allow": false}` or `{"questions": [{"choices": [0, 2], "own": null}]}` with one
+  entry for each question: numbers of choices, or own words of at most 4000 characters. Any other is not sent. A tool's
+  input never comes back over the socket: the hook keeps it.
+- In `live` a request is `{"request", "kind", "input", "of", "since", "can_answer", "why"}`. `why` it cannot be answered
+  from outside: `too_long`, `at_desk` (it was let go for the terminal) or `no_way`.
+- `why` in `answered`: `over`, the request has ended; `unclear`, the answer does not fit it.
+
+**What is held.** A request of the main agent, whether or not anybody follows: its prompt works meanwhile. The hook waits
+only when `features` has `requests` and `held` came within its usual limit.
+
+**When it is let go.** The agent was reported as blocked and is not any more; a newer request of the main agent; a new
+turn or the end of the turn; the end of the hook. The hook then ends without a word. It also does so when its connection
+closes, on `SIGTERM`, and within 5 seconds after its agent is gone. The first answer wins.
+
+**A plan** cannot be approved from outside. Its hook only tells `work` with the `event` `tool`, and with the report
+`blocked`, in either order, the plan becomes a request with `why` `no_way`.
+
+**Sizes.** An input above 256 KiB, as it is encoded, is left out: `input` is null and `why` is `too_long`. The requests of
+one `live` stay below 768 KiB; the later ones then come without input.
+
+**Privacy.** What a request says stays in memory. No record, live file or log has any of it.
 
 ## 5. Questions the agent asks the terminal
 

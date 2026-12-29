@@ -5,9 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import select
+import signal
+import socket
 from typing import Mapping, Optional
 
-from . import HOOK_LOCK_WAIT, adapters, ancestry, commands, live as live_mod, places as places_mod, wire
+from . import (HOOK_LIMIT, HOOK_LOCK_WAIT, INPUT_LIMIT, PARENT_EVERY, adapters, ancestry, commands, live as live_mod,
+               places as places_mod, wire)
 from .ancestry import Above
 from .places import Places
 
@@ -16,6 +20,7 @@ EVENTS = (*MESSAGES, "SessionStart", "SessionEnd")
 # The form of the hook that stands in where an agent's better event does not arrive.
 FALLBACK = "native"
 STAYS = ("clear", "resume")
+PLAN = "ExitPlanMode"
 
 
 def answer(agent: str, form: str, raw: bytes, environ: Optional[Mapping[str, str]] = None) -> Optional[str]:
@@ -25,6 +30,9 @@ def answer(agent: str, form: str, raw: bytes, environ: Optional[Mapping[str, str
     if adapter is None or env.get("CFAB_SESSIONS_RECORD") == "off":
         return None
     given = json.loads(raw)
+    if _event_name(given) in adapter.asking_events:
+        # It is no message, so it must not come near the code that registers.
+        return _ask(env, adapter, given)
     event = adapter.read_event(given)
     if event["event"] not in EVENTS:
         return None
@@ -42,6 +50,77 @@ def answer(agent: str, form: str, raw: bytes, environ: Optional[Mapping[str, str
     from . import registering
 
     return registering.answer(here, env, adapter, form, event, command)
+
+
+def _event_name(given: object) -> object:
+    return given.get("hook_event_name") if isinstance(given, dict) else None
+
+
+def _ask(env: Mapping[str, str], adapter: adapters.Adapter, given: dict) -> Optional[str]:
+    """Give a request to the helper and wait for the user's answer; None lets the agent ask in its terminal."""
+    request = adapter.read_request(given)
+    live = _live_above(env)
+    if request is None or live is None:
+        return None
+    connection = wire.command(live["helper"]["socket"], HOOK_LOCK_WAIT)
+    if connection is None:
+        return None
+    with connection:
+        connection.settimeout(HOOK_LIMIT)
+        end = wire.WindowEnd()
+        while end.welcome is None:
+            if end.closed or not (data := connection.recv(65536)):
+                return None
+            end.feed(data)
+        if "requests" not in end.welcome["features"]:
+            return None
+        if request["tool"] == PLAN:
+            connection.sendall(wire.message("work", "control", event="tool", of=request["of"], tool=PLAN))
+            return None
+        name = os.urandom(8).hex()
+        connection.sendall(_request_message(name, request, given))
+        answer = _wait_for_answer(connection, end, name)
+    return None if answer is None else adapter.decide(given, answer)
+
+
+def _live_above(env: Mapping[str, str]) -> Optional[dict]:
+    """The live file of the session this hook runs in, when that has a helper of the same account and store."""
+    here = places_mod.resolve(env)
+    above = ancestry.look_up(here)
+    if above.inside_another or above.session is None:
+        return None
+    return ancestry.own_live(here, env, above.session)
+
+
+def _request_message(name: str, request: dict, given: dict) -> bytes:
+    from .requests import size_of
+
+    fits = size_of(request["input"]) <= INPUT_LIMIT
+    conversation = given.get("session_id")
+    return wire.message("request", "control", request=name, kind=request["kind"], tool=request["tool"],
+                        input=request["input"] if fits else None, of=request["of"],
+                        conversation=conversation if isinstance(conversation, str) else None)
+
+
+def _wait_for_answer(connection: socket.socket, end: wire.WindowEnd, name: str) -> Optional[dict]:
+    """The answer, or None for every other end. The hook's own time limit counts until the helper holds the request."""
+    parent = os.getppid()
+    while True:
+        # A parent that is gone sends no signal, so it is looked for.
+        if select.select([connection], [], [], PARENT_EVERY)[0]:
+            data = connection.recv(65536)
+            if not data:
+                return None
+            for _kind, message in end.feed(data):
+                if not isinstance(message, dict) or message.get("request") != name:
+                    continue
+                if message["t"] == "held":
+                    signal.setitimer(signal.ITIMER_REAL, 0)
+                elif message["t"] == "decision":
+                    answer = message.get("answer")
+                    return answer if isinstance(answer, dict) else None
+        if os.getppid() != parent:
+            return None
 
 
 def _only_tells(here: Places, env: Mapping[str, str], above: Above, event: dict) -> bool:

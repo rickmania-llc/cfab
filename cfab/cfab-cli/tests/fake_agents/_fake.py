@@ -69,6 +69,9 @@ class Fake:
         self.turns = 0
         self.given = {}
         self.asked = False
+        # The tool call whose prompt stands in the terminal, and the hooks that are still running for such calls.
+        self.request = None
+        self.asking = []
         self.reporting = False
         self.interrupts = {b"\x03": 0, b"\x04": 0}
         self.frame = 0
@@ -250,7 +253,9 @@ class Fake:
 
     def read(self, timeout=None):
         """What was typed, None when nothing came in time; an empty wait also ends on a signal."""
-        ready, _, _ = select.select([0, self.wake_read], [], [], timeout)
+        ready, _, _ = select.select([0, self.wake_read, *(each["out"] for each in self.asking)], [], [], timeout)
+        for each in [each for each in self.asking if each["out"] in ready]:
+            self.hook_said(each)
         if self.wake_read in ready and signal.SIGWINCH in os.read(self.wake_read, 100) and self.frame:
             self.redraw()
         if 0 not in ready:
@@ -426,6 +431,9 @@ class Fake:
                     self.pending = rest + more
 
     def key(self, data):
+        if self.request is not None:
+            self.prompt_key(data)
+            return
         if self.asked:
             if data.startswith((b"\x1b[I", b"\x1b[O", b"\x1b[<")):
                 return
@@ -473,7 +481,8 @@ class Fake:
         self.log("line", text=text)
         word, _, rest = text.partition(" ")
         known = getattr(self, "do_" + word.lstrip("/"), None) if word in (
-            "/clear", "/exit", "/rename", "/guess", "ask", "run", "flood", "suspend", "split", "crash", "raw", "again", "mute", "lines", "later") else None
+            "/clear", "/exit", "/rename", "/guess", "ask", "run", "flood", "suspend", "split", "crash", "raw", "again", "mute", "lines", "later",
+            "permission") else None
         if known:
             known(rest)
             return
@@ -536,6 +545,68 @@ class Fake:
         self.report("blocked", ":kind=permission")
         self.show("Do you want to allow this? (y/n)")
         self.log("asked")
+
+    def do_permission(self, path):
+        """A tool call that needs the user, read from a file: its prompt and its hook at the same time, as measured."""
+        call = self.read_json(path)
+        kind = "question" if call["tool"] == "AskUserQuestion" else "permission"
+        given = {"session_id": self.conversation, "transcript_path": os.path.join(self.home, "none.jsonl"),
+                 "cwd": os.getcwd(), "permission_mode": "default", "hook_event_name": "PermissionRequest",
+                 "tool_name": call["tool"], "tool_input": call["input"], **call.get("more", {})}
+        self.report("working")
+        if call.get("report_first"):
+            self.report("blocked", ":kind=" + kind)
+            time.sleep(call.get("gap", 0))
+        self.start_asking(given)
+        self.show(f"Do you want this? {call['tool']}", "1. Yes", "2. No")
+        self.request = given
+        if not call.get("report_first"):
+            time.sleep(call.get("gap", 0))
+            if not call.get("mute"):
+                self.report("blocked", ":kind=" + kind)
+        self.log("asked", tool=call["tool"])
+
+    def start_asking(self, given):
+        for name, hook, folder, _form in self.manifests():
+            if name != given["hook_event_name"]:
+                continue
+            process = subprocess.Popen([hook["command"], *hook["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, cwd=folder,
+                                       env={**os.environ, self.conversation_env: self.conversation})
+            process.stdin.write(json.dumps(given).encode())
+            process.stdin.close()
+            self.asking.append({"process": process, "out": process.stdout, "said": b"", "given": given})
+            self.log("asking", pid=process.pid)
+
+    def hook_said(self, each):
+        """The hook of a request printed something or ended. Its decision counts only while the prompt stands."""
+        data = os.read(each["out"].fileno(), 65536)
+        each["said"] += data
+        if data:
+            return
+        self.asking.remove(each)
+        out = each["said"].decode()
+        self.log("hook ended", pid=each["process"].pid, out=out, code=each["process"].wait(),
+                 err=each["process"].stderr.read().decode())
+        if out and self.request is each["given"]:
+            self.settle("hook", json.loads(out)["hookSpecificOutput"]["decision"]["behavior"])
+
+    def prompt_key(self, data):
+        if data == b"\x1b":
+            self.request = None
+            self.log("interrupted")
+            self.show("Interrupted")
+            self.report("idle")
+        elif data in (b"1", b"2"):
+            self.settle("key", "allow" if data == b"1" else "deny")
+
+    def settle(self, by, behavior):
+        self.request = None
+        self.log("settled", by=by, behavior=behavior)
+        self.report("working")
+        self.show(f"{behavior} by {by}")
+        self.report("done")
+        self.report("idle")
 
     def do_run(self, command):
         done = subprocess.run(command, shell=True, stdin=subprocess.DEVNULL, capture_output=True,

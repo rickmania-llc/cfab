@@ -16,11 +16,12 @@ import time
 from collections import deque
 from typing import Callable, Optional
 
-from . import (AGENT_INPUT, AT_AFTER_TYPING, KILL_WAIT, LAST_OUTPUT_WAIT, LIVE_EVERY, LOCK_RETRY, LOG_LIMIT, LOOK_EVERY, PASTE_WAIT, PROTO,
-               REDRAW_AFTER, SILENT_TURNS, START_WAIT, WINDOW_GRACE, WINDOW_QUEUE, WINDOWS_EVERY, adapters, links,
-               live, places as places_mod, procs, product_version, questions, records, screen, typed, wire)
+from . import (AGENT_INPUT, AT_AFTER_TYPING, FEATURES, KILL_WAIT, LAST_OUTPUT_WAIT, LIVE_EVERY, LOCK_RETRY, LOG_LIMIT,
+               LOOK_EVERY, PASTE_WAIT, PROTO, REDRAW_AFTER, SILENT_TURNS, START_WAIT, WINDOW_GRACE, WINDOW_QUEUE,
+               WINDOWS_EVERY, adapters, links, live, places as places_mod, procs, product_version, questions, records, screen, typed, wire)
 from .places import CannotStart, NotPrivate, Places
-from .status import Status
+from .requests import Requests
+from .status import Status, read_report
 
 READ = 65536
 STOPPING = "The computer shuts down or you log out, so this session ends."
@@ -80,6 +81,8 @@ class Window:
         self.live_at: Optional[float] = None
         self.told_live_at = float("-inf")
         self.told_live: Optional[dict] = None
+        # The request this connection belongs to: with the one the other ends.
+        self.request: Optional[str] = None
         self.parked = False
         self.paused = False
         self.slow = False
@@ -172,6 +175,7 @@ class Helper:
         self.last_input_at: Optional[str] = None
         self.questions = questions.Queue()
         self.status = Status(time.time())
+        self.requests = Requests()
         self.claim: Optional[live.Claim] = None
         self.server: Optional[socket.socket] = None
         self.started = False
@@ -382,7 +386,8 @@ class Helper:
                                    for window in shown)
 
     def _deadlines(self) -> list[float]:
-        ends: list[Optional[float]] = [self.record_at, self.kill_at, self.finish_at, self.nudge_at, self.tell_windows_at, self.questions.deadline()]
+        ends: list[Optional[float]] = [self.record_at, self.kill_at, self.finish_at, self.nudge_at,
+                                       self.tell_windows_at, self.questions.deadline()]
         ends += [window.end.deadline for window in self.windows if window.role is None]
         ends += [window.full_since + WINDOW_GRACE for window in self.windows
                  if window.full_since is not None and time.monotonic() < window.full_since + WINDOW_GRACE]
@@ -706,10 +711,12 @@ class Helper:
                 if self.control is not None and self.control.shows and not self.control.slow:
                     self.control.show(event.data, event.shape)
             elif event.kind == "report":
-                before = self.status.current
-                if self.status.report(screen.report_body(event.data), time.time()):
+                before, body = self.status.current, screen.report_body(event.data)
+                if self.status.report(body, time.time()):
                     self._count_turn(before)
                     self._status_changed()
+                if read_report(body) is not None:
+                    self._let_go(self.requests.reported(self.status.current["state"], time.time()))
                 self._show(event, reports=True)
             else:
                 shown = True
@@ -739,7 +746,8 @@ class Helper:
 
     def _live(self) -> dict:
         """All a follower is told, the whole of it each time."""
-        return {"status": self.status.as_record(), "requests": [], "agents": [], "at": self.at,
+        return {"status": self.status.as_record(), "requests": [{**each, "since": records.timestamp(each["since"])} for each in self.requests.shown()],
+                "agents": [], "at": self.at,
                 "last_input_at": self.last_input_at}
 
     def _live_changed(self) -> None:
@@ -952,7 +960,7 @@ class Helper:
             self._park(window)
 
     def _welcome(self, window: Window) -> bytes:
-        return window.end.welcome(session=self.id, agent=self.adapter.name, version=self.facts["version"],
+        return window.end.welcome(FEATURES, session=self.id, agent=self.adapter.name, version=self.facts["version"],
                                   cols=self.size[0], rows=self.size[1], registered=self.registered,
                                   status=self.status.as_record())
 
@@ -1127,11 +1135,65 @@ class Helper:
     def _control_event(self, _window: Window, message: dict) -> None:
         self.unheard_turns = None
         live.note_contact(self.places, self.adapter.name)
+        if message.get("event") == "UserPromptSubmit":
+            self._let_go(self.requests.new_turn())
         conversation = message.get("conversation")
         if message.get("event") == "SessionEnd" or not isinstance(conversation, str) or not conversation:
             return
         if conversation != self.conversation:
             self._change_conversation(conversation)
+            self._let_go(self.requests.new_turn())
+
+    def _control_request(self, window: Window, message: dict) -> None:
+        """A hook asks. It must count as nothing else: no contact, no turn and no other conversation."""
+        name = message.get("request")
+        if window.request is not None or not isinstance(name, str):
+            return
+        held, gone = self.requests.ask(message, time.time()) if self._is_registered() else (False, [])
+        self._let_go(gone)
+        if held:
+            window.request = name
+            window.send(wire.message("held", "helper", request=name))
+        else:
+            window.send(wire.message("decision", "helper", request=name, answer=None))
+            window.closing = True
+
+    def _let_go(self, names: list[str]) -> None:
+        for window in self.windows:
+            if window.request in names:
+                window.send(wire.message("decision", "helper", request=window.request, answer=None))
+                window.request, window.closing = None, True
+        self._live_changed()
+
+    def _is_registered(self) -> bool:
+        self.registered = self.registered or self.store.exists(self.id)
+        return self.registered
+
+    def _control_work(self, _window: Window, message: dict) -> None:
+        if message.get("event") == "tool" and message.get("of") is None and self._is_registered():
+            self._let_go(self.requests.tool(message.get("tool"), time.time()))
+
+    def _control_answer(self, window: Window, message: dict) -> None:
+        """The user's answer. It counts as sent when the hook that asked was still there to take it."""
+        name, answer = message.get("request"), message.get("answer")
+        why = self.requests.answer(name, answer)
+        if why is None and not self._give(name, answer):  # type: ignore[arg-type]
+            why = "over"
+        window.send(wire.message("answered", "helper", id=name if isinstance(name, str) else None,
+                                 is_sent=why is None, why=why))
+        self._live_changed()
+
+    def _give(self, name: str, answer: object) -> bool:
+        window = next((each for each in self.windows if each.request == name), None)
+        if window is None:
+            return False
+        window.request, window.closing = None, True
+        window.send(wire.message("decision", "helper", request=name, answer=answer))
+        try:
+            window.flush(time.monotonic())
+        except OSError:
+            return False
+        return True
 
     def _control_follow(self, window: Window, _message: dict) -> None:
         self._attendance_changed()
@@ -1163,6 +1225,9 @@ class Helper:
             return
         self.windows.remove(window)
         window.connection.close()
+        if window.request is not None:
+            self.requests.left(window.request)
+            self._live_changed()
         # What was typed just before the window went is on its way to the agent like everything else.
         rest = b"".join(window.input)
         begun, ended = rest.rfind(typed.PASTE_START), rest.rfind(typed.PASTE_END)
@@ -1193,8 +1258,7 @@ class Helper:
 
     def _last_window_closed(self) -> None:
         """A session nobody registered ends with its last window, as with a closing terminal."""
-        self.registered = self.registered or self.store.exists(self.id)
-        if not self.registered and not self.kept and self.started:
+        if not self._is_registered() and not self.kept and self.started:
             self._ask_to_stop(signal.SIGHUP)
 
     def clean_up(self) -> None:

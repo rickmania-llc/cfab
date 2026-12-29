@@ -28,6 +28,7 @@ SETTLE_AFTER = 3.0
 WINDOWS_EVERY = 1.0
 LIVE_EVERY = 0.1
 AT_AFTER_TYPING = 30.0
+PARENT_EVERY = 5.0
 REDRAW_AFTER = 0.05
 ESCAPE_WAIT = 0.02
 LOCK_POLL = 0.005
@@ -53,6 +54,13 @@ KEPT_OUTPUT = 1024 * 1024
 WINDOW_QUEUE = 256 * 1024
 AGENT_INPUT = 256 * 1024
 LOG_LIMIT = 256 * 1024
+# The largest input of one request, as it is encoded, and of all requests in one message.
+INPUT_LIMIT = 256 * 1024
+REQUESTS_LIMIT = 768 * 1024
+OWN_WORDS = 4000
+
+# What this helper can do beyond protocol 1.
+FEATURES = ("requests",)
 
 
 def product_version() -> str:
