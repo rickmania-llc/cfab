@@ -155,7 +155,7 @@ No `.factory/` directory is created inside the worktree.
 
 The `feature.json` gets:
 
-- A new `factory_runs[]` entry with 11 contract fields + `source: "cli"`.
+- A new `factory_runs[]` entry with 11 contract fields + `source: "cli"` (and `project_id` when the run's project is resolved; preserved on re-recording).
 - The matching `plans[]` entry has `executed: true`.
 
 At a review's sign-off the entry also gets `sign_off`, `sign_off_history` and

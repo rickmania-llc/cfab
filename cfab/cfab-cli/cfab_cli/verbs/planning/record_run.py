@@ -29,6 +29,7 @@ from typing import Any
 import click
 
 from ...config import CFAB_DIR
+from ...engine import problem_filing as pf
 from ...engine.executed import TEST_STATUS_VALUES, mark_plan_executed, run_allows_executed
 from ...engine.hooks import now_utc
 from ...engine.run_mirror import EVIDENCE_INDEX, RUN_RECORD_FILES, plan_mirror
@@ -36,6 +37,7 @@ from ...engine.transaction import Transaction
 from ...io.json_ops import read_json_optional
 from ...validation.errors import PreconditionError
 from ... import envelope as env
+from ... import error_mapping
 
 # ---------------------------------------------------------------------------
 # Report-parsing contracts — the verb's own authoritative copy.
@@ -287,12 +289,24 @@ def record_factory_run(
     reports_path = Path(reports_dir).expanduser()
 
     promote = False
+    backlog_summary: dict[str, Any] = {}
+    backlog_touched: list[str] = []
     try:
         check_run_id(run_id, "record-factory-run")
+        pre_feature = read_json_optional(feature_file)
         plan_slug = resolve_run_target(
-            read_json_optional(feature_file), epic_file, "record-factory-run", epic_slug, feature_slug, rd_slug,
+            pre_feature, epic_file, "record-factory-run", epic_slug, feature_slug, rd_slug,
             plan_slug_opt,
         )["slug"]
+        prior_entry = next(
+            (r for r in (pre_feature or {}).get("factory_runs") or [] if isinstance(r, dict) and r.get("run_id") == run_id),
+            None,
+        )
+        prior_project_id = (
+            prior_entry.get("project_id")
+            if isinstance(prior_entry, dict) and isinstance(prior_entry.get("project_id"), str)
+            else None
+        )
 
         feature_run_dir = feature_dir / "factory-runs" / run_id
         mirror = plan_mirror(reports_path, feature_run_dir, REPORT_FILES + RUN_RECORD_FILES)
@@ -320,6 +334,15 @@ def record_factory_run(
         )
 
         now = now_utc()
+        filing_plan = pf.prepare_run_filing(
+            cfab_dir,
+            run_id=run_id,
+            reports_dir=reports_path,
+            epic_slug=epic_slug,
+            feature_slug=feature_slug,
+            fallback_project=prior_project_id,
+            now=now,
+        )
 
         entry: dict[str, Any] = {
             "run_id": run_id,
@@ -337,6 +360,8 @@ def record_factory_run(
         }
         if source is not None:
             entry["source"] = source
+        if filing_plan.run_project_id:
+            entry["project_id"] = filing_plan.run_project_id
         entry.update(read_run_labels(reports_path))
         verdict = read_test_verdict(reports_path)
         if test_status_flag is not None and verdict.get("test_status") != test_status_flag:
@@ -347,62 +372,81 @@ def record_factory_run(
             if name in mirrored:
                 entry[key] = mirrored[name]
 
-        with Transaction(cfab_dir, lock_files=[feature_file, epic_file]) as txn:
-            # Read under the lock so a sign-off or run recorded meanwhile is carried over, never overwritten.
-            feature_data = require_feature(
-                read_json_optional(feature_file), epic_file, "record-factory-run", epic_slug, feature_slug
-            )
-            plan_entry = resolve_run_target(
-                feature_data, epic_file, "record-factory-run", epic_slug, feature_slug, rd_slug, plan_slug_opt
-            )
-            entry["plan_slug"] = plan_entry["slug"]
-            runs: list[dict[str, Any]] = feature_data.setdefault("factory_runs", [])
-            existing_idx = next((i for i, r in enumerate(runs) if r.get("run_id") == run_id), None)
-            if existing_idx is None:
-                runs.append(entry)
-            else:
-                for key in SIGN_OFF_KEYS:
-                    if key in runs[existing_idx]:
-                        entry[key] = runs[existing_idx][key]
-                runs[existing_idx] = entry
+        backlog_locks = pf.backlog_lock_files_for_plan(cfab_dir, filing_plan)
+        lock_files = [feature_file, epic_file, *backlog_locks]
 
-            feature_data["updated_at"] = now
+        for attempt in range(pf.MAX_LOCK_RETRIES + 1):
+            try:
+                with Transaction(cfab_dir, lock_files=lock_files) as txn:
+                    # Read under the lock so a sign-off or run recorded meanwhile is carried over, never overwritten.
+                    feature_data = require_feature(
+                        read_json_optional(feature_file), epic_file, "record-factory-run", epic_slug, feature_slug
+                    )
+                    plan_entry = resolve_run_target(
+                        feature_data, epic_file, "record-factory-run", epic_slug, feature_slug, rd_slug, plan_slug_opt
+                    )
+                    entry["plan_slug"] = plan_entry["slug"]
+                    runs: list[dict[str, Any]] = feature_data.setdefault("factory_runs", [])
+                    existing_idx = next((i for i, r in enumerate(runs) if r.get("run_id") == run_id), None)
+                    if existing_idx is None:
+                        runs.append(entry)
+                    else:
+                        for key in SIGN_OFF_KEYS:
+                            if key in runs[existing_idx]:
+                                entry[key] = runs[existing_idx][key]
+                        if "project_id" not in entry and "project_id" in runs[existing_idx]:
+                            entry["project_id"] = runs[existing_idx]["project_id"]
+                        runs[existing_idx] = entry
 
-            executed_withheld = not run_allows_executed(entry)
-            epic_data: dict[str, Any] = read_json_optional(epic_file) or {}
-            registry: dict[str, Any] = read_json_optional(epics_file) or {"version": "1.0", "epics": []}
-            if not executed_withheld:
-                # plan_entry is the element resolved by slug, never a path-suffix match, so '1-x' cannot mark '11-x'.
-                promote = mark_plan_executed(
-                    feature_data, epic_data, registry, plan_entry, feature_slug, epic_slug, now
-                )
-            mirror.stage(txn)
-            txn.write_json(feature_file, feature_data)
-            if promote:
-                txn.write_json(epic_file, epic_data)
-                txn.write_json(epics_file, registry)
+                    feature_data["updated_at"] = now
 
-    except (PreconditionError,) as exc:
-        env.error(
-            "record-factory-run", exc.code, exc.message, exc.details, exit_code=env.EXIT_VALIDATION
-        )
+                    executed_withheld = not run_allows_executed(entry)
+                    epic_data: dict[str, Any] = read_json_optional(epic_file) or {}
+                    registry: dict[str, Any] = read_json_optional(epics_file) or {"version": "1.0", "epics": []}
+                    if not executed_withheld:
+                        # plan_entry is the element resolved by slug, never a path-suffix match, so '1-x' cannot mark '11-x'.
+                        promote = mark_plan_executed(
+                            feature_data, epic_data, registry, plan_entry, feature_slug, epic_slug, now
+                        )
+
+                    backlog_summary, backlog_touched = pf.apply_prepared_filing_in_txn(
+                        txn,
+                        cfab_dir,
+                        filing_plan,
+                        by="factory",
+                        now=now,
+                        allow_retry=(attempt < pf.MAX_LOCK_RETRIES),
+                    )
+
+                    mirror.stage(txn)
+                    txn.write_json(feature_file, feature_data)
+                    if promote:
+                        txn.write_json(epic_file, epic_data)
+                        txn.write_json(epics_file, registry)
+                break
+            except pf.RetryWithFreshFacts:
+                pf.refresh_missing_git_facts(cfab_dir, filing_plan)
+
     except Exception as exc:
-        env.error("record-factory-run", env.EC_IO, str(exc), exit_code=env.EXIT_IO)
+        error_mapping.emit_mapped_error("record-factory-run", exc)
 
     files_touched = mirror.files_touched + [str(feature_file)]
     if promote:
         files_touched += [str(epic_file), str(epics_file)]
+    files_touched += backlog_touched
 
     env.success(
         "record-factory-run",
         statuses={feature_slug: feature_data["status"], run_id: entry["status"]},
         files_touched=files_touched,
         extra={
+            "backlog": backlog_summary,
             "extra": {
                 "test_status": entry.get("test_status"),
                 "executed_withheld": executed_withheld,
                 "mirrored": mirror.mirrored,
                 "evidence_bytes": mirror.evidence_bytes,
-            }
+                "backlog": backlog_summary,
+            },
         },
     )
