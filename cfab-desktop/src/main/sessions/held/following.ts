@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { AWAY, BUSY_ANSWERING, GONE_BEFORE, REPLACED, UNKNOWN_WHETHER, notSentText } from '../../../shared/bots/botText'
 import { cleanAnswer, helpersOf, momentOf, requestsOf } from '../../../shared/bots/requests'
 import { asArray, asNumber, asObject, asString } from '../../../shared/guards'
-import type { BotHelper, BotRequest, TouchedFiles } from '../../../shared/ipc'
+import { madeBy } from '../../../shared/bots/steps'
+import type { BotHelper, BotRequest, BotStep, TouchedFiles } from '../../../shared/ipc'
 import type { Clock } from './clock'
 import { HelperConnection, type Connect } from './HelperConnection'
 import { ANSWER_WAIT_MS, CONNECT_AGAIN_AT_MS, FOLLOW_AGAIN_EVERY_MS, HELPER_MIN_PROTO, HELPER_PROTO } from './limits'
@@ -18,6 +19,8 @@ export interface LiveBot {
   status: Record<string, unknown> | null
   requests: BotRequest[]
   helpers: BotHelper[]
+  /** What the newest of them writes for a planner. */
+  making: BotStep | null
   /** Somebody is at the bot, in whatever terminal. */
   at: boolean
   lastInputAt: string | null
@@ -55,6 +58,7 @@ export function liveOf(told: Message): LiveBot {
     status: asObject(told.status),
     requests: requestsOf(told.requests),
     helpers: helpersOf(told.agents),
+    making: madeBy(asArray(told.agents).map((each) => asString(asObject(each)?.type) ?? '')),
     at: told.at === true,
     lastInputAt: asString(told.last_input_at)
   }

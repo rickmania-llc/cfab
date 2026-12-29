@@ -351,10 +351,16 @@ export interface StoreApi {
 
 export type { CliApi } from './types/cli'
 
+type RunStatus = import('./runStatus').RunStatus
+
 export type BotJob = 'planner' | 'knowledge' | 'index' | 'factory' | 'review'
 export type BotLook = 'working' | 'waiting' | 'resting' | 'stopped' | 'ended' | 'not-connected'
 /** Why a bot needs the user. */
-export type BotNeed = 'permission' | 'question' | 'auth' | 'stopped-turn' | 'quiet' | 'stopped-unexpectedly'
+export type BotNeed =
+  | 'permission' | 'question' | 'auth' | 'stopped-turn' | 'quiet' | 'stopped-unexpectedly'
+  | 'run-paused' | 'run-stopped' | 'run-failed'
+/** What a bot is making. */
+export type BotStep = 'frd' | 'rd' | 'plan' | 'factory' | 'review' | 'document' | 'index'
 /** Who keeps the session running; `none` for one that was started without the helper and is not connected. */
 export type SessionHold = 'helper' | 'app' | 'none'
 
@@ -452,7 +458,14 @@ export interface SessionInfo {
   /** What it asks and this app may show. */
   requests: BotRequest[]
   helpers: BotHelper[]
+  /** What it is making, or null where nothing says it. */
+  step: BotStep | null
+  /** One line on what it is doing now, or what it did last. */
+  doing: string
+  /** Its latest run since the bot last started, a finished one too. */
   run?: BotRun
+  /** The index it makes; the counts are known only while a screen asks for them. */
+  index?: { mapped: number; total: number | null; reason: string | null }
   ended?: BotEnd
   canReopen: boolean
 }
@@ -496,6 +509,14 @@ export interface BotRun {
   done: number
   total: number
   steps: { key: string; tone: string; note?: string }[]
+  status: RunStatus
+  /** Why it is paused or failed, as the run recorded it. */
+  reason: string | null
+  pause: { step: string | null; check: string | null } | null
+  epic: string | null
+  feature: string | null
+  /** Where it is, while it builds or tests. */
+  at: string | null
 }
 
 export interface BotEnd {
@@ -659,6 +680,8 @@ export interface SessionsApi {
   reply(id: string, text: string): Promise<string | null>
   /** Null when nobody can say which. */
   files(id: string): Promise<TouchedFiles | null>
+  /** A screen shows how far this index bot is. It says so again and again, and the count comes with the list. */
+  indexShown(id: string): Promise<void>
   pageNotes(): Promise<BotsPageNotes>
   /** The memory of each bot's agent and everything below it, in bytes. */
   memory(): Promise<Record<string, number>>
@@ -1068,6 +1091,7 @@ export const IPC_CHANNELS = {
   sessionsAnswer: 'sessions.answer',
   sessionsReply: 'sessions.reply',
   sessionsFiles: 'sessions.files',
+  sessionsIndexShown: 'sessions.indexShown',
   sessionsDismiss: 'sessions.dismiss',
   sessionsRename: 'sessions.rename',
   sessionsMemory: 'sessions.memory',

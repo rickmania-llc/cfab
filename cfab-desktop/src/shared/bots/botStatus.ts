@@ -26,6 +26,10 @@ export interface KnownOfBot {
   worked?: boolean
   /** Helper agents run in it, so it only waits for them. */
   hasHelpers?: boolean
+  /** How the run stands that it drives. */
+  run?: 'paused' | 'running'
+  /** Its run or its index failed, by a name for this failure. */
+  failure?: string
 }
 
 export interface BotStatus {
@@ -49,10 +53,11 @@ function hasWorked(facts: StatusFacts, known: KnownOfBot): boolean {
 }
 
 /** The need an unseen stop has once it is old enough to count, or null for a bot that simply rests. */
-function needOfStop(facts: StatusFacts, known: KnownOfBot): 'quiet' | 'stopped-turn' | null {
+function needOfStop(facts: StatusFacts, known: KnownOfBot): 'quiet' | 'stopped-turn' | 'run-stopped' | null {
   if (facts.state !== 'idle' || facts.since === known.seen || known.hasHelpers) return null
   if (facts.source === 'screen') return 'quiet'
   if (facts.source === 'none') return null
+  if (known.run === 'running') return 'run-stopped'
   return worksWithYou(facts.job) && hasWorked(facts, known) ? 'stopped-turn' : null
 }
 
@@ -65,6 +70,12 @@ function isGuess(facts: StatusFacts): boolean {
   return facts.source === 'screen' || facts.source === 'app'
 }
 
+/** A failure that nobody has put away. What the bot asks or does now goes first. */
+export function isOpenFailure(facts: StatusFacts, known: KnownOfBot): boolean {
+  return known.failure !== undefined && known.failure !== known.dismissed && facts.ended === null && facts.hold !== 'none' &&
+    facts.state === 'idle' && !known.hasHelpers && hasWorked(facts, known)
+}
+
 export function botStatus(facts: StatusFacts, known: KnownOfBot, now: number): BotStatus {
   const since = Date.parse(facts.ended?.at ?? facts.since) || 0
   if (facts.ended) {
@@ -72,8 +83,11 @@ export function botStatus(facts: StatusFacts, known: KnownOfBot, now: number): B
     return needsUser ? { look: 'stopped', need: 'stopped-unexpectedly', since } : { look: 'ended', need: null, since }
   }
   if (facts.hold === 'none') return { look: 'not-connected', need: null, since }
+  const isWorking = facts.state === 'working' || (facts.state === 'idle' && known.hasHelpers === true)
+  if (known.run === 'paused' && !isWorking) return { look: 'waiting', need: 'run-paused', since }
   if (facts.state === 'waiting') return { look: 'waiting', need: facts.kind ?? 'question', since }
-  if (facts.state === 'working' || (facts.state === 'idle' && known.hasHelpers)) return { look: 'working', need: null, since }
+  if (isWorking) return { look: 'working', need: null, since }
+  if (isOpenFailure(facts, known)) return { look: 'waiting', need: 'run-failed', since }
   const need = needOfStop(facts, known)
   if (need && (!isGuess(facts) || now - since >= QUIET_AFTER_MS)) return { look: 'waiting', need, since }
   return { look: 'resting', need: null, since }

@@ -115,7 +115,8 @@ export class CountedProcesses extends Processes {
   }
 }
 
-export interface LabOptions extends Omit<Partial<BotDirectoryDeps>, 'launcher'> {
+export interface LabOptions extends Omit<Partial<BotDirectoryDeps>, 'launcher' | 'clock'> {
+  clock?: HandClock
   launcher?: (lab: Lab) => HeldLauncher
   sessions?: SessionInfo[]
   files?: RecordStoreDeps['files']
@@ -143,7 +144,7 @@ export class Lab {
   readonly records: string
   readonly proc: string
   readonly names: string
-  readonly clock = new HandClock(T0 + 60_000)
+  readonly clock: HandClock
   readonly watch = new HandWatch()
   readonly processes: CountedProcesses
   readonly store: RecordStore
@@ -161,6 +162,7 @@ export class Lab {
   private nextPid = 5000
 
   constructor(account: ThrowawayAccount, options: LabOptions = {}) {
+    this.clock = options.clock ?? new HandClock(T0 + 60_000)
     this.root = options.after?.root ?? mkdtempSync(join(account.root, 'l'))
     for (const [socket, helper] of options.after?.helpers ?? []) this.helpers.set(socket, helper)
     this.records = join(this.root, 's/cfab/sessions/records')
@@ -210,7 +212,6 @@ export class Lab {
       seen: this.seen,
       watchInput: (stops) => { if (options.looksForInput) this.held.watchInput(stops) },
       following: options.follows ? this.held.following : undefined,
-      clock: this.clock,
       watch: this.watch.start,
       store: async () => STORE,
       epicTitle: async (epic) => (epic === 'store-ops' ? 'Store Ops' : undefined),
@@ -220,6 +221,7 @@ export class Lab {
       processes: this.processes,
       runs: { activeOf: async () => [], shownOf: async () => undefined },
       ...options,
+      clock: this.clock,
       launcher: this.launcher,
       namesFolder: this.names,
       onChanged: () => {

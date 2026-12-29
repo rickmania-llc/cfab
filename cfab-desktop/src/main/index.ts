@@ -34,6 +34,7 @@ import { BotDirectory, claudeSessionsFolder } from './sessions/BotDirectory'
 import { systemClock } from './sessions/held/clock'
 import { connectToSocket } from './sessions/held/HelperConnection'
 import { BotRuns } from './sessions/botRuns'
+import { IndexProgress } from './sessions/indexProgress'
 import { HeldLauncher } from './sessions/held/HeldLauncher'
 import { HeldSessions } from './sessions/held/HeldSessions'
 import { systemWatch } from './sessions/held/folderWatch'
@@ -214,6 +215,22 @@ const botDirectory = new BotDirectory({
     runs: (store) => getFactoryRuns(store),
     run: (store, id) => getFactoryRunState(store, id)
   }),
+  documentsOf: async (epic, slug) => {
+    const feature = await storeReader.getFeature(epic, slug)
+    return feature ? { hasFrd: feature.frd_content.trim() !== '', hasRd: feature.rds.length > 0, hasPlan: feature.plans.length > 0 } : undefined
+  },
+  indexFailure: async (id) => {
+    const project = (await storeReader.getProjects()).projects.find((each) => each.id === id)
+    return project?.status === 'failed' ? 'The run was given up.' : null
+  },
+  indexing: new IndexProgress({
+    clock: systemClock,
+    read: async (project) => {
+      const result = await cliInvoker.getIndexProgress(project)
+      return result.ok ? result.data : null
+    },
+    onChanged: () => botDirectory.changed()
+  }),
   processes,
   onChanged: () => {
     broadcastSessionsChanged()
@@ -304,6 +321,7 @@ const watcherService = new WatcherService({
   onEntityInvalidate: (topic) => {
     storeReader.invalidate(topic)
     if (topic.startsWith('factory/runs')) botDirectory.runsChanged()
+    if (topic.startsWith('knowledge/')) botDirectory.knowledgeChanged(/^knowledge\/([^/*]+)\/\*$/.exec(topic)?.[1] ?? null)
     if (topic === 'branch' || topic.startsWith('planning/')) botDirectory.storeChanged()
   },
   onManualRefresh: () => {

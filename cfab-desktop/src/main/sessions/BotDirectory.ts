@@ -6,6 +6,7 @@ import type {
   AgentLaunchMetadata,
   BotAnswer,
   BotRun,
+  BotStep,
   BotsPageNotes,
   EndFacts,
   EndResult,
@@ -24,10 +25,11 @@ import type {
   ViewSeen
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
-import { botStatus, isUnseenStop, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
-import { CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, startedAgainText, unreadableText, AWAY } from '../../shared/bots/botText'
+import { botStatus, isOpenFailure, isUnseenStop, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
+import { CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, canRest, startedAgainText, unreadableText, AWAY } from '../../shared/bots/botText'
 import { byPlace } from '../../shared/bots/crew'
 import { comparable, requestsFor } from '../../shared/bots/requests'
+import { doingOf, stepOf, type DocumentsOfFeature } from '../../shared/bots/steps'
 import type { BotRuns } from './botRuns'
 import { EndBots, type EndBotsDeps } from './endBots'
 import { describeCorrelation, linkOfAttachment, matchesAttachment } from './attachmentMatch'
@@ -42,6 +44,7 @@ import { botOfRecord, isNotEnded, isRecordOfProcess, statusFactsOf, textOf, time
 import type { Following } from './held/following'
 import type { ProcessIdentity, Processes } from './held/processes'
 import type { RecordStore, StoredRecord } from './held/RecordStore'
+import type { IndexProgress } from './indexProgress'
 import { SettlingRunner } from './held/settling'
 import { LaunchNotes } from './launchNotes'
 import type { SeenStops } from './seenStops'
@@ -107,6 +110,11 @@ export interface BotDirectoryDeps {
   watchInput?: (stops: Map<string, string>) => void
   /** Left out where every helper is too old to be followed. */
   following?: Pick<Following, 'follow' | 'of' | 'isOlder' | 'answer' | 'reply' | 'files'>
+  /** Which documents a feature of the app's store has. */
+  documentsOf?: (epic: string, feature: string) => Promise<DocumentsOfFeature | undefined>
+  /** Why the index of a project was given up; null when it was not. */
+  indexFailure?: (project: string) => Promise<string | null>
+  indexing?: Pick<IndexProgress, 'of' | 'shown' | 'changed'>
   /** Something that a screen shows is different. */
   onChanged: () => void
 }
@@ -148,6 +156,11 @@ function withRecord(session: SessionInfo, { name, nameWithout, job, agentType, l
   return link ? { ...named, link, attachment, epicSlug } : named
 }
 
+function runStands(run: BotRun | undefined): KnownOfBot['run'] {
+  if (run?.status !== 'running') return undefined
+  return run.paused ? 'paused' : 'running'
+}
+
 /** The IDs of the running bots that share agent and conversation with each other. */
 function sharedConversations(live: SessionRecordFile[]): Map<string, string[]> {
   const byConversation = new Map<string, string[]>()
@@ -171,6 +184,10 @@ export class BotDirectory {
   private readonly elsewhere = new Map<string, { written: string; windows: number }>()
   /** The runs of the factory bots, read again only when one of them changed: that reads every run of the store. */
   private readonly shownRuns = new Map<string, { asked: string; run: Promise<BotRun | undefined> }>()
+  private readonly documents = new Map<string, Promise<DocumentsOfFeature | undefined>>()
+  private readonly indexFailures = new Map<string, Promise<string | null>>()
+  /** The failures that need the user, by the name under which they are put away. */
+  private failures = new Map<string, string>()
   private readonly notes: LaunchNotes
   /** The starts that are not answered yet. */
   private readonly starts = new Set<Promise<SessionInfo>>()
@@ -239,11 +256,13 @@ export class BotDirectory {
     this.settling.ask()
   }
 
-  /** Takes these ends out of what needs the user. A later end of the same bot shows again. */
+  /** Takes these ends and failures out of what needs the user. A later end of the same bot shows again. */
   async dismiss(ids: string[]): Promise<void> {
     for (const id of ids) {
       const ended = this.deps.records.get(id)?.ended
+      const failure = this.failures.get(id)
       if (ended?.how === 'unexpected' && typeof ended.at === 'string') this.deps.seen.dismiss(id, ended.at)
+      else if (failure !== undefined) this.deps.seen.dismiss(id, failure)
     }
     this.changed()
   }
@@ -275,6 +294,12 @@ export class BotDirectory {
     return this.deps.following?.reply(id, text) ?? AWAY
   }
 
+  /** Only an index that goes on is counted. */
+  async indexShown(id: string): Promise<void> {
+    const bot = this.last.shown.find((session) => session.id === id)
+    if (bot?.job === 'index' && bot.look === 'working' && bot.link?.project) this.deps.indexing?.shown(bot.link.project)
+  }
+
   async files(id: string): Promise<TouchedFiles | null> {
     return this.deps.following?.files(id) ?? null
   }
@@ -304,7 +329,16 @@ export class BotDirectory {
   /** A title may be another one now, or the store another store. */
   storeChanged(): void {
     this.titles.clear()
+    this.documents.clear()
+    this.indexFailures.clear()
     this.shownRuns.clear()
+    this.changed()
+  }
+
+  /** Something in the knowledge of a project, or in their list, is different. */
+  knowledgeChanged(project: string | null): void {
+    this.indexFailures.clear()
+    if (project) this.deps.indexing?.changed(project)
     this.changed()
   }
 
@@ -611,6 +645,7 @@ export class BotDirectory {
     }
     const stops = new Map<string, string>()
     const heldStops = new Map<string, string>()
+    const failures = new Map<string, string>()
     const held: SessionInfo[] = []
     const merged = new Map<string, string>()
     for (const session of await this.deps.app.list()) {
@@ -621,9 +656,10 @@ export class BotDirectory {
       }
       const bot = own && this.botOf(own, titles)
       const known = await this.withLink(session)
-      const info = this.shownOfApp(bot ? withRecord(known, bot) : known, stops)
-      const here = { ...info, ...this.otherWindowOf(session.id) }
-      held.push(own && info.look !== 'ended' ? { ...here, run: await this.runOf(own, info) } : here)
+      const whole = bot ? withRecord(known, bot) : known
+      const run = own && whole.state !== 'exited' ? await this.runOf(own, whole) : undefined
+      const info = { ...this.shownOfApp(whole, stops, { run: runStands(run) }), run }
+      held.push({ ...info, ...this.otherWindowOf(session.id), ...await this.workOf(info, own, null) })
     }
     const shared = sharedConversations(entries.filter((entry) => entry.live).map((entry) => entry.record))
     const shown: SessionInfo[] = []
@@ -637,19 +673,25 @@ export class BotDirectory {
       if (live && record.connection === 'held') helpers.set(record.id, `${String(record.helper?.pid)}:${String(record.helper?.start)}`)
       const bot = this.botOf(record, titles)
       const facts = statusFactsOf(record)
-      const known = this.look(record.id, facts, this.knownOf(record), stops)
+      const isOver = botStatus(facts, this.knownOf(record), this.deps.clock.now()).look === 'ended'
+      const run = isOver ? undefined : await this.runOf(record, bot)
+      const failed = isOver ? null : await this.failureOf(record, bot, run)
+      const before = { ...this.knownOf(record), run: runStands(run), failure: failed?.key }
+      const known = this.look(record.id, facts, this.putAway(record.id, facts, before, failures), stops)
       const now = this.deps.clock.now()
       const status = botStatus(facts, known, now)
       const change = nextStatusChange(facts, known, now)
       if (change !== null) next = Math.min(next ?? change, change)
       const isAsked = !this.deps.following || this.deps.following.isOlder(record.id)
-      if (isAsked && (status.need === 'stopped-turn' || status.need === 'quiet')) heldStops.set(record.id, facts.since)
+      if (isAsked && canRest(status.need)) heldStops.set(record.id, facts.since)
       const info: SessionInfo = {
         ...bot,
         ...status,
+        step: null,
+        doing: '',
         requests: requestsFor(bot.job, told?.requests ?? []),
         helpers: told?.helpers ?? [],
-        run: status.look === 'ended' ? undefined : await this.runOf(record, bot),
+        run: status.look === 'ended' ? undefined : run,
         openElsewhere: this.openElsewhere(record, bot),
         openHere: this.deps.views.isOpenHere(record.id) || undefined,
         ...this.otherWindowOf(record.id),
@@ -657,6 +699,7 @@ export class BotDirectory {
         lastActivity: this.activityOf(record),
         ...this.notes.of(record.id)
       }
+      Object.assign(info, await this.workOf(info, record, told?.making ?? null, failed?.reason ?? null))
       ;(status.look === 'ended' ? ended : shown).push(info)
     }
     for (const session of held) {
@@ -665,12 +708,54 @@ export class BotDirectory {
     }
     this.checkAt(next)
     this.stops = stops
+    this.failures = failures
     this.last = { shown, held }
     if (!this.isStopped) {
       this.deps.watchInput?.(heldStops)
       this.deps.following?.follow(helpers)
     }
     return { shown, held, ended }
+  }
+
+  /** What it makes and does, from its record, its run and what a helper agent of it writes. */
+  private async workOf(info: SessionInfo, record: SessionRecordFile | undefined, making: BotStep | null, failure: string | null = null): Promise<Pick<SessionInfo, 'step' | 'doing' | 'index'>> {
+    const { job, link, look, run, helpers, lastActivity } = info
+    const isWritten = job === 'planner' && making === null && link?.here && link.epic && link.feature
+    const documents = isWritten ? await this.documentsOf(String(link?.epic), String(link?.feature)) : undefined
+    const count = job === 'index' && link?.project && look !== 'ended' ? this.deps.indexing?.of(link.project) : null
+    const index = count || failure !== null && job === 'index' ? { mapped: 0, total: null, ...count, reason: failure } : undefined
+    const did = Array.isArray(record?.link?.did) ? record.link.did.filter((verb): verb is string => typeof verb === 'string') : []
+    return { step: stepOf(job, making, documents), doing: doingOf({ look, run, index, making, helpers, lastActivity: record ? lastActivity : '', did }), index }
+  }
+
+  private documentsOf(epic: string, feature: string): Promise<DocumentsOfFeature | undefined> {
+    const key = `${epic}/${feature}`
+    const known = this.documents.get(key) ?? this.deps.documentsOf?.(epic, feature).catch(() => undefined) ?? Promise.resolve(undefined)
+    this.documents.set(key, known)
+    return known
+  }
+
+  /** The name of an index's failure holds until the bot has worked again, since its project keeps no time of it. */
+  private async failureOf(record: SessionRecordFile, { job, link }: Pick<SessionInfo, 'job' | 'link'>, run: BotRun | undefined): Promise<{ key: string; reason: string | null } | null> {
+    if (run?.status === 'failed') return { key: `run ${run.id}`, reason: null }
+    if (job !== 'index' || !link?.here || !link.project) return null
+    const { project } = link
+    const known = this.indexFailures.get(project) ?? this.deps.indexFailure?.(project).catch(() => null) ?? Promise.resolve(null)
+    this.indexFailures.set(project, known)
+    const reason = await known
+    return reason === null ? null : { key: `index ${project} ${String(record.status?.since)}`, reason }
+  }
+
+  /** A failure is put away by whoever is at the bot; any other goes into *failures*. */
+  private putAway(id: string, facts: StatusFacts, known: KnownOfBot, failures: Map<string, string>): KnownOfBot {
+    const { failure } = known
+    if (failure === undefined || !isOpenFailure(facts, known)) return known
+    if (!this.isAttended(id)) {
+      failures.set(id, failure)
+      return known
+    }
+    this.deps.seen.dismiss(id, failure)
+    return { ...known, dismissed: failure }
   }
 
   private otherWindowOf(id: string): Pick<SessionInfo, 'inOtherWindow'> {
@@ -733,9 +818,9 @@ export class BotDirectory {
     return this.shownOfApp(await this.withLink(session))
   }
 
-  private shownOfApp(session: SessionInfo, stops = this.stops): SessionInfo {
+  private shownOfApp(session: SessionInfo, stops = this.stops, more: KnownOfBot = {}): SessionInfo {
     const facts = factsOfApp(session)
-    const status = botStatus(facts, this.look(session.id, facts, this.knownOfApp(session), stops), this.deps.clock.now())
+    const status = botStatus(facts, this.look(session.id, facts, { ...this.knownOfApp(session), ...more }, stops), this.deps.clock.now())
     return { ...session, ...status, need: session.agentType === 'shell' ? null : status.need }
   }
 

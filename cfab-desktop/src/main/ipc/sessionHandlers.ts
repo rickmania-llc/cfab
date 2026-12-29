@@ -50,6 +50,7 @@ export interface SessionService {
   answer(id: string, requestId: string, answer: BotAnswer): Promise<string | null>
   reply(id: string, text: string): Promise<string | null>
   files(id: string): Promise<TouchedFiles | null>
+  indexShown(id: string): void | Promise<void>
   pageNotes(): BotsPageNotes
   memory(): Promise<Record<string, number>>
   remove(id: string): void | Promise<void>
@@ -175,6 +176,7 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
   )
   ipcMain.handle(IPC_CHANNELS.sessionsReply, (_event, id: string, text: string) => sessionService.reply(id, text))
   ipcMain.handle(IPC_CHANNELS.sessionsFiles, (_event, id: string) => sessionService.files(id))
+  ipcMain.handle(IPC_CHANNELS.sessionsIndexShown, (_event, id: string) => sessionService.indexShown(id))
   ipcMain.handle(IPC_CHANNELS.sessionsPageNotes, () => sessionService.pageNotes())
   ipcMain.handle(IPC_CHANNELS.sessionsMemory, () => sessionService.memory())
 

@@ -394,7 +394,7 @@ async function contractChecks(): Promise<Check[]> {
                 cwd: input.cwd, spawnedAt: 1, state: 'running', epicSlug: null,
                 lastActivity: 'active', launchMetadata: input.launchMetadata,
                 name: 'planner', hold: 'app', job: 'planner', look: 'working', need: null, since: 1, statusFrom: 'app',
-                openElsewhere: 0, place: 1, sameConversation: [], requests: [], helpers: [], nameWithout: null, canReopen: false
+                openElsewhere: 0, place: 1, sameConversation: [], requests: [], helpers: [], step: null, doing: '', nameWithout: null, canReopen: false
               }
               sessions.push(session)
               return structuredClone(session)

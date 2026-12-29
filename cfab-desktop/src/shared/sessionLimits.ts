@@ -79,6 +79,12 @@ export const STOPPED_TOGETHER_MS = 2 * 60 * 1000
 /** A pointer that lies still in the right bar no longer aims at a face. */
 export const STRIP_POINTER_RESTS_MS = 5000
 
+/** A count of an index walks its whole repository. */
+export const INDEX_COUNT_EVERY_MS = 10_000
+/** How long a screen counts as showing an index after it said so, and how often it says so. */
+export const INDEX_SHOWN_FOR_MS = 15_000
+export const INDEX_SHOWN_EVERY_MS = 5000
+
 export const NOTICE_SHOWN_MS = 8000
 /** How long the desktop's notification service has to answer, and how long its answer then holds. */
 export const NOTICE_ANSWER_WAIT_MS = 500

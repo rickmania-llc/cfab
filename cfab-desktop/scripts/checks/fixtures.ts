@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { MappingContext, SessionRecordFile } from '../../src/main/sessions/held/record'
 import type { StatusFacts } from '../../src/shared/bots/botStatus'
-import type { SessionInfo } from '../../src/shared/ipc'
+import type { BotRun, SessionInfo } from '../../src/shared/ipc'
 import type { MadeUpProcess } from '../throwawayAccount'
 
 export const DESKTOP_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -110,8 +110,16 @@ export function aBot(over: Partial<SessionInfo> = {}): SessionInfo {
   return {
     id: SID, agentType: 'planner', cwd: '/w/storefront', spawnedAt: T0 - HOUR, state: 'idle', epicSlug: null,
     lastActivity: '', name: 'planner: stock-alerts', hold: 'helper', client: 'claude', job: 'planner', look: 'resting',
-    need: null, since: T0, statusFrom: 'agent', openElsewhere: 0, place: T0 - HOUR, sameConversation: [], requests: [], helpers: [],
+    need: null, since: T0, statusFrom: 'agent', openElsewhere: 0, place: T0 - HOUR, sameConversation: [], requests: [], helpers: [], step: null, doing: '',
     nameWithout: null, canReopen: true, ...over
+  }
+}
+
+/** A run as a bot carries it. */
+export function aBotsRun(over: Partial<BotRun> = {}): BotRun {
+  return {
+    id: 'r1', paused: false, done: 0, total: 9, steps: [], status: 'running', reason: null, pause: null, epic: 'store-ops', feature: 'stock-alerts',
+    at: null, ...over
   }
 }
 

@@ -224,7 +224,7 @@ export function requestChecks(account: ThrowawayAccount): Definition[] {
       const bot = await lab.bot()
       assert.equal(bot.need, 'question')
       assert.deepEqual(bot.requests.map(({ id, canAnswer }) => [id, canAnswer]), [['q-3', false]])
-      assert.deepEqual([requestsOf('x'), liveOf({ t: 'live' })], [[], { status: null, requests: [], helpers: [], at: false, lastInputAt: null }])
+      assert.deepEqual([requestsOf('x'), liveOf({ t: 'live' })], [[], { status: null, requests: [], helpers: [], making: null, at: false, lastInputAt: null }])
     }],
     ['[R6-T12] helper agents are listed, and what one of them asks is marked', async () => {
       const lab = await followed()

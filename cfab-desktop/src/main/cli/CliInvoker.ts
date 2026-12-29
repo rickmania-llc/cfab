@@ -243,6 +243,13 @@ export class CliInvoker {
     return { result, driftDelta: diffValidateIssues(before, after) }
   }
 
+  /** Read-only `index progress`: how much of a project is mapped. Never queued. */
+  async getIndexProgress(project: string): Promise<DataResult<unknown>> {
+    const cfabDir = await this.deps.getCfabDir()
+    const raw = await this.spawn(['index', 'progress', '--', project], { cfabDir, timeoutMs: SESSIONS_TIMEOUT_MS })
+    return toDataResult<unknown>(raw, 'index progress')
+  }
+
   /** Read-only `context status`: each project's commits behind. Never queued. */
   async getContextStatus(): Promise<DataResult<ContextStatusData>> {
     const cfabDir = await this.deps.getCfabDir()

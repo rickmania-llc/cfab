@@ -192,6 +192,8 @@ export interface RunStateSnapshot {
   test_track: TestTrack | null
   testing: TestingProgress | null
   testing_pause: TestingPause | null
+  /** The test case it is at, counted by those with a result; null before the cases are fixed. */
+  test_cases: { at: number; total: number } | null
   test_contract: TestContractState | null
   /** The run dir's own file listing with kinds, `null` for runs from before the map existed. */
   artifacts: Record<string, RunArtifactEntry> | null

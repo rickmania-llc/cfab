@@ -261,6 +261,7 @@ const bridge: CfabBridge = {
       ipcRenderer.invoke(IPC_CHANNELS.sessionsAnswer, id, requestId, answer),
     reply: (id: string, text: string): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.sessionsReply, id, text),
     files: (id: string): Promise<TouchedFiles | null> => ipcRenderer.invoke(IPC_CHANNELS.sessionsFiles, id),
+    indexShown: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsIndexShown, id),
     pageNotes: (): Promise<BotsPageNotes> => ipcRenderer.invoke(IPC_CHANNELS.sessionsPageNotes),
     memory: (): Promise<Record<string, number>> => ipcRenderer.invoke(IPC_CHANNELS.sessionsMemory),
     remove: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsRemove, id),

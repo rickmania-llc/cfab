@@ -6,7 +6,7 @@ import { barColour, runSteps } from '../../src/shared/runSteps'
 import { isUsableLayout, withoutOldNames } from '../../src/shared/savedLayout'
 import type { BotNeed, SessionInfo } from '../../src/shared/ipc'
 import type { RunStateSnapshot } from '../../src/shared/types/factory'
-import { aBot, DAY, HOUR, MINUTE, SECOND, T0 } from './fixtures'
+import { aBot, aBotsRun, DAY, HOUR, MINUTE, SECOND, T0 } from './fixtures'
 import type { Definition } from './runner'
 
 const NEEDS: BotNeed[] = ['permission', 'question', 'auth', 'stopped-turn', 'quiet', 'stopped-unexpectedly']
@@ -183,13 +183,14 @@ export function crewPageChecks(): Definition[] {
     }],
     ['[R18-T25] set to resting is offered only for a stop', () => {
       assert.deepEqual(NEEDS.filter(canRest), ['stopped-turn', 'quiet'])
+      assert.deepEqual((['run-paused', 'run-stopped', 'run-failed'] as const).filter(canRest), ['run-stopped'])
     }],
     ['[R18-T26] a card and a row say how long and where', () => {
       assert.equal(workingLine(aBot({ look: 'working', since: T0 - 38 * MINUTE }), T0), 'working for 38 min, not open anywhere')
       assert.match(restingLine(aBot({ since: T0 - 5 * HOUR }), T0), /idle 5 h/)
     }],
     ['[R18-T27] a resting factory bot says what is left of its run', () => {
-      const run = { id: 'r1', paused: false, done: 1, total: 2, steps: [] }
+      const run = aBotsRun({ done: 1, total: 2 })
       const notes = [{ ...run, paused: true }, run, undefined].map((each) => runNote(aBot({ job: 'factory', run: each })))
       assert.deepEqual(notes, ['its run is paused', 'its run is not finished', null])
     }],

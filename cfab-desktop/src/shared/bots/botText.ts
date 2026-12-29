@@ -61,7 +61,10 @@ const NEEDS_IN_BAR: Record<BotNeed, string> = {
   auth: 'Asks you to sign in',
   'stopped-turn': 'Waiting for you',
   quiet: 'May be waiting for you',
-  'stopped-unexpectedly': 'Stopped unexpectedly'
+  'stopped-unexpectedly': 'Stopped unexpectedly',
+  'run-paused': 'Its run is paused',
+  'run-stopped': 'Stopped before its run was finished',
+  'run-failed': 'Failed'
 }
 
 export function needInBar(need: BotNeed): string {
@@ -263,7 +266,8 @@ const WAITS_FOR: Partial<Record<BotNeed, string>> = {
   question: 'It is waiting for an answer.',
   auth: 'It is waiting for a sign-in.',
   'stopped-turn': 'It is waiting for you.',
-  quiet: 'It may be waiting for you.'
+  quiet: 'It may be waiting for you.',
+  'run-stopped': 'It is waiting for you.'
 }
 
 function runSentence({ phase, isPaused, done, total }: EndFacts['runs'][number]): string {
@@ -333,7 +337,10 @@ const REASONS: Partial<Record<BotNeed, string>> = {
   permission: 'permission',
   question: 'question',
   auth: 'sign-in',
-  quiet: 'it may have stopped'
+  quiet: 'it may have stopped',
+  'run-paused': 'its run is paused',
+  'run-stopped': 'its run is not finished',
+  'run-failed': 'it failed'
 }
 
 /** What a screen reader says for a face. */
@@ -377,7 +384,10 @@ const CARDS: Record<BotNeed, { headline: string; line: string }> = {
   auth: { headline: 'It asks you to sign in', line: 'Open it to do that.' },
   'stopped-turn': { headline: 'Waiting for you', line: 'It stopped and you have not been there since.' },
   quiet: { headline: 'It may be waiting for you', line: "It has gone quiet, and it doesn't report whether it waits." },
-  'stopped-unexpectedly': { headline: 'It stopped unexpectedly', line: '' }
+  'stopped-unexpectedly': { headline: 'It stopped unexpectedly', line: '' },
+  'run-paused': { headline: 'The run is paused', line: '' },
+  'run-stopped': { headline: 'It stopped before its run was finished', line: 'Go to its desk to see why.' },
+  'run-failed': { headline: 'The run failed', line: '' }
 }
 
 /** The words of a card under Needs you. What the agent asks is never among them. */
@@ -387,7 +397,7 @@ export function needCard(need: BotNeed): { headline: string; line: string } {
 
 /** A stop can be put aside; a question has to be answered. */
 export function canRest(need: BotNeed | null): boolean {
-  return need === 'stopped-turn' || need === 'quiet'
+  return need === 'stopped-turn' || need === 'quiet' || need === 'run-stopped'
 }
 
 type Timed = Pick<SessionInfo, 'since' | 'openElsewhere' | 'openHere' | 'hold' | 'client'>
@@ -406,7 +416,7 @@ export function restingLine({ since }: Pick<SessionInfo, 'since'>, now: number):
 
 /** What is left of the run of a factory bot that rests. */
 export function runNote({ run }: Pick<SessionInfo, 'run'>): string | null {
-  if (!run) return null
+  if (run?.status !== 'running') return null
   return run.paused ? 'its run is paused' : 'its run is not finished'
 }
 

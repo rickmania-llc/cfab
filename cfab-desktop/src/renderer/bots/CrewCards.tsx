@@ -56,7 +56,8 @@ export function WorkingCard({ bot, menu }: BotCardProps) {
         </div>
         <button type="button" className="cfab-crew-button" onClick={() => menu.act('open', bot)}>Open</button>
       </header>
-      {bot.run ? <RunBars run={bot.run} /> : bot.lastActivity && <p className="cfab-crew-card__line">{bot.lastActivity}</p>}
+      {bot.run?.status === 'running' && <RunBars run={bot.run} />}
+      {bot.doing && <p className="cfab-crew-card__line">{bot.doing}</p>}
       <p className="cfab-crew-card__where"><Ticking text={(now) => workingLine(bot, now)} /></p>
     </article>
   )

@@ -200,6 +200,8 @@ export class SessionRegistry {
       sameConversation: [],
       requests: [],
       helpers: [],
+      step: null,
+      doing: '',
       nameWithout: args.name ? made : null,
       canReopen: false,
       agentType: args.agentType,

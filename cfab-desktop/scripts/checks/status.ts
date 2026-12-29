@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { botStatus, nextStatusChange, type KnownOfBot, type StatusFacts } from '../../src/shared/bots/botStatus'
 import { UNEXPECTED_FOR_MS } from '../../src/shared/sessionLimits'
+import { canRest } from '../../src/shared/bots/botText'
 import { countBots } from '../../src/shared/bots/crew'
 import type { BotJob } from '../../src/shared/ipc'
 import { aBot, DAY, facts, HOUR, MINUTE, SECOND, stamp, T0 } from './fixtures'
@@ -103,6 +104,41 @@ export function statusChecks(): Definition[] {
       assert.equal(nextStatusChange(facts({ source: 'screen' }), { seen: stamp(T0) }, T0), null)
       assert.equal(nextStatusChange(facts(ended('crash')), {}, T0 + DAY), T0 + UNEXPECTED_FOR_MS + 1)
       assert.equal(nextStatusChange(facts(ended('exit', 'ended')), {}, T0 + DAY), null)
+    }],
+    ['[R7-T1] a paused run is a need whatever its bot\'s status is', () => {
+      for (const over of [{ state: 'idle' }, { state: 'waiting', kind: 'question' }, { state: 'waiting', kind: 'permission' }] as const) {
+        assert.deepEqual(seenAs({ job: 'factory', ...over }, SECOND, { run: 'paused' }), ['waiting', 'run-paused'])
+      }
+    }],
+    ['[R7-T2] the bot of a paused run that works needs nobody', () => {
+      assert.deepEqual(seenAs({ job: 'factory', state: 'working' }, SECOND, { run: 'paused' }), ['working', null])
+      assert.deepEqual(seenAs({ job: 'factory' }, SECOND, { run: 'paused', hasHelpers: true }), ['working', null])
+    }],
+    ['[R7-T3] the need ends when the pause is over', () => {
+      assert.deepEqual(seenAs({ job: 'factory', state: 'working' }, SECOND, { run: 'running' }), ['working', null])
+    }],
+    ['[R7-T4] a factory bot that stops before its run is finished needs the user', () => {
+      assert.deepEqual(seenAs({ job: 'factory' }, SECOND, { run: 'running' }), ['waiting', 'run-stopped'])
+    }],
+    ['[R7-T5] such a stop is none while helper agents run', () => {
+      assert.deepEqual(seenAs({ job: 'factory' }, SECOND, { run: 'running', hasHelpers: true }), ['working', null])
+    }],
+    ['[R7-T6] a factory bot without a run rests at once', () => {
+      assert.deepEqual(seenAs({ job: 'factory' }, 0), ['resting', null])
+    }],
+    ['[R7-T7] a stop before the end can be put to rest, and the next one counts again', () => {
+      const known = { run: 'running', seen: '2026-12-26T10:00:00Z' } as const
+      assert.deepEqual(seenAs({ job: 'factory' }, SECOND, known), ['resting', null])
+      assert.deepEqual(seenAs({ job: 'factory', since: '2026-12-26T10:20:00Z' }, HOUR, known), ['waiting', 'run-stopped'])
+      assert.equal(canRest('run-stopped'), true)
+    }],
+    ['[R7-T8] a failure needs the user until it is put away, and not while something else goes on', () => {
+      const known = { failure: 'run r1' }
+      assert.deepEqual(seenAs({ job: 'factory' }, SECOND, known), ['waiting', 'run-failed'])
+      assert.deepEqual(seenAs({ job: 'factory' }, SECOND, { ...known, dismissed: 'run r1' }), ['resting', null])
+      assert.deepEqual(seenAs({ job: 'factory' }, SECOND, { ...known, dismissed: 'run r0' }), ['waiting', 'run-failed'])
+      assert.deepEqual(seenAs({ job: 'factory', state: 'working' }, SECOND, known), ['working', null])
+      assert.deepEqual(seenAs({ job: 'factory', state: 'waiting', kind: 'permission' }, SECOND, known), ['waiting', 'permission'])
     }],
     ['an agent that the app held and that exited has ended, never stopped', () => {
       assert.deepEqual(seenAs({ ...ended('crash'), hold: 'app' }), ['ended', null])

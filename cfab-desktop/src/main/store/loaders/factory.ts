@@ -18,7 +18,7 @@ import type {
   TestTrack
 } from '@shared/types/factory'
 import { normalizeRunStatus } from '../../../shared/runStatus'
-import { asNumber, asObject, asString, asStringArray } from '../../../shared/guards'
+import { asArray, asNumber, asObject, asString, asStringArray } from '../../../shared/guards'
 import { fileExists, readJsonFile, readMarkdownFile } from '../storeIo'
 import {
   factoryRunsDir,
@@ -96,6 +96,17 @@ function mapRawRequirements(raw: RawRequirement[] | undefined): FactoryRequireme
       title: entry.title ?? '',
       status: normalizeRequirementStatus(entry.status)
     }))
+}
+
+/** The cases a person or nobody runs do not count. */
+async function readTestCases(cfabDir: string, runId: string, testing: unknown): Promise<RunStateSnapshot['test_cases']> {
+  const locked = asObject(asObject(asObject(testing)?.e2e_lock)?.cases)
+  if (!locked) return null
+  const ids = Object.entries(locked).filter(([, entry]) => !asObject(entry)?.human_only && !asObject(entry)?.obsolete).map(([id]) => id)
+  if (ids.length === 0) return null
+  const results = await readJsonFile<{ cases?: unknown }>(join(runDir(cfabDir, runId), 'e2e-results.json'))
+  const done = asArray(results?.cases).map(asObject).filter((each) => each && asString(each.result) && ids.includes(asString(each.id) ?? '')).length
+  return { at: Math.min(done + 1, ids.length), total: ids.length }
 }
 
 function mapTestTrack(raw: unknown): TestTrack | null {
@@ -297,6 +308,7 @@ export async function getRun(cfabDir: string, runId: string): Promise<RunStateSn
 
   const { status, raw: rawStatus } = normalizeRunStatus(state.status)
   const pause = mapTestingPause(state.testing_pause)
+  const testCases = await readTestCases(cfabDir, runId, state.testing)
   return {
     run_id: state.run_id ?? runId,
     project_name: state.project_name ?? 'unknown',
@@ -337,6 +349,7 @@ export async function getRun(cfabDir: string, runId: string): Promise<RunStateSn
     test_track: mapTestTrack(state.test_track),
     testing: mapTesting(state.testing),
     testing_pause: pause,
+    test_cases: testCases,
     test_contract: mapTestContract(state.test_contract),
     artifacts,
     models: asObject(state.models),
