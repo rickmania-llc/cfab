@@ -22,6 +22,8 @@ OWN_FIELD = "Your answer"
 _FRAME = re.compile(r"[\s\u2500-\u257f\u2800-\u28ff]+")
 _QUESTION = re.compile(r"[\s\u2500-\u257f]*Question (\d+)/(\d+):")
 _ROW = re.compile(r"[\s\u2500-\u257f>❯]*?(\d{1,2})\. (?:\[([ xX✓✔])\] )?(.*)")
+_ASKS_FOR = "Requestingpermissionfor:"
+_CUT = ("\u2026", "...")
 _YES = re.compile(r"[\s\u2500-\u257f>❯]*1\. Yes\b")
 _SUBMIT = re.compile(r"\bSubmit\b")
 
@@ -42,11 +44,18 @@ def _begins(text: str) -> str:
 
 
 def shows_command(screen: Screen, text: str) -> bool:
-    """Whether the card for this command stands there, with the row that allows it below."""
+    """Whether the card for exactly this command stands there: all of it between the card's own words, or a long begin."""
     if screen.is_second:
         return False
-    at = next((index for index in range(len(screen.rows) - 1, -1, -1) if _YES.match(screen.rows[index])), None)
-    return at is not None and bool(_begins(text)) and _begins(text) in squeezed("".join(screen.rows[:at]))
+    rows, wanted = [squeezed(row) for row in screen.rows], squeezed(text)
+    at = next((index for index in range(len(rows) - 1, -1, -1) if _YES.match(screen.rows[index])), 0)
+    top = next((index for index in range(at - 1, -1, -1) if rows[index].endswith(_ASKS_FOR)), None)
+    said = [row for row in rows[top + 1:at] if row] if top is not None else []
+    if len(said) < 2 or not said[-1].endswith("?"):
+        return False
+    shown = "".join(said[:-1])
+    cut = next((shown[:-len(mark)] for mark in _CUT if shown.endswith(mark)), "")
+    return shown == wanted or (len(cut) >= SEEN and wanted.startswith(cut))
 
 
 class Card(NamedTuple):
@@ -103,13 +112,15 @@ def _asks_to_submit(screen: Screen) -> bool:
     return not screen.is_second and read_card(screen) is None and any(map(_SUBMIT.search, screen.rows))
 
 
-def prompt_row(screen: Screen, signs: tuple[str, ...]) -> Optional[str]:
-    """What the prompt holds. Some agents leave the cursor below it, so then the lowest row with the sign counts."""
-    for row in [screen.rows[screen.y], *reversed(screen.rows)]:
-        text = row.strip(" \u2502\u2503\u00a0")
-        if text.startswith(signs):
-            return text[1:].strip(" \u00a0")
-    return None
+def prompt_row(screen: Screen, signs: tuple[str, ...], is_cursor_below: bool = False) -> Optional[str]:
+    """What the prompt holds, or None when the cursor stands in no prompt.
+
+    *is_cursor_below*: the agent leaves it in an empty row, and the prompt is the nearest above that.
+    """
+    row, *above = (each.strip(" \u2502\u2503\u00a0") for each in reversed(screen.rows[:screen.y + 1]))
+    if not row and is_cursor_below:
+        row = next((each for each in above if each.startswith(signs)), "")
+    return row[1:].strip(" \u00a0") if row.startswith(signs) else None
 
 
 class Step(NamedTuple):
@@ -191,9 +202,10 @@ def for_questions(name: str, questions: list[dict], answers: list[dict]) -> Opti
     return Typing(name, steps, submits=True)
 
 
-def for_reply(name: str, text: str, screen: Screen, signs: tuple[str, ...]) -> Typing:
+def for_reply(name: str, text: str, screen: Screen, signs: tuple[str, ...], is_cursor_below: bool = False) -> Typing:
     """The text first, and Enter only when the prompt holds exactly that: whether it was empty cannot be seen."""
-    before = prompt_row(screen, signs)
+    before = prompt_row(screen, signs, is_cursor_below)
     return Typing(name, [Step(lambda _screen: True, text.encode()),
-                         Step(lambda now: prompt_row(now, signs) == text != before and not now.is_second, ENTER)],
+                         Step(lambda now: prompt_row(now, signs, is_cursor_below) == text != before
+                              and not now.is_second, ENTER)],
                   waits=PROMPT_AFTER_TEXT, missing="unclear", until_over=False)

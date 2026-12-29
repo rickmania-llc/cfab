@@ -256,7 +256,10 @@ the request to the helper and waits; whichever comes first, a key in the termina
 
 - `kind` is `permission` or `question`. `of` is null for the main agent, else `{"id", "type"}` of a helper agent.
 - **`input`** has one form for all agents. For a permission `{"text", "about"}`: the whole command or change, and
-  `command`, `edit`, `plan` or `other`. An `edit` is the file's path in the first line, then lines behind `-` and `+`.
+  `command`, `edit`, `plan` or `other`. An `edit` is the file's path in the first line, then lines behind `-` and `+`,
+  and lines that begin with `@@` for what those do not show: which of several places, that a cell is deleted or
+  replaced, that a text becomes the whole file or that the file becomes empty. A `command` that is to run outside the
+  sandbox or in the background has a first line in brackets that says so.
   For a question `{"questions": [{"header", "text", "choices": [{"label", "about"}], "several"}]}`.
 - **An answer** is `{"allow": true}`, `{"allow": false}` or `{"questions": [{"choices": [0, 2], "own": null}]}` with one
   entry for each question: numbers of choices, or own words of at most 4000 characters. Any other is not sent. A tool's
@@ -288,14 +291,16 @@ and all are gone when the session is idle, begins another conversation or ends.
 `blocked`, in either order, the plan becomes a request with `why` `no_way`.
 
 **Antigravity** has no hook that waits. Its hook before a tool tells the call with `work`, and its report `blocked` says
-what it waits for; the call that fits, whichever came first, becomes a request until the agent waits for something else.
+what it waits for; the call that fits its kind and text, whichever came first, becomes a request until the agent waits
+for something else. A report that is cut can fit several calls; the request then has no input and `why` is `no_way`.
 Commands and questions of the main agent are answered by keys in the agent's own card: digits, Enter and Escape. The
-helper types only while the card with exactly this question stands on the normal screen, and nobody has pressed a key
-since it opened. It looks at the screen after every key, for at most 2 seconds, and stops when something else comes.
+helper types only while the card with exactly this question or command stands on the normal screen, and nobody has
+pressed a key since it opened. Of a command that the card cuts at least 120 characters have to be there. It looks at the screen after every key, for at most 2 seconds, and stops when something else comes.
 
 **A reply** is typed when the agent has reported that it is idle, nothing is asked, the normal screen is shown, and no
 window has typed since the user's last message; keys that answered a question do not count, except a lone Escape. Enter
-follows only when the prompt holds exactly the reply, within a second.
+follows only when the prompt holds exactly the reply, within a second. The prompt is the row of the cursor. Claude Code
+leaves the cursor in an empty row below its prompt, so there it is the nearest prompt above.
 
 **Sizes.** An input above 256 KiB, as it is encoded, is left out: `input` is null and `why` is `too_long`. The requests of
 one `live` stay below 768 KiB; the later ones then come without input.

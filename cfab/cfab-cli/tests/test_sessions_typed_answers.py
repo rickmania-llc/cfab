@@ -195,7 +195,7 @@ def test_R5_T6_BC4_it_ends_when_the_agent_is_not_blocked(desk):  # noqa: F811
 def test_R5_T7_R26_what_cannot_be_answered(desk, name, args, message):  # noqa: F811
     follower = agy_desk(desk)
     told(desk, name, args)
-    desk.report(report("blocked", message))
+    desk.report(report("blocked", message, "question" if name == "ask_question" else "permission"))
     found = asked_of(desk, follower)
     assert len(found) == (name == "ask_question")
     for each in found:
@@ -210,6 +210,44 @@ def test_R5_T7_R26_what_cannot_be_answered(desk, name, args, message):  # noqa: 
     ("Approve Bash: ", "", False), ("Approve Bash: make", "make b", False)])
 def test_BC4_whether_a_report_is_about_a_call(message, text, is_same):
     assert AGY.is_about(message, "run_command", {"text": text}) is is_same
+
+
+def test_BC4_the_kind_of_the_report_has_to_fit_too(desk):  # noqa: F811
+    follower = agy_desk(desk)
+    told(desk, "ask_question", {"questions": [{"question": "Which?", "options": ["a", "b"]}]})
+    desk.report(report("blocked", "Which?", "permission"))
+    assert asked_of(desk, follower) == []
+    desk.report(report("blocked", "Which?", "question"))
+    assert len(asked_of(desk, follower)) == 1
+    desk.report(report("blocked", "Which?", "auth"))
+    assert asked_of(desk, follower) == []
+
+
+FOLDER = "cd /w/storefront/services/checkout/v2 && "
+
+
+def test_BC4_a_cut_report_that_fits_two_calls_names_none(desk):  # noqa: F811
+    follower = agy_desk(desk)
+    for command in ("make test", "rm -r build"):
+        told(desk, "run_command", {"CommandLine": FOLDER + command})
+    desk.report(report("blocked", "Approve Bash: " + FOLDER.strip() + "..."))
+    found, = asked_of(desk, follower)
+    assert (found["input"], found["can_answer"], found["why"]) == (None, False, "no_way")
+    assert answered(desk, found["request"], {"allow": True}) == (False, "unclear") and desk.helper.answers == b""
+    # With the card gone, what stood behind it is no longer in question.
+    desk.report(report("working"))
+    told(desk, "run_command", {"CommandLine": FOLDER + "make lint"})
+    desk.report(report("blocked", "Approve Bash: " + FOLDER.strip() + "..."))
+    found, = asked_of(desk, follower)
+    assert found["input"]["text"] == FOLDER + "make lint" and found["can_answer"] is True
+
+
+def test_BC4_a_whole_report_finds_its_call_behind_a_later_one(desk):  # noqa: F811
+    follower = agy_desk(desk)
+    for command in ("make a", "make b"):
+        told(desk, "run_command", {"CommandLine": command})
+    desk.report(report("blocked", "Approve Bash: make a"))
+    assert [each["input"]["text"] for each in asked_of(desk, follower)] == ["make a"]
 
 
 def test_R5_T8_R14_allow_is_the_digit_1(asked):
@@ -344,6 +382,40 @@ def shown(text: str, cols: int = 60, rows: int = 12) -> page.Page:
     made = page.Page(cols, rows, 1000)
     made._write(text.replace("\n", "\r\n"))
     return made
+
+
+def command_card(*command: str, before: str = "") -> page.Screen:
+    lines = [before, "Command", "Requesting permission for:", *command, "Run this command?", "> 1. Yes, run command",
+             "  4. No, cancel"]
+    return shown("\n".join(lines), cols=200, rows=20).screen()
+
+
+BEGIN = "npm run build -- --filter storefront " * 5
+
+
+@pytest.mark.parametrize("card, command, is_shown", [
+    (command_card("   ls"), "ls", True),
+    (command_card("   rm -r build", before="ls\nRequesting permission for: ls"), "ls", False),
+    (command_card("   rm -r tools"), "ls", False),
+    (command_card("   echo a", "ls"), "ls", False),
+    (command_card("   echo a", "ls"), "echo a\nls", True),
+    (command_card("   " + BEGIN + "a"), BEGIN + "b", False),
+    (command_card("   " + BEGIN + "\u2026"), BEGIN + "b", True),
+    (command_card("   npm run..."), "npm run build", False),
+    (command_card(), "ls", False),
+    (command_card(""), "", False)])
+def test_R14_only_the_card_of_exactly_this_command(card, command, is_shown):
+    assert typing_in.shows_command(card, command) is is_shown
+
+
+@pytest.mark.parametrize("text, at, below, wanted", [
+    ("> old\n> resume", 1, False, "resume"), ("> resume\nworking", 1, False, None), ("> resume\n", 1, False, None),
+    ("> resume\n", 1, True, "resume"), ("> resume\n? for shortcuts\n", 2, True, "resume"),
+    ("> resume\n? for shortcuts", 1, True, None), ("\n> resume", 0, True, None),
+    ("\u2502 \u276f resume \u2502", 0, False, "resume")])
+def test_D10_the_prompt_is_where_the_cursor_stands(text, at, below, wanted):
+    screen = shown(text).screen()._replace(y=at)
+    assert typing_in.prompt_row(screen, AGY.prompt_signs, below) == wanted
 
 
 QUESTION = "Question 1/1: Which fruits?\n> 1. [ ] Apple\n  2. [ ] Pear\n  3. Write-in...\n"

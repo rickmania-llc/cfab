@@ -1,5 +1,5 @@
 {
   "name": "cfab-hooks",
   "version": "1.0.0",
-  "description": "Tells CFAB about CFAB commands, conversations and requests in this session. It never holds a message up; a request may wait for an answer from CFAB while its prompt stays in the terminal."
+  "description": "Tells CFAB about CFAB commands, conversations and requests in this session. It never holds a message up; a request may wait for an answer from CFAB. The prompt of the main agent stays in the terminal meanwhile; that of a helper agent in the background comes there when CFAB lets the request go."
 }

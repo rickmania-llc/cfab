@@ -736,8 +736,9 @@ class Helper:
                 if self.status.report(body, time.time()):
                     self._count_turn(before)
                     self._status_changed()
-                if read_report(body) is not None:
-                    self._let_go(self.requests.reported(self.status.current["state"], time.time(), read_message(body)))
+                if (told := read_report(body)) is not None:
+                    self._let_go(self.requests.reported(self.status.current["state"], time.time(), read_message(body),
+                                                        told[2]))
                     if self.status.current["state"] == "idle":
                         self.helpers.clear()
                 self._child_told(read_child(body))
@@ -1283,7 +1284,7 @@ class Helper:
         why = self._why_no_reply(text)
         if why is None:
             keys = typing_in.for_reply(str(name), text, self.scanner.page.screen(),  # type: ignore[arg-type]
-                                       self.adapter.prompt_signs)
+                                       self.adapter.prompt_signs, self.adapter.is_cursor_below)
             why = self._begin_typing(window, keys)
         if why is not None:
             self._tell_answered(window, name, why)
@@ -1298,7 +1299,7 @@ class Helper:
         page = self.scanner.page.screen()
         if page.is_second:
             return "not_shown"
-        left = typing_in.prompt_row(page, self.adapter.prompt_signs)
+        left = typing_in.prompt_row(page, self.adapter.prompt_signs, self.adapter.is_cursor_below)
         if self.is_unsent or self.paster is not None or (self.last_typed_in and left == self.last_typed_in):
             return "typed"
         return None

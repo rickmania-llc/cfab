@@ -7,7 +7,7 @@ import os
 import re
 from typing import Callable, Optional
 
-from . import INPUT_LIMIT, MADE_UP_LASTS, MOST_CHOICES, OWN_WORDS, REQUESTS_LIMIT
+from . import CALLS_KEPT, INPUT_LIMIT, MADE_UP_LASTS, MOST_CHOICES, OWN_WORDS, REQUESTS_LIMIT
 
 ID = re.compile(r"[0-9a-f]{16}")
 KINDS = ("permission", "question")
@@ -68,8 +68,9 @@ class Request:
     def __init__(self, name: str, kind: str, given: Optional[dict], of: Optional[dict], since: float) -> None:
         self.name = name
         self.kind = kind
-        self.tool = ""
         self.input = given
+        # The agent's call that it came from, where a report says what is asked.
+        self.call: Optional[dict] = None
         self.of = of
         self.since = since
         self.is_held = False
@@ -97,8 +98,10 @@ class Requests:
         self._plan = False
         # For an agent without a hook that waits: whether a report's message is about this call.
         self.is_about: Optional[Callable[[str, str, dict], bool]] = None
-        self._call: Optional[dict] = None
+        # Since the last card, because a cut report may be about an earlier one.
+        self._calls: list[dict] = []
         self._message = ""
+        self._kind: Optional[str] = None
         self._may_hold = False
         self._made_up: Optional[float] = None
         self._made_up_until: Optional[float] = None
@@ -183,7 +186,7 @@ class Requests:
         if self.is_about is not None:
             kind = "question" if isinstance(given, dict) and "questions" in given else "permission"
             is_known = isinstance(tool, str) and is_input(kind, given)
-            self._call = {"tool": tool, "kind": kind, "input": given} if is_known else None
+            self._calls = [*self._calls, {"tool": tool, "kind": kind, "input": given}][-CALLS_KEPT:] if is_known else []
             self._open_call(now)
             return []
         if tool != PLAN:
@@ -195,16 +198,21 @@ class Requests:
 
     def _open_call(self, now: float) -> None:
         """A call and the report that waits for it, whichever came last."""
-        call = self._call
-        if call is None or not self._is_blocked or self._typed() or not self._is_about(call["tool"], call["input"]):
+        fitting = [each for each in self._calls if self._is_about(each)]
+        if not fitting or not self._is_blocked or self._typed():
             return
+        call = fitting[-1]
         request = self._add(os.urandom(8).hex(), call["kind"], call["input"], None, now)
-        request.tool, request.is_typed, request.saw_blocked = call["tool"], True, True
-        if request.why != "too_long":
+        request.call, request.is_typed, request.saw_blocked = call, True, True
+        if any(each != call for each in fitting):
+            # Which of them the card shows cannot be told, so none is named and none is answered from outside.
+            request.input, request.why = None, "no_way"
+        elif request.why != "too_long":
             request.why = None if can_be_typed(request) else "no_way"
 
-    def _is_about(self, tool: str, given: dict) -> bool:
-        return self.is_about is not None and self.is_about(self._message, tool, given)
+    def _is_about(self, call: Optional[dict]) -> bool:
+        return (self.is_about is not None and call is not None and call["kind"] == self._kind
+                and self.is_about(self._message, call["tool"], call["input"]))
 
     def _typed(self) -> list[Request]:
         return [each for each in self.open if each.is_typed]
@@ -214,7 +222,7 @@ class Requests:
         for each in self._typed():
             each.was_disturbed = True
 
-    def reported(self, state: str, now: float, message: str = "") -> list[str]:
+    def reported(self, state: str, now: float, message: str = "", kind: Optional[str] = None) -> list[str]:
         """The agent's own report of its state, also when it says the same again."""
         self._is_idle = state == "idle"
         if state == "waiting":
@@ -225,14 +233,14 @@ class Requests:
             self._settle()
             self._show_plan(now)
             if self.is_about is not None:
-                self._message = message
-                self._remove([each for each in self._typed() if not self._is_about(each.tool, each.input or {})])
+                self._message, self._kind = message, kind
+                self._remove([each for each in self._typed() if not self._is_about(each.call)])
                 self._open_call(now)
             return []
         self._is_blocked = self._is_spent = False
-        if self._typed():
-            # Its call is over; the same words again would come with a call of their own.
-            self._call = None
+        if self._typed() or state == "idle":
+            # Their calls are over; the same words again would come with a call of their own.
+            self._calls = []
         self._remove([each for each in self.open if each.why == "at_desk" and each.saw_blocked])
         return self._end_main(lambda each: each.saw_blocked or state == "idle", plan=state == "idle")
 

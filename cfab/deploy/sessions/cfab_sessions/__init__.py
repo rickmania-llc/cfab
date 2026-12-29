@@ -69,9 +69,11 @@ OWN_WORDS = 4000
 MOST_CHOICES = 9
 TITLE_LENGTH = 120
 FILES_KEPT = 500
+CALLS_KEPT = 8
 
 # What this helper can do beyond protocol 1.
-FEATURES = ("requests",)
+REQUESTS = "requests"
+FEATURES = (REQUESTS,)
 
 
 def product_version() -> str:

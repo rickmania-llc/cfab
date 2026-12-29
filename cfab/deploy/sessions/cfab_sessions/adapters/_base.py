@@ -43,6 +43,8 @@ class Adapter:
     stop_code: Optional[int] = None
     # What stands before the text in the agent's prompt.
     prompt_signs: tuple[str, ...] = (">", "\u276f")
+    # Whether it leaves the cursor in an empty row below its prompt.
+    is_cursor_below = False
     # Whether the user's answers are typed into the agent's card, because no hook of it waits for one.
     is_typed = False
     # Hook events in which the agent asks its user something, and waits for the hook.

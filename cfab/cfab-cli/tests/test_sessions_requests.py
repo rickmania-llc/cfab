@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from cfab_cli.sessionlib import HOOK_LIMIT, helper as helper_module, hooking, live as live_mod, places as places_mod
+from cfab_cli.sessionlib import FEATURES, HOOK_LIMIT, REQUESTS, helper as helper_module, hooking, live as live_mod
+from cfab_cli.sessionlib import places as places_mod
 from cfab_cli.sessionlib import procs, records, requests, wire
 from cfab_cli.setup import sessions as setup_sessions
 from tests.session_lab import PYTHON, SESSIONS_DIR, stays, wait_for
@@ -200,11 +201,28 @@ def read(tool: str, given: object) -> dict:
      "/w/storefront/a.py\n-x = 1\n+x = 2\n+y = 3"),
     ("Edit", {"file_path": "/w/a.py", "old_string": "a", "new_string": "", "replace_all": True}, "edit",
      "/w/a.py\n@@ everywhere in the file @@\n-a"),
-    ("Write", {"file_path": "/w/b.py", "content": "one\x0btwo"}, "edit", "/w/b.py\n+one\x0btwo"),
+    ("Write", {"file_path": "/w/b.py", "content": "one\x0btwo"}, "edit",
+     "/w/b.py\n@@ this becomes the whole file @@\n+one\x0btwo"),
+    ("Write", {"file_path": "/w/b.py", "content": ""}, "edit", "/w/b.py\n@@ the file becomes empty @@"),
     ("MultiEdit", {"file_path": "/w/b.py", "edits": [{"old_string": "a", "new_string": "b"},
                                                     {"old_string": "c", "new_string": "d"}]}, "edit",
      "/w/b.py\n@@\n-a\n+b\n@@\n-c\n+d"),
     ("NotebookEdit", {"notebook_path": "/w/n.ipynb", "new_source": "1"}, "edit", "/w/n.ipynb\n+1"),
+    ("NotebookEdit", {"notebook_path": "/w/n.ipynb", "new_source": "1", "cell_id": "c4", "edit_mode": "delete"}, "edit",
+     "/w/n.ipynb\n@@ deletes the cell c4 @@"),
+    ("NotebookEdit", {"notebook_path": "/w/n.ipynb", "new_source": "1", "cell_id": "c4", "edit_mode": "replace"}, "edit",
+     "/w/n.ipynb\n@@ replaces the cell c4 @@\n+1"),
+    ("NotebookEdit", {"notebook_path": "/w/n.ipynb", "new_source": "1", "cell_id": "c\n4"}, "edit",
+     "/w/n.ipynb\n@@ replaces the cell c 4 @@\n+1"),
+    ("NotebookEdit", {"notebook_path": "/w/n.ipynb", "new_source": "1", "cell_id": "c4", "edit_mode": "insert"}, "edit",
+     "/w/n.ipynb\n@@ a new cell after the cell c4 @@\n+1"),
+    ("NotebookEdit", {"notebook_path": "/w/n.ipynb", "new_source": "1", "edit_mode": "insert"}, "edit",
+     "/w/n.ipynb\n@@ a new cell at the start @@\n+1"),
+    ("Bash", {"command": "make", "dangerouslyDisableSandbox": False, "description": "Builds"}, "command", "make"),
+    ("Bash", {"command": "make", "dangerouslyDisableSandbox": True}, "command", "[Runs outside the sandbox]\nmake"),
+    ("Bash", {"command": "make", "run_in_background": True}, "command", "[Runs in the background]\nmake"),
+    ("Bash", {"command": "make", "dangerouslyDisableSandbox": True, "run_in_background": True}, "command",
+     "[Runs outside the sandbox and in the background]\nmake"),
     ("WebFetch", {"url": "https://example.com"}, "other", 'WebFetch\n{\n  "url": "https://example.com"\n}'),
     ("Bash", {"odd": 1}, "other", 'Bash\n{\n  "odd": 1\n}')])
 def test_R3_T10_BC2_what_a_permission_is_about(tool, given, about, text):
@@ -770,6 +788,13 @@ def test_BC2_a_request_of_a_helper_agent_or_a_second_one_on_a_connection(desk): 
     desk.say(desk.window("control"), "work", event="tool", tool="Bash", of=None)
     desk.report("blocked:kind=permission")
     assert names(desk, follower) == [A]
+
+
+def test_BC2_both_sides_know_the_feature_by_the_same_word():
+    path = Path(__file__).parent / "fixtures/sessions_requests_1.json"
+    welcome = json.loads(path.read_text(encoding="utf-8"))["welcome"]
+    assert welcome["features"] == list(FEATURES) == [REQUESTS]
+    assert set(welcome) - {"t", "proto"} == set(wire.MESSAGES["welcome", "helper"]) - {"proto"}
 
 
 def test_R6_T31_both_sides_know_the_same_messages():

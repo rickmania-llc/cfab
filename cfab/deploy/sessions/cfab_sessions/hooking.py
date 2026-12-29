@@ -10,8 +10,8 @@ import signal
 import socket
 from typing import Mapping, Optional
 
-from . import (HOOK_LIMIT, HOOK_LOCK_WAIT, INPUT_LIMIT, PARENT_EVERY, adapters, ancestry, commands, live as live_mod,
-               places as places_mod, wire)
+from . import (HOOK_LIMIT, HOOK_LOCK_WAIT, INPUT_LIMIT, PARENT_EVERY, REQUESTS, adapters, ancestry, commands,
+               live as live_mod, places as places_mod, wire)
 from .ancestry import Above
 from .places import Places
 
@@ -76,7 +76,7 @@ def _ask(env: Mapping[str, str], adapter: adapters.Adapter, given: dict) -> Opti
             if end.closed or not (data := connection.recv(65536)):
                 return None
             end.feed(data)
-        if "requests" not in end.welcome["features"]:
+        if REQUESTS not in end.welcome["features"]:
             return None
         if request["tool"] == PLAN:
             connection.sendall(wire.message("work", "control", event="tool", of=request["of"], tool=PLAN))

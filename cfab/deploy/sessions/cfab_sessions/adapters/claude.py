@@ -29,21 +29,30 @@ def _helper_agent(given: dict) -> Optional[dict]:
 
 def _permission(tool: str, given: dict) -> dict:
     if tool == "Bash" and isinstance(given.get("command"), str):
-        return {"text": given["command"], "about": "command"}
+        return {"text": _command(given), "about": "command"}
     if tool == "ExitPlanMode":
         return {"text": "", "about": "plan"}
     if tool in EDITS:
-        return {"text": _change(given), "about": "edit"}
+        return {"text": _change(tool, given), "about": "edit"}
     return {"text": f"{tool}\n{json.dumps(given, ensure_ascii=False, indent=2)}", "about": "other"}
+
+
+def _command(given: dict) -> str:
+    """The command, below what else is allowed with it: the user may count on the sandbox."""
+    how = [words for name, words in (("dangerouslyDisableSandbox", "outside the sandbox"),
+                                     ("run_in_background", "in the background")) if given.get(name) is True]
+    return f"[Runs {' and '.join(how)}]\n{given['command']}" if how else given["command"]
 
 
 def _path(given: dict) -> str:
     return _text(given.get("file_path")) or _text(given.get("notebook_path"))
 
 
-def _change(given: dict) -> str:
-    """The file's path, then each line that goes behind a minus and each that comes behind a plus."""
-    lines = [_path(given)]
+def _change(tool: str, given: dict) -> str:
+    """The file's path, what is done to it as a whole, then each line that goes or comes behind its sign."""
+    lines = [_path(given), *_of_whole(tool, given)]
+    if tool == "NotebookEdit" and given.get("edit_mode") == "delete":
+        return "\n".join(lines)
     edits = given.get("edits") if isinstance(given.get("edits"), list) else [given]
     for each in (each for each in edits if isinstance(each, dict)):
         if each.get("replace_all") is True:
@@ -54,6 +63,18 @@ def _change(given: dict) -> str:
         new = next((each[name] for name in ("new_string", "content", "new_source") if _text(each.get(name))), "")
         lines += _marked("+", new)
     return "\n".join(lines)
+
+
+def _of_whole(tool: str, given: dict) -> list[str]:
+    """What the lines alone do not show: nothing in them says that a cell or what a file held is gone."""
+    if tool == "Write":
+        return ["@@ this becomes the whole file @@" if _text(given.get("content")) else "@@ the file becomes empty @@"]
+    mode, cell = _text(given.get("edit_mode")), " ".join(_text(given.get("cell_id")).split())
+    if tool != "NotebookEdit" or not (mode or cell):
+        return []
+    if mode == "insert":
+        return [f"@@ a new cell after the cell {cell} @@" if cell else "@@ a new cell at the start @@"]
+    return [f"@@ {'deletes' if mode == 'delete' else 'replaces'} the cell {cell or 'that is not named'} @@"]
 
 
 def _marked(sign: str, text: str) -> list[str]:
@@ -109,6 +130,7 @@ class Claude(Adapter):
     kept_values = {"--permission-mode": WORD, "--model": MODEL, "--effort": WORD}
     kept_variables = {"CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS": SWITCH}
     stop_code = 143
+    is_cursor_below = True
     asking_events = frozenset({"PermissionRequest"})
     work_events = {"SubagentStart": "agent_started", "SubagentStop": "agent_stopped", "Stop": "stopped",
                    "PostToolUse": "file"}
