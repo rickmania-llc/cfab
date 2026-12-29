@@ -1,4 +1,4 @@
-"""Convert factory run findings into backlog items with Reading 1 lock-retry filing."""
+"""Convert factory run findings into backlog items with lock-retry filing."""
 
 from __future__ import annotations
 
@@ -25,6 +25,15 @@ VALID_DISPOSITIONS: tuple[str, ...] = ("approved", "changes-requested", "blocked
 
 _DIFF_PROJECT_RE = re.compile(r"(?m)^-\s+\*\*Project:\*\*\s+`?([^`\n]+?)`?\s*$")
 _CHECK_TITLE_RE = re.compile(r"^\s*(lint|type_check|unit_tests)\s*:", re.IGNORECASE)
+_SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
+def _replace_path_prefix(text: str, prefix: str, replacement: str) -> str:
+    """Replace *prefix* only at a path boundary so unrelated paths and URLs stay intact."""
+    if not text or not prefix or prefix not in text:
+        return text
+    pat = re.compile(r"(?<![A-Za-z0-9_:/.-])" + re.escape(prefix))
+    return pat.sub(lambda _m: replacement, text)
 
 
 class RetryWithFreshFacts(Exception):
@@ -130,6 +139,8 @@ def clean_text_paths(
         if p.root is None:
             continue
         root_str = str(p.root).rstrip("/")
+        if not root_str:
+            continue
         if p.project_id == target_project_id:
             replacements.append((root_str + "/", ""))
         else:
@@ -160,8 +171,7 @@ def clean_text_paths(
 
     out = text
     for src, dst in ordered:
-        if src in out:
-            out = out.replace(src, dst)
+        out = _replace_path_prefix(out, src, dst)
     return out
 
 
@@ -245,6 +255,92 @@ def _sighting_exists(loaded: bl.LoadedBacklog, run_id: str, finding_id: str) -> 
     return False
 
 
+def gather_git_facts_for_commits(
+    repo_dir: Path | None,
+    loaded: bl.LoadedBacklog,
+    new_commits: set[str],
+    renames_cache: dict[tuple[str, str], dict[str, str]],
+    ancestry_cache: dict[tuple[str, str], bool | None],
+) -> None:
+    """Collect subproject-relative rename maps and fix-commit ancestry outside any lock."""
+    if repo_dir is None or not repo_dir.is_dir():
+        return
+    valid_new = {c for c in new_commits if isinstance(c, str) and bl.HEX_SHA_RE.fullmatch(c)}
+    if not valid_new:
+        return
+
+    toplevel = pp.git_toplevel(repo_dir)
+    git_root = toplevel or repo_dir
+
+    old_commits: set[str] = set()
+    fix_commits: set[str] = set()
+    for item in loaded.items.values():
+        if item.get("state") == "fixed":
+            res = item.get("resolution")
+            if isinstance(res, dict) and isinstance(res.get("commit"), str) and bl.HEX_SHA_RE.fullmatch(res["commit"]):
+                fix_commits.add(res["commit"])
+        place = item.get("place")
+        if isinstance(place, dict) and isinstance(place.get("commit"), str) and bl.HEX_SHA_RE.fullmatch(place["commit"]):
+            old_commits.add(place["commit"])
+        for s in item.get("sightings") or []:
+            if isinstance(s, dict):
+                sp = s.get("place")
+                if isinstance(sp, dict) and isinstance(sp.get("commit"), str) and bl.HEX_SHA_RE.fullmatch(sp["commit"]):
+                    old_commits.add(sp["commit"])
+
+    for old_c in old_commits:
+        for new_c in valid_new:
+            if old_c == new_c or (old_c, new_c) in renames_cache:
+                continue
+            raw = pp.renames_between(git_root, old_c, new_c)
+            renames_cache[(old_c, new_c)] = _subproject_renames(raw, toplevel, repo_dir)
+
+    for fix_c in fix_commits:
+        for new_c in valid_new:
+            if (fix_c, new_c) in ancestry_cache:
+                continue
+            try:
+                ancestry_cache[(fix_c, new_c)] = git_repo.is_ancestor(git_root, fix_c, new_c)
+            except PreconditionError:
+                ancestry_cache[(fix_c, new_c)] = None
+
+
+def missing_git_facts_for_commits(
+    repo_dir: Path | None,
+    loaded: bl.LoadedBacklog,
+    new_commits: set[str],
+    renames_cache: dict[tuple[str, str], dict[str, str]],
+    ancestry_cache: dict[tuple[str, str], bool | None],
+) -> bool:
+    if repo_dir is None or not repo_dir.is_dir():
+        return False
+    valid_new = {c for c in new_commits if isinstance(c, str) and bl.HEX_SHA_RE.fullmatch(c)}
+    if not valid_new:
+        return False
+    for item in loaded.items.values():
+        if item.get("state") == "fixed":
+            res = item.get("resolution")
+            if isinstance(res, dict) and isinstance(res.get("commit"), str) and bl.HEX_SHA_RE.fullmatch(res["commit"]):
+                for nc in valid_new:
+                    if (res["commit"], nc) not in ancestry_cache:
+                        return True
+        place = item.get("place")
+        if isinstance(place, dict) and isinstance(place.get("commit"), str) and bl.HEX_SHA_RE.fullmatch(place["commit"]):
+            oc = place["commit"]
+            for nc in valid_new:
+                if oc != nc and (oc, nc) not in renames_cache:
+                    return True
+        for s in item.get("sightings") or []:
+            if isinstance(s, dict):
+                sp = s.get("place")
+                if isinstance(sp, dict) and isinstance(sp.get("commit"), str) and bl.HEX_SHA_RE.fullmatch(sp["commit"]):
+                    oc = sp["commit"]
+                    for nc in valid_new:
+                        if oc != nc and (oc, nc) not in renames_cache:
+                            return True
+    return False
+
+
 def _gather_git_facts_for_project(
     repo_dir: Path | None,
     loaded: bl.LoadedBacklog,
@@ -253,39 +349,8 @@ def _gather_git_facts_for_project(
     ancestry_cache: dict[tuple[str, str], bool | None],
 ) -> None:
     """Collect rename maps and fix-commit ancestry outside any lock."""
-    if repo_dir is None or not repo_dir.is_dir():
-        return
     new_commits = {p.place["commit"] for p in problems if isinstance(p.place.get("commit"), str) and p.place["commit"]}
-    if not new_commits:
-        return
-
-    old_commits: set[str] = set()
-    fix_commits: set[str] = set()
-    for item in loaded.items.values():
-        if item.get("state") == "fixed":
-            res = item.get("resolution")
-            if isinstance(res, dict) and isinstance(res.get("commit"), str) and res["commit"]:
-                fix_commits.add(res["commit"])
-        for s in item.get("sightings") or []:
-            if isinstance(s, dict):
-                sp = s.get("place")
-                if isinstance(sp, dict) and isinstance(sp.get("commit"), str) and sp["commit"]:
-                    old_commits.add(sp["commit"])
-
-    for old_c in old_commits:
-        for new_c in new_commits:
-            if old_c == new_c or (old_c, new_c) in renames_cache:
-                continue
-            renames_cache[(old_c, new_c)] = pp.renames_between(repo_dir, old_c, new_c)
-
-    for fix_c in fix_commits:
-        for new_c in new_commits:
-            if (fix_c, new_c) in ancestry_cache:
-                continue
-            try:
-                ancestry_cache[(fix_c, new_c)] = git_repo.is_ancestor(repo_dir, fix_c, new_c)
-            except PreconditionError:
-                ancestry_cache[(fix_c, new_c)] = None
+    gather_git_facts_for_commits(repo_dir, loaded, new_commits, renames_cache, ancestry_cache)
 
 
 def _missing_git_facts(
@@ -295,26 +360,8 @@ def _missing_git_facts(
     renames_cache: dict[tuple[str, str], dict[str, str]],
     ancestry_cache: dict[tuple[str, str], bool | None],
 ) -> bool:
-    if repo_dir is None or not repo_dir.is_dir():
-        return False
     new_commits = {p.place["commit"] for p in problems if isinstance(p.place.get("commit"), str) and p.place["commit"]}
-    if not new_commits:
-        return False
-    for item in loaded.items.values():
-        if item.get("state") == "fixed":
-            res = item.get("resolution")
-            if isinstance(res, dict) and isinstance(res.get("commit"), str) and res["commit"]:
-                for nc in new_commits:
-                    if (res["commit"], nc) not in ancestry_cache:
-                        return True
-        for s in item.get("sightings") or []:
-            if isinstance(s, dict):
-                sp = s.get("place")
-                if isinstance(sp, dict) and isinstance(sp.get("commit"), str) and sp["commit"]:
-                    for nc in new_commits:
-                        if sp["commit"] != nc and (sp["commit"], nc) not in renames_cache:
-                            return True
-    return False
+    return missing_git_facts_for_commits(repo_dir, loaded, new_commits, renames_cache, ancestry_cache)
 
 
 def prepare_run_filing(
@@ -335,7 +382,11 @@ def prepare_run_filing(
 
     run_state = _read_json_optional_dict(reports_dir / "run-state.json")
     project_root_str = run_state.get("project_root") if isinstance(run_state, dict) else None
-    project_root = Path(os.path.abspath(project_root_str)) if isinstance(project_root_str, str) and project_root_str else None
+    project_root = (
+        Path(os.path.abspath(os.path.expanduser(project_root_str)))
+        if isinstance(project_root_str, str) and project_root_str
+        else None
+    )
     project_name = run_state.get("project_name") if isinstance(run_state, dict) else None
     worktree_str = run_state.get("worktree_path") if isinstance(run_state, dict) else None
     worktree_prefixes: list[str] = []
@@ -390,7 +441,7 @@ def prepare_run_filing(
                 continue
         else:
             if known_obj is not None:
-                pass  # Known items are always filed as sightings (Requirement 8).
+                pass  # Known items are always filed as sightings.
             elif check is None:
                 if item.get("kind") == "finding" and (
                     item.get("rule") == "unchecked-low" or item.get("lens_impact_guess") == "low"
@@ -563,18 +614,13 @@ def apply_prepared_filing_in_txn(
             summary["problem"] = f"{prev_prob}; {entry_msg}" if prev_prob else entry_msg
             continue
 
-        snap = (
-            loaded.meta.get("updated_at") if isinstance(loaded.meta, dict) else None,
-            len(loaded.items),
-        )
         repo_dir = plan.project_repos.get(pid)
         ren_cache = plan.renames_by_project.setdefault(pid, {})
         anc_cache = plan.ancestry_by_project.setdefault(pid, {})
 
-        if allow_retry and snap != plan.pre_snapshots.get(pid):
-            if _missing_git_facts(repo_dir, loaded, probs, ren_cache, anc_cache):
-                plan.pre_snapshots[pid] = snap
-                raise RetryWithFreshFacts(pid)
+        # Always check in-memory fact coverage rather than gating on 1-second updated_at.
+        if allow_retry and _missing_git_facts(repo_dir, loaded, probs, ren_cache, anc_cache):
+            raise RetryWithFreshFacts(pid)
 
         next_num = bl.allocate_next_number(loaded.meta, loaded.items)
         dirty: dict[int, dict[str, Any]] = {}
@@ -603,7 +649,7 @@ def apply_prepared_filing_in_txn(
                 "source": prob.source,
             }
 
-            # Direct known item takes precedence if still present in backlog (Requirement 8).
+            # Direct known item takes precedence if still present in backlog.
             known_target: int | None = None
             if prob.known is not None:
                 parsed_k = bl.parse_item_ref(str(prob.known.get("item") or ""))
@@ -696,7 +742,7 @@ def apply_prepared_filing_in_txn(
 
 
 def refresh_missing_git_facts(cfab_dir: Path, plan: PreparedRunFiling) -> None:
-    """Gather any newly-needed Git facts outside locks before a Reading 1 retry."""
+    """Gather any newly-needed Git facts outside locks before retrying."""
     for pid, probs in plan.problems_by_project.items():
         try:
             loaded = bl.load_backlog(cfab_dir, pid)
@@ -779,7 +825,7 @@ def execute_standalone_filing(
     by: str = "factory",
     now: str | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
-    """Run filing in its own Transaction with Reading 1 retry loop (up to MAX_LOCK_RETRIES)."""
+    """Run filing in its own Transaction with a lock-retry loop (up to MAX_LOCK_RETRIES)."""
     lock_files = backlog_lock_files_for_plan(cfab_dir, plan)
     if not lock_files:
         return copy.deepcopy(plan.summary), []
@@ -834,7 +880,11 @@ def prepare_review_filing(
 
     run_state = _read_json_optional_dict(reports_dir / "run-state.json")
     project_root_str = run_state.get("project_root") if isinstance(run_state, dict) else None
-    project_root = Path(os.path.abspath(project_root_str)) if isinstance(project_root_str, str) and project_root_str else None
+    project_root = (
+        Path(os.path.abspath(os.path.expanduser(project_root_str)))
+        if isinstance(project_root_str, str) and project_root_str
+        else None
+    )
     project_name = run_state.get("project_name") if isinstance(run_state, dict) else None
     worktree_str = run_state.get("worktree_path") if isinstance(run_state, dict) else None
     worktree_prefixes: list[str] = []
@@ -889,7 +939,12 @@ def prepare_review_filing(
             if impact not in bl.IMPACTS:
                 raise ValidationError(f"Invalid impact {impact!r}", details={"field": "impact", "value": impact})
             explicit_type = extra.get("type")
-            if explicit_type in bl.TYPES:
+            if explicit_type is not None:
+                if explicit_type not in bl.TYPES:
+                    raise ValidationError(
+                        f"Invalid type {explicit_type!r}",
+                        details={"field": "type", "value": explicit_type},
+                    )
                 item_type, type_sure = str(explicit_type), True
             else:
                 item_type, type_sure = "bug", False
@@ -921,7 +976,12 @@ def prepare_review_filing(
                 priority = t_item.get("priority") or (case_obj.get("priority") if case_obj else None)
                 impact = PRIORITY_IMPACT.get(str(priority), "medium")
                 explicit_type = entry.get("type")
-                if explicit_type in bl.TYPES:
+                if explicit_type is not None:
+                    if explicit_type not in bl.TYPES:
+                        raise ValidationError(
+                            f"Invalid type {explicit_type!r}",
+                            details={"field": "type", "value": explicit_type},
+                        )
                     item_type, type_sure = str(explicit_type), True
                 else:
                     item_type, type_sure = "bug", False
@@ -947,7 +1007,12 @@ def prepare_review_filing(
                 chk = f_item.get("check") if isinstance(f_item.get("check"), Mapping) else None
                 is_pre_existing = bool(chk and chk.get("origin") == "pre-existing")
                 explicit_type = entry.get("type")
-                if explicit_type in bl.TYPES:
+                if explicit_type is not None:
+                    if explicit_type not in bl.TYPES:
+                        raise ValidationError(
+                            f"Invalid type {explicit_type!r}",
+                            details={"field": "type", "value": explicit_type},
+                        )
                     item_type, type_sure = str(explicit_type), True
                 else:
                     item_type, type_sure = _resolve_type_from_item(f_item)
@@ -1110,17 +1175,22 @@ def _resolve_registered_run_project(
     base_branch = run_state.get("base_branch") or proj_json.get("base_branch")
     dev_branch = run_state.get("dev_branch") or proj_json.get("dev_branch")
 
-    wt_path = Path(os.path.abspath(raw_wt)) if isinstance(raw_wt, str) and raw_wt.strip() else None
-    pr_path = Path(os.path.abspath(raw_root)) if isinstance(raw_root, str) and raw_root.strip() else None
+    wt_path = (
+        Path(os.path.abspath(os.path.expanduser(raw_wt)))
+        if isinstance(raw_wt, str) and raw_wt.strip()
+        else None
+    )
+    pr_path = (
+        Path(os.path.abspath(os.path.expanduser(raw_root)))
+        if isinstance(raw_root, str) and raw_root.strip()
+        else None
+    )
 
-    pid: str | None = None
-    if pr_path is not None:
-        for p in projects:
-            if p.root is not None and p.root == pr_path:
-                pid = p.project_id
-                break
-    if pid is None and isinstance(raw_name, str) and raw_name.strip() in proj_by_id:
-        pid = raw_name.strip()
+    pid = pp.resolve_run_project(
+        projects,
+        pr_path,
+        raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else None,
+    )
     if pid is None:
         diff_proj = parse_diff_project_folder(run_dir / "DIFF.md")
         matched = match_project_from_diff_path(projects, diff_proj)
@@ -1171,8 +1241,19 @@ def find_known_candidates(
             "backlog known: input must contain a 'findings' list",
             details={"reason": "bad_input"},
         )
+    if not isinstance(run_id, str) or not _SAFE_RUN_ID_RE.fullmatch(run_id):
+        raise ValidationError(
+            f"backlog known: invalid run_id '{run_id}'",
+            details={"reason": "invalid_run_id", "run_id": run_id},
+        )
     asked = len(raw_findings)
-    run_dir = cfab_dir / "factory" / "runs" / run_id
+    runs_root = (cfab_dir / "factory" / "runs").resolve()
+    run_dir = (cfab_dir / "factory" / "runs" / run_id).resolve()
+    if not run_dir.is_relative_to(runs_root):
+        raise ValidationError(
+            f"backlog known: invalid run_id '{run_id}'",
+            details={"reason": "invalid_run_id", "run_id": run_id},
+        )
     if not run_dir.is_dir() or (not (run_dir / "run-state.json").is_file() and not (run_dir / "project.json").is_file()):
         return {
             "project_id": None,
@@ -1205,8 +1286,10 @@ def find_known_candidates(
         }
 
     # Determine target commit (merge base or HEAD) for tracking renamed files.
+    # Compute subproject toplevel from project_root (not worktree_path) so relative_to works in monorepos.
     git_dir = worktree_path if (worktree_path is not None and worktree_path.is_dir()) else project_root
-    toplevel = pp.git_toplevel(git_dir) if git_dir is not None else None
+    project_toplevel = pp.git_toplevel(project_root) if (project_root is not None and project_root.is_dir()) else None
+    toplevel = project_toplevel if project_toplevel is not None else (pp.git_toplevel(git_dir) if git_dir is not None else None)
     target_commit: str | None = None
     if git_dir is not None and git_dir.is_dir():
         if base_branch and dev_branch:
@@ -1234,7 +1317,12 @@ def find_known_candidates(
     rename_cache: dict[str, dict[str, str]] = {}
 
     def renames_for(old_commit: Any) -> dict[str, str] | None:
-        if not target_commit or not isinstance(old_commit, str) or not old_commit or old_commit == target_commit:
+        if (
+            not target_commit
+            or not isinstance(old_commit, str)
+            or not bl.HEX_SHA_RE.fullmatch(old_commit)
+            or old_commit == target_commit
+        ):
             return None
         if git_dir is None or not git_dir.is_dir():
             return None
@@ -1339,13 +1427,28 @@ def find_known_candidates(
 
     if newly_offered:
         offered_path = run_dir / KNOWN_OFFERED_FILENAME
-        existing = _read_json_optional_dict(offered_path) or {}
-        merged_offered = dict(existing.get("offered")) if isinstance(existing.get("offered"), dict) else {}
-        merged_offered.update(newly_offered)
-        _atomic_write_json(
-            offered_path,
-            {"run_id": run_id, "project_id": project_id, "offered": merged_offered},
-        )
+        with advisory_lock(offered_path):
+            existing: dict[str, Any] = {}
+            if offered_path.exists():
+                try:
+                    raw_existing = json.loads(offered_path.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError, ValueError) as exc:
+                    raise PreconditionError(
+                        f"Unreadable {KNOWN_OFFERED_FILENAME}: {exc}",
+                        details={"reason": "unreadable_known_offered", "path": str(offered_path)},
+                    ) from exc
+                if not isinstance(raw_existing, dict):
+                    raise PreconditionError(
+                        f"Unreadable {KNOWN_OFFERED_FILENAME}: expected JSON object",
+                        details={"reason": "unreadable_known_offered", "path": str(offered_path)},
+                    )
+                existing = raw_existing
+            merged_offered = dict(existing.get("offered")) if isinstance(existing.get("offered"), dict) else {}
+            merged_offered.update(newly_offered)
+            _atomic_write_json(
+                offered_path,
+                {"run_id": run_id, "project_id": project_id, "offered": merged_offered},
+            )
 
     return {
         "project_id": project_id,
@@ -1475,7 +1578,12 @@ def gather_project_runs(
                 for rdir in sorted(p for p in runs_dir.iterdir() if p.is_dir() and not p.is_symlink()):
                     rid = rdir.name
                     rentry = runs_index.get(rid) or {}
-                    rec_at = str(rentry.get("recorded_at") or "")
+                    rec_at = str(
+                        rentry.get("completed_at")
+                        or rentry.get("started_at")
+                        or rentry.get("recorded_at")
+                        or ""
+                    )
                     discovered.append((rec_at, rid, epic_dir.name, feat_dir.name, rdir, feat_data, rentry))
 
     discovered.sort(key=lambda row: (row[0], row[1]))
@@ -1503,16 +1611,29 @@ def gather_project_runs(
             continue
 
         written_at = str(doc.get("written_at") or rec_at or "")
+        effective_ts = rec_at or written_at
         for item in doc["items"]:
             if not isinstance(item, dict):
                 continue
-            chk = item.get("check")
-            if not isinstance(chk, dict):
-                continue
-            if chk.get("verdict") != "real" or chk.get("origin") != "pre-existing":
-                continue
-            impact = chk.get("impact")
-            if impact not in ("critical", "high", "medium"):
+            known_obj = item.get("known") if isinstance(item.get("known"), dict) else None
+            chk = item.get("check") if isinstance(item.get("check"), dict) else None
+            if known_obj is not None:
+                impact = known_obj.get("impact")
+                if impact not in ("critical", "high", "medium"):
+                    continue
+                raw_ev = known_obj.get("evidence") if isinstance(known_obj.get("evidence"), list) else []
+                cons = ""
+                raw_type = None
+            elif chk is not None:
+                if chk.get("verdict") != "real" or chk.get("origin") != "pre-existing":
+                    continue
+                impact = chk.get("impact")
+                if impact not in ("critical", "high", "medium"):
+                    continue
+                raw_ev = chk.get("evidence") if isinstance(chk.get("evidence"), list) else []
+                cons = str(chk.get("consequence") or "").strip()
+                raw_type = chk.get("type")
+            else:
                 continue
 
             fid = str(item.get("id") or item.get("key") or "")
@@ -1530,20 +1651,44 @@ def gather_project_runs(
                 target_project_id=project_id,
                 renames=rename_pairs,
             )
-            line = loc.get("line") if isinstance(loc.get("line"), int) and not isinstance(loc.get("line"), bool) else None
+            line = loc.get("line") if isinstance(loc.get("line"), int) and not isinstance(loc.get("line"), bool) and loc.get("line") >= 1 else None
             symbol = loc.get("symbol") if isinstance(loc.get("symbol"), str) and loc["symbol"].strip() else None
+            if norm_path is None:
+                # Fall back to evidence refs when location.path is missing, traversal, or scratch.
+                for ev in raw_ev:
+                    if not isinstance(ev, dict) or not isinstance(ev.get("ref"), str):
+                        continue
+                    ref_str = ev["ref"].strip()
+                    ev_line: int | None = None
+                    m_line = re.search(r":(\d+)(?:-\d+)?$", ref_str)
+                    if m_line:
+                        parsed_ln = int(m_line.group(1))
+                        if parsed_ln >= 1:
+                            ev_line = parsed_ln
+                        ref_str = ref_str[:m_line.start()]
+                    cand_path = _strip_foreign_and_rename(
+                        ref_str,
+                        foreign_root=foreign_root,
+                        projects=projects,
+                        target_project_id=project_id,
+                        renames=rename_pairs,
+                    )
+                    if cand_path is not None:
+                        norm_path = cand_path
+                        if line is None:
+                            line = ev_line
+                        break
             if norm_path is None:
                 line = None
                 symbol = None
 
+            fr_prefix = foreign_root.rstrip("/") + "/" if foreign_root and foreign_root.rstrip("/") else ""
             title = str(item.get("title") or "").strip()
-            if foreign_root and foreign_root.rstrip("/") + "/" in title:
-                title = title.replace(foreign_root.rstrip("/") + "/", "")
+            if fr_prefix:
+                title = _replace_path_prefix(title, fr_prefix, "")
             desc = str(item.get("description") or "").strip()
-            if foreign_root and foreign_root.rstrip("/") + "/" in desc:
-                desc = desc.replace(foreign_root.rstrip("/") + "/", "")
-            cons = str(chk.get("consequence") or "").strip()
-            raw_type = chk.get("type")
+            if fr_prefix:
+                desc = _replace_path_prefix(desc, fr_prefix, "")
             kind = item.get("kind")
             check_name = None
             m_chk = _CHECK_TITLE_RE.match(title)
@@ -1560,15 +1705,13 @@ def gather_project_runs(
             outcome_val = outcome.get("value") if outcome else None
             outcome_note = outcome.get("note") if (outcome and isinstance(outcome.get("note"), str) and outcome["note"].strip()) else None
 
-            raw_ev = chk.get("evidence") if isinstance(chk.get("evidence"), list) else []
             cleaned_ev: list[dict[str, Any]] = []
             for ev in raw_ev:
                 if not isinstance(ev, dict):
                     continue
                 ev_copy = dict(ev)
-                if isinstance(ev_copy.get("ref"), str) and foreign_root:
-                    fr = foreign_root.rstrip("/") + "/"
-                    ev_copy["ref"] = ev_copy["ref"].replace(fr, "")
+                if isinstance(ev_copy.get("ref"), str) and fr_prefix:
+                    ev_copy["ref"] = _replace_path_prefix(ev_copy["ref"], fr_prefix, "")
                 cleaned_ev.append(ev_copy)
 
             collected_members.append({
@@ -1576,7 +1719,7 @@ def gather_project_runs(
                 "epic": epic_slug,
                 "feature": feat_slug,
                 "finding": fid,
-                "recorded_at": rec_at or written_at,
+                "recorded_at": effective_ts,
                 "title": title,
                 "description": desc,
                 "consequence": cons,
@@ -1588,6 +1731,9 @@ def gather_project_runs(
                 "outcome": outcome_val,
                 "review_note": outcome_note,
             })
+
+    # Ensure chronological ordering across runs (using completed_at/started_at/recorded_at/written_at).
+    collected_members.sort(key=lambda m: (m["recorded_at"], m["run_id"], m["finding"]))
 
     # Group collected members in run order whenever likeness returns "same".
     raw_groups: list[list[dict[str, Any]]] = []
@@ -1745,7 +1891,107 @@ def execute_fill(
     commit_cache: dict[str, bool] = {}
     line_cache: dict[tuple[str, str], int | None] = {}
     hist_cache: dict[tuple[str, str], bool] = {}
-    validated: list[tuple[dict[str, Any], dict[str, Any]]] = []
+
+    # Validate same_as links first so group-to-group duplicates fold into their root group.
+    same_as_group: dict[str, str] = {}
+    same_as_item: dict[str, int] = {}
+    loaded_ro = bl.load_backlog(cfab_dir, project_id)
+    for gkey in groups_by_key:
+        dec = dec_by_key[gkey]
+        raw_sa = dec.get("same_as")
+        if raw_sa is None:
+            continue
+        if not isinstance(raw_sa, str) or not raw_sa.strip():
+            raise ValidationError(
+                f"backlog fill: invalid same_as {raw_sa!r} for {gkey}",
+                details={"reason": "bad_same_as", "group": gkey},
+            )
+        sa = raw_sa.strip()
+        if sa in groups_by_key:
+            if sa == gkey:
+                raise ValidationError(
+                    f"backlog fill: {gkey} cannot set same_as to itself",
+                    details={"reason": "bad_same_as", "group": gkey},
+                )
+            same_as_group[gkey] = sa
+        else:
+            parsed_ref = bl.parse_item_ref(sa)
+            if parsed_ref is None or parsed_ref[0] != project_id or parsed_ref[1] not in loaded_ro.items:
+                raise ValidationError(
+                    f"backlog fill: {gkey} same_as {sa!r} is neither a gathered group nor an existing {project_id} item",
+                    details={"reason": "bad_same_as", "group": gkey},
+                )
+            same_as_item[gkey] = parsed_ref[1]
+
+    # Resolve chains for group-to-group same_as and reject cycles or leave_out targets.
+    resolved_same_as_group: dict[str, str] = {}
+    for gkey in same_as_group:
+        cur = same_as_group[gkey]
+        seen_chain = {gkey}
+        while cur in same_as_group:
+            if cur in seen_chain:
+                raise ValidationError(
+                    f"backlog fill: cycle in same_as involving {gkey}",
+                    details={"reason": "bad_same_as", "group": gkey},
+                )
+            seen_chain.add(cur)
+            cur = same_as_group[cur]
+        if dec_by_key[cur].get("decision") == "leave_out":
+            raise ValidationError(
+                f"backlog fill: {gkey} same_as target {cur} has decision 'leave_out'",
+                details={"reason": "bad_same_as", "group": gkey},
+            )
+        resolved_same_as_group[gkey] = cur
+
+    folded_members: dict[str, list[dict[str, Any]]] = {
+        gkey: list(grp.get("members") or []) for gkey, grp in groups_by_key.items()
+    }
+    for gkey, root_key in resolved_same_as_group.items():
+        if dec_by_key[gkey].get("decision") != "leave_out":
+            folded_members[root_key].extend(groups_by_key[gkey].get("members") or [])
+
+    def _validate_dec_place(gkey: str, raw_place: Any) -> dict[str, Any] | None:
+        if raw_place is None:
+            return None
+        if not isinstance(raw_place, dict):
+            raise ValidationError(
+                f"backlog fill: {gkey} place must be a JSON object or null",
+                details={"reason": "bad_place", "group": gkey},
+            )
+        p_path = bl.validate_place_path(raw_place.get("path"))
+        p_line = raw_place.get("line")
+        if p_line is not None and (isinstance(p_line, bool) or not isinstance(p_line, int) or p_line < 1):
+            raise ValidationError(
+                f"backlog fill: {gkey} invalid place.line {p_line!r}",
+                details={"reason": "bad_place", "group": gkey},
+            )
+        p_sym = raw_place.get("symbol")
+        if p_sym is not None and not isinstance(p_sym, str):
+            raise ValidationError(
+                f"backlog fill: {gkey} invalid place.symbol {p_sym!r}",
+                details={"reason": "bad_place", "group": gkey},
+            )
+        p_commit = raw_place.get("commit")
+        if p_commit is not None and (not isinstance(p_commit, str) or not bl.HEX_SHA_RE.fullmatch(p_commit)):
+            raise ValidationError(
+                f"backlog fill: {gkey} invalid place.commit {p_commit!r}",
+                details={"reason": "bad_place", "group": gkey},
+            )
+        return {
+            "path": p_path,
+            "line": p_line if p_path is not None else None,
+            "symbol": p_sym if p_path is not None else None,
+            "commit": p_commit,
+        }
+
+    def _resolve_dismiss_reason(grp: dict[str, Any], dec: dict[str, Any]) -> str:
+        raw_reason = dec.get("reason")
+        if isinstance(raw_reason, str) and raw_reason.strip():
+            return raw_reason.strip()
+        notes = (grp.get("reviews") or {}).get("notes") or []
+        return "; ".join(str(n).strip() for n in notes if isinstance(n, str) and n.strip())
+
+    validated: list[tuple[str, dict[str, Any], dict[str, Any], dict[str, Any] | None, str | None]] = []
 
     for gkey, grp in groups_by_key.items():
         dec = dec_by_key[gkey]
@@ -1755,12 +2001,15 @@ def execute_fill(
                 f"backlog fill: invalid decision {decision!r} for {gkey}",
                 details={"reason": "bad_decision", "group": gkey},
             )
-        if decision == "leave_out":
-            validated.append((grp, dec))
+        if decision == "leave_out" or gkey in resolved_same_as_group:
+            validated.append((gkey, grp, dec, None, None))
             continue
 
+        validated_place = _validate_dec_place(gkey, dec.get("place"))
+
         proposed = grp.get("proposed") if isinstance(grp.get("proposed"), dict) else {}
-        item_type = dec.get("type") or proposed.get("type")
+        check_rec_raw = dec.get("check") if isinstance(dec.get("check"), dict) else None
+        item_type = dec.get("type") or (check_rec_raw.get("type") if check_rec_raw else None) or proposed.get("type")
         if item_type not in bl.TYPES:
             raise ValidationError(
                 f"backlog fill: invalid type {item_type!r} for {gkey}",
@@ -1773,6 +2022,7 @@ def execute_fill(
                 details={"reason": "bad_impact", "group": gkey},
             )
 
+        dismiss_reason: str | None = None
         if decision in ("open", "fixed"):
             check_rec = dec.get("check")
             if not isinstance(check_rec, dict):
@@ -1789,9 +2039,15 @@ def execute_fill(
             check_to_validate = dict(check_rec)
             if decision == "fixed":
                 check_to_validate["result"] = "gone"
-            elif not check_to_validate.get("result"):
-                check_to_validate["result"] = "still_there"
-            prop_place = proposed.get("place") if isinstance(proposed.get("place"), dict) else {}
+            else:
+                if check_to_validate.get("result") == "gone":
+                    raise ValidationError(
+                        f"backlog fill: {gkey} decision 'open' cannot use check result 'gone'",
+                        details={"reason": "bad_check", "group": gkey},
+                    )
+                if not check_to_validate.get("result"):
+                    check_to_validate["result"] = "still_there"
+            prop_place = validated_place or (proposed.get("place") if isinstance(proposed.get("place"), dict) else {})
             faults = bl.validate_check_record_standalone(
                 check_to_validate,
                 item_label=gkey,
@@ -1810,154 +2066,287 @@ def execute_fill(
                     details={"reason": reason, "group": gkey, "faults": faults},
                 )
         elif decision == "dismissed":
-            reason_text = dec.get("reason")
-            if not isinstance(reason_text, str) or not reason_text.strip():
-                notes = (grp.get("reviews") or {}).get("notes") or []
-                if not notes:
-                    raise ValidationError(
-                        f"backlog fill: {gkey} (dismissed) requires a non-empty reason",
-                        details={"reason": "reason_missing", "group": gkey},
-                    )
-        validated.append((grp, dec))
+            dismiss_reason = _resolve_dismiss_reason(grp, dec)
+            if not dismiss_reason:
+                raise ValidationError(
+                    f"backlog fill: {gkey} (dismissed) requires a non-empty reason",
+                    details={"reason": "reason_missing", "group": gkey},
+                )
+        validated.append((gkey, grp, dec, validated_place, dismiss_reason))
 
     counts = {"open": 0, "fixed": 0, "dismissed": 0, "leave_out": 0}
-    for _grp, dec in validated:
+    for gkey, _grp, dec, _vp, _dr in validated:
+        if gkey in resolved_same_as_group and dec["decision"] != "leave_out":
+            continue
         counts[dec["decision"]] += 1
 
     if preview:
-        loaded_ro = bl.load_backlog(cfab_dir, project_id)
         existing_pairs = _existing_sighting_pairs(loaded_ro)
         already = 0
-        for grp, dec in validated:
-            if dec["decision"] == "leave_out":
+        for gkey, grp, dec, _vp, _dr in validated:
+            if dec["decision"] == "leave_out" or gkey in resolved_same_as_group:
                 continue
-            for m in grp.get("members") or []:
+            for m in folded_members.get(gkey, []):
                 if (str(m.get("run_id")), str(m.get("finding"))) in existing_pairs:
                     already += 1
         return {"preview": True, "counts": counts, "already_there": already, "backlog": bl.empty_backlog_summary()}, []
+
+    active_entries = [
+        row for row in validated if row[2]["decision"] != "leave_out" and row[0] not in resolved_same_as_group
+    ]
+    if not active_entries:
+        return {"preview": False, "counts": counts, "already_there": 0, "backlog": bl.empty_backlog_summary()}, []
+
+    # Pre-gather Git rename maps and fix-commit ancestry outside any lock.
+    new_commits: set[str] = set()
+    for _gkey, grp, dec, vp, _dr in active_entries:
+        chk = dec.get("check") if isinstance(dec.get("check"), dict) else None
+        if chk and isinstance(chk.get("commit"), str) and bl.HEX_SHA_RE.fullmatch(chk["commit"]):
+            new_commits.add(chk["commit"])
+        if vp and isinstance(vp.get("commit"), str) and bl.HEX_SHA_RE.fullmatch(vp["commit"]):
+            new_commits.add(vp["commit"])
+
+    ren_cache: dict[tuple[str, str], dict[str, str]] = {}
+    anc_cache: dict[tuple[str, str], bool | None] = {}
+    gather_git_facts_for_commits(project_root, loaded_ro, new_commits, ren_cache, anc_cache)
 
     stamp = now or now_utc()
     summary = bl.empty_backlog_summary()
     touched: list[str] = []
 
-    with Transaction(cfab_dir, lock_files=[bl.backlog_meta_path(cfab_dir, project_id)]) as txn:
-        loaded = bl.load_backlog(cfab_dir, project_id)
-        existing_pairs = _existing_sighting_pairs(loaded)
-        next_num = bl.allocate_next_number(loaded.meta, loaded.items)
-        meta = loaded.meta or bl.default_meta(project_id, next_num, stamp)
-        dirty: dict[int, dict[str, Any]] = {}
+    for attempt in range(MAX_LOCK_RETRIES + 1):
+        attempt_summary = bl.empty_backlog_summary()
+        attempt_touched: list[str] = []
+        try:
+            with Transaction(cfab_dir, lock_files=[bl.backlog_meta_path(cfab_dir, project_id)]) as txn:
+                loaded = bl.load_backlog(cfab_dir, project_id)
+                if attempt < MAX_LOCK_RETRIES and missing_git_facts_for_commits(
+                    project_root, loaded, new_commits, ren_cache, anc_cache
+                ):
+                    raise RetryWithFreshFacts(project_id)
 
-        for grp, dec in validated:
-            decision = dec["decision"]
-            if decision == "leave_out":
-                continue
-            remaining = [
-                m for m in (grp.get("members") or [])
-                if (str(m.get("run_id")), str(m.get("finding"))) not in existing_pairs
-            ]
-            skipped_count = len(grp.get("members") or []) - len(remaining)
-            summary["already_there"] += skipped_count
-            if not remaining:
-                continue
+                existing_pairs = _existing_sighting_pairs(loaded)
+                next_num = bl.allocate_next_number(loaded.meta, loaded.items)
+                meta = loaded.meta or bl.default_meta(project_id, next_num, stamp)
+                dirty: dict[int, dict[str, Any]] = {}
+                created_run_ids: dict[int, set[str]] = {}
 
-            proposed = grp.get("proposed") if isinstance(grp.get("proposed"), dict) else {}
-            title = str(dec.get("title") or proposed.get("title") or "").strip()
-            description = str(dec.get("description") if dec.get("description") is not None else proposed.get("description") or "")
-            consequence = str(dec.get("consequence") if dec.get("consequence") is not None else proposed.get("consequence") or "")
-            item_type = dec.get("type") or proposed.get("type") or "bug"
-            impact = dec.get("impact") or proposed.get("impact") or "medium"
-            check_rec = dec.get("check") if isinstance(dec.get("check"), dict) else None
-            place = copy.deepcopy(dec.get("place") or proposed.get("place") or {"path": None, "line": None, "symbol": None, "commit": None})
-            if check_rec and check_rec.get("commit"):
-                place["commit"] = check_rec["commit"]
+                for gkey, grp, dec, validated_place, dismiss_reason in active_entries:
+                    decision = dec["decision"]
+                    all_members = folded_members.get(gkey, [])
+                    remaining = [
+                        m for m in all_members
+                        if (str(m.get("run_id")), str(m.get("finding"))) not in existing_pairs
+                    ]
+                    skipped_count = len(all_members) - len(remaining)
+                    attempt_summary["already_there"] += skipped_count
+                    if not remaining:
+                        continue
 
-            # Re-compare against current backlog items under the lock.
-            probe = {"title": title, "check": proposed.get("check"), "place": place, "evidence": []}
-            match_dec = lk.match_against_items(project_id, probe, loaded.items)
-            if match_dec.outcome == "same" and match_dec.target_number is not None:
-                standing_num = bl.standing_number(loaded.items, match_dec.target_number)
-                target = loaded.items[standing_num]
-                for m in remaining:
-                    src_obj = {
-                        "kind": "run",
-                        "run_id": m["run_id"],
-                        "finding": m["finding"],
-                        "epic": m.get("epic"),
-                        "feature": m.get("feature"),
-                    }
-                    prob_obj = {
-                        "title": m.get("title") or title,
-                        "description": m.get("description") or "",
-                        "impact": m.get("impact") or impact,
-                        "check": m.get("check"),
-                        "place": copy.deepcopy(m.get("place") or place),
-                        "evidence": copy.deepcopy(m.get("evidence") or []),
-                    }
-                    bl.record_sighting_on_item(
-                        project_id, target, prob_obj, how="like", source=src_obj, by=by, now=stamp, summary=summary
+                    proposed = grp.get("proposed") if isinstance(grp.get("proposed"), dict) else {}
+                    title = str(dec.get("title") or proposed.get("title") or "").strip()
+                    description = str(dec.get("description") if dec.get("description") is not None else proposed.get("description") or "")
+                    consequence = str(dec.get("consequence") if dec.get("consequence") is not None else proposed.get("consequence") or "")
+                    check_rec = dec.get("check") if isinstance(dec.get("check"), dict) else None
+                    eff_check_type = dec.get("type") if dec.get("type") is not None else (check_rec.get("type") if check_rec else None)
+                    item_type = eff_check_type or proposed.get("type") or "bug"
+                    impact = dec.get("impact") or proposed.get("impact") or "medium"
+                    place = copy.deepcopy(validated_place or proposed.get("place") or {"path": None, "line": None, "symbol": None, "commit": None})
+                    if check_rec and check_rec.get("commit"):
+                        place["commit"] = check_rec["commit"]
+
+                    new_c = place.get("commit")
+                    renames_by_commit: dict[str, dict[str, str]] = {}
+                    if isinstance(new_c, str) and new_c:
+                        for (old_c, nc), rmap in ren_cache.items():
+                            if nc == new_c:
+                                renames_by_commit[old_c] = rmap
+
+                    member_run_ids = {str(m["run_id"]) for m in remaining if m.get("run_id")}
+                    explicit_target = same_as_item.get(gkey)
+                    if explicit_target is not None:
+                        if explicit_target not in loaded.items:
+                            raise PreconditionError(
+                                f"Unknown backlog item: {bl.item_name(project_id, explicit_target)}",
+                                details={"reason": "unknown_item", "group": gkey},
+                            )
+                        match_dec = lk.MatchDecision("same", explicit_target, 1.0, [], "known")
+                    else:
+                        # Exclude items created in this fill pass that share a run_id with this distinct group.
+                        eligible_items = {
+                            num: it for num, it in loaded.items.items()
+                            if not (created_run_ids.get(num, set()) & member_run_ids)
+                        }
+                        newest_m = remaining[-1]
+                        probe = {
+                            "title": title,
+                            "check": proposed.get("check"),
+                            "place": place,
+                            "evidence": copy.deepcopy(newest_m.get("evidence") or []),
+                            "run_id": newest_m.get("run_id"),
+                            "source": {"kind": "run", "run_id": newest_m.get("run_id"), "finding": newest_m.get("finding")},
+                        }
+                        match_dec = lk.match_against_items(
+                            project_id, probe, eligible_items, renames_by_commit=renames_by_commit
+                        )
+
+                    if match_dec.outcome == "same" and match_dec.target_number is not None:
+                        standing_num = bl.standing_number(loaded.items, match_dec.target_number)
+                        target = loaded.items[standing_num]
+                        fix_contained: bool | None = None
+                        if decision in ("fixed", "dismissed"):
+                            # Respect the user's fill decision; do not reopen an already-fixed target from old sightings.
+                            fix_contained = False
+                        elif target.get("state") == "fixed" and isinstance(new_c, str) and new_c:
+                            res = target.get("resolution")
+                            fix_c = res.get("commit") if isinstance(res, dict) else None
+                            if isinstance(fix_c, str) and fix_c:
+                                fix_contained = anc_cache.get((fix_c, new_c))
+
+                        for m in remaining:
+                            src_obj = {
+                                "kind": "run",
+                                "run_id": m["run_id"],
+                                "finding": m["finding"],
+                                "epic": m.get("epic"),
+                                "feature": m.get("feature"),
+                            }
+                            prob_obj = {
+                                "title": m.get("title") or title,
+                                "description": m.get("description") or "",
+                                "impact": m.get("impact") or impact,
+                                "check": m.get("check"),
+                                "place": copy.deepcopy(m.get("place") or place),
+                                "evidence": copy.deepcopy(m.get("evidence") or []),
+                            }
+                            # When user chose fixed/dismissed on an existing dismissed item, keep it from reopening on old sightings.
+                            prior_state = target.get("state")
+                            if decision in ("fixed", "dismissed") and prior_state == "dismissed":
+                                prob_obj["impact"] = (target.get("resolution") or {}).get("impact") or target.get("impact") or "low"
+                            bl.record_sighting_on_item(
+                                project_id,
+                                target,
+                                prob_obj,
+                                how=match_dec.how,
+                                source=src_obj,
+                                by=by,
+                                now=stamp,
+                                summary=attempt_summary,
+                                fix_contained=fix_contained,
+                            )
+                            existing_pairs.add((str(m["run_id"]), str(m["finding"])))
+
+                        # Apply the user's validated fill decision and check record to the matched item.
+                        if decision == "open" and check_rec is not None:
+                            rec_to_apply = {
+                                **check_rec,
+                                "result": check_rec.get("result") or "still_there",
+                                "type": eff_check_type,
+                            }
+                            bl.apply_check_record(target, rec_to_apply, by=by, now=stamp)
+                        elif decision == "fixed" and check_rec is not None:
+                            if target.get("state") != "fixed":
+                                rec_to_apply = {**check_rec, "result": "gone", "type": eff_check_type}
+                                bl.apply_check_record(target, rec_to_apply, by=by, now=stamp)
+                            else:
+                                if eff_check_type in bl.TYPES:
+                                    target["type"] = eff_check_type
+                                    target["type_sure"] = True
+                                note_val = check_rec.get("note")
+                                target["last_check"] = {
+                                    "at": stamp,
+                                    "commit": check_rec["commit"],
+                                    "by": by,
+                                    "result": "gone",
+                                    "note": str(note_val).strip() if isinstance(note_val, str) and note_val.strip() else None,
+                                    "evidence": copy.deepcopy([e for e in (check_rec.get("evidence") or []) if isinstance(e, dict)]),
+                                }
+                                target["updated_at"] = stamp
+                        elif decision == "dismissed":
+                            if eff_check_type in bl.TYPES:
+                                target["type"] = eff_check_type
+                                target["type_sure"] = True
+                            if target.get("state") in ("open", "planned") and dismiss_reason:
+                                bl.dismiss_item(target, reason=dismiss_reason, by=by, now=stamp)
+
+                        dirty[standing_num] = target
+                        continue
+
+                    # Create new item with all remaining members as sightings.
+                    sightings = []
+                    for m in remaining:
+                        sightings.append({
+                            "at": stamp,
+                            "source": {
+                                "kind": "run",
+                                "run_id": m["run_id"],
+                                "finding": m["finding"],
+                                "epic": m.get("epic"),
+                                "feature": m.get("feature"),
+                            },
+                            "how": "filed",
+                            "check": m.get("check"),
+                            "title": m.get("title") or title,
+                            "description": m.get("description") or "",
+                            "impact": m.get("impact") or impact,
+                            "place": copy.deepcopy(m.get("place") or place),
+                            "evidence": copy.deepcopy(m.get("evidence") or []),
+                        })
+                        existing_pairs.add((str(m["run_id"]), str(m["finding"])))
+
+                    new_item = bl.make_item(
+                        number=next_num,
+                        title=title,
+                        item_type=item_type,
+                        type_sure=bool(eff_check_type in bl.TYPES),
+                        impact=impact,
+                        description=description,
+                        consequence=consequence,
+                        place=place,
+                        sightings=sightings,
+                        maybe_same_as=list(match_dec.maybe_numbers),
+                        by=by,
+                        now=stamp,
                     )
-                    existing_pairs.add((str(m["run_id"]), str(m["finding"])))
-                dirty[standing_num] = target
-                continue
+                    if decision == "open" and check_rec is not None:
+                        rec_to_apply = {
+                            **check_rec,
+                            "result": check_rec.get("result") or "still_there",
+                            "type": eff_check_type,
+                        }
+                        bl.apply_check_record(new_item, rec_to_apply, by=by, now=stamp)
+                    elif decision == "fixed" and check_rec is not None:
+                        rec_to_apply = {**check_rec, "result": "gone", "type": eff_check_type}
+                        bl.apply_check_record(new_item, rec_to_apply, by=by, now=stamp)
+                    elif decision == "dismissed" and dismiss_reason:
+                        bl.dismiss_item(new_item, reason=dismiss_reason, by=by, now=stamp)
 
-            # Create new item with all remaining members as sightings.
-            sightings = []
-            for m in remaining:
-                sightings.append({
-                    "at": stamp,
-                    "source": {
-                        "kind": "run",
-                        "run_id": m["run_id"],
-                        "finding": m["finding"],
-                        "epic": m.get("epic"),
-                        "feature": m.get("feature"),
-                    },
-                    "how": "filed",
-                    "check": m.get("check"),
-                    "title": m.get("title") or title,
-                    "description": m.get("description") or "",
-                    "impact": m.get("impact") or impact,
-                    "place": copy.deepcopy(m.get("place") or place),
-                    "evidence": copy.deepcopy(m.get("evidence") or []),
-                })
-                existing_pairs.add((str(m["run_id"]), str(m["finding"])))
+                    loaded.items[next_num] = new_item
+                    created_run_ids[next_num] = member_run_ids
+                    dirty[next_num] = new_item
+                    name = bl.item_name(project_id, next_num)
+                    attempt_summary["filed"].append(name)
+                    for mn in match_dec.maybe_numbers:
+                        attempt_summary["maybe"].append({"item": name, "same_as": bl.item_name(project_id, mn)})
+                    next_num += 1
 
-            new_item = bl.make_item(
-                number=next_num,
-                title=title,
-                item_type=item_type,
-                type_sure=bool(dec.get("type")),
-                impact=impact,
-                description=description,
-                consequence=consequence,
-                place=place,
-                sightings=sightings,
-                maybe_same_as=list(match_dec.maybe_numbers),
-                by=by,
-                now=stamp,
-            )
-            if decision == "open" and check_rec is not None:
-                rec_to_apply = {**check_rec, "result": check_rec.get("result") or "still_there", "type": dec.get("type")}
-                bl.apply_check_record(new_item, rec_to_apply, by=by, now=stamp)
-            elif decision == "fixed" and check_rec is not None:
-                rec_to_apply = {**check_rec, "result": "gone", "type": dec.get("type")}
-                bl.apply_check_record(new_item, rec_to_apply, by=by, now=stamp)
-            elif decision == "dismissed":
-                notes = (grp.get("reviews") or {}).get("notes") or []
-                reason_text = str(dec.get("reason") or "; ".join(notes)).strip()
-                bl.dismiss_item(new_item, reason=reason_text, by=by, now=stamp)
-
-            loaded.items[next_num] = new_item
-            dirty[next_num] = new_item
-            name = bl.item_name(project_id, next_num)
-            summary["filed"].append(name)
-            for mn in match_dec.maybe_numbers:
-                summary["maybe"].append({"item": name, "same_as": bl.item_name(project_id, mn)})
-            next_num += 1
-
-        if dirty:
-            meta["next_number"] = next_num
-            meta["updated_at"] = stamp
-            touched = bl.stage_backlog_writes(txn, cfab_dir, project_id, meta, dirty)
+                if dirty:
+                    meta["next_number"] = next_num
+                    meta["updated_at"] = stamp
+                    attempt_touched = bl.stage_backlog_writes(
+                        txn,
+                        cfab_dir,
+                        project_id,
+                        meta,
+                        dirty,
+                        all_numbers=set(loaded.items.keys()),
+                        now=stamp,
+                    )
+            summary = attempt_summary
+            touched = attempt_touched
+            break
+        except RetryWithFreshFacts:
+            fresh_ro = bl.load_backlog(cfab_dir, project_id)
+            gather_git_facts_for_commits(project_root, fresh_ro, new_commits, ren_cache, anc_cache)
 
     return {"preview": False, "counts": counts, "already_there": summary["already_there"], "backlog": summary}, touched

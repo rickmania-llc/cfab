@@ -14,6 +14,7 @@ from ... import error_mapping, project_resolver
 from ...config import CFAB_DIR
 from ...engine import backlog as bl
 from ...engine import likeness as lk
+from ...engine import problem_filing as pf
 from ...engine.hooks import now_utc
 from ...engine.transaction import Transaction
 from ...index_engine import repo as git_repo
@@ -347,7 +348,10 @@ def list_cmd(
         if all_projects and project_id:
             raise ValidationError("Pass either <project> or --all-projects, not both")
         if not all_projects and not project_id:
-            raise ValidationError("Pass <project> or --all-projects")
+            if run_id:
+                all_projects = True
+            else:
+                raise ValidationError("Pass <project> or --all-projects")
 
         types_set = _parse_csv_enum(item_type, bl.TYPES, "--type")
         impacts_set = _parse_csv_enum(impact, bl.IMPACTS, "--impact")
@@ -451,10 +455,25 @@ def _validate_add_entry(
             details={"field": "impact", "value": impact, "allowed": list(bl.IMPACTS)},
         )
 
-    raw_place = raw.get("place") if isinstance(raw.get("place"), dict) else {}
+    raw_place = raw.get("place")
+    if raw_place is not None and not isinstance(raw_place, dict):
+        raise ValidationError("place must be a JSON object or null", details={"field": "place"})
+    raw_place = raw_place if isinstance(raw_place, dict) else {}
     path_val = bl.validate_place_path(raw_place.get("path"))
-    line_val = raw_place.get("line") if path_val is not None else None
-    symbol_val = raw_place.get("symbol") if path_val is not None else None
+    raw_line = raw_place.get("line")
+    if raw_line is not None and (isinstance(raw_line, bool) or not isinstance(raw_line, int) or raw_line < 1):
+        raise ValidationError(
+            f"Invalid place.line {raw_line!r}: must be a positive integer",
+            details={"field": "place.line", "value": raw_line},
+        )
+    raw_symbol = raw_place.get("symbol")
+    if raw_symbol is not None and not isinstance(raw_symbol, str):
+        raise ValidationError(
+            f"Invalid place.symbol {raw_symbol!r}: must be a string",
+            details={"field": "place.symbol", "value": raw_symbol},
+        )
+    line_val = raw_line if path_val is not None else None
+    symbol_val = raw_symbol if path_val is not None else None
     commit_val = raw_place.get("commit")
     commit_checked = True
     if commit_val is not None and str(commit_val).strip():
@@ -463,8 +482,23 @@ def _validate_add_entry(
         commit_val = None
 
     place = {"path": path_val, "line": line_val, "symbol": symbol_val, "commit": commit_val}
-    source = raw.get("source") if isinstance(raw.get("source"), dict) else {"kind": "person"}
-    evidence = raw.get("evidence") if isinstance(raw.get("evidence"), list) else []
+    raw_source = raw.get("source")
+    if raw_source is None:
+        source: dict[str, Any] = {"kind": "person"}
+    else:
+        if not isinstance(raw_source, dict) or raw_source.get("kind") not in bl.SOURCE_KINDS:
+            raise ValidationError(
+                f"Invalid source {raw_source!r}",
+                details={"field": "source", "allowed": list(bl.SOURCE_KINDS)},
+            )
+        source = raw_source
+    raw_evidence = raw.get("evidence")
+    if raw_evidence is None:
+        evidence: list[dict[str, Any]] = []
+    else:
+        if not isinstance(raw_evidence, list) or any(not isinstance(ev, dict) for ev in raw_evidence):
+            raise ValidationError("evidence must be a JSON list of objects", details={"field": "evidence"})
+        evidence = raw_evidence
 
     return (
         {
@@ -537,6 +571,11 @@ def add_cmd(
                 raise ValidationError("--items-file must contain a JSON list")
             raw_entries = parsed
         else:
+            if line is not None and line < 1:
+                raise ValidationError(
+                    f"Invalid --line {line!r}: must be a positive integer",
+                    details={"field": "line", "value": line},
+                )
             desc_text = read_text_source(description_file) if description_file is not None else (description or "")
             raw_entries = [{
                 "title": title,
@@ -555,97 +594,137 @@ def add_cmd(
             commit_checked = commit_checked and checked
             validated.append(spec)
 
-        # Fail fast if existing backlog is unreadable or newer schema before locking.
-        bl.load_backlog(cfab_dir, project_id)
+        # Fail fast if existing backlog is unreadable or newer schema, and gather Git facts outside the lock.
+        pre_loaded = bl.load_backlog(cfab_dir, project_id)
 
         if validated:
             stamp = now_utc()
             meta_file = bl.backlog_meta_path(cfab_dir, project_id)
-            with Transaction(cfab_dir, lock_files=[meta_file]) as txn:
-                loaded = bl.load_backlog(cfab_dir, project_id)
-                existing_rm = _existing_roadmap_keys(loaded)
-                next_num = bl.allocate_next_number(loaded.meta, loaded.items)
-                dirty: dict[int, dict[str, Any]] = {}
+            repo_dir = resolve_project_repo(cfab_dir, project_id)
+            new_commits = {
+                s["place"]["commit"]
+                for s in validated
+                if isinstance(s["place"].get("commit"), str) and s["place"]["commit"]
+            }
+            ren_cache: dict[tuple[str, str], dict[str, str]] = {}
+            anc_cache: dict[tuple[str, str], bool | None] = {}
+            pf.gather_git_facts_for_commits(repo_dir, pre_loaded, new_commits, ren_cache, anc_cache)
 
-                for spec in validated:
-                    rm_key = _roadmap_source_key(spec["source"])
-                    if rm_key is not None and rm_key in existing_rm:
-                        summary["already_there"] += 1
-                        continue
-                    if rm_key is not None:
-                        existing_rm.add(rm_key)
+            for attempt in range(pf.MAX_LOCK_RETRIES + 1):
+                attempt_summary = bl.empty_backlog_summary()
+                attempt_touched: list[str] = []
+                try:
+                    with Transaction(cfab_dir, lock_files=[meta_file]) as txn:
+                        loaded = bl.load_backlog(cfab_dir, project_id)
+                        if attempt < pf.MAX_LOCK_RETRIES and pf.missing_git_facts_for_commits(
+                            repo_dir, loaded, new_commits, ren_cache, anc_cache
+                        ):
+                            raise pf.RetryWithFreshFacts(project_id)
 
-                    decision = lk.match_against_items(project_id, spec, loaded.items)
-                    if decision.outcome == "same" and not as_new and decision.target_number is not None:
-                        target = loaded.items[decision.target_number]
-                        bl.record_sighting_on_item(
-                            project_id,
-                            target,
-                            spec,
-                            how=decision.how,
-                            source=spec["source"],
-                            by=by,
-                            now=stamp,
-                            summary=summary,
-                            fix_contained=None,
-                        )
-                        dirty[decision.target_number] = target
-                        continue
+                        existing_rm = _existing_roadmap_keys(loaded)
+                        next_num = bl.allocate_next_number(loaded.meta, loaded.items)
+                        dirty: dict[int, dict[str, Any]] = {}
 
-                    maybe_nums = list(decision.maybe_numbers)
-                    note_val: str | None = None
-                    if as_new:
-                        if decision.target_number is not None:
-                            note_val = f"filed as new (--as-new); like {bl.item_name(project_id, decision.target_number)}"
-                        else:
-                            note_val = "filed as new (--as-new)"
+                        for spec in validated:
+                            rm_key = _roadmap_source_key(spec["source"])
+                            if rm_key is not None and rm_key in existing_rm:
+                                attempt_summary["already_there"] += 1
+                                continue
+                            if rm_key is not None:
+                                existing_rm.add(rm_key)
 
-                    sighting = {
-                        "at": stamp,
-                        "source": spec["source"],
-                        "how": "filed",
-                        "check": None,
-                        "title": spec["title"],
-                        "description": spec["description"],
-                        "impact": spec["impact"],
-                        "place": dict(spec["place"]),
-                        "evidence": list(spec["evidence"]),
-                    }
-                    item = bl.make_item(
-                        number=next_num,
-                        title=spec["title"],
-                        item_type=spec["type"],
-                        impact=spec["impact"],
-                        type_sure=True,
-                        description=spec["description"],
-                        consequence=spec["consequence"],
-                        place=spec["place"],
-                        maybe_same_as=maybe_nums,
-                        sightings=[sighting],
-                        by=by,
-                        now=stamp,
-                        note=note_val,
-                    )
-                    dirty[next_num] = item
-                    loaded.items[next_num] = item
-                    new_name = bl.item_name(project_id, next_num)
-                    summary["filed"].append(new_name)
-                    for m_num in maybe_nums:
-                        summary["maybe"].append({"item": new_name, "same_as": bl.item_name(project_id, m_num)})
-                    next_num += 1
+                            new_c = spec["place"].get("commit")
+                            renames_by_commit: dict[str, dict[str, str]] = {}
+                            if isinstance(new_c, str) and new_c:
+                                for (old_c, nc), rmap in ren_cache.items():
+                                    if nc == new_c:
+                                        renames_by_commit[old_c] = rmap
 
-                if dirty:
-                    meta_obj = dict(loaded.meta) if isinstance(loaded.meta, dict) else bl.default_meta(project_id, next_num, stamp)
-                    meta_obj["next_number"] = next_num
-                    touched = bl.stage_backlog_writes(
-                        txn,
-                        cfab_dir,
-                        project_id,
-                        meta_obj,
-                        dirty,
-                        all_numbers=set(loaded.items.keys()),
-                        now=stamp,
-                    )
+                            decision = lk.match_against_items(
+                                project_id, spec, loaded.items, renames_by_commit=renames_by_commit
+                            )
+                            if decision.outcome == "same" and not as_new and decision.target_number is not None:
+                                target = loaded.items[decision.target_number]
+                                fix_contained: bool | None = None
+                                if target.get("state") == "fixed" and isinstance(new_c, str) and new_c:
+                                    res = target.get("resolution")
+                                    fix_c = res.get("commit") if isinstance(res, dict) else None
+                                    if isinstance(fix_c, str) and fix_c:
+                                        fix_contained = anc_cache.get((fix_c, new_c))
+                                bl.record_sighting_on_item(
+                                    project_id,
+                                    target,
+                                    spec,
+                                    how=decision.how,
+                                    source=spec["source"],
+                                    by=by,
+                                    now=stamp,
+                                    summary=attempt_summary,
+                                    fix_contained=fix_contained,
+                                )
+                                dirty[decision.target_number] = target
+                                continue
+
+                            maybe_nums = list(decision.maybe_numbers)
+                            note_val: str | None = None
+                            if as_new:
+                                if decision.target_number is not None:
+                                    note_val = f"filed as new (--as-new); like {bl.item_name(project_id, decision.target_number)}"
+                                else:
+                                    note_val = "filed as new (--as-new)"
+
+                            sighting = {
+                                "at": stamp,
+                                "source": spec["source"],
+                                "how": "filed",
+                                "check": None,
+                                "title": spec["title"],
+                                "description": spec["description"],
+                                "impact": spec["impact"],
+                                "place": dict(spec["place"]),
+                                "evidence": list(spec["evidence"]),
+                            }
+                            item = bl.make_item(
+                                number=next_num,
+                                title=spec["title"],
+                                item_type=spec["type"],
+                                impact=spec["impact"],
+                                type_sure=True,
+                                description=spec["description"],
+                                consequence=spec["consequence"],
+                                place=spec["place"],
+                                maybe_same_as=maybe_nums,
+                                sightings=[sighting],
+                                by=by,
+                                now=stamp,
+                                note=note_val,
+                            )
+                            dirty[next_num] = item
+                            loaded.items[next_num] = item
+                            new_name = bl.item_name(project_id, next_num)
+                            attempt_summary["filed"].append(new_name)
+                            for m_num in maybe_nums:
+                                attempt_summary["maybe"].append({"item": new_name, "same_as": bl.item_name(project_id, m_num)})
+                            next_num += 1
+
+                        if dirty:
+                            meta_obj = dict(loaded.meta) if isinstance(loaded.meta, dict) else bl.default_meta(project_id, next_num, stamp)
+                            meta_obj["next_number"] = next_num
+                            attempt_touched = bl.stage_backlog_writes(
+                                txn,
+                                cfab_dir,
+                                project_id,
+                                meta_obj,
+                                dirty,
+                                all_numbers=set(loaded.items.keys()),
+                                now=stamp,
+                            )
+                    summary = attempt_summary
+                    touched = attempt_touched
+                    break
+                except pf.RetryWithFreshFacts:
+                    fresh_ro = bl.load_backlog(cfab_dir, project_id)
+                    pf.gather_git_facts_for_commits(repo_dir, fresh_ro, new_commits, ren_cache, anc_cache)
     except Exception as exc:
         error_mapping.emit_mapped_error(verb, exc)
 
@@ -744,6 +823,11 @@ def change_cmd(
         desc_val = read_text_source(description_file) if description_file is not None else description
         if file_path is not None:
             bl.validate_place_path(file_path)
+        if line is not None and line < 1:
+            raise ValidationError(
+                f"Invalid --line {line!r}: must be a positive integer",
+                details={"field": "line", "value": line},
+            )
         resolved, _ = resolve_item_refs(cfab_dir, item_refs)
 
         # Resolve commits per project before taking any locks.

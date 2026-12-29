@@ -701,6 +701,24 @@ def change_item(
         for key, val in place_updates.items():
             if key == "path" and val is not None:
                 val = validate_place_path(val)
+            elif key == "line" and val is not None:
+                if isinstance(val, bool) or not isinstance(val, int) or val < 1:
+                    raise ValidationError(
+                        f"Invalid place.line {val!r}: must be a positive integer",
+                        details={"field": "place.line", "value": val},
+                    )
+            elif key == "symbol" and val is not None:
+                if not isinstance(val, str):
+                    raise ValidationError(
+                        f"Invalid place.symbol {val!r}: must be a string",
+                        details={"field": "place.symbol", "value": val},
+                    )
+            elif key == "commit" and val is not None:
+                if not isinstance(val, str):
+                    raise ValidationError(
+                        f"Invalid place.commit {val!r}: must be a string",
+                        details={"field": "place.commit", "value": val},
+                    )
             if place.get(key) != val:
                 place[key] = val
                 changed = True

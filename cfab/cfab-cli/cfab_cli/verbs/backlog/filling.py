@@ -49,8 +49,11 @@ def gather_cmd(
     try:
         rename_pairs = _parse_renames(renames)
         out = Path(os.path.abspath(out_path))
-        if out.resolve().is_relative_to(cfab_dir.resolve()):
+        store_real = cfab_dir.resolve()
+        if out.parent.resolve().is_relative_to(store_real) or out.resolve().is_relative_to(store_real):
             raise ValidationError("--out must not be inside the store", details={"reason": "out_in_store", "out": str(out)})
+        if out.is_dir():
+            raise ValidationError(f"--out points to an existing directory: {out}", details={"reason": "out_is_dir", "out": str(out)})
         data = pf.gather_project_runs(
             cfab_dir,
             project_id,

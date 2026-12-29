@@ -105,6 +105,9 @@ def record_check_cmd(
         all_faults: list[dict[str, Any]] = []
         resolved_records: list[tuple[str, int, dict[str, Any]]] = []
         loaded_cache: dict[str, bl.LoadedBacklog] = {}
+        # Track projected impact/path across records targeting the same item in one batch.
+        effective_impact: dict[tuple[str, int], str | None] = {}
+        effective_place_path: dict[tuple[str, int], str | None] = {}
 
         for idx, rec in enumerate(raw_records):
             if not isinstance(rec, dict):
@@ -149,11 +152,14 @@ def record_check_cmd(
                     p_hist_cache[(h_sha, h_path)] = val
 
             cur_place = item.get("place") if isinstance(item.get("place"), dict) else {}
+            item_key = (pid, num)
+            cur_imp = effective_impact.get(item_key, item.get("impact"))
+            cur_path = effective_place_path.get(item_key, cur_place.get("path"))
             faults = bl.validate_check_record_standalone(
                 rec,
                 item_label=bl.item_name(pid, num),
-                current_impact=item.get("impact"),
-                current_place_path=cur_place.get("path"),
+                current_impact=cur_imp,
+                current_place_path=cur_path,
                 repo_toplevel=tl,
                 sub_prefix=sub,
                 line_cache=p_line_cache,
@@ -172,6 +178,11 @@ def record_check_cmd(
                     all_faults.append({"index": idx, **f})
             else:
                 resolved_records.append((pid, num, rec))
+                if rec.get("result") == "impact_changed" and rec.get("impact") in bl.IMPACTS:
+                    effective_impact[item_key] = rec["impact"]
+                rec_place = rec.get("place")
+                if isinstance(rec_place, dict) and isinstance(rec_place.get("path"), str) and rec_place["path"].strip():
+                    effective_place_path[item_key] = rec_place["path"].strip()
 
         if all_faults:
             raise ValidationError(
@@ -190,7 +201,26 @@ def record_check_cmd(
             fresh_by_proj = {pid: bl.load_backlog(cfab_dir, pid) for pid in touched_projects}
             dirty_by_proj: dict[str, dict[int, dict[str, Any]]] = {pid: {} for pid in touched_projects}
             for pid, num, rec in resolved_records:
-                item = fresh_by_proj[pid].items[num]
+                loaded = fresh_by_proj[pid]
+                if num not in loaded.items:
+                    raise PreconditionError(
+                        f"Unknown backlog item: {bl.item_name(pid, num)}",
+                        details={"reason": "unknown_item", "items": [bl.item_name(pid, num)]},
+                    )
+                item = loaded.items[num]
+                bl._require_not_merged(pid, loaded.items, item)
+                if rec.get("result") == "impact_changed" and rec.get("impact") == item.get("impact"):
+                    raise ValidationError(
+                        f"{verb}: impact for {bl.item_name(pid, num)} is already {rec.get('impact')!r}",
+                        details={
+                            "reason": "invalid_check_records",
+                            "faults": [{
+                                "item": bl.item_name(pid, num),
+                                "field": "impact",
+                                "message": f"impact is already {rec.get('impact')!r}",
+                            }],
+                        },
+                    )
                 bl.apply_check_record(item, rec, by=by, now=stamp)
                 dirty_by_proj[pid][num] = item
                 statuses[bl.item_name(pid, num)] = item["state"]
@@ -198,7 +228,17 @@ def record_check_cmd(
                 loaded = fresh_by_proj[pid]
                 meta = loaded.meta or bl.default_meta(pid, bl.allocate_next_number(None, loaded.items), stamp)
                 meta["updated_at"] = stamp
-                files_touched.extend(bl.stage_backlog_writes(txn, cfab_dir, pid, meta, dirty_by_proj[pid]))
+                files_touched.extend(
+                    bl.stage_backlog_writes(
+                        txn,
+                        cfab_dir,
+                        pid,
+                        meta,
+                        dirty_by_proj[pid],
+                        all_numbers=set(loaded.items.keys()),
+                        now=stamp,
+                    )
+                )
     except Exception as exc:
         error_mapping.emit_mapped_error(verb, exc)
 

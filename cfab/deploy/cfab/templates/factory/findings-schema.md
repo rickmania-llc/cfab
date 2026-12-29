@@ -67,7 +67,7 @@ when not. The same function backs every write, in every harness.
 | `if_unfixed` | object \| null | Set on every R2 and R8 item: the confirming checker's recommendation should triage leave it open; promoted to `recommendation` by `triage_outcomes`. On an R8 item it is the checker's `rd-conflict` recommendation to fix. |
 | `triage` | object \| null | `null` until `triage_outcomes`; then `{status: fixed\|attempted_unsuccessful\|needs_decision, commits, note}`, plus `rd_departure` (the RD text a fixed item's fix departs from, and how) when triage flagged one. |
 | `testing` | object \| null | The fixer's outcome: `{status: fixed\|attempted_unsuccessful\|needs_decision, commits, note, round}`. `null` on a testing-stage item until `testing_outcomes`; absent on earlier items unless the fixer reported fixing them (`also_fixed`), which never changes their route or decision. |
-| `outcome` | object \| null | `null`, or `{value, at, by, note}` with `value` in `fixed-by-triage`, `accepted`, `declined`, `deferred`, `filed`, `dismissed`, `auto-decided`, `fixed-in-testing`. `finalize` sets `fixed-by-triage` or `fixed-in-testing` on a routed item triage or the fixer fixed; `record_outcomes` records review's calls. Minor and audit items stay `null`. |
+| `outcome` | object \| null | `null`, or `{value, at, by, note}` with `value` in `fixed-by-triage`, `accepted`, `declined`, `deferred`, `filed`, `dismissed`, `auto-decided`, `fixed-in-testing`. `finalize` sets `fixed-by-triage` or `fixed-in-testing` on a routed item triage or the fixer fixed, and in schema version 2 also sets `filed` by `factory` on `route: backlog` items; `record_outcomes` records review's calls. Minor and audit items stay `null`. |
 
 ## Routing
 
@@ -113,7 +113,7 @@ is refused as misrouted.
 | Scope | otherwise (`keep` or `track`, untouched) | `scope-accepted` | `audit`, marked `accepted-automatically` |
 | Contract | always | `contract` | `decision`, type `contract` |
 | New check failure (`K-n`) | the failure is not on base, or the check crashed without naming a failure and without an identical crash on base (one item, titled `<check>: crashed`) | `check-new` | `triage` |
-| Pre-existing check failure (`P-n`) | the identical failure is on base | R1–R7 by its checker | origin `pre-existing`, so high and critical go to the backlog |
+| Pre-existing check failure (`P-n`) | the identical failure is on base | R1–R7 by its checker | origin `pre-existing`, so v1 sends high and critical, and v2 sends critical, high, and medium to the backlog |
 | Requirement gap (`G-n`) | the traceability row is `partially_met` or `not_addressed`; its description lists the row's `gaps` | `requirement-gap` | `triage` |
 
 **After triage** (`triage_outcomes`): every item routed to triage whose
@@ -192,9 +192,10 @@ Every spawned agent ends its answer with exactly one fenced `json` block.
 The writing agent assembles a stage input from those records and hands it
 to bookkeeping by path.
 
-- **Checker record:** `{key, verdict, origin, impact, confidence, evidence, recommendation, if_unfixed}`.
-  `recommendation` is written exactly when the record routes R4, R6 or
-  R8, `if_unfixed` exactly when it routes R2; `by` is the checker's own
+- **Checker record:** `{key, verdict, origin, impact, confidence, type?, consequence?, evidence, recommendation, if_unfixed}`.
+  `recommendation` is written when the record routes R6 or R8 (and R4 in
+  schema version 1; in schema version 2 R4 takes no recommendation),
+  `if_unfixed` exactly when it routes R2; `by` is the checker's own
   description and `by_role` is `checker`. One checker rules on all of a
   run's pre-existing failures and answers `{"records": [...]}`, one
   record per `P-n`.

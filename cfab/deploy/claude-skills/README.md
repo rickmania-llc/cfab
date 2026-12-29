@@ -30,7 +30,8 @@ here.
 
 ## Frontmatter conventions
 
-The four orchestrators and `cfab-sessions` carry:
+The five orchestrators (`cfab-planner`, `cfab-knowledge`, `cfab-factory`,
+`cfab-review`, `cfab-backlog`) and `cfab-sessions` carry:
 
 ```yaml
 disable-model-invocation: true    # explicit launch only — never auto-triggered

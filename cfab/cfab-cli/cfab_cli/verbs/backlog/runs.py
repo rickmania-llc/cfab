@@ -129,6 +129,7 @@ def known_cmd(
     verb = "backlog known"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
+        check_run_id(run_id, verb)
         payload = read_json_source(input_file)
         if not isinstance(payload, dict):
             raise PreconditionError(

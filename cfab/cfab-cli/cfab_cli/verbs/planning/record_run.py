@@ -21,6 +21,7 @@ The single crossing from the execution layer (``/cfab-factory`` and
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from pathlib import Path
@@ -344,7 +345,7 @@ def record_factory_run(
             now=now,
         )
 
-        entry: dict[str, Any] = {
+        base_entry: dict[str, Any] = {
             "run_id": run_id,
             "plan_slug": plan_slug,
             "started_at": started_at,
@@ -359,23 +360,28 @@ def record_factory_run(
             "diff_path": mirrored.get("DIFF.md"),
         }
         if source is not None:
-            entry["source"] = source
+            base_entry["source"] = source
         if filing_plan.run_project_id:
-            entry["project_id"] = filing_plan.run_project_id
-        entry.update(read_run_labels(reports_path))
+            base_entry["project_id"] = filing_plan.run_project_id
+        base_entry.update(read_run_labels(reports_path))
         verdict = read_test_verdict(reports_path)
         if test_status_flag is not None and verdict.get("test_status") != test_status_flag:
             verdict["test_status"] = test_status_flag
             verdict.pop("test_status_reason", None)
-        entry.update(verdict)
+        base_entry.update(verdict)
         for name, key in RUN_RECORD_PATH_KEYS.items():
             if name in mirrored:
-                entry[key] = mirrored[name]
+                base_entry[key] = mirrored[name]
 
         backlog_locks = pf.backlog_lock_files_for_plan(cfab_dir, filing_plan)
         lock_files = [feature_file, epic_file, *backlog_locks]
 
+        entry: dict[str, Any] = copy.deepcopy(base_entry)
+        executed_withheld = False
         for attempt in range(pf.MAX_LOCK_RETRIES + 1):
+            entry = copy.deepcopy(base_entry)
+            promote = False
+            executed_withheld = False
             try:
                 with Transaction(cfab_dir, lock_files=lock_files) as txn:
                     # Read under the lock so a sign-off or run recorded meanwhile is carried over, never overwritten.
