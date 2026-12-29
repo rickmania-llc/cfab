@@ -811,7 +811,7 @@ def prepare_review_filing(
     fallback_project: str | None = None,
     now: str | None = None,
 ) -> tuple[PreparedRunFiling, list[dict[str, Any]], str]:
-    """Validate and prepare a review's deferred/extra items for filing per R8 and D14."""
+    """Validate and prepare a review's deferred and extra items for filing."""
     from ..validation.errors import ValidationError
 
     if not isinstance(payload, Mapping):
@@ -1439,7 +1439,7 @@ def gather_project_runs(
     also: list[str] | None = None,
     renames: list[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Scan all active and archived recorded runs for *project_id* and group eligible findings by PC-5."""
+    """Scan all active and archived recorded runs for *project_id* and group eligible findings."""
     bl.require_safe_project_id(project_id)
     if not bl.project_exists_for_read(cfab_dir, project_id):
         raise PreconditionError(
@@ -1587,7 +1587,7 @@ def gather_project_runs(
                 "review_note": outcome_note,
             })
 
-    # Group collected members in run order by PC-5 "same" verdict.
+    # Group collected members in run order whenever likeness returns "same".
     raw_groups: list[list[dict[str, Any]]] = []
     group_sigs: list[list[tuple[str, lk.Signature]]] = []
     for member in collected_members:
@@ -1775,7 +1775,7 @@ def execute_fill(
             check_rec = dec.get("check")
             if not isinstance(check_rec, dict):
                 raise ValidationError(
-                    f"backlog fill: {gkey} ({decision}) requires a PC-7 check record",
+                    f"backlog fill: {gkey} ({decision}) requires a check record",
                     details={"reason": "not_checked", "group": gkey},
                 )
             commit = check_rec.get("commit")

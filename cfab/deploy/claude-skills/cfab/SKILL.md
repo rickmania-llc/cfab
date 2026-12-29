@@ -366,9 +366,9 @@ envelope.
 `cfab export --epic <slug> [--features a,b] [--quests c,d] --out <file.zip> [--force] [--encrypt]`
 writes part of one epic instead. The CLI adds every quest a selected feature needs
 and reports the ones it added in `quests_added`. The bundle holds only that epic's
-selected features and quests: no knowledge, no other epic. Planning and epic
-exports never include `backlogs/`; they carry the text of a run's own findings
-and numbers of items only as they are in the run's files.
+selected features and quests: no knowledge, no other epic.
+Planning and epic exports never include `backlogs/`; they carry the text of a
+run's own findings and numbers of items only as they are in the run's files.
 
 `cfab export --full --out <file.zip> [--allow-residue] [--force] [--encrypt]`
 writes a full backup (format version 3) holding all registered projects' knowledge,
@@ -508,8 +508,9 @@ prompt templates, schema docs, the bookkeeping package itself. Reading them
 directly (not through `cfab`) is sanctioned; they are not part of the
 planning store.
 
-**Every crossing from this workspace into the planning store (`~/.cfab/planning/`)
-goes through the gate**, same as any other write or read:
+**Every crossing from this workspace into the gated store (`~/.cfab/knowledge/`,
+`~/.cfab/planning/`, and `~/.cfab/backlogs/`) goes through the `cfab` CLI gate**,
+same as any other write or read:
 
 - `cfab record-factory-run <epic> <feature> <rd-slug> --run-id UUID --reports {factory_dir} [--source cli|ui] [--plan-slug SLUG] [--status ...] [--qc-status ...] [--triage-status ...] [--test-status ...] [--started-at ISO] [--completed-at ISO] [--manual-test-count N]`
   is the **factory's write crossing**. In one atomic call it mirrors the run's

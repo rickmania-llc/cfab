@@ -242,7 +242,7 @@ def extract_signature(problem: Mapping[str, Any], *, renames: Mapping[str, str] 
 
 
 def compare_signatures(sig_a: Signature, sig_b: Signature) -> ComparisonResult:
-    """Apply the symmetric PC-5 likeness matrix to two extracted signatures."""
+    """Apply the symmetric likeness matrix to two extracted signatures."""
     same_file = sig_a.file is not None and sig_b.file is not None and sig_a.file == sig_b.file
     common_words_set = sig_a.words & sig_b.words
     shorter = min(len(sig_a.words), len(sig_b.words))

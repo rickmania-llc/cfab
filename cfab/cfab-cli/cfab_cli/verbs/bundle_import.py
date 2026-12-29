@@ -318,12 +318,23 @@ def _status(cls: str, action: str) -> str:
     return "added" if cls == "new" else "replaced"
 
 
-def check_no_running_runs(store: Path, *, what: str = "Planning or backlogs") -> None:
+def check_no_running_runs(store: Path) -> None:
     run_ids = running_run_ids(store)
     if run_ids:
         commands = ", ".join(f"cfab run cancel {run_id}" for run_id in run_ids)
         raise PreconditionError(
-            f"{what} cannot be replaced while a factory run is running ({', '.join(run_ids)}). "
+            f"Planning cannot be replaced while a factory run is running ({', '.join(run_ids)}). "
+            f"A stale record left by a crashed run is cleared with {commands}.",
+            details={"run_ids": run_ids},
+        )
+
+
+def _check_no_running_runs_for_backlogs(store: Path) -> None:
+    run_ids = running_run_ids(store)
+    if run_ids:
+        commands = ", ".join(f"cfab run cancel {run_id}" for run_id in run_ids)
+        raise PreconditionError(
+            f"Backlogs cannot be replaced while a factory run is running ({', '.join(run_ids)}). "
             f"A stale record left by a crashed run is cleared with {commands}.",
             details={"run_ids": run_ids},
         )
@@ -483,8 +494,10 @@ def _apply_bundle(given: Path, store: Path, opts: ImportOptions, vb: bundle.Vali
             tree_swap.read_registry(store)
         plan = classify_bundle(store, vb)
         project_actions, integration_actions, planning_action, backlogs_action = _effective(opts, decisions, plan, vb)
-        if planning_action == REPLACE or backlogs_action == REPLACE:
-            check_no_running_runs(store, what="Planning" if backlogs_action != REPLACE else "Planning or backlogs")
+        if planning_action == REPLACE:
+            check_no_running_runs(store)
+        elif backlogs_action == REPLACE:
+            _check_no_running_runs_for_backlogs(store)
         statuses = {row["id"]: _status(row["class"], project_actions[row["id"]]) for row in plan["projects"]}
         to_apply = [row["id"] for row in plan["projects"] if statuses[row["id"]] in ("added", "replaced")]
         incoming = incoming_entries(vb) if to_apply else {}
@@ -567,7 +580,7 @@ def _apply_bundle(given: Path, store: Path, opts: ImportOptions, vb: bundle.Vali
             try:
                 tree_swap.replace_tree(given, tree_swap.KIND_PLANNING, "planning",
                                        lambda stage: vb.extract(bundle.PLANNING_PREFIX, stage),
-                                       precheck=lambda: check_no_running_runs(store, what="Planning"), store=store)
+                                       precheck=lambda: check_no_running_runs(store), store=store)
             except tree_swap.CommittedError as exc:
                 committed.planning = True
                 raise partial(exc.cause, "planning", "planning", {**planning_left, "planning": False}) from exc
@@ -583,7 +596,7 @@ def _apply_bundle(given: Path, store: Path, opts: ImportOptions, vb: bundle.Vali
                 tree_swap.replace_tree(
                     given, tree_swap.KIND_BACKLOGS, "backlogs",
                     lambda stage: vb.extract(bundle.BACKLOGS_PREFIX, stage),
-                    precheck=lambda: check_no_running_runs(store, what="Backlogs"), store=store,
+                    precheck=lambda: _check_no_running_runs_for_backlogs(store), store=store,
                 )
             except tree_swap.CommittedError as exc:
                 committed.backlogs = True

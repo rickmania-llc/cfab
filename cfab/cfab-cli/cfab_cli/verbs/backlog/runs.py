@@ -1,4 +1,4 @@
-"""Run-oriented backlog commands: file-run (Req 5), file-review (Req 6), known (Req 8)."""
+"""Run-oriented backlog commands: file-run, file-review, and known."""
 
 from __future__ import annotations
 

@@ -436,7 +436,7 @@ def resolve_finding_place(
     fallback_project: str | None = None,
     deferred_new: bool = False,
 ) -> PlaceResult:
-    """Resolve project, relative path, line, symbol, and commit for one finding per PC-6."""
+    """Resolve project, relative path, line, symbol, and commit for one finding."""
     project_root_str = run_state.get("project_root") if isinstance(run_state, Mapping) else None
     project_root = _norm_abs(project_root_str) if isinstance(project_root_str, str) and project_root_str else None
     project_name = run_state.get("project_name") if isinstance(run_state, Mapping) else None

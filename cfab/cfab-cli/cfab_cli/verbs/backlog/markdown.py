@@ -127,7 +127,7 @@ def markdown_cmd(
     maybe_only: bool,
     merged_only: bool,
 ) -> None:
-    """Render a project's backlog to a clean, privacy-scrubbed PC-9 Markdown file."""
+    """Render a project's backlog to a clean, privacy-scrubbed Markdown file."""
     verb = "backlog markdown"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
@@ -162,7 +162,7 @@ def markdown_cmd(
             merged_only=merged_only,
         )
 
-        # Apply R19 / Reading 8 privacy filter on vulnerabilities and unsure-type items.
+        # Exclude vulnerabilities and unsure-type items unless explicitly requested.
         explicit_vuln_type = types_set is not None and "vulnerability" in types_set
         included_items: list[dict[str, Any]] = []
         vulnerabilities_left_out = 0

@@ -40,6 +40,9 @@ Give AI assistants complete understanding of your technical ecosystem by:
     └── integrations/           # Cross-project documentation
         ├── index.json          # Integration registry
         └── *.md                # Integration documents
+
+├── planning/                   # Epics, quests, features, RDs, plans (gated via cfab CLI)
+└── backlogs/                   # Per-project bug, fix, and vulnerability backlogs (gated via cfab backlog)
 ```
 
 ## Command Agents

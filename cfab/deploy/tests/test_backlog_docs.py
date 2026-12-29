@@ -181,5 +181,99 @@ class Requirement13AgentAndSkillGuards(unittest.TestCase):
             self.assertNotIn("all twenty", txt.lower(), f"stale 'all twenty' in {rel}")
 
 
+class Requirement14DocumentsAndConsistencyGuards(unittest.TestCase):
+    def test_R14_T1_docs_describe_backlogs_gated_data_project_id_and_r2_disclosure(self) -> None:
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("cfab-backlog", readme)
+        self.assertIn("cfab export --full", readme)
+        your_data = readme.split("## Your data", 1)[1].split("## ", 1)[0]
+        self.assertIn("backlog", your_data.lower())
+        self.assertIn("cfab export --full", your_data)
+
+        for rel in (
+            "cfab/deploy/codex/runtime.md",
+            "cfab/deploy/codex/bootstrap.md",
+            "cfab/deploy/agy/runtime.md",
+            "cfab/deploy/agy/bootstrap.md",
+            "cfab/deploy/cfab/CLAUDE.md",
+            "cfab/deploy/claude-skills/cfab/SKILL.md",
+        ):
+            txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("backlogs/", txt, f"missing backlogs/ gated-data mention in {rel}")
+
+        guide = (REPO_ROOT / "cfab" / "deploy" / "cfab" / "guides" / "factory-cli-usage.md").read_text(encoding="utf-8")
+        self.assertIn("project_id", guide)
+
+        skill = (SKILLS / "cfab" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("findings", skill)
+        self.assertRegex(skill.lower(), r"(?s)planning and epic exports.{0,160}findings")
+        sec5 = skill.split("## 5.", 1)[1].split("## 6.", 1)[0]
+        self.assertIn("backlogs/", sec5)
+
+    def test_R14_T2_cfab_backlog_help_subcommands_and_flags_agree_with_skill(self) -> None:
+        import sys
+
+        cli_root = REPO_ROOT / "cfab" / "cfab-cli"
+        sys.path.insert(0, str(cli_root))
+        try:
+            from cfab_cli.cli import cli
+
+            backlog_cmd = cli.commands["backlog"]
+            expected_subs = {
+                "list", "show", "add", "change", "dismiss", "close", "reopen", "plan",
+                "merge", "unmerge", "changes", "record-check", "known", "file-run",
+                "file-review", "gather", "fill", "markdown",
+            }
+            actual_subs = set(backlog_cmd.commands.keys())
+            self.assertEqual(actual_subs, expected_subs)
+
+            skill = (SKILLS / "cfab" / "SKILL.md").read_text(encoding="utf-8")
+            for sub_name in sorted(expected_subs):
+                self.assertIn(f"`backlog {sub_name}", skill, f"missing `backlog {sub_name}` in cfab/SKILL.md")
+                sub = backlog_cmd.commands[sub_name]
+                for param in sub.params:
+                    for opt in getattr(param, "opts", ()):
+                        if opt.startswith("--") and opt not in ("--help",):
+                            self.assertIn(opt, skill, f"flag {opt} of backlog {sub_name} missing from cfab/SKILL.md")
+        finally:
+            sys.path.remove(str(cli_root))
+
+    def test_R14_T3_store_part_lists_agree_on_backlogs_across_components(self) -> None:
+        import sys
+
+        branch_root = REPO_ROOT / "cfab" / "branch-lib"
+        cli_root = REPO_ROOT / "cfab" / "cfab-cli"
+        sys.path.insert(0, str(branch_root))
+        sys.path.insert(0, str(cli_root))
+        try:
+            from cfab_branch import config as bcfg
+            from cfab_cli.engine import bundle
+            from cfab_cli.setup import assets
+
+            self.assertIn("backlogs", bcfg.VERSIONED_CONTENT_DIRS)
+            self.assertIn("backlogs", assets.BRANCH_DIRS)
+            self.assertIn("backlogs", bundle.BACKLOGS_PREFIX)
+        finally:
+            sys.path.remove(str(cli_root))
+            sys.path.remove(str(branch_root))
+
+        for rel in ("codex/runtime.md", "agy/runtime.md"):
+            self.assertIn("backlogs/", (DEPLOY / rel).read_text(encoding="utf-8"), rel)
+
+    def test_R14_T4_no_stale_backup_wording_or_v2_backlog_filing_prompts(self) -> None:
+        for rel in ("README.md", "cfab/deploy/README.md", "cfab/branch-lib/README.md"):
+            txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("--all-projects --include-planning", txt, f"stale backup command in {rel}")
+
+        for rel in (
+            "cfab/deploy/claude-skills/cfab-review/SKILL.md",
+            "cfab/deploy/codex/review.md",
+            "cfab/deploy/agy/review.md",
+        ):
+            txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("Filing writes nothing", txt, f"stale v1 wording in {rel}")
+            self.assertNotRegex(txt, r"(?m)^\| `file B-n`", f"stale v2 file B-n command in {rel}")
+
+
 if __name__ == "__main__":
     unittest.main()

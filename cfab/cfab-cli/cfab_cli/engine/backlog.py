@@ -1149,7 +1149,7 @@ def validate_check_record_standalone(
     commit_cache: dict[str, bool] | None = None,
     history_cache: dict[tuple[str, str], bool] | None = None,
 ) -> list[dict[str, str]]:
-    """Validate one PC-7 check record against the commit snapshot; returns fault dicts."""
+    """Validate one check record against the commit snapshot; returns fault dicts."""
     from . import problem_place as pp
 
     faults: list[dict[str, str]] = []
@@ -1281,7 +1281,7 @@ def apply_check_record(
     by: str = "backlog-checker",
     now: str | None = None,
 ) -> bool:
-    """Apply a pre-validated PC-7 check record to *item* in place; returns True when state/fields changed."""
+    """Apply a pre-validated check record to *item* in place; returns True when state/fields changed."""
     stamp = now or now_utc()
     result = record["result"]
     commit = record["commit"]

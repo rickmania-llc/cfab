@@ -1,4 +1,4 @@
-"""Pure PC-9 Markdown renderer for project backlogs."""
+"""Pure Markdown renderer for project backlogs."""
 
 from __future__ import annotations
 
@@ -270,7 +270,7 @@ def render_backlog_markdown(
     head_commit: str | None,
     private_ctx: pt.PrivateTextContext | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
-    """Render *items* into the exact PC-9 UTF-8 Markdown document and return (markdown, warnings)."""
+    """Render *items* into the UTF-8 Markdown document and return (markdown, warnings)."""
     warnings: list[dict[str, Any]] = []
 
     by_impact: dict[str, list[Mapping[str, Any]]] = {imp: [] for imp, _ in _GROUP_HEADINGS}

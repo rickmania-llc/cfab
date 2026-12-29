@@ -484,7 +484,7 @@ class SkillsReadmeTests(unittest.TestCase):
         text = _read(self, SKILLS_README)
         self.assertIn("cfab-index/", text)
         self.assertIn("/cfab-index", text)
-        self.assertRegex(text, r"\b(?:twenty|20)\b")
+        self.assertRegex(text, r"\b(?:twenty-one|21)\b")
         self.assertNotIn("fourteen", text.lower())
         conventions = _section(text, "## Frontmatter conventions")
         self.assertIn("cfab-index", conventions)
