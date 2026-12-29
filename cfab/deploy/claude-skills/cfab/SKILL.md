@@ -361,15 +361,24 @@ envelope.
 `cfab export --epic <slug> [--features a,b] [--quests c,d] --out <file.zip> [--force] [--encrypt]`
 writes part of one epic instead. The CLI adds every quest a selected feature needs
 and reports the ones it added in `quests_added`. The bundle holds only that epic's
-selected features and quests: no knowledge, no other epic.
+selected features and quests: no knowledge, no other epic. Planning and epic
+exports never include `backlogs/`; they carry the text of a run's own findings
+and numbers of items only as they are in the run's files.
+
+`cfab export --full --out <file.zip> [--allow-residue] [--force] [--encrypt]`
+writes a full backup (format version 3) holding all registered projects' knowledge,
+integrations, planning, and the whole `backlogs/` folder (including unregistered
+projects), leaving out factory run folders and this computer's settings. When open
+vulnerabilities are present and `--encrypt` is not passed, the answer recommends
+`--encrypt`.
 
 `cfab import <file.zip>` validates a bundle and takes exactly one of `--preview`
 (alias `--dry-run`; read-only, `data` envelope), `--decisions JSON|-` (per-item
-replace or skip; planning defaults to skip), `--replace-newer` (accept every
-default; planning skipped) or `--replace-all` (replace everything in the bundle,
-planning included; this is the restore). The three apply modes answer with
-`post_cascade`. An encrypted bundle's password is read from
-`CFAB_BUNDLE_PASSWORD`, never from argv. An epic bundle is applied with
+replace or skip; planning and backlogs default to skip), `--replace-newer` (accept
+every default; planning and backlogs skipped) or `--replace-all` (replace
+everything in the bundle, planning and backlogs included; this is the restore). The
+three apply modes answer with `post_cascade`. An encrypted bundle's password is
+read from `CFAB_BUNDLE_PASSWORD`, never from argv. An epic bundle is applied with
 `--replace-all` only; it overwrites the bundled features and quests and creates
 the epic when it is missing.
 

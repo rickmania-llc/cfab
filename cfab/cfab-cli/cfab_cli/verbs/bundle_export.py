@@ -48,6 +48,7 @@ class ExportOptions:
     epic: Optional[str] = None
     features: Optional[str] = None
     quests: Optional[str] = None
+    full: bool = False
 
 
 @dataclass
@@ -97,7 +98,7 @@ def _selected_ids(raw: Optional[str]) -> list[str]:
 
 def _select_projects(store: Path, opts: ExportOptions) -> list[dict[str, Any]]:
     entries = read_project_entries(store / "knowledge") or []
-    if opts.all_projects:
+    if opts.all_projects or opts.full:
         for entry in entries:
             if not isinstance(entry.get("id"), str) or not bundle.is_safe_id(entry["id"]):
                 raise ValidationError(
@@ -318,7 +319,26 @@ def _validate_epic(store: Path, opts: ExportOptions) -> EpicSelection:
     return _select_epic(store, opts)
 
 
+def _validate_full(store: Path, opts: ExportOptions) -> tuple[list[dict[str, Any]], Path]:
+    for flag, given in (
+        ("--projects", opts.projects is not None),
+        ("--all-projects", opts.all_projects),
+        ("--include-planning", opts.include_planning),
+        ("--epic", opts.epic is not None),
+        ("--features", opts.features is not None),
+        ("--quests", opts.quests is not None),
+    ):
+        if given:
+            raise ValidationError(f"--full cannot be combined with {flag}", details={"option": flag})
+    selected = _select_projects(store, opts)
+    if not (store / "planning" / "epics.json").is_file():
+        raise ValidationError("--full needs planning/epics.json, which this store does not have")
+    return selected, _check_out(store, opts)
+
+
 def _validate(store: Path, opts: ExportOptions) -> tuple[Union[list[dict[str, Any]], EpicSelection], Path]:
+    if opts.full:
+        return _validate_full(store, opts)
     if opts.epic is not None:
         selection = _validate_epic(store, opts)
         return selection, _check_out(store, opts)
@@ -545,17 +565,59 @@ def _size_warnings(state: _Bundle) -> list[str]:
     return warnings
 
 
+def _export_backlogs(zf: zipfile.ZipFile, state: _Bundle, store: Path) -> tuple[dict[str, Any], int]:
+    """Copy every valid backlog file byte-for-byte into the bundle and count open vulnerabilities."""
+    backlogs_dir = store / "backlogs"
+    files, skipped = bundle.walk_backlogs(backlogs_dir)
+    state.skipped.extend({"path": f"backlogs/{s['path']}", "reason": s["reason"]} for s in skipped)
+    total_bytes = 0
+    projects_seen: set[str] = set()
+    item_count = 0
+    open_vulns = 0
+    timestamps: list[Any] = []
+    for rel in files:
+        full_path = backlogs_dir / rel
+        total_bytes += _add_file(zf, state, bundle.backlog_entry_name(rel), full_path)
+        parts = rel.split("/")
+        projects_seen.add(parts[0])
+        data = _read_object(full_path)
+        if data is not None:
+            timestamps.append(data.get("updated_at"))
+        if len(parts) == 3 and parts[1] == "items":
+            item_count += 1
+            if (
+                data is not None
+                and data.get("type") == "vulnerability"
+                and data.get("state") in ("open", "planned")
+                and data.get("merged_into") is None
+            ):
+                open_vulns += 1
+    meta = {
+        "project_count": len(projects_seen),
+        "item_count": item_count,
+        "file_count": len(files),
+        "bytes": total_bytes,
+        "latest_updated_at": latest_timestamp(timestamps),
+    }
+    return meta, open_vulns
+
+
 def _write_bundle(store: Path, selected: list[dict[str, Any]], opts: ExportOptions, tmp: Path) -> dict[str, Any]:
     state = _Bundle(Rewriter(build_path_map(store)))
     with zipfile.ZipFile(tmp, "w") as zf:
         projects = [_export_project(zf, state, store, entry) for entry in selected]
         integrations, excluded = _export_integrations(zf, state, store, {p["entry"]["id"] for p in projects})
-        planning = _export_planning(zf, state, store) if opts.include_planning else None
+        planning = _export_planning(zf, state, store) if (opts.include_planning or opts.full) else None
+        backlogs_meta: Optional[dict[str, Any]] = None
+        open_vulns = 0
+        if opts.full:
+            backlogs_meta, open_vulns = _export_backlogs(zf, state, store)
         manifest = bundle.build_manifest(
             projects=[bundle.project_item(p["entry"], p["content_hash"], p["files"]) for p in projects],
             integrations=integrations,
             planning=planning,
             files=state.files,
+            backlogs=backlogs_meta,
         )
         manifest_bytes = (json.dumps(manifest.to_dict(), indent=2) + "\n").encode("utf-8")
         _write_entry(zf, bundle.MANIFEST_NAME, manifest_bytes)
@@ -574,7 +636,7 @@ def _write_bundle(store: Path, selected: list[dict[str, Any]], opts: ExportOptio
             "fix them, or pass --allow-residue to export them as they are",
             details=residue_report,
         )
-    return {
+    out_data: dict[str, Any] = {
         "content": manifest.content,
         "projects": [{"id": p["entry"]["id"], "files": p["files"], "content_hash": p["content_hash"],
                       "rewrites": p["rewrites"]} for p in projects],
@@ -589,6 +651,19 @@ def _write_bundle(store: Path, selected: list[dict[str, Any]], opts: ExportOptio
         "bytes_uncompressed": state.bytes_uncompressed,
         "warnings": _size_warnings(state),
     }
+    if opts.full:
+        out_data["backlogs"] = {
+            key: backlogs_meta[key] for key in ("project_count", "item_count", "file_count", "bytes")
+        }
+        out_data["holds"] = ["knowledge", "integrations", "planning", "backlogs"]
+        out_data["leaves_out"] = ["factory run folders", "settings of this computer"]
+        out_data["open_vulnerabilities"] = open_vulns
+        if open_vulns > 0 and not opts.encrypt:
+            out_data["hint"] = (
+                f"This full backup holds {open_vulns} open vulnerability item(s) without encryption; "
+                "pass --encrypt to protect it."
+            )
+    return out_data
 
 
 def _export_epic_item(zf: zipfile.ZipFile, state: _Bundle, folder: Path,
@@ -801,6 +876,7 @@ def _acquire_gate(store: Path) -> Optional[store_gate.GateHandle]:
 @click.option("--projects", "projects", default=None, help="Comma-separated project ids to export.")
 @click.option("--all-projects", is_flag=True, help="Export every registered project, archived included.")
 @click.option("--include-planning", is_flag=True, help="Also export the whole planning tree.")
+@click.option("--full", is_flag=True, help="Full backup: all projects, integrations, planning, and backlogs.")
 @click.option("--out", "out", required=True, help="Path of the bundle zip to write.")
 @click.option("--allow-residue", is_flag=True, help="Export even when knowledge holds unmappable absolute paths.")
 @click.option("--force", is_flag=True, help="Replace an existing --out file.")
@@ -810,11 +886,11 @@ def _acquire_gate(store: Path) -> Optional[store_gate.GateHandle]:
 @click.option("--quests", "quests", default=None, help="With --epic: comma-separated extra quest slugs.")
 @click.pass_context
 def export_cmd(ctx: click.Context, projects: Optional[str], all_projects: bool, include_planning: bool,
-               out: str, allow_residue: bool, force: bool, encrypt: bool, epic: Optional[str],
+               full: bool, out: str, allow_residue: bool, force: bool, encrypt: bool, epic: Optional[str],
                features: Optional[str], quests: Optional[str]) -> None:
-    """Write a bundle of knowledge (optionally with planning) or of part of one epic. Never changes the store."""
+    """Write a bundle of knowledge (optionally with planning), a full backup, or part of one epic. Never changes the store."""
     opts = ExportOptions(projects, all_projects, include_planning, out, allow_residue, force, encrypt,
-                         epic, features, quests)
+                         epic, features, quests, full=full)
     try:
         data = run_export(Path(ctx.obj.get("cfab_dir", CFAB_DIR)), opts)
     except Exception as exc:

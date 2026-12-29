@@ -29,6 +29,7 @@ RECORD_VERSION = 1
 KIND_PROJECT = "project"
 KIND_PLANNING = "planning"
 KIND_EPIC = "epic"
+KIND_BACKLOGS = "backlogs"
 RUN_STATE_FILE = "index-run.json"
 
 CHECKPOINTS = (
@@ -119,6 +120,15 @@ def _in_tree_lock_files(store: Path, kind: str, target_rel: str) -> list[Path]:
         candidates = [store / "knowledge" / "projects.json", store / target_rel / "index.json"]
     elif kind == KIND_EPIC:
         candidates = [store / "planning" / "epics.json", store / target_rel / "epic.json"]
+    elif kind == KIND_BACKLOGS:
+        backlogs_dir = store / "backlogs"
+        candidates = []
+        if backlogs_dir.is_dir() and not backlogs_dir.is_symlink():
+            candidates = sorted(
+                p / "backlog.json"
+                for p in backlogs_dir.iterdir()
+                if p.is_dir() and not p.is_symlink()
+            )
     else:
         planning = store / "planning"
         candidates = [planning / "epics.json"]

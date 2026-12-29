@@ -301,7 +301,7 @@ payload that run came from — a checkout or an installed package. The record ke
 the payload's origin, commit and digest for information only.
 
 **Back up before a migration.** Setup keeps no copy of the store. To take a real
-backup first, run `cfab export --all-projects --include-planning`.
+backup first, run `cfab export --full`.
 
 **Undo a migration by hand.** Remove the link, move the shared entries back into
 `main/`, and rename `main/` back:

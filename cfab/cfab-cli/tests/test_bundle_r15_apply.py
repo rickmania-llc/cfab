@@ -254,10 +254,10 @@ def test_R18_T21_fr15_second_of_three_failing_is_partial_failure(source, cfab_di
     _, result = _three_new(source, cfab_dir, tmp_path, monkeypatch)
     assert result.exit_code != 0
     details = envelope(result)["error"]["details"]
-    assert details["committed"] == {"projects": ["a"], "integrations": [], "planning": False}
+    assert details["committed"] == {"projects": ["a"], "integrations": [], "planning": False, "backlogs": False}
     assert details["failed"]["kind"] == "project" and details["failed"]["id"] == "b"
     assert "boom" in details["failed"]["message"]
-    assert details["not_applied"] == {"projects": ["c"], "integrations": [], "planning": False}
+    assert details["not_applied"] == {"projects": ["c"], "integrations": [], "planning": False, "backlogs": False}
 
 
 def test_R18_T22_fr15_partial_failure_leaves_no_half_tree(source, cfab_dir, tmp_path, monkeypatch):
