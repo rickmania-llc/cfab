@@ -8,6 +8,7 @@ import { cardOf, type BotCard } from '../../src/shared/bots/botCard'
 import { notSentText } from '../../src/shared/bots/botText'
 import { botMenu } from '../../src/shared/bots/crew'
 import { editOf, visibleText } from '../../src/shared/bots/shownText'
+import { stoppedTogether } from '../../src/shared/bots/stoppedTogether'
 import type { BotNeed, BotQuestion, BotRequest, SessionInfo } from '../../src/shared/ipc'
 import { REPLIES } from '../../src/shared/runStatus'
 import { aBot, aBotsRun, DESKTOP_ROOT, T0 } from './fixtures'
@@ -80,6 +81,12 @@ export function cardChecks(): Definition[] {
       assert.equal(card.headline, 'Waiting for you')
       assert.ok(isForTheDesk(card) && card.blocks.length === 0)
     }],
+    ['[R10-T6] every job gets the request for a permission', () => {
+      for (const job of ['planner', 'review', 'factory'] as const) {
+        const [block] = cardFor(waiting('permission', { job, requests: [permission()] })).blocks
+        assert.deepEqual([block.text, block.way], ['npm test', 'permission'])
+      }
+    }],
     ['[R10-T7] the headline of a permission says what it is about', () => {
       const asked = [permission(), permission({ about: 'edit' }), permission({ about: 'other' }), permission({ ofHelper: true })]
       assert.deepEqual(asked.map((request) => cardFor(waiting('permission', { requests: [request] })).headline), [
@@ -145,14 +152,31 @@ export function cardChecks(): Definition[] {
     ['[R10-T19] own words above the limit cannot be sent', () => {
       assert.deepEqual([4000, 4001].map((length) => answerOf(writeOwn(emptyForm([COLOUR]), 0, 'x'.repeat(length))) !== null), [true, false])
     }],
+    ['[R10-T20] several helper agents that ask have one card with a block for each', () => {
+      const requests = [3, 1, 2].map((at) => permission({ id: `p-${at}`, ofHelper: true, since: T0 + at }))
+      const { blocks } = cardFor(waiting('permission', { requests }))
+      assert.deepEqual(blocks.map(({ id, way }) => [id, way]), [['p-1', 'permission'], ['p-2', 'permission'], ['p-3', 'permission']])
+    }],
     ['[R10-T21] sending one block leaves the others usable', () => {
       const sent = sending(new Map(), 'p-2')
       assert.deepEqual(['p-1', 'p-2', 'p-3'].map((id) => isFree(sent, id)), [true, false, true])
       assert.equal(isFree(answered(sent, 'p-2', null), 'p-2'), false)
     }],
+    ['[R10-T22] a refused answer is said on the card with what is true now', () => {
+      const said = 'It was answered elsewhere.'
+      assert.equal(isFree(answered(sending(new Map(), 'p-1'), 'p-1', said), 'p-1'), true)
+      const card = cardFor(waiting('permission', { requests: [permission({ id: 'p-2' })] }), { answer: said })
+      assert.deepEqual([card.lines, card.blocks.map(({ id, way }) => [id, way])], [[said], [['p-2', 'permission']]])
+      assert.equal(cardFor(waiting('question'), { answer: said }).lines[0], said)
+    }],
     ['[R10-T23] Deny says what it also does only for Antigravity', () => {
       const words = (['agy', 'claude'] as const).map((client) => cardFor(waiting('permission', { client, requests: [permission()] })).blocks[0].denyTooltip)
       assert.deepEqual(words, ['This also stops what it is doing.', undefined])
+    }],
+    ['[R10-T24] a paused run shows its reason, its step, what to check and three replies', () => {
+      const card = cardFor(paused())
+      assert.deepEqual([card.headline, card.lines, card.pause.map(({ text }) => text)], ['The run is paused', ['The device does not answer'], ['deploy', 'Is it switched on?']])
+      assert.deepEqual(card.replies.map(({ label, text }) => [label, text]), [['Resume', 'resume'], ['Skip testing', 'skip testing'], ['Cancel the run', 'cancel']])
     }],
     ['[R10-T25] the page of the run and the card have the same replies', () => {
       assert.deepEqual(REPLIES.map(({ text }) => text), ['resume', 'skip testing', 'cancel'])
@@ -192,6 +216,12 @@ export function cardChecks(): Definition[] {
       const needs: BotNeed[] = ['stopped-turn', 'quiet', 'run-stopped', 'permission', 'question', 'run-paused']
       assert.deepEqual(needs.map((need) => botMenu(waiting(need)).some(({ key }) => key === 'rest')), [true, true, true, false, false, false])
       assert.deepEqual(needs.map((need) => cardFor(waiting(need)).buttons.includes('rest')), [true, true, true, false, false, false])
+    }],
+    ['[R10-T33] a factory bot that stopped unexpectedly offers its run', () => {
+      const bots = [stopped({ id: 'a', run: aBotsRun() }), stopped({ id: 'b', run: aBotsRun({ id: 'r2', paused: true }) })]
+      const [shared] = stoppedTogether(bots)
+      assert.equal(shared.bots.length, 2)
+      for (const bot of [...bots, ...shared.bots]) assert.deepEqual(cardFor(bot).buttons, ['reopen', 'resume-run', 'dismiss'])
     }],
     ['[R10-T34] no run is offered where none can be resumed', () => {
       const bots = [

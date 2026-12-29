@@ -1,7 +1,7 @@
 // What the card of a bot says and which buttons it has. Where nothing here gives an answer, it leads to the desk.
 
 import type { BotRequest, BotStep, SessionInfo } from '../ipc'
-import type { RunReply } from '../runStatus'
+import { REPLIES, type RunReply } from '../runStatus'
 import { worksWithYou } from './botStatus'
 import { CONVERSATION_GONE, CONVERSATION_UNKNOWN, NOT_CONNECTED, canRest, stoppedReason } from './botText'
 import { editOf, visibleText, type ShownEdit } from './shownText'
@@ -60,18 +60,24 @@ function headlineOf({ kind, about, ofHelper }: BotRequest): string {
 
 function blockOf(request: BotRequest, { client }: Pick<SessionInfo, 'client'>): CardBlock {
   const { id, kind, about, text, questions } = request
+  const isAnswerable = request.canAnswer && about !== 'plan'
   return {
     id,
     headline: headlineOf(request),
     text: kind === 'permission' && text ? visibleText(text) : null,
     edit: about === 'edit' && text ? editOf(text) : null,
     questions: kind === 'question' ? questions : [],
-    way: null,
+    way: isAnswerable ? kind : null,
     denyTooltip: client === 'agy' && kind === 'permission' ? 'This also stops what it is doing.' : undefined
   }
 }
 
 const EMPTY: BotCard = { headline: '', lines: [], blocks: [], pause: [], replies: [], buttons: ['desk'] }
+
+/** A run that was cut off, by a bot that is gone or in another state than it. */
+function canResumeRun({ job, run }: Pick<SessionInfo, 'job' | 'run'>): boolean {
+  return job === 'factory' && run?.status === 'running' && run.canResume
+}
 
 function requestCard(bot: SessionInfo, { answer }: Refusals): BotCard {
   const blocks = [...bot.requests].sort((one, other) => one.since - other.since).map((request) => blockOf(request, bot))
@@ -96,12 +102,12 @@ function pausedCard(bot: SessionInfo, { reply }: Refusals): BotCard {
   if (look === 'ended' || look === 'stopped') return { ...card, buttons: run?.canResume ? ['resume-run'] : [] }
   const why = reply ?? (requests.length > 0 || state === 'waiting-for-input' ? 'It is asking something, so no reply can be sent from here.'
     : !isFollowed ? 'Its session helper is older than this app, so no reply can be sent from here.' : null)
-  return why === null ? card : { ...card, lines: [...card.lines, why] }
+  return why === null ? { ...card, replies: REPLIES, buttons: ['open'] } : { ...card, lines: [...card.lines, why] }
 }
 
 function stoppedCard(bot: SessionInfo): BotCard {
   const { canReopen, isConversationThere } = bot
-  const buttons: CardButton[] = [...(canReopen ? ['reopen' as const] : []), 'dismiss']
+  const buttons: CardButton[] = [...(canReopen ? ['reopen' as const] : []), ...(canResumeRun(bot) ? ['resume-run' as const] : []), 'dismiss']
   const why = canReopen ? [] : [isConversationThere === false ? `${CONVERSATION_GONE}.` : CONVERSATION_UNKNOWN]
   return { ...EMPTY, headline: 'It stopped unexpectedly', lines: [stoppedReason(bot), ...why], buttons }
 }

@@ -90,7 +90,7 @@ export function alertChecks(account: ThrowawayAccount): Definition[] {
     return { open: () => new SettingsStore(path), file: () => JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown> }
   }
   const old = (mode: unknown, over: Record<string, unknown> = {}): string => {
-    const { notificationDefaults: _number, notificationNotice: _notice, ...settings } = DEFAULT_SETTINGS
+    const settings = { ...DEFAULT_SETTINGS, notificationDefaults: undefined, notificationNotice: undefined }
     return JSON.stringify({ ...settings, notificationPolicy: { mode }, ...over })
   }
   const modeOf = async (store: SettingsStore): Promise<[NotificationPolicyMode, boolean]> => {
