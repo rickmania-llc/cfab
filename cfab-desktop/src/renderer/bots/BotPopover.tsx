@@ -4,7 +4,7 @@ import type { SessionInfo } from '../../shared/ipc'
 import { duration, jobWithStep, lookBadge, needInBar, whereText } from '../../shared/bots/botText'
 import { botOfCard, type OpenCard } from '../../shared/bots/smallCard'
 import { BotFace } from './BotFace'
-import { closeBotCard, useBotCardStore } from './botCardStore'
+import { closeBotCard, followFace, useBotCardStore } from './botCardStore'
 import { Ticking } from './botClock'
 import { useSessions } from './botsStore'
 import { NeedsBody } from './CrewCards'
@@ -23,10 +23,12 @@ const isEscape = (event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'defaultPreven
 
 export function BotPopover() {
   const open = useBotCardStore((state) => state.open)
-  const bot = botOfCard(open, useSessions())
+  const sessions = useSessions()
+  const bot = botOfCard(open, sessions)
   const hasLeft = open !== null && bot === undefined
   const isCovered = useOpenBotStore((state) => state.id !== null)
   useEffect(() => { if (hasLeft || isCovered) closeBotCard() }, [hasLeft, isCovered])
+  useEffect(followFace, [sessions])
   return open && bot ? <Card key={open.id} open={open} bot={bot} /> : null
 }
 

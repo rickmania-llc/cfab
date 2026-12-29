@@ -254,6 +254,14 @@
   text-decoration: underline;
 }
 
+.cfab-next-step {
+  flex-shrink: 0;
+}
+
+.cfab-next-step svg {
+  flex-shrink: 0;
+}
+
 .cfab-bot-faces {
   display: inline-flex;
   align-items: center;

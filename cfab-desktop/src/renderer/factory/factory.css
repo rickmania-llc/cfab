@@ -53,6 +53,17 @@
 
 .cfab-run-row {
   position: relative;
+  flex-wrap: wrap;
+}
+
+/* The faces of its bots go below it in the narrow dock. */
+.cfab-run-row.cfab-row-with-bots > .cfab-run-row__main {
+  flex: 1 1 200px;
+}
+
+.cfab-run-row > .cfab-bot-faces {
+  margin-left: auto;
+  padding-block: 2px;
 }
 
 .cfab-run-row__main {
@@ -74,11 +85,24 @@
   background: var(--cfab-muted);
 }
 
-.cfab-run-row__line {
+.cfab-run-row__line,
+.cfab-run-row__head,
+.cfab-run-row__facts {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+/* In the narrow dock the name has the first line to itself, and the rest goes below it. */
+.cfab-run-row__line,
+.cfab-run-row__facts {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.cfab-run-row__facts {
+  flex: 1 1 auto;
 }
 
 .cfab-run-row__dot {
@@ -144,15 +168,13 @@
 
 .cfab-run-row__project {
   color: var(--cfab-muted-foreground);
-  /* Shrinks far before the branch does, so elapsed time and the CLI badge still fit the narrow navigator dock. */
-  flex-shrink: 1000;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Fixed-size bits: only the project name, the branch and the track label absorb the squeeze. */
+/* Fixed-size bits: the project name, the branch and the track label absorb the squeeze. */
 .cfab-run-row__phase,
 .cfab-run-row__status,
 .cfab-run-row__elapsed,

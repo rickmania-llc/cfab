@@ -98,32 +98,36 @@ export function RunRow({ run }: RunRowProps) {
     <div className="cfab-run-row cfab-row-with-bots" onContextMenu={handleContextMenu}>
       <button type="button" className="cfab-run-row__main" onClick={handleOpen}>
         <span className="cfab-run-row__line">
-          <span
-            className={
-              'cfab-run-row__dot' +
-              ` cfab-run-row__dot--${paused ? 'paused' : run.status}` +
-              (isRunning && !paused ? ' cfab-run-row__dot--pulsing' : '')
-            }
-            aria-hidden="true"
-          />
-          <span className="cfab-run-row__branch" title={run.run_id}>
-            {run.dev_branch || run.run_id}
+          <span className="cfab-run-row__head">
+            <span
+              className={
+                'cfab-run-row__dot' +
+                ` cfab-run-row__dot--${paused ? 'paused' : run.status}` +
+                (isRunning && !paused ? ' cfab-run-row__dot--pulsing' : '')
+              }
+              aria-hidden="true"
+            />
+            <span className="cfab-run-row__branch" title={run.run_id}>
+              {run.dev_branch || run.run_id}
+            </span>
           </span>
-          <span className="cfab-run-row__sep">·</span>
-          <span className="cfab-run-row__project">{run.project_name}</span>
-          {run.phase && <span className="cfab-run-row__phase">{run.phase}</span>}
-          {run.test_track && (
-            <span className="cfab-run-row__track" title={`Test track ${run.test_track.label} (${run.test_track.id})`}>
-              {run.test_track.label}
-            </span>
-          )}
-          {run.status === 'unknown' && <span className="cfab-run-row__status">{unknownStatusLabel(run.raw_status)}</span>}
-          <span className="cfab-run-row__elapsed">{formatElapsed(elapsedMs)}</span>
-          {run.source === 'cli' && (
-            <span className="cfab-run-row__cli-badge" title="Launched via /cfab-factory from a terminal">
-              CLI
-            </span>
-          )}
+          <span className="cfab-run-row__facts">
+            <span className="cfab-run-row__sep">·</span>
+            <span className="cfab-run-row__project">{run.project_name}</span>
+            {run.phase && <span className="cfab-run-row__phase">{run.phase}</span>}
+            {run.test_track && (
+              <span className="cfab-run-row__track" title={`Test track ${run.test_track.label} (${run.test_track.id})`}>
+                {run.test_track.label}
+              </span>
+            )}
+            {run.status === 'unknown' && <span className="cfab-run-row__status">{unknownStatusLabel(run.raw_status)}</span>}
+            <span className="cfab-run-row__elapsed">{formatElapsed(elapsedMs)}</span>
+            {run.source === 'cli' && (
+              <span className="cfab-run-row__cli-badge" title="Launched via /cfab-factory from a terminal">
+                CLI
+              </span>
+            )}
+          </span>
         </span>
         {paused && (
           <span className="cfab-run-row__paused">

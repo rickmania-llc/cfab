@@ -181,6 +181,10 @@ button.cfab-floor-card__name {
 
 .cfab-floor-card .cfab-floor-card__next {
   width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding: 4px 8px;
+  white-space: normal;
   border-style: dashed;
 }
 

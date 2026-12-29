@@ -225,16 +225,30 @@
   clip-path: inset(50%);
 }
 
+/* What has no room goes to a second line, before the bot's name is lost. */
 .cfab-bot-bar--desk {
+  flex-wrap: wrap;
   min-height: 60px;
   font-size: 0.8125rem;
 }
 
 .cfab-bot-bar__titles {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: 2px;
+  flex: 1 1 180px;
   min-width: 0;
+  max-width: max-content;
+}
+
+.cfab-bot-bar__titles .cfab-bot-bar__name {
+  max-width: 100%;
+}
+
+.cfab-bot-bar--desk .cfab-bot-bar__where {
+  flex: 1 1 0;
+  max-width: max-content;
 }
 
 .cfab-bot-bar--desk .cfab-bot-bar__name {

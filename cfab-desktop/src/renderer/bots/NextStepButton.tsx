@@ -35,7 +35,7 @@ export function StepButton({ facts, from, className = 'cfab-crew-button' }: Step
   const { step, label, reason } = button
   const Icon = AGENT_TYPE_ICONS[step.job]
   return (
-    <span onClick={keepFromCard} onKeyDown={keepFromCard}>
+    <span className="cfab-next-step" onClick={keepFromCard} onKeyDown={keepFromCard}>
       <button
         type="button"
         className={className}

@@ -8,6 +8,8 @@ const GAP = 6
 export const useBotCardStore = create<{ open: OpenCard | null }>(() => ({ open: null }))
 
 let face: Element | null = null
+/** The face that has the focus back, with the card that it came from. */
+let returned: { open: OpenCard; face: Element } | null = null
 
 /** Opens the card below the face that was clicked, or closes it when it is that bot's. */
 export function clickOnWork(bot: Pick<SessionInfo, 'id'>, work: Work, clicked: Element): void {
@@ -15,6 +17,7 @@ export function clickOnWork(bot: Pick<SessionInfo, 'id'>, work: Work, clicked: E
   const open = cardAfterClick(useBotCardStore.getState().open, { id: bot.id, work, at: { x: box.left, y: box.bottom + GAP } })
   if (!open) return closeBotCard()
   face = clicked
+  returned = null
   useBotCardStore.setState({ open })
 }
 
@@ -32,6 +35,21 @@ export function closeBotCard(givesFocusBack = true): void {
   if (open === null) return
   const target = face?.isConnected ? face : newFaceOf(open)
   useBotCardStore.setState({ open: null })
-  if (givesFocusBack && (target instanceof HTMLElement || target instanceof SVGElement)) target.focus({ preventScroll: true })
+  if (givesFocusBack && target) giveFocus(open, target)
   face = null
+}
+
+function giveFocus(open: OpenCard, target: Element): void {
+  if (!(target instanceof HTMLElement || target instanceof SVGElement)) return
+  target.focus({ preventScroll: true })
+  returned = { open, face: target }
+}
+
+/** An answer that comes through after the card was closed can still move the bot, and its face with the focus goes. */
+export function followFace(): void {
+  if (!returned || (returned.face.isConnected && document.activeElement === returned.face)) return
+  const { open, face: last } = returned
+  returned = null
+  const target = last.isConnected ? undefined : newFaceOf(open)
+  if (target) giveFocus(open, target)
 }
