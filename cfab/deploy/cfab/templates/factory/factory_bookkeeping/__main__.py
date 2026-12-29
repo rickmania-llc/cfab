@@ -122,7 +122,7 @@ the on-disk contract has exactly one writer. Sub-commands:
                          ``findings.json``.
 - ``validate_findings``— Validate a ``findings.json`` file; exits 1 when it
                          is invalid. The same validation backs every write.
-- ``record_outcomes``  — Record review's calls on findings, backlog proposals
+- ``record_outcomes``  — Record review's calls on findings, backlog items
                          and test-phase items, and the escapes it found:
                          ``F-n``/``B-n`` outcomes into ``findings.json``,
                          everything into ``run-metrics.json``.

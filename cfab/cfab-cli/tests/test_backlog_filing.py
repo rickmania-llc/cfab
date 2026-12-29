@@ -463,3 +463,43 @@ def test_R5_T15_ineligible_findings_never_filed_automatically(cfab_dir: Path, tm
     c2, e2 = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
     assert c2 == 0 and e2["post_cascade"]["backlog"]["filed"] == []
     assert not (cfab_dir / "backlogs" / "inventory-service").exists()
+
+
+def test_R7_T3_filing_copies_type_consequence_and_symbol_from_v2(cfab_dir: Path, tmp_path: Path) -> None:
+    repo, _ = _setup_feature_and_repo(cfab_dir, tmp_path)
+    run_id = "11111111-1111-4111-8111-111111111111"
+    run_dir = _make_run_dir(
+        cfab_dir, run_id, repo,
+        [
+            _finding(
+                "B-1", "M-1",
+                impact="high",
+                title="Token leak in parse_auth",
+                symbol="parse_auth",
+                chk_type="vulnerability",
+                consequence="Leaks tokens.",
+                rule="R4",
+                route="backlog",
+            )
+        ],
+        schema_version=2,
+    )
+    c, e = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
+    assert c == 0, e
+    raw = json.loads((cfab_dir / "backlogs" / "inventory-service" / "items" / "1.json").read_text(encoding="utf-8"))
+    assert raw["type"] == "vulnerability"
+    assert raw["type_sure"] is True
+    assert raw["consequence"] == "Leaks tokens."
+    assert raw["place"]["symbol"] == "parse_auth"
+
+
+def test_R7_T12_filing_unknown_findings_schema_version_degrades_to_problem(cfab_dir: Path, tmp_path: Path) -> None:
+    repo, _ = _setup_feature_and_repo(cfab_dir, tmp_path)
+    run_id = "11111111-1111-4111-8111-111111111111"
+    run_dir = _make_run_dir(cfab_dir, run_id, repo, [_finding("B-1", "M-1", impact="high")], schema_version=99)
+    c, e = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
+    assert c == 0, e
+    assert e["post_cascade"]["backlog"]["problem"]
+    assert "99" in e["post_cascade"]["backlog"]["problem"]
+    feat = json.loads((cfab_dir / "planning" / "epics" / "store-ops" / "features" / "stock-alerts" / "feature.json").read_text(encoding="utf-8"))
+    assert len(feat["factory_runs"]) == 1

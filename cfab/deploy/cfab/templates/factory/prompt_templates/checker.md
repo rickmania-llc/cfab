@@ -63,6 +63,16 @@ when reading cannot settle it. Then record:
 - **`impact`** — `critical`, `high`, `medium` or `low`, judged by you,
   not copied from the lens guess.
 - **`confidence`** — `high`, `medium` or `low`.
+- **`type`** (for every real `pre-existing` problem) — `bug`, `fix` or
+  `vulnerability`. Call a problem a **`vulnerability`** when somebody
+  could use it to read, change or stop something that they should not
+  (auth bypass, injection, secret disclosure, missing permission check,
+  unbounded DoS). Use `fix` for a failing check or build/lint defect,
+  and `bug` for other code defects.
+- **`consequence`** (for every real `pre-existing` problem) — one plain
+  sentence saying what happens if it is not fixed.
+- **`symbol`** (optional, inside `location` when naming a function,
+  class or method) — the enclosing symbol name where the defect sits.
 - **`evidence`** — a list of `{"ref": "path:line", "note": "…"}` and
   `{"probe": "<command>", "output": "<what it printed>"}` entries.
 
@@ -84,8 +94,8 @@ record. You need it to know which recommendation to write.
 | R1 | rejected | any | any | audit |
 | R2 | real | new | critical, high, medium | triage |
 | R3 | real | new | low | minor |
-| R4 | real | pre-existing | critical, high | backlog |
-| R5 | real | pre-existing | medium, low | minor |
+| R4 | real | pre-existing | critical, high, medium | backlog |
+| R5 | real | pre-existing | low | minor |
 | R6 | real | rd-required, unless R8 applies | critical, high, medium | decision |
 | R7 | real | rd-required | low | audit |
 | R8 | real | rd-required, and your recommendation is `fix` at `high` confidence | critical, high | triage |
@@ -97,10 +107,13 @@ recommendation becomes its `if_unfixed`. Recommend `fix` at `high` only
 when you can name a fix and it keeps what the RD is for.
 
 **The recommendation rule.** Write `recommendation` exactly when your
-record routes R4, R6 or R8 — a human will decide those, or approve
-triage's fix of an R8 item. Write `if_unfixed` exactly when it routes R2
-— it becomes the recommendation if triage cannot fix the item.
-Otherwise write neither: both are `null`.
+record routes R6 or R8 — a human will decide R6 or approve triage's fix
+of an R8 item. Pre-existing problems (R4) are filed automatically into
+the project backlog and take **no recommendation** (`recommendation: null`);
+record `type`, `consequence`, and `location.symbol` for them instead.
+Write `if_unfixed` exactly when it routes R2 — it becomes the
+recommendation if triage cannot fix the item. Otherwise write neither:
+both are `null`.
 
 ## Recommendations
 
@@ -119,8 +132,6 @@ A recommendation is advice to the human who decides. It has this shape:
 - `action` comes from the decision's set, and `alternatives` names every
   other action in that set, each with what choosing it means:
   - R6 and R8 (`rd-conflict`) and `if_unfixed` for R2: `fix`, `accept`, `defer`;
-  - R4 (`backlog`): `file`, `dismiss`, plus a `priority` of `P1`, `P2`
-    or `P3`;
   - a scope item: `keep`, `remove`;
   - an unresolved item: `fix` (fix it now through review's fix),
     `accept` (accept the risk with a note), `defer` (send it to the

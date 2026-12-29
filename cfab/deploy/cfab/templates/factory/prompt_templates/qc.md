@@ -238,7 +238,8 @@ steps.
    A checker record is valid when its fenced `json` block carries
    `key`, `verdict`, `origin`, `impact`, `confidence` and `evidence`,
    plus `if_unfixed` when it routes R2 and `recommendation` when it
-   routes R4, R6 or R8 (checker.md's table). A missing or invalid record
+   routes R6 or R8 (checker.md's table; R4 items carry `type` and
+   `consequence` and take no recommendation). A missing or invalid record
    gets one fresh re-dispatch; a second failure fails the phase: print
    `QC FAILED: checker record for M-<n> invalid` and end the session.
 
@@ -290,9 +291,10 @@ steps.
    ```json
    {"lens_waves": 1, "sweep": {"ran": false, "reason": "no cross_check model configured"},
     "agents": [{"agent": "lens-A", "kind": "lens", "wave": 1, "reported": 6}],
-    "merged": [{"key": "M-1", "title": "…", "location": {"path": "…", "line": 42, "end_line": 48},
+    "merged": [{"key": "M-1", "title": "…", "location": {"path": "…", "line": 42, "end_line": 48, "symbol": "read_rows"},
                 "description": "…", "found_by": ["lens-A", "lens-D"], "lens_impact_guess": "high",
                 "check": {"verdict": "real", "origin": "new", "impact": "high", "confidence": "high",
+                          "type": "bug", "consequence": "…",
                           "evidence": [], "recommendation": null, "if_unfixed": {"…": "…"}}}],
     "scope": [{"key": "S-1", "title": "…", "location": {"path": "…", "line": null}, "description": "…",
                "qc_advice": "keep", "touched_by": ["M-1"], "recommendation": null}],

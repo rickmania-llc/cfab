@@ -393,7 +393,7 @@ item with no outcome counts as `undecided`.
   |------|----------------|
   | `rd-conflict`, `unresolved`, `contract` | `fix` → `accepted`; `accept` → `declined`; `defer` → `deferred` |
   | `scope` | `remove` → `accepted`; `keep` → `declined` |
-  | backlog `B-n` | `file` → `filed`; `dismiss` → `dismissed` |
+  | backlog `B-n` | v1: `file` → `filed`; `dismiss` → `dismissed`. v2 (`schema_version: 2`): `finalize` sets `filed` by `factory`; review takes `dismiss` → `dismissed` only |
   | `expectation-dispute` `T-n` | `fix` → `accepted`; `amend` → `declined`; `defer` → `deferred` |
   | `failing-case` `T-n` | `fix` → `accepted`; `waive` → `declined`; `defer` → `deferred` |
   | R8 RD amendment fixed by triage | `approve` keeps `fixed-by-triage`; `revert` → `declined` |
