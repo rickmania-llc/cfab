@@ -1,34 +1,73 @@
-// Which waits of the bots are new and which are over. A wait is a bot and the time since which it waits.
-import type { BotNeed, SessionInfo } from '../../shared/ipc'
-
-/** A turn that ended is no question, and only Crew shows it. */
-const QUESTIONS: (BotNeed | null)[] = ['permission', 'question', 'auth']
-
-/** A shell needs nobody as a bot does, but a command in it can wait for an answer. */
-function isWaiting({ need, agentType, state }: SessionInfo): boolean {
-  return QUESTIONS.includes(need) || (agentType === 'shell' && state === 'waiting-for-input')
-}
+// What changed between two lists of the bots: which alerts it raises, and which waits are over.
+import type { SessionInfo } from '../../shared/ipc'
+import { alertFor, NOTHING_KNOWN, reasonsOf, whenSure, type AlertMemory, type AlertReason, type Attendance } from '../../shared/bots/alerts'
+import { stoppedTogether } from '../../shared/bots/stoppedTogether'
+import { ALERT_WAITS_MS } from '../../shared/sessionLimits'
 
 export interface WaitsChange {
-  began: SessionInfo[]
-  /** The IDs of the sessions whose wait is over. */
-  over: string[]
+  began: { bot: SessionInfo; reason: AlertReason }[]
+  /** Bots that stopped together, which share one alert. */
+  stopped: SessionInfo[][]
+  /** When to look again although nothing has changed. */
+  next: number | null
 }
 
+const endKey = ({ id, ended, since }: SessionInfo): string => `${id} ${ended?.at ?? since}`
+
 export class Waits {
-  private open: Map<string, number> | null = null
-  /** Kept after the wait: a record that cannot be read for a moment must not make the same wait a new one. */
-  private readonly known = new Map<string, number>()
+  private before: Map<string, SessionInfo> | null = null
+  private begunAt = 0
+  private readonly memories = new Map<string, AlertMemory>()
+  /** Every end that needed the user, with the time it was first seen; null once it is alerted. */
+  private readonly ends = new Map<string, number | null>()
 
   /** The first list is what was there before the app, and nothing in it is new. */
-  next(sessions: readonly SessionInfo[]): WaitsChange {
-    const waiting = sessions.filter(isWaiting)
-    const now = new Map(waiting.map(({ id, since }) => [id, since]))
-    const before = this.open
-    this.open = now
-    const began = waiting.filter(({ id, since }) => this.known.get(id) !== since)
-    for (const { id, since } of waiting) this.known.set(id, since)
-    if (!before) return { began: [], over: [] }
-    return { began, over: [...before].filter(([id, since]) => now.get(id) !== since).map(([id]) => id) }
+  next(sessions: readonly SessionInfo[], at: (id: string) => Attendance, now: number): WaitsChange {
+    const { before } = this
+    if (!before) this.begunAt = now
+    this.before = new Map(sessions.map((bot) => [bot.id, bot]))
+    const began = sessions.flatMap((bot) => {
+      const last = before?.get(bot.id) ?? null
+      const { raised, memory } = alertFor(last, bot, at(bot.id), this.memoryOf(bot, last), now)
+      this.memories.set(bot.id, before ? memory : { known: new Set([...memory.known, ...reasonsOf(bot, Infinity).map(({ key }) => key)]), alertedAt: null })
+      return before ? raised.filter(({ key }) => !this.isOlder(bot, key)).map((reason) => ({ bot, reason })) : []
+    })
+    const { stopped, next } = this.stoppedNow(sessions, now, before === null)
+    const later = sessions.flatMap((bot) => whenSure(bot, now) ?? [])
+    return { began, stopped, next: [...later, ...(next === null ? [] : [next])].sort((one, other) => one - other)[0] ?? null }
+  }
+
+  /** A helper tells its requests a moment after the first list, those from before the app too. */
+  private isOlder({ requests }: SessionInfo, key: string): boolean {
+    return requests.some(({ kind, id, since }) => key === `${kind} ${id}` && since < this.begunAt)
+  }
+
+  /** Nothing was shown for it, so the next call of this bot is its first. */
+  wasSilent(id: string, alertedAt: number | null): void {
+    const memory = this.memories.get(id)
+    if (memory) this.memories.set(id, { ...memory, alertedAt })
+  }
+
+  alertedAt(id: string): number | null {
+    return this.memories.get(id)?.alertedAt ?? null
+  }
+
+  /** A bot that was started again has not called yet. */
+  private memoryOf(bot: SessionInfo, before: SessionInfo | null): AlertMemory {
+    const memory = this.memories.get(bot.id) ?? NOTHING_KNOWN
+    return before && before.spawnedAt !== bot.spawnedAt ? { ...memory, alertedAt: null } : memory
+  }
+
+  private stoppedNow(sessions: readonly SessionInfo[], now: number, isFirst: boolean): { stopped: SessionInfo[][]; next: number | null } {
+    const need = sessions.filter((bot) => bot.need === 'stopped-unexpectedly')
+    for (const key of need.map(endKey)) if (!this.ends.has(key)) this.ends.set(key, isFirst ? null : now)
+    const seenAt = (bot: SessionInfo): number | null => this.ends.get(endKey(bot)) ?? null
+    const cards = stoppedTogether(need.filter((bot) => seenAt(bot) !== null)).map(({ bots }) => ({
+      bots, due: Math.min(...bots.map((bot) => seenAt(bot) ?? Infinity)) + ALERT_WAITS_MS
+    }))
+    const stopped = cards.filter(({ due }) => due <= now).map(({ bots }) => bots)
+    for (const bot of stopped.flat()) this.ends.set(endKey(bot), null)
+    const waiting = cards.filter(({ due }) => due > now).map(({ due }) => due)
+    return { stopped, next: waiting.length > 0 ? Math.min(...waiting) : null }
   }
 }

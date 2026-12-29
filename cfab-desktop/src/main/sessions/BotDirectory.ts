@@ -114,6 +114,8 @@ export interface BotDirectoryDeps {
   documentsOf?: (epic: string, feature: string) => Promise<DocumentsOfFeature | undefined>
   /** Why the index of a project was given up; null when it was not. */
   indexFailure?: (project: string) => Promise<string | null>
+  /** When the index of a project was completed; null while it is not. */
+  indexedAt?: (project: string) => Promise<number | null>
   indexing?: Pick<IndexProgress, 'of' | 'shown' | 'changed'>
   /** Something that a screen shows is different. */
   onChanged: () => void
@@ -156,6 +158,11 @@ function withRecord(session: SessionInfo, { name, nameWithout, job, agentType, l
   return link ? { ...named, link, attachment, epicSlug } : named
 }
 
+/** What a record says that its bot did, with the work it did it on. */
+function didOf({ link }: SessionRecordFile): string {
+  return Array.isArray(link?.did) && link.did.length > 0 ? JSON.stringify([link.since, link.did]) : ''
+}
+
 function runStands(run: BotRun | undefined): KnownOfBot['run'] {
   if (run?.status !== 'running') return undefined
   return run.paused ? 'paused' : 'running'
@@ -179,7 +186,10 @@ export class BotDirectory {
   private readonly names: FolderWatch
   private readonly titles = new Map<string, Promise<string | undefined>>()
   /** For each bot the start and the last beginning of work that this run of the app saw. */
-  private readonly worked = new Map<string, { startedAt: number; since: number }>()
+  private readonly worked = new Map<string, { startedAt: number; since: number; did: string }>()
+  /** When the user was last at each bot, or dealt with it. */
+  private readonly attended = new Map<string, number>()
+  private readonly indexed = new Map<string, Promise<number | null>>()
   private readonly activity = new Map<string, { at: number; line: string }>()
   private readonly elsewhere = new Map<string, { written: string; windows: number }>()
   /** The runs of the factory bots, read again only when one of them changed: that reads every run of the store. */
@@ -276,6 +286,7 @@ export class BotDirectory {
 
   /** The stop of this time is dealt with. */
   sawStop(id: string, since: string): void {
+    this.attended.set(id, this.deps.clock.now())
     this.stops.delete(id)
     this.deps.seen.see(id, since)
     this.changed()
@@ -286,12 +297,29 @@ export class BotDirectory {
     return this.deps.following?.of(id)?.at === true || this.deps.views.isInFront(id)
   }
 
+  /** Whether the user is at the bot, and when he last was. Typing somewhere else counts as being there. */
+  attendance(id: string): { isAt: boolean; last: number | null } {
+    const now = this.deps.clock.now()
+    if (this.isAttended(id)) this.attended.set(id, now)
+    const typed = Date.parse(this.deps.following?.of(id)?.lastInputAt ?? '') || 0
+    return { isAt: this.isAttended(id), last: Math.max(this.attended.get(id) ?? 0, typed) || null }
+  }
+
   async answer(id: string, requestId: string, answer: BotAnswer): Promise<string | null> {
-    return this.deps.following?.answer(id, requestId, answer) ?? AWAY
+    return this.dealtWith(id, await (this.deps.following?.answer(id, requestId, answer) ?? AWAY))
   }
 
   async reply(id: string, text: string): Promise<string | null> {
-    return this.deps.following?.reply(id, text) ?? AWAY
+    return this.dealtWith(id, await (this.deps.following?.reply(id, text) ?? AWAY))
+  }
+
+  private dealtWith(id: string, refusal: string | null): string | null {
+    if (refusal === null) this.attended.set(id, this.deps.clock.now())
+    return refusal
+  }
+
+  private noteAttended(): void {
+    for (const { id } of [...this.last.shown, ...this.last.held]) this.attendance(id)
   }
 
   /** Only an index that goes on is counted. */
@@ -305,11 +333,14 @@ export class BotDirectory {
   }
 
   windowBlurred(): void {
+    this.noteAttended()
     this.deps.views.focusMoved(null)
   }
 
   windowFocused(window: WebContents): void {
+    this.noteAttended()
     this.deps.views.focusMoved(window)
+    this.noteAttended()
     this.deps.records.readAll()
     this.settling.ask()
   }
@@ -322,6 +353,7 @@ export class BotDirectory {
   /** Something that a bot is made of has changed. */
   changed(): void {
     this.noteWork()
+    this.noteAttended()
     for (const { record } of this.deps.records.all()) this.notes.see(record)
     this.checkAfter(Math.max(CHANGED_EVERY_MS / 2, this.lastSentAt + CHANGED_EVERY_MS - this.deps.clock.now()))
   }
@@ -331,6 +363,7 @@ export class BotDirectory {
     this.titles.clear()
     this.documents.clear()
     this.indexFailures.clear()
+    this.indexed.clear()
     this.shownRuns.clear()
     this.changed()
   }
@@ -338,6 +371,7 @@ export class BotDirectory {
   /** Something in the knowledge of a project, or in their list, is different. */
   knowledgeChanged(project: string | null): void {
     this.indexFailures.clear()
+    this.indexed.clear()
     if (project) this.deps.indexing?.changed(project)
     this.changed()
   }
@@ -567,7 +601,9 @@ export class BotDirectory {
   }
 
   focus(id: string, webContents: WebContents, isFocused: boolean): void {
+    this.attendance(id)
     this.deps.views.focus(id, webContents, isFocused)
+    this.attendance(id)
   }
 
   takeControl(id: string, webContents: WebContents): void {
@@ -622,7 +658,11 @@ export class BotDirectory {
   private noteWork(): void {
     for (const { record } of this.running()) {
       if (record.status?.state === 'working') {
-        this.worked.set(record.id, { startedAt: timeOf(record.started_at), since: timeOf(record.status.since) })
+        const known = this.worked.get(record.id)
+        const since = timeOf(record.status.since)
+        // What it had done when the turn began: whatever comes on top was done in this turn.
+        const did = known?.since === since ? known.did : didOf(record)
+        this.worked.set(record.id, { startedAt: timeOf(record.started_at), since, did })
       }
     }
   }
@@ -699,7 +739,7 @@ export class BotDirectory {
         lastActivity: this.activityOf(record),
         ...this.notes.of(record.id)
       }
-      Object.assign(info, await this.workOf(info, record, told?.making ?? null, failed?.reason ?? null))
+      Object.assign(info, await this.workOf(info, record, told?.making ?? null, failed?.reason ?? null), { finished: await this.finishedOf(info, record) })
       ;(status.look === 'ended' ? ended : shown).push(info)
     }
     for (const session of held) {
@@ -726,6 +766,22 @@ export class BotDirectory {
     const index = count || failure !== null && job === 'index' ? { mapped: 0, total: null, ...count, reason: failure } : undefined
     const did = Array.isArray(record?.link?.did) ? record.link.did.filter((verb): verb is string => typeof verb === 'string') : []
     return { step: stepOf(job, making, documents), doing: doingOf({ look, run, index, making, helpers, lastActivity: record ? lastActivity : '', did }), index }
+  }
+
+  /** What it has finished besides a run, which says so itself. */
+  private async finishedOf({ job, link, look, lastActivity }: SessionInfo, record: SessionRecordFile): Promise<string | undefined> {
+    if (look !== 'resting') return undefined
+    if (job === 'knowledge') {
+      const turn = this.worked.get(record.id)
+      const hasChanged = turn !== undefined && (lastActivity !== '' || didOf(record) !== turn.did)
+      return hasChanged ? `turn since ${turn.since}` : undefined
+    }
+    if (job !== 'index' || !link?.here || !link.project) return undefined
+    const { project } = link
+    const known = this.indexed.get(project) ?? this.deps.indexedAt?.(project).catch(() => null) ?? Promise.resolve(null)
+    this.indexed.set(project, known)
+    const at = await known
+    return at !== null && at >= timeOf(record.started_at) ? `index ${project} ${at}` : undefined
   }
 
   private documentsOf(epic: string, feature: string): Promise<DocumentsOfFeature | undefined> {

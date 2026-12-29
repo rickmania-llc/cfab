@@ -247,3 +247,24 @@
   background: var(--cfab-muted);
   color: var(--cfab-foreground);
 }
+
+.cfab-workbench-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--cfab-border);
+  background: var(--cfab-card);
+  color: var(--cfab-foreground);
+  font-size: 12px;
+}
+
+.cfab-workbench-notice button {
+  padding: 1px 8px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

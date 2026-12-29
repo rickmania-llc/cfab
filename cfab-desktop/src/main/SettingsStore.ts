@@ -57,6 +57,8 @@ export class SettingsStore {
         ...current.notificationPolicy,
         ...patch.notificationPolicy
       },
+      notificationDefaults: current.notificationDefaults,
+      notificationNotice: patch.notificationNotice === false ? false : current.notificationNotice,
       waitingDetectionThresholds: {
         ...current.waitingDetectionThresholds,
         ...patch.waitingDetectionThresholds
@@ -111,14 +113,7 @@ export class SettingsStore {
           parsed.cfabDirOverride === null || typeof parsed.cfabDirOverride === 'string'
             ? parsed.cfabDirOverride
             : DEFAULT_SETTINGS.cfabDirOverride,
-        notificationPolicy: {
-          mode:
-            parsed.notificationPolicy?.mode === 'all' ||
-            parsed.notificationPolicy?.mode === 'waitingOnly' ||
-            parsed.notificationPolicy?.mode === 'none'
-              ? parsed.notificationPolicy.mode
-              : DEFAULT_SETTINGS.notificationPolicy.mode
-        },
+        ...this.loadNotifications(parsed),
         waitingDetectionThresholds: {
           idleMs:
             typeof parsed.waitingDetectionThresholds?.idleMs === 'number' &&
@@ -149,6 +144,10 @@ export class SettingsStore {
         claudeArgsMigration: this.normalizeMigration(parsed.claudeArgsMigration),
         appearance: normalizeAppearance(parsed.appearance)
       }
+      if (parsed.notificationDefaults !== DEFAULT_SETTINGS.notificationDefaults && !loaded.agentLaunchIssue) {
+        // What is not written is changed again at the next start, and the next save writes it.
+        await this.persist({ ...parsed, ...this.loadNotifications(parsed) }).catch(() => undefined)
+      }
       if (parsed.agentLaunch === undefined && loaded.claudeArgs) {
         const migrated = {
           ...this.applyClaudeArgsNormalization(loaded, {}),
@@ -173,6 +172,20 @@ export class SettingsStore {
         return DEFAULT_SETTINGS
       }
       throw err
+    }
+  }
+
+  /** Whoever had kept the old default is moved to the new one once, and told so. */
+  private loadNotifications(parsed: Partial<Settings>): Pick<Settings, 'notificationPolicy' | 'notificationDefaults' | 'notificationNotice'> {
+    const { notificationDefaults } = DEFAULT_SETTINGS
+    const stored = parsed.notificationPolicy?.mode
+    const mode = stored === 'all' || stored === 'waitingOnly' || stored === 'none' ? stored : DEFAULT_SETTINGS.notificationPolicy.mode
+    const isOld = parsed.notificationDefaults !== notificationDefaults
+    const isMoved = isOld && mode === 'waitingOnly'
+    return {
+      notificationPolicy: { mode: isMoved ? 'all' : mode },
+      notificationDefaults,
+      notificationNotice: isMoved || parsed.notificationNotice === true
     }
   }
 
@@ -298,7 +311,7 @@ export class SettingsStore {
     }
   }
 
-  private async persist(settings: Settings): Promise<void> {
+  private async persist(settings: Partial<Settings>): Promise<void> {
     // A tmp path per write, so two writes can never rename each other's file away.
     const seq = this.persistSeq++
     await mkdir(dirname(this.filePath), { recursive: true })

@@ -5,6 +5,7 @@ import type { ReopenResult, SessionInfo } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { Lab, wait } from './doubles'
 import { aBot, DAY, HOUR, MINUTE, SECOND, stamp, T0 } from './fixtures'
+import { aNoticeLab, WORKING } from './notifications'
 import type { Definition } from './runner'
 import { withStarts, type StartLab } from './startLab'
 
@@ -148,13 +149,13 @@ export function stoppedChecks(account: ThrowawayAccount): Definition[] {
       const left = (await start.lab.directory.list()).filter(({ need }) => need === 'stopped-unexpectedly')
       assert.deepEqual(stoppedTogether(left).map(({ bots }) => bots.map(({ id }) => id)), [[IDS[1]]])
     })],
-    ['[R22-T16] stopping unexpectedly raises no notification', () => withStarts(account, {}, async (start) => {
-      start.lab.write(ONE, { ...start.lab.live(), status: { state: 'working', kind: null, report: 'busy', source: 'agent', since: stamp(T0) } })
-      await start.lab.clock.advance(SECOND)
-      start.lab.write(ONE, { ...end(start.lab.clock.now()), revision: 2 })
-      await start.lab.clock.advance(SECOND)
-      assert.equal((await start.lab.directory.list())[0].need, 'stopped-unexpectedly')
-      assert.deepEqual(start.told, [])
-    })]
+    ['[R22-T16] stopping unexpectedly raises one notification', async () => {
+      const { lab, notices, say } = await aNoticeLab(account)
+      await say(ONE, { status: WORKING })
+      await say(ONE, end(lab.clock.now()))
+      assert.equal((await lab.directory.list())[0].need, 'stopped-unexpectedly')
+      await lab.clock.advance(10 * SECOND)
+      assert.deepEqual(notices.titles, ['Planner: Stock Alerts stopped unexpectedly'])
+    }]
   ]
 }

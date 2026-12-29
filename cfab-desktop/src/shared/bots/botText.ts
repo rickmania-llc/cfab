@@ -1,6 +1,9 @@
 // Every text about bots. Time, time zone and home folder are passed in, so the words are the same everywhere.
 
 import type { AgentClient, BotJob, BotLink, BotLook, BotNeed, EndFacts, SessionInfo, SessionState } from '../ipc'
+import type { RunStatus } from '../runStatus'
+import type { AlertKind } from './alerts'
+import { worksWithYou } from './botStatus'
 import type { BotCounts } from './crew'
 
 const SECOND = 1000
@@ -462,17 +465,46 @@ export function tileGuess({ hold, guessedWords }: Pick<SessionInfo, 'hold' | 'gu
   return hold === 'app' ? (guessedWords ?? null) : null
 }
 
-const QUESTION_WORDS: Partial<Record<BotNeed, string>> = {
-  permission: 'It asks for permission.',
-  question: 'It has a question.',
-  auth: 'It asks you to sign in.'
+const JOB_NAMES: Record<BotJob, string> = { planner: 'Planner', knowledge: 'Knowledge', index: 'Index', factory: 'Factory', review: 'Review' }
+
+/** What a bot does and on what, or the name that the user gave it. */
+function calledInAlert({ name, nameWithout, job, link }: Pick<SessionInfo, 'name' | 'nameWithout' | 'job' | 'link'>): string {
+  const what = nameWithout === null && link ? titleOfLink(link) : name
+  return job && (link || nameWithout !== null) ? `${JOB_NAMES[job]}: ${what}` : name
 }
 
-/** A notification can be read by whoever looks at the screen, so of a held bot it has only the kind of its question. */
-export function waitNotice(bot: Pick<SessionInfo, 'name' | 'agentType' | 'need' | 'link' | 'hold' | 'guessedWords'>): { title: string; body: string } {
-  const kind = bot.agentType === 'shell' ? 'It waits for input.' : ((bot.need && QUESTION_WORDS[bot.need]) ?? '')
-  const body = tileGuess(bot) ?? (bot.link ? `${titleOfLink(bot.link)}. ${kind}` : kind)
-  return { title: `${bot.name} needs you`, body }
+const CALLS: Partial<Record<AlertKind, string>> = {
+  permission: 'needs your permission',
+  auth: 'asks you to sign in',
+  'run-paused': 'is paused and waits for you',
+  'run-stopped': 'stopped before its run was finished',
+  'stopped-unexpectedly': 'stopped unexpectedly'
+}
+
+export type AlertedBot = Pick<SessionInfo, 'name' | 'nameWithout' | 'agentType' | 'job' | 'link' | 'hold' | 'guessedWords' | 'run'>
+
+/** An alert can be read by whoever looks at the screen, so of a held bot it never has what it asks. */
+export function alertWords(bot: AlertedBot, kind: AlertKind): { title: string; body: string } {
+  if (kind === 'shell') return { title: `${bot.name} needs you`, body: tileGuess(bot) ?? 'It waits for input.' }
+  const { job, link, run } = bot
+  const called = calledInAlert(bot)
+  const place = link?.kind !== 'epic' && link?.epicTitle ? link.epicTitle : ''
+  const body = kind === 'question' ? (tileGuess(bot) ?? place) : place
+  if (kind === 'finished' || kind === 'run-failed') {
+    const what = link ? titleOfLink(link) : bot.name
+    if (run) return { title: runWords(link?.title ? what : (run.feature ?? what), run.status), body }
+    if (job === 'index') return { title: `The index of ${what} ${kind === 'finished' ? 'is finished' : 'failed'}`, body }
+    return { title: `${called} has finished`, body }
+  }
+  const call = kind === 'question' && !worksWithYou(job) ? 'has a question' : (CALLS[kind] ?? 'is waiting for you')
+  return { title: `${called} ${call}`, body }
+}
+
+const RUN_ENDS: Partial<Record<RunStatus, string>> = { completed_with_findings: 'finished with findings', failed: 'failed', cancelled: 'was cancelled' }
+
+/** The title for a run whose end or pause is told. */
+export function runWords(called: string, status: RunStatus | 'paused'): string {
+  return `The run for ${called} ${status === 'paused' ? 'is paused and waits for you' : (RUN_ENDS[status] ?? 'finished')}`
 }
 
 const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']

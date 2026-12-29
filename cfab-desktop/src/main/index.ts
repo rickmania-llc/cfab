@@ -125,6 +125,8 @@ const notificationService = new NotificationService({
   getSettings: () => settingsStore.get(),
   windowManager,
   bots: () => botDirectory.list(),
+  attendance: (id) => botDirectory.attendance(id),
+  clock: systemClock,
   make: systemNotices.make
 })
 notificationService.onRecordFired((record) => broadcastNotificationFired(record))
@@ -223,6 +225,10 @@ const botDirectory = new BotDirectory({
     const project = (await storeReader.getProjects()).projects.find((each) => each.id === id)
     return project?.status === 'failed' ? 'The run was given up.' : null
   },
+  indexedAt: async (id) => {
+    const project = (await storeReader.getProjects()).projects.find((each) => each.id === id)
+    return project?.status === 'complete' && project.indexed_at ? Date.parse(project.indexed_at) || null : null
+  },
   indexing: new IndexProgress({
     clock: systemClock,
     read: async (project) => {
@@ -308,9 +314,9 @@ const watcherService = new WatcherService({
         const run = await getFactoryRunState(cfabDir, runId)
         if (!run) return
         if (isTerminal(run.status)) {
-          await notificationService.notifyRunTerminal(runId, run.status, run.test_status)
+          await notificationService.notifyRunTerminal(runId, run.status, run.feature_slug)
         } else if (isPaused(run) && run.testing_pause) {
-          await notificationService.notifyRunPaused(runId, run.testing_pause)
+          await notificationService.notifyRunPaused(runId, run.testing_pause, run.feature_slug)
         }
       })().catch((err: unknown) => {
         // eslint-disable-next-line no-console

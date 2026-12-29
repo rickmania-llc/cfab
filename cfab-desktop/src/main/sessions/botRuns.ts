@@ -69,6 +69,7 @@ export class BotRuns {
       status: run.status,
       reason: reasonOf(run),
       pause: run.testing_pause && { step: run.testing_pause.step, check: run.testing_pause.check },
+      pausedAt: run.testing_pause?.paused_at ?? null,
       epic: run.epic_slug,
       feature: run.feature_slug,
       at: run.status === 'running' ? placeInRun(run) : null

@@ -8,15 +8,15 @@ export function NotificationsSection({ form, errors, update }: SettingsSectionCo
   return (
     <div className="cfab-settings-dialog__section">
       <label className="cfab-settings-dialog__field">
-        <span className="cfab-settings-dialog__label">Notification policy</span>
+        <span className="cfab-settings-dialog__label">Tell me about</span>
         <select
           id={settingsFieldId('notificationPolicyMode')}
           value={form.notificationPolicyMode}
           onChange={(event) => update('notificationPolicyMode', event.target.value as NotificationPolicyMode)}
         >
-          <option value="all">All</option>
-          <option value="waitingOnly">Waiting for input only</option>
-          <option value="none">None</option>
+          <option value="all">Everything</option>
+          <option value="waitingOnly">Only when a bot needs me</option>
+          <option value="none">Nothing</option>
         </select>
       </label>
 

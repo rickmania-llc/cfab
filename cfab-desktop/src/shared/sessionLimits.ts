@@ -85,6 +85,9 @@ export const INDEX_COUNT_EVERY_MS = 10_000
 export const INDEX_SHOWN_FOR_MS = 15_000
 export const INDEX_SHOWN_EVERY_MS = 5000
 
+/** Bots that stop so soon after the first one are told in one alert. */
+export const ALERT_WAITS_MS = 3000
+
 export const NOTICE_SHOWN_MS = 8000
 /** How long the desktop's notification service has to answer, and how long its answer then holds. */
 export const NOTICE_ANSWER_WAIT_MS = 500

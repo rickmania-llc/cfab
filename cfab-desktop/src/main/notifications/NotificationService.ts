@@ -1,10 +1,13 @@
-// Main-process notifications: one for each wait of a bot, and the opt-in run-lifecycle triggers (a run's terminal
-// status, each testing pause), each deduped, with a bounded history for the bell.
+// Main-process notifications: what `alerts.ts` says of each bot, and the ends and pauses of runs that no bot here
+// drives. Each is raised once and kept in a bounded history for the bell, as long as the settings allow it.
 import { randomUUID } from 'node:crypto'
-import type { NotificationRecord, SessionInfo, Settings } from '../../shared/ipc'
+import type { NotificationNavigatePayload, NotificationRecord, SessionInfo, Settings } from '../../shared/ipc'
 import type { RunStatus } from '../../shared/runStatus'
 import type { TestingPause } from '../../shared/types/factory'
-import { waitNotice } from '../../shared/bots/botText'
+import { failureKey, finishKey, pauseKey, reasonsOf, targetOf, type AlertReason, type Attendance } from '../../shared/bots/alerts'
+import { botRule } from '../../shared/bots/botStatus'
+import { alertWords, runWords } from '../../shared/bots/botText'
+import type { Clock } from '../sessions/held/clock'
 import { shouldNotify } from './policy'
 import { Waits } from './waits'
 import { attachmentToEntityRef } from './attachmentEntityRef'
@@ -19,6 +22,8 @@ export interface NotificationServiceDeps {
   windowManager: Pick<WindowManager, 'focusWorkbenchAndNavigate'>
   /** The list of bots, read again after every change of it. */
   bots: () => Promise<readonly SessionInfo[]>
+  attendance: (id: string) => Attendance
+  clock: Clock
   /** Null where the system shows no notifications. */
   make: (words: { title: string; body: string }) => SystemNotification | null
 }
@@ -30,27 +35,16 @@ export interface SystemNotification {
   close(): void
 }
 
-function describeRunStatus(status: RunStatus): string {
-  switch (status) {
-    case 'completed':
-      return 'completed'
-    case 'completed_with_findings':
-      return 'completed with findings'
-    case 'failed':
-      return 'failed'
-    case 'cancelled':
-      return 'cancelled'
-    default:
-      return status
-  }
+interface Raised {
+  record: NotificationRecord
+  /** Held until the wait is over, or its click could get lost. */
+  notification: SystemNotification | null
+  isOver: (sessions: readonly SessionInfo[]) => boolean
 }
 
-function runLabel(runId: string): string {
-  return `run ${runId.slice(0, 8)}`
-}
-
-function describeTestVerdict(testStatus: string): string {
-  return `tests ${testStatus.replace(/_/g, ' ')}`
+interface Words {
+  title: string
+  body: string
 }
 
 export class NotificationService {
@@ -58,14 +52,13 @@ export class NotificationService {
   private readonly history: NotificationRecord[] = []
   private unseenCount = 0
   private readonly waits = new Waits()
-  /** By the bot. The system's notification is held until the wait is over, or its click could get lost. */
-  private readonly waiting = new Map<string, { record: NotificationRecord; notification: SystemNotification | null }>()
+  private open: Raised[] = []
   private reading: Promise<void> | null = null
   private isAskedAgain = false
-  /** Run ids already handled, so a finished run notifies at most once. */
-  private readonly notifiedTerminalRuns = new Set<string>()
-  /** Keyed by run and pause time, so each pause notifies once and a later pause of the same run still can. */
-  private readonly notifiedPauses = new Set<string>()
+  private hasRead = false
+  private stopNext: (() => void) | null = null
+  /** What was told or seen of runs, which change together with their bots. */
+  private readonly toldOfRuns = new Set<string>()
   private onFired?: (record: NotificationRecord) => void
   private onCleared?: (id: string) => void
 
@@ -90,84 +83,126 @@ export class NotificationService {
   }
 
   private async readBots(): Promise<void> {
+    let isFirst = !this.hasRead
     while (this.isAskedAgain) {
       this.isAskedAgain = false
       try {
-        const { began, over } = this.waits.next(await this.deps.bots())
-        for (const id of over) this.clear(id)
-        for (const bot of began) await this.raise(bot)
+        const sessions = await this.deps.bots()
+        // Settings that cannot be read now leave the change to the next reading, except for what was there before the app.
+        const mode = isFirst ? 'none' : (await this.deps.getSettings()).notificationPolicy.mode
+        this.tell(sessions, mode, isFirst)
+        this.hasRead = true
+        isFirst = false
       } catch (error) {
-        console.error('[notifications] a wait could not be notified:', error)
+        console.error('[notifications] the bots could not be looked at:', error)
       }
     }
   }
 
-  private async raise(bot: SessionInfo): Promise<void> {
-    const settings = await this.deps.getSettings()
-    if (!shouldNotify(settings.notificationPolicy.mode, 'waiting')) return
-    const { title, body } = waitNotice(bot)
-    const record: NotificationRecord = {
-      id: randomUUID(),
+  private tell(sessions: readonly SessionInfo[], mode: Settings['notificationPolicy']['mode'], isFirst: boolean): void {
+    const now = this.deps.clock.now()
+    this.clearOver(sessions)
+    const alertedBefore = new Map(sessions.map(({ id }) => [id, this.waits.alertedAt(id)]))
+    const { began, stopped, next } = this.waits.next(sessions, this.deps.attendance, now)
+    this.noteRuns(sessions, isFirst)
+    for (const { bot, reason } of began) {
+      if (this.wasTold(reason)) continue
+      const isAllowed = shouldNotify(mode, reason.kind === 'finished' ? 'finish' : 'need')
+      if (isAllowed) this.raiseFor(bot, reason)
+      else this.waits.wasSilent(bot.id, alertedBefore.get(bot.id) ?? null)
+    }
+    if (shouldNotify(mode, 'need')) for (const bots of stopped) this.raiseStopped(bots)
+    this.stopNext?.()
+    this.stopNext = next === null ? null : this.deps.clock.after(next - now, () => void this.botsChanged())
+  }
+
+  /** What a run told before the app looked, or while the user was at its bot, is told by nobody else either. */
+  private noteRuns(sessions: readonly SessionInfo[], isFirst: boolean): void {
+    for (const bot of sessions) {
+      if (!isFirst && !this.deps.attendance(bot.id).isAt) continue
+      for (const { key } of reasonsOf(bot, this.deps.clock.now())) this.toldOfRuns.add(key)
+    }
+  }
+
+  private wasTold({ kind, key }: AlertReason): boolean {
+    if (kind !== 'finished' && kind !== 'run-failed' && kind !== 'run-paused') return false
+    const wasTold = this.toldOfRuns.has(key)
+    this.toldOfRuns.add(key)
+    return wasTold
+  }
+
+  private raiseFor(bot: SessionInfo, reason: AlertReason): void {
+    const isFinish = reason.kind === 'finished'
+    this.raise(alertWords(bot, reason.kind), {
       sessionRef: bot.id,
       agentType: bot.agentType,
-      classification: title,
       entityRef: attachmentToEntityRef(bot.attachment),
-      timestamp: Date.now(),
-      kind: 'waiting',
-      seen: false
-    }
-    this.pushRecord(record)
+      kind: isFinish ? 'run-lifecycle' : 'waiting'
+    }, targetOf(bot, reason), (sessions) => {
+      if (isFinish) return false
+      const now = sessions.find(({ id }) => id === bot.id)
+      return !now || !reasonsOf(now, this.deps.clock.now()).some(({ key }) => key === reason.key)
+    })
+  }
+
+  private raiseStopped(bots: SessionInfo[]): void {
+    const [first] = bots
+    const isShared = bots.length > 1
+    const words = isShared ? { title: `${bots.length} bots stopped unexpectedly`, body: '' } : alertWords(first, 'stopped-unexpectedly')
+    const target: NotificationNavigatePayload = isShared ? { bots: { view: 'crew' } } : targetOf(first, { kind: 'stopped-unexpectedly', key: '' })
+    const ids = new Set(bots.map(({ id }) => id))
+    this.raise(words, { sessionRef: first.id, agentType: first.agentType, kind: 'waiting' }, target,
+      (sessions) => !sessions.some(({ id, need }) => ids.has(id) && need === 'stopped-unexpectedly'))
+  }
+
+  private raise({ title, body }: Words, of: Pick<NotificationRecord, 'sessionRef' | 'agentType' | 'entityRef' | 'kind'>, target: NotificationNavigatePayload, isOver?: Raised['isOver']): void {
     // The words below the title go to the system's notification only; the history keeps the title.
-    this.waiting.set(bot.id, { record, notification: this.fireOsNotification(title, body, record) })
+    const record: NotificationRecord = { id: randomUUID(), ...of, classification: title, timestamp: Date.now(), seen: false }
+    this.pushRecord(record)
+    const notification = this.fireOsNotification(title, body, target)
+    if (isOver) this.open.push({ record, notification, isOver })
   }
 
-  private clear(id: string): void {
-    const wait = this.waiting.get(id)
-    if (!wait) return
-    this.waiting.delete(id)
-    wait.notification?.close()
-    if (!wait.record.seen) this.unseenCount = Math.max(0, this.unseenCount - 1)
-    wait.record.seen = true
-    wait.record.isOver = true
-    this.onCleared?.(wait.record.id)
+  private clearOver(sessions: readonly SessionInfo[]): void {
+    const over = this.open.filter((raised) => raised.isOver(sessions))
+    this.open = this.open.filter((raised) => !over.includes(raised))
+    for (const { record, notification } of over) {
+      notification?.close()
+      if (!record.seen) this.unseenCount = Math.max(0, this.unseenCount - 1)
+      record.seen = true
+      record.isOver = true
+      this.onCleared?.(record.id)
+    }
   }
 
-  /** A run's terminal status, once per run, and only under the opt-in `all` policy. */
-  async notifyRunTerminal(runId: string, status: RunStatus, testStatus?: string | null): Promise<void> {
-    if (this.notifiedTerminalRuns.has(runId)) return
-    this.notifiedTerminalRuns.add(runId)
-    const settings = await this.deps.getSettings()
-    if (!shouldNotify(settings.notificationPolicy.mode, 'run-lifecycle')) return
-
-    const verdict = testStatus ? ` — ${describeTestVerdict(testStatus)}` : ''
-    this.pushRunRecord(runId, `${runLabel(runId)} ${describeRunStatus(status)}${verdict}`)
+  /** A run's terminal status, once per run. The bot that drives it is where its alert leads. */
+  async notifyRunTerminal(runId: string, status: RunStatus, feature?: string | null): Promise<void> {
+    const isFailure = status === 'failed'
+    const bot = await this.driverOf(runId)
+    if (isFailure && bot && botRule(bot).isOpenable) return
+    await this.tellRun(isFailure ? failureKey(runId) : finishKey(runId), runId, runWords(feature ?? runId.slice(0, 8), status), 'finish', bot)
   }
 
   /** A testing-environment pause: the run waits for the user's reply, which is never a failure. */
-  async notifyRunPaused(runId: string, pause: Pick<TestingPause, 'reason' | 'paused_at'>): Promise<void> {
-    const key = `${runId}|${pause.paused_at ?? ''}`
-    if (this.notifiedPauses.has(key)) return
-    this.notifiedPauses.add(key)
-    const settings = await this.deps.getSettings()
-    if (!shouldNotify(settings.notificationPolicy.mode, 'run-lifecycle')) return
-
-    const reason = pause.reason ? `: ${pause.reason}` : ''
-    this.pushRunRecord(runId, `${runLabel(runId)} paused — waiting for you${reason}`)
+  async notifyRunPaused(runId: string, pause: Pick<TestingPause, 'paused_at'>, feature?: string | null): Promise<void> {
+    const bot = await this.driverOf(runId)
+    if (bot && botRule(bot).isOpenable) return
+    await this.tellRun(pauseKey(runId, pause.paused_at ?? null), runId, runWords(feature ?? runId.slice(0, 8), 'paused'), 'need', bot)
   }
 
-  private pushRunRecord(runId: string, classification: string): void {
-    const record: NotificationRecord = {
-      id: randomUUID(),
-      sessionRef: runId,
-      agentType: 'factory',
-      classification,
-      entityRef: { entityType: 'run', ref: { run: runId } },
-      timestamp: Date.now(),
-      kind: 'run-lifecycle',
-      seen: false
-    }
-    this.pushRecord(record)
-    this.fireOsNotification(classification, classification, record)
+  private async driverOf(runId: string): Promise<SessionInfo | undefined> {
+    return (await this.deps.bots().catch(() => [])).find(({ run }) => run?.id === runId)
+  }
+
+  private async tellRun(key: string, runId: string, title: string, trigger: 'finish' | 'need', bot: SessionInfo | undefined): Promise<void> {
+    if (this.toldOfRuns.has(key)) return
+    this.toldOfRuns.add(key)
+    if (bot && this.deps.attendance(bot.id).isAt) return
+    const { mode } = (await this.deps.getSettings()).notificationPolicy
+    if (!shouldNotify(mode, trigger)) return
+    const entityRef = { entityType: 'run', ref: { run: runId } } as const
+    const words = bot ? { ...alertWords(bot, 'finished'), title } : { title, body: '' }
+    this.raise(words, { sessionRef: bot?.id ?? runId, agentType: 'factory', entityRef, kind: 'run-lifecycle' }, bot ? { sessionRef: bot.id } : { entityRef })
   }
 
   /** Most recent first. */
@@ -191,14 +226,10 @@ export class NotificationService {
     this.onFired?.(record)
   }
 
-  /** A click opens the session of a `waiting` record, or the run. */
-  private fireOsNotification(title: string, body: string, record: NotificationRecord): SystemNotification | null {
+  private fireOsNotification(title: string, body: string, target: NotificationNavigatePayload): SystemNotification | null {
     const notification = this.deps.make({ title, body })
     if (!notification) return null
-    notification.on('click', () => {
-      const target = record.kind === 'waiting' ? { sessionRef: record.sessionRef } : { entityRef: record.entityRef }
-      void this.deps.windowManager.focusWorkbenchAndNavigate(target)
-    })
+    notification.on('click', () => void this.deps.windowManager.focusWorkbenchAndNavigate(target))
     notification.show()
     return notification
   }

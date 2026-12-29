@@ -105,6 +105,10 @@ export interface Settings {
   /** Override for where `~/.cfab` lives; `null` uses the default location. */
   cfabDirOverride: string | null
   notificationPolicy: NotificationPolicy
+  /** The number of the defaults that this file has been brought to. */
+  notificationDefaults: 2
+  /** The user has not yet read that he is told about more than before. */
+  notificationNotice: boolean
   waitingDetectionThresholds: WaitingDetectionThresholds
   /** Size of each session's scrollback ring, in bytes because the stream is binary. */
   scrollbackRingSize: number
@@ -139,6 +143,8 @@ export interface ClaudeArgsMigration {
 export type SettingsPatch = Partial<{
   cfabDirOverride: Settings['cfabDirOverride']
   notificationPolicy: Partial<NotificationPolicy>
+  /** Only taken away, never put up. */
+  notificationNotice: false
   waitingDetectionThresholds: Partial<WaitingDetectionThresholds>
   scrollbackRingSize: Settings['scrollbackRingSize']
   claudeArgs: Settings['claudeArgs']
@@ -163,7 +169,9 @@ export const DEFAULT_SCROLLBACK_RING_BYTES = 1_048_576
 export const DEFAULT_SETTINGS: Settings = {
   settingsRevision: 0,
   cfabDirOverride: null,
-  notificationPolicy: { mode: 'waitingOnly' },
+  notificationPolicy: { mode: 'all' },
+  notificationDefaults: 2,
+  notificationNotice: false,
   waitingDetectionThresholds: {
     idleMs: 500,
     notifyAfterMs: 10000,
@@ -244,14 +252,14 @@ export interface AppApi {
 }
 
 /**
- * One notification, for the bell history and click-through. `sessionRef` is a `SessionInfo.id` when `kind` is
- * `'waiting'`, and a run id when it is `'run-lifecycle'`.
+ * One notification, for the bell history and click-through. `sessionRef` is a `SessionInfo.id`, except for a run
+ * that no bot here drives: then it is the ID of the run.
  */
 export interface NotificationRecord {
   id: string
   sessionRef: string
   agentType: SessionAgentType
-  /** Human-readable line, e.g. `"factory: session-limits needs you"`. */
+  /** Human-readable line, e.g. `"Factory: Session limits needs your permission"`. */
   classification: string
   entityRef?: EntityRef
   timestamp: number
@@ -466,6 +474,8 @@ export interface SessionInfo {
   run?: BotRun
   /** The index it makes; the counts are known only while a screen asks for them. */
   index?: { mapped: number; total: number | null; reason: string | null }
+  /** The index, or the turn that changed the knowledge, that it has finished, by a name for it. */
+  finished?: string
   ended?: BotEnd
   canReopen: boolean
 }
@@ -513,6 +523,7 @@ export interface BotRun {
   /** Why it is paused or failed, as the run recorded it. */
   reason: string | null
   pause: { step: string | null; check: string | null } | null
+  pausedAt: string | null
   epic: string | null
   feature: string | null
   /** Where it is, while it builds or tests. */
