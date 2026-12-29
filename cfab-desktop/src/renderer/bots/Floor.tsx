@@ -4,7 +4,6 @@ import { BookOpen, Mountain } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import type { SessionInfo } from '../../shared/ipc'
 import type { Work } from '../../shared/bots/botWork'
-import { helperHeads } from '../../shared/bots/smallCard'
 import { workText } from '../../shared/bots/botText'
 import { FLOOR_COLUMNS, botLine, cardLine, floorOf, notConnectedLine, type FloorCard, type FloorColumn, type FloorRow } from '../../shared/bots/columns'
 import { openEntity } from '../workbench/openEntity'
@@ -13,12 +12,12 @@ import { BotFaces } from './BotFaces'
 import { Ticking } from './botClock'
 import { useBotsStore, useSessions } from './botsStore'
 import { useIndexShown } from './crewData'
+import { HelperHeads } from './HelperHeads'
 import { StepButton } from './NextStepButton'
 import { useFloor } from './useFloor'
 import './floor.css'
 
 const FACE = 38
-const HEAD = 18
 
 export interface FloorProps {
   query: string
@@ -98,7 +97,7 @@ const Card = memo(function Card({ entry, bots }: FloorCard & { column: FloorColu
       {bots.length > 0 && (
         <div className="cfab-floor-card__bots">
           <BotFaces bots={bots} size={FACE} work={{ kind: 'feature', epic, feature: feature.slug }} />
-          <Heads bots={bots} />
+          {bots.map((bot) => <HelperHeads key={bot.id} bot={bot} />)}
         </div>
       )}
       <button type="button" className="cfab-floor-card__open" title={feature.name} onClick={() => openEntity(ref)}>
@@ -111,19 +110,6 @@ const Card = memo(function Card({ entry, bots }: FloorCard & { column: FloorColu
   )
 }, (one, other) => one.entry === other.entry && one.column === other.column && areSame(one.bots, other.bots))
 
-function Heads({ bots }: { bots: readonly SessionInfo[] }) {
-  return bots.map((bot) => {
-    const { heads, more, titles } = helperHeads(bot.helpers)
-    if (heads.length === 0) return null
-    return (
-      <span key={bot.id} className="cfab-floor-card__heads" title={titles}>
-        {heads.map(({ id }) => <BotFace key={id} job={bot.job} look="working" size={HEAD} isHidden />)}
-        {more}
-      </span>
-    )
-  })
-}
-
 /** A project or other work with its bots. */
 function BotsCard({ name, bots, work, onOpen }: { name: string; bots: readonly SessionInfo[]; work: Work; onOpen?: () => void }) {
   const [first] = bots
@@ -132,7 +118,7 @@ function BotsCard({ name, bots, work, onOpen }: { name: string; bots: readonly S
   return (
     <div className="cfab-floor-card cfab-floor-card--wide">
       <BotFaces bots={bots} size={FACE} work={work} />
-      <Heads bots={bots} />
+      {bots.map((bot) => <HelperHeads key={bot.id} bot={bot} />)}
       <div>
         {onOpen ? <button type="button" className="cfab-floor-card__name" onClick={onOpen}>{name}</button> : <span className="cfab-floor-card__name">{name}</span>}
         <span className="cfab-floor-card__line">{line}</span>

@@ -339,6 +339,13 @@ export function floorChecks(account: ThrowawayAccount): Definition[] {
       assert.match(readFileSync(join(DESKTOP_ROOT, 'src/main/WindowManager.ts'), 'utf8'), /bots: \{ view: botsViewOf\(view\), id \}/)
       assert.match(sourceOf('workbench/botsPage.ts'), /const view = botsViewOf\(wanted\)/)
     }],
+    ['[M-27] a card on the Floor says how many helpers its bot has', () => {
+      const helpers = ['a', 'b'].map((id) => ({ id, title: '', since: 0 }))
+      const heads = drawn('bots/HelperHeads', 'HelperHeads', { bot: bot('p', { helpers }) })
+      assert.match(heads, /<span aria-hidden="true"[\s\S]*<\/span><span>2 helpers<\/span>/)
+      assert.doesNotMatch(heads, /<button|role="img"/)
+      assert.equal(sourceOf('bots/Floor.tsx').match(/<HelperHeads /g)?.length, 2)
+    }],
     ['[R15-T23] faces do not change a graph node\'s size', () => {
       const pictures = [0, 1, 2, 5].map((count) => drawNode(Array.from({ length: count }, (_, number) => on(`b${number}`, 'cart-sync'))))
       assert.deepEqual(pictures.map((picture) => picture.match(/data-bot-face/g)?.length ?? 0), [0, 1, 2, NODE_FACES])
