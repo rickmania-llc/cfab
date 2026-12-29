@@ -219,11 +219,14 @@ def load_backlog(cfab_dir: Path, project_id: str) -> LoadedBacklog:
                     continue
                 raise
             # If a writer created the lock file while we read unlocked, re-read under LOCK_SH.
-            if not locked and lock_file.exists() and attempt < 2:
+            if not locked and lock_file.exists():
                 continue
             return LoadedBacklog(project_id=project_id, meta=meta, items=items, exists=True)
 
-    return LoadedBacklog(project_id=project_id, meta=None, items={}, exists=True)
+    raise PreconditionError(
+        f"Backlog for project '{project_id}' kept changing while reading; run the command again",
+        details={"reason": "unreadable_backlog", "project_id": project_id},
+    )
 
 
 def allocate_next_number(meta: dict[str, Any] | None, items: dict[int, dict[str, Any]]) -> int:
@@ -853,6 +856,7 @@ def record_sighting_on_item(
     summary: dict[str, Any] | None = None,
     fix_contained: bool | None = None,
     update_last_check: dict[str, Any] | None = None,
+    allow_reopen: bool = True,
 ) -> dict[str, Any]:
     """Append a sighting to *item*, keeping stored impact unchanged and applying reopen rules."""
     stamp = now or now_utc()
@@ -894,20 +898,21 @@ def record_sighting_on_item(
                 summary["seen_higher"].append(entry)
 
     state = item.get("state")
-    if state == "fixed":
-        if fix_contained is not False:
-            reopen_item(item, by=by, note="found again", now=stamp, found_again=True)
-            if summary is not None and name not in summary["reopened"]:
-                summary["reopened"].append(name)
-    elif state == "dismissed":
-        dismissed_impact = (item.get("resolution") or {}).get("impact") or stored_impact
-        if IMPACT_RANK.get(prob_impact, 99) < IMPACT_RANK.get(str(dismissed_impact), 99):
-            reopen_item(item, by=by, note="found again at higher impact", now=stamp, found_again=True)
-            if summary is not None and name not in summary["reopened"]:
-                summary["reopened"].append(name)
-        else:
-            if summary is not None and name not in summary["still_dismissed"]:
-                summary["still_dismissed"].append(name)
+    if allow_reopen:
+        if state == "fixed":
+            if fix_contained is not False:
+                reopen_item(item, by=by, note="found again", now=stamp, found_again=True)
+                if summary is not None and name not in summary["reopened"]:
+                    summary["reopened"].append(name)
+        elif state == "dismissed":
+            dismissed_impact = (item.get("resolution") or {}).get("impact") or stored_impact
+            if IMPACT_RANK.get(prob_impact, 99) < IMPACT_RANK.get(str(dismissed_impact), 99):
+                reopen_item(item, by=by, note="found again at higher impact", now=stamp, found_again=True)
+                if summary is not None and name not in summary["reopened"]:
+                    summary["reopened"].append(name)
+            else:
+                if summary is not None and name not in summary["still_dismissed"]:
+                    summary["still_dismissed"].append(name)
 
     return sighting
 
@@ -1019,10 +1024,10 @@ def write_new_items(
 def _validate_item_fields(project_id: str, file_num: int, item: dict[str, Any], issues: list[str]) -> None:
     prefix = f"backlog/{project_id}/item/{file_num}"
     version = item.get("schema_version")
-    if not isinstance(version, int) or isinstance(version, bool) or version > SCHEMA_VERSION:
+    if not isinstance(version, int) or isinstance(version, bool) or version < 1 or version > SCHEMA_VERSION:
         issues.append(f"{prefix}: unsupported schema_version {version!r}")
     raw_num = item.get("number")
-    if isinstance(raw_num, bool) or raw_num != file_num:
+    if isinstance(raw_num, bool) or not isinstance(raw_num, int) or raw_num != file_num:
         issues.append(f"{prefix}: number {raw_num!r} does not match filename {file_num}.json")
     uid = item.get("uid")
     if not is_uid(uid):
@@ -1039,8 +1044,14 @@ def _validate_item_fields(project_id: str, file_num: int, item: dict[str, Any], 
     plan = item.get("plan")
     resolution = item.get("resolution")
     if state == "planned":
-        if not isinstance(plan, dict) or not plan.get("epic") or not plan.get("feature"):
-            issues.append(f"{prefix}: state 'planned' requires non-null plan with epic and feature")
+        if (
+            not isinstance(plan, dict)
+            or not isinstance(plan.get("epic"), str)
+            or not is_safe_id(plan["epic"])
+            or not isinstance(plan.get("feature"), str)
+            or not is_safe_id(plan["feature"])
+        ):
+            issues.append(f"{prefix}: state 'planned' requires non-null plan with safe epic and feature")
     elif plan is not None:
         issues.append(f"{prefix}: state {state!r} must have plan null")
     if state in ("fixed", "dismissed"):
@@ -1112,7 +1123,7 @@ def validate_backlogs(cfab_dir: Path) -> list[str]:
                 else:
                     meta = loaded_meta
                     ver = meta.get("schema_version")
-                    if not isinstance(ver, int) or isinstance(ver, bool) or ver > SCHEMA_VERSION:
+                    if not isinstance(ver, int) or isinstance(ver, bool) or ver < 1 or ver > SCHEMA_VERSION:
                         issues.append(f"backlog/{project_id}: backlog.json unsupported schema_version {ver!r}")
             except (OSError, UnicodeDecodeError, ValueError) as exc:
                 issues.append(f"backlog/{project_id}: backlog.json unreadable ({exc})")
@@ -1336,13 +1347,13 @@ def validate_check_record_standalone(
 
         ln = rec_place.get("line")
         if target_path is not None:
-            if raw_p is not None:
+            if raw_p is not None or ln is not None:
                 nlines = file_lines_at(commit, target_path)
                 if nlines is None:
                     faults.append({"item": item_label, "field": "place.path", "message": f"{target_path!r} does not exist at commit {commit}"})
                     return
             else:
-                nlines = file_lines_at(commit, target_path) if ln is not None else None
+                nlines = None
             if ln is not None:
                 if isinstance(ln, bool) or not isinstance(ln, int) or ln < 1:
                     faults.append({"item": item_label, "field": "place.line", "message": f"invalid line {ln!r}"})

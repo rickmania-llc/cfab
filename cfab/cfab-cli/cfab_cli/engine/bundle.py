@@ -508,6 +508,18 @@ def walk_backlogs(backlogs_dir: Path) -> tuple[list[str], list[dict[str, str]]]:
     return _walk(Path(backlogs_dir), is_allow_listed_backlog)
 
 
+def walk_project_backlog(backlogs_dir: Path, project_id: str) -> tuple[list[str], list[dict[str, str]]]:
+    """Walk only one project's folder under backlogs/, returning paths relative to backlogs/."""
+    proj_dir = Path(backlogs_dir) / project_id
+    if not is_safe_id(project_id) or proj_dir.is_symlink() or not proj_dir.is_dir():
+        return [], []
+    rel_files, rel_skipped = _walk(proj_dir, lambda rel: is_allow_listed_backlog(f"{project_id}/{rel}"))
+    return (
+        [f"{project_id}/{rel}" for rel in rel_files],
+        [{"path": f"{project_id}/{s['path']}", "reason": s["reason"]} for s in rel_skipped],
+    )
+
+
 READ_CHUNK = 64 * 1024
 _DRIVE_LETTER = re.compile(r"^[A-Za-z]:")
 
@@ -905,8 +917,9 @@ def validate_backlog_entry(name: str, raw: bytes | None) -> tuple[EntryRef, dict
         merged_into = data.get("merged_into")
         if merged_into is not None and (isinstance(merged_into, bool) or not isinstance(merged_into, int) or merged_into < 1):
             raise _reject(f"Bundle backlog item {name!r} has an invalid merged_into", "backlog_entry", entry=name)
+        state = data.get("state")
         plan = data.get("plan")
-        if plan is not None:
+        if state == "planned":
             if (
                 not isinstance(plan, dict)
                 or not isinstance(plan.get("epic"), str)
@@ -915,10 +928,13 @@ def validate_backlog_entry(name: str, raw: bytes | None) -> tuple[EntryRef, dict
                 or not is_safe_id(plan["feature"])
             ):
                 raise _reject(f"Bundle backlog item {name!r} has an invalid plan reference", "backlog_entry", entry=name)
+        elif plan is not None:
+            raise _reject(f"Bundle backlog item {name!r} in state {state!r} must have plan null", "backlog_entry", entry=name)
+
         resolution = data.get("resolution")
-        if resolution is not None:
-            if not isinstance(resolution, dict):
-                raise _reject(f"Bundle backlog item {name!r} has an invalid resolution", "backlog_entry", entry=name)
+        if state in ("fixed", "dismissed"):
+            if not isinstance(resolution, dict) or resolution.get("kind") != state:
+                raise _reject(f"Bundle backlog item {name!r} in state {state!r} requires resolution with kind {state!r}", "backlog_entry", entry=name)
             res_feat = resolution.get("feature")
             if res_feat is not None:
                 if (
@@ -932,41 +948,77 @@ def validate_backlog_entry(name: str, raw: bytes | None) -> tuple[EntryRef, dict
             res_commit = resolution.get("commit")
             if res_commit is not None and (not isinstance(res_commit, str) or not bl.HEX_SHA_RE.fullmatch(res_commit)):
                 raise _reject(f"Bundle backlog item {name!r} has an invalid resolution.commit", "backlog_entry", entry=name)
-        place = data.get("place")
-        if place is not None:
-            if not isinstance(place, dict):
-                raise _reject(f"Bundle backlog item {name!r} has an invalid place", "backlog_entry", entry=name)
-            p_path = place.get("path")
+            res_imp = resolution.get("impact")
+            if res_imp is not None and res_imp not in bl.IMPACTS:
+                raise _reject(f"Bundle backlog item {name!r} has an invalid resolution.impact", "backlog_entry", entry=name)
+        elif resolution is not None:
+            raise _reject(f"Bundle backlog item {name!r} in state {state!r} must have resolution null", "backlog_entry", entry=name)
+
+        def _check_place_obj(place_obj: Any, label: str) -> None:
+            if place_obj is None:
+                return
+            if not isinstance(place_obj, dict):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid {label}", "backlog_entry", entry=name)
+            p_path = place_obj.get("path")
             if p_path is not None:
                 try:
                     bl.validate_place_path(p_path)
                 except _ValidationError:
-                    raise _reject(f"Bundle backlog item {name!r} has an invalid place.path", "backlog_entry", entry=name)
-            p_line = place.get("line")
+                    raise _reject(f"Bundle backlog item {name!r} has an invalid {label}.path", "backlog_entry", entry=name)
+            p_line = place_obj.get("line")
             if p_line is not None and (isinstance(p_line, bool) or not isinstance(p_line, int) or p_line < 1):
-                raise _reject(f"Bundle backlog item {name!r} has an invalid place.line", "backlog_entry", entry=name)
-            p_sym = place.get("symbol")
+                raise _reject(f"Bundle backlog item {name!r} has an invalid {label}.line", "backlog_entry", entry=name)
+            p_sym = place_obj.get("symbol")
             if p_sym is not None and not isinstance(p_sym, str):
-                raise _reject(f"Bundle backlog item {name!r} has an invalid place.symbol", "backlog_entry", entry=name)
-            p_commit = place.get("commit")
+                raise _reject(f"Bundle backlog item {name!r} has an invalid {label}.symbol", "backlog_entry", entry=name)
+            p_commit = place_obj.get("commit")
             if p_commit is not None and (not isinstance(p_commit, str) or not bl.HEX_SHA_RE.fullmatch(p_commit)):
-                raise _reject(f"Bundle backlog item {name!r} has an invalid place.commit", "backlog_entry", entry=name)
+                raise _reject(f"Bundle backlog item {name!r} has an invalid {label}.commit", "backlog_entry", entry=name)
+
+        _check_place_obj(data.get("place"), "place")
+
         last_check = data.get("last_check")
         if last_check is not None:
             if not isinstance(last_check, dict):
                 raise _reject(f"Bundle backlog item {name!r} has an invalid last_check", "backlog_entry", entry=name)
+            if last_check.get("result") not in bl.CHECK_RESULTS:
+                raise _reject(f"Bundle backlog item {name!r} has an invalid last_check.result", "backlog_entry", entry=name)
             lc_commit = last_check.get("commit")
             if lc_commit is not None and (not isinstance(lc_commit, str) or not bl.HEX_SHA_RE.fullmatch(lc_commit)):
                 raise _reject(f"Bundle backlog item {name!r} has an invalid last_check.commit", "backlog_entry", entry=name)
-        sightings = data.get("sightings")
-        if sightings is not None:
+
+        if "maybe_same_as" in data:
+            msa = data.get("maybe_same_as")
+            if not isinstance(msa, list) or any(isinstance(x, bool) or not isinstance(x, int) or x < 1 for x in msa):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid maybe_same_as", "backlog_entry", entry=name)
+
+        if "history" in data:
+            hist = data.get("history")
+            if not isinstance(hist, list):
+                raise _reject(f"Bundle backlog item {name!r} has an invalid history", "backlog_entry", entry=name)
+            for h_entry in hist:
+                if not isinstance(h_entry, dict) or h_entry.get("action") not in bl.HISTORY_ACTIONS:
+                    raise _reject(f"Bundle backlog item {name!r} has an invalid history entry", "backlog_entry", entry=name)
+
+        if "sightings" in data:
+            sightings = data.get("sightings")
             if not isinstance(sightings, list):
                 raise _reject(f"Bundle backlog item {name!r} has an invalid sightings list", "backlog_entry", entry=name)
             for sighting in sightings:
-                if isinstance(sighting, dict) and isinstance(sighting.get("place"), dict):
-                    s_commit = sighting["place"].get("commit")
-                    if s_commit is not None and (not isinstance(s_commit, str) or not bl.HEX_SHA_RE.fullmatch(s_commit)):
-                        raise _reject(f"Bundle backlog item {name!r} has an invalid sighting place.commit", "backlog_entry", entry=name)
+                if not isinstance(sighting, dict):
+                    raise _reject(f"Bundle backlog item {name!r} has a non-object sighting", "backlog_entry", entry=name)
+                if sighting.get("how") not in bl.HOW_VALUES:
+                    raise _reject(f"Bundle backlog item {name!r} has an invalid sighting.how", "backlog_entry", entry=name)
+                s_chk = sighting.get("check")
+                if s_chk is not None and s_chk not in bl.CHECKS:
+                    raise _reject(f"Bundle backlog item {name!r} has an invalid sighting.check", "backlog_entry", entry=name)
+                s_src = sighting.get("source")
+                if not isinstance(s_src, dict) or s_src.get("kind") not in bl.SOURCE_KINDS:
+                    raise _reject(f"Bundle backlog item {name!r} has an invalid sighting.source", "backlog_entry", entry=name)
+                s_imp = sighting.get("impact")
+                if s_imp is not None and s_imp not in bl.IMPACTS:
+                    raise _reject(f"Bundle backlog item {name!r} has an invalid sighting.impact", "backlog_entry", entry=name)
+                _check_place_obj(sighting.get("place"), "sighting.place")
     return ref, data
 
 

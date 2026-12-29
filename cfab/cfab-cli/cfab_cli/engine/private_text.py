@@ -29,7 +29,7 @@ _AT_ADDR_RE = re.compile(r"(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-]+)@([A-Za-z0-9.
 
 
 _DOMAIN_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
-_VERSION_HOST_RE = re.compile(r"^v?\d+(?:\.\d+)+")
+_VERSION_HOST_RE = re.compile(r"^v?\d+(?:\.\d+)+(?:-[a-z0-9.-]+)?$")
 
 
 def _looks_like_email_domain(host_lower: str) -> bool:
@@ -132,7 +132,9 @@ def _collect_spans(text: str, ctx: PrivateTextContext) -> list[tuple[int, int, s
         host_lower = host_part.lower()
         if not host_lower:
             continue
-        if host_lower in known_hosts or "." not in host_lower:
+        if _PRIVATE_IP_RE.fullmatch(host_lower):
+            add_span(m.start(), end, "computer", "[computer]")
+        elif host_lower in known_hosts or "." not in host_lower:
             # user@host -> [computer]
             if host_lower != "localhost" and (host_lower in known_hosts or (ctx.login_name and local_part.lower() == ctx.login_name.lower())):
                 add_span(m.start(), end, "computer", "[computer]")

@@ -181,8 +181,13 @@ def record_check_cmd(
                 if rec.get("result") == "impact_changed" and rec.get("impact") in bl.IMPACTS:
                     effective_impact[item_key] = rec["impact"]
                 rec_place = rec.get("place")
-                if isinstance(rec_place, dict) and isinstance(rec_place.get("path"), str) and rec_place["path"].strip():
-                    effective_place_path[item_key] = rec_place["path"].strip()
+                if (
+                    rec.get("result") in ("still_there", "moved", "impact_changed")
+                    and isinstance(rec_place, dict)
+                    and "path" in rec_place
+                ):
+                    raw_p = rec_place["path"]
+                    effective_place_path[item_key] = raw_p.strip() if isinstance(raw_p, str) and raw_p.strip() else None
 
         if all_faults:
             raise ValidationError(

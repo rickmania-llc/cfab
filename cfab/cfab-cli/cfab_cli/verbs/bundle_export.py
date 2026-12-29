@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import shutil
+import stat
 import tempfile
 import zipfile
 from dataclasses import dataclass, field
@@ -575,9 +576,7 @@ def _snapshot_project_backlog(backlogs_dir: Path, project_id: str) -> tuple[list
     for attempt in range(EPIC_EXPORT_ATTEMPTS):
         with shared_advisory_lock(meta_file) as locked:
             try:
-                files, skipped = bundle.walk_backlogs(backlogs_dir)
-                proj_files = [rel for rel in files if rel.split("/", 1)[0] == project_id]
-                proj_skipped = [s for s in skipped if s["path"].split("/", 1)[0] == project_id]
+                proj_files, proj_skipped = bundle.walk_project_backlog(backlogs_dir, project_id)
                 records: list[tuple[str, bytes, dict[str, Any]]] = []
                 for rel in proj_files:
                     raw = (backlogs_dir / rel).read_bytes()
@@ -597,7 +596,7 @@ def _snapshot_project_backlog(backlogs_dir: Path, project_id: str) -> tuple[list
                     f"Backlog for project {project_id!r} changed while exporting; run the export again",
                     details={"project_id": project_id, "rule": "store_changed"},
                 )
-            if not locked and lock_file.exists() and attempt < EPIC_EXPORT_ATTEMPTS - 1:
+            if not locked and lock_file.exists():
                 continue
             return records, proj_skipped
     raise PreconditionError(
@@ -609,7 +608,7 @@ def _snapshot_project_backlog(backlogs_dir: Path, project_id: str) -> tuple[list
 def _export_backlogs(zf: zipfile.ZipFile, state: _Bundle, store: Path) -> tuple[dict[str, Any], int]:
     """Copy every valid backlog file byte-for-byte into the bundle and count open vulnerabilities."""
     backlogs_dir = store / "backlogs"
-    if not backlogs_dir.is_dir():
+    if not backlogs_dir.is_dir() or backlogs_dir.is_symlink():
         return {
             "project_count": 0,
             "item_count": 0,
@@ -618,11 +617,28 @@ def _export_backlogs(zf: zipfile.ZipFile, state: _Bundle, store: Path) -> tuple[
             "latest_updated_at": None,
         }, 0
 
-    initial_files, initial_skipped = bundle.walk_backlogs(backlogs_dir)
-    project_ids = sorted({rel.split("/", 1)[0] for rel in initial_files})
-    # Keep skipped entries not belonging to a project folder (e.g. top-level junk/symlinks).
-    top_skipped = [s for s in initial_skipped if s["path"].split("/", 1)[0] not in project_ids]
-    state.skipped.extend({"path": f"backlogs/{s['path']}", "reason": s["reason"]} for s in top_skipped)
+    # Discover project folders from top-level entries only so unlocked walks never touch active project subtrees.
+    project_ids: list[str] = []
+    for entry in sorted(backlogs_dir.iterdir(), key=lambda p: p.name):
+        try:
+            mode = os.lstat(entry).st_mode
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(mode):
+            state.skipped.append({"path": f"backlogs/{entry.name}", "reason": bundle.SKIP_SYMLINK})
+        elif stat.S_ISDIR(mode):
+            if bundle.is_safe_id(entry.name):
+                project_ids.append(entry.name)
+            else:
+                _files, sub_skipped = bundle.walk_backlogs(entry)
+                if sub_skipped:
+                    state.skipped.extend({"path": f"backlogs/{entry.name}/{s['path']}", "reason": s["reason"]} for s in sub_skipped)
+                else:
+                    state.skipped.append({"path": f"backlogs/{entry.name}", "reason": bundle.SKIP_NOT_ALLOW_LISTED})
+        elif bundle.is_runtime_artifact(entry.name):
+            state.skipped.append({"path": f"backlogs/{entry.name}", "reason": bundle.SKIP_RUNTIME_ARTIFACT})
+        else:
+            state.skipped.append({"path": f"backlogs/{entry.name}", "reason": bundle.SKIP_NOT_ALLOW_LISTED})
 
     total_bytes = 0
     projects_seen: set[str] = set()

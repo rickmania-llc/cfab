@@ -593,10 +593,10 @@ def commit_exists(repo_dir: Path, sha: str) -> bool:
 
 def commit_file_lines(repo_dir: Path, commit: str, git_path: str) -> int | None:
     """Return the 1-based line count of *git_path* at *commit*, or None when absent in that snapshot."""
-    if not repo_dir.is_dir() or not commit or not git_path:
+    if not repo_dir.is_dir() or not _is_safe_git_ref(commit) or not git_path or "\x00" in git_path:
         return None
     try:
-        completed = git_repo.run_git(repo_dir, ["show", f"{commit}:{git_path}"], ok_codes=(0,))
+        completed = git_repo.run_git(repo_dir, ["show", "--end-of-options", f"{commit}:{git_path}"], ok_codes=(0,))
     except PreconditionError:
         return None
     raw = completed.stdout if isinstance(completed.stdout, bytes) else (completed.stdout or "").encode("utf-8")

@@ -1488,7 +1488,16 @@ def _strip_foreign_and_rename(
     for old_pref, new_pref in renames:
         if old_pref and cleaned.startswith(old_pref):
             cleaned = new_pref + cleaned[len(old_pref):]
-    if not cleaned or cleaned.startswith(("/", "~", "\\")) or "://" in cleaned or ".." in cleaned.replace("\\", "/").split("/"):
+    if (
+        not cleaned
+        or cleaned.startswith(("/", "~", "\\"))
+        or "://" in cleaned
+        or bl._DRIVE_PREFIX_RE.match(cleaned)
+        or ".." in cleaned.replace("\\", "/").split("/")
+    ):
+        return None
+    m_other = bl._OTHER_PROJ_REF_RE.match(cleaned)
+    if m_other and not re.fullmatch(r"\d+(?:-\d+)?", m_other.group(2)):
         return None
     return cleaned
 
@@ -1651,9 +1660,12 @@ def gather_project_runs(
                 target_project_id=project_id,
                 renames=rename_pairs,
             )
-            line = loc.get("line") if isinstance(loc.get("line"), int) and not isinstance(loc.get("line"), bool) and loc.get("line") >= 1 else None
-            symbol = loc.get("symbol") if isinstance(loc.get("symbol"), str) and loc["symbol"].strip() else None
-            if norm_path is None:
+            if norm_path is not None:
+                line = loc.get("line") if isinstance(loc.get("line"), int) and not isinstance(loc.get("line"), bool) and loc.get("line") >= 1 else None
+                symbol = loc.get("symbol") if isinstance(loc.get("symbol"), str) and loc["symbol"].strip() else None
+            else:
+                line = None
+                symbol = None
                 # Fall back to evidence refs when location.path is missing, traversal, or scratch.
                 for ev in raw_ev:
                     if not isinstance(ev, dict) or not isinstance(ev.get("ref"), str):
@@ -1675,12 +1687,8 @@ def gather_project_runs(
                     )
                     if cand_path is not None:
                         norm_path = cand_path
-                        if line is None:
-                            line = ev_line
+                        line = ev_line
                         break
-            if norm_path is None:
-                line = None
-                symbol = None
 
             fr_prefix = foreign_root.rstrip("/") + "/" if foreign_root and foreign_root.rstrip("/") else ""
             title = str(item.get("title") or "").strip()
@@ -1991,7 +1999,7 @@ def execute_fill(
         notes = (grp.get("reviews") or {}).get("notes") or []
         return "; ".join(str(n).strip() for n in notes if isinstance(n, str) and n.strip())
 
-    validated: list[tuple[str, dict[str, Any], dict[str, Any], dict[str, Any] | None, str | None]] = []
+    validated: list[tuple[str, dict[str, Any], dict[str, Any], dict[str, Any] | None, str | None, str, dict[str, Any] | None]] = []
 
     for gkey, grp in groups_by_key.items():
         dec = dec_by_key[gkey]
@@ -2002,14 +2010,48 @@ def execute_fill(
                 details={"reason": "bad_decision", "group": gkey},
             )
         if decision == "leave_out" or gkey in resolved_same_as_group:
-            validated.append((gkey, grp, dec, None, None))
+            validated.append((gkey, grp, dec, None, None, "", None))
             continue
 
-        validated_place = _validate_dec_place(gkey, dec.get("place"))
-
         proposed = grp.get("proposed") if isinstance(grp.get("proposed"), dict) else {}
+
+        raw_dec_title = dec.get("title")
+        if raw_dec_title is not None:
+            if not isinstance(raw_dec_title, str) or not raw_dec_title.strip():
+                raise ValidationError(
+                    f"backlog fill: {gkey} title cannot be empty",
+                    details={"reason": "empty_title", "group": gkey},
+                )
+            resolved_title = raw_dec_title.strip()
+        else:
+            raw_prop_title = proposed.get("title")
+            if not isinstance(raw_prop_title, str) or not raw_prop_title.strip():
+                raise ValidationError(
+                    f"backlog fill: {gkey} title cannot be empty",
+                    details={"reason": "empty_title", "group": gkey},
+                )
+            resolved_title = raw_prop_title.strip()
+
+        validated_place = _validate_dec_place(gkey, dec.get("place"))
+        validated_proposed_place = _validate_dec_place(gkey, proposed.get("place"))
+        for m in folded_members.get(gkey, []):
+            if isinstance(m, dict) and m.get("place") is not None:
+                _validate_dec_place(gkey, m.get("place"))
+
         check_rec_raw = dec.get("check") if isinstance(dec.get("check"), dict) else None
-        item_type = dec.get("type") or (check_rec_raw.get("type") if check_rec_raw else None) or proposed.get("type")
+        raw_dec_type = dec.get("type")
+        if raw_dec_type is not None and raw_dec_type not in bl.TYPES:
+            raise ValidationError(
+                f"backlog fill: invalid type {raw_dec_type!r} for {gkey}",
+                details={"reason": "bad_type", "group": gkey},
+            )
+        raw_chk_type = check_rec_raw.get("type") if check_rec_raw else None
+        if raw_chk_type is not None and raw_chk_type not in bl.TYPES:
+            raise ValidationError(
+                f"backlog fill: invalid check.type {raw_chk_type!r} for {gkey}",
+                details={"reason": "bad_type", "group": gkey},
+            )
+        item_type = raw_dec_type or raw_chk_type or proposed.get("type")
         if item_type not in bl.TYPES:
             raise ValidationError(
                 f"backlog fill: invalid type {item_type!r} for {gkey}",
@@ -2047,7 +2089,7 @@ def execute_fill(
                     )
                 if not check_to_validate.get("result"):
                     check_to_validate["result"] = "still_there"
-            prop_place = validated_place or (proposed.get("place") if isinstance(proposed.get("place"), dict) else {})
+            prop_place = validated_place or validated_proposed_place or {}
             faults = bl.validate_check_record_standalone(
                 check_to_validate,
                 item_label=gkey,
@@ -2072,10 +2114,10 @@ def execute_fill(
                     f"backlog fill: {gkey} (dismissed) requires a non-empty reason",
                     details={"reason": "reason_missing", "group": gkey},
                 )
-        validated.append((gkey, grp, dec, validated_place, dismiss_reason))
+        validated.append((gkey, grp, dec, validated_place, dismiss_reason, resolved_title, validated_proposed_place))
 
     counts = {"open": 0, "fixed": 0, "dismissed": 0, "leave_out": 0}
-    for gkey, _grp, dec, _vp, _dr in validated:
+    for gkey, _grp, dec, _vp, _dr, _rt, _vpp in validated:
         if gkey in resolved_same_as_group and dec["decision"] != "leave_out":
             continue
         counts[dec["decision"]] += 1
@@ -2083,7 +2125,7 @@ def execute_fill(
     if preview:
         existing_pairs = _existing_sighting_pairs(loaded_ro)
         already = 0
-        for gkey, grp, dec, _vp, _dr in validated:
+        for gkey, grp, dec, _vp, _dr, _rt, _vpp in validated:
             if dec["decision"] == "leave_out" or gkey in resolved_same_as_group:
                 continue
             for m in folded_members.get(gkey, []):
@@ -2099,7 +2141,7 @@ def execute_fill(
 
     # Pre-gather Git rename maps and fix-commit ancestry outside any lock.
     new_commits: set[str] = set()
-    for _gkey, grp, dec, vp, _dr in active_entries:
+    for _gkey, grp, dec, vp, _dr, _rt, _vpp in active_entries:
         chk = dec.get("check") if isinstance(dec.get("check"), dict) else None
         if chk and isinstance(chk.get("commit"), str) and bl.HEX_SHA_RE.fullmatch(chk["commit"]):
             new_commits.add(chk["commit"])
@@ -2131,7 +2173,7 @@ def execute_fill(
                 dirty: dict[int, dict[str, Any]] = {}
                 created_run_ids: dict[int, set[str]] = {}
 
-                for gkey, grp, dec, validated_place, dismiss_reason in active_entries:
+                for gkey, grp, dec, validated_place, dismiss_reason, title, validated_proposed_place in active_entries:
                     decision = dec["decision"]
                     all_members = folded_members.get(gkey, [])
                     remaining = [
@@ -2144,18 +2186,38 @@ def execute_fill(
                         continue
 
                     proposed = grp.get("proposed") if isinstance(grp.get("proposed"), dict) else {}
-                    title = str(dec.get("title") or proposed.get("title") or "").strip()
                     description = str(dec.get("description") if dec.get("description") is not None else proposed.get("description") or "")
                     consequence = str(dec.get("consequence") if dec.get("consequence") is not None else proposed.get("consequence") or "")
                     check_rec = dec.get("check") if isinstance(dec.get("check"), dict) else None
-                    eff_check_type = dec.get("type") if dec.get("type") is not None else (check_rec.get("type") if check_rec else None)
+                    eff_check_type = dec.get("type") or (check_rec.get("type") if check_rec else None)
                     item_type = eff_check_type or proposed.get("type") or "bug"
                     impact = dec.get("impact") or proposed.get("impact") or "medium"
-                    place = copy.deepcopy(validated_place or proposed.get("place") or {"path": None, "line": None, "symbol": None, "commit": None})
+                    place = copy.deepcopy(validated_place or validated_proposed_place or {"path": None, "line": None, "symbol": None, "commit": None})
                     if check_rec and check_rec.get("commit"):
                         place["commit"] = check_rec["commit"]
+                    # Incorporate check.place into the matching probe so post-move paths match renamed items.
+                    match_place = copy.deepcopy(place)
+                    if (
+                        validated_place is None
+                        and check_rec is not None
+                        and decision == "open"
+                        and (check_rec.get("result") or "still_there") in ("moved", "still_there", "impact_changed")
+                        and isinstance(check_rec.get("place"), dict)
+                    ):
+                        chk_p = check_rec["place"]
+                        if "path" in chk_p:
+                            new_p = chk_p["path"].strip() if isinstance(chk_p["path"], str) and chk_p["path"].strip() else None
+                            path_changed = check_rec.get("result") == "moved" or new_p != match_place.get("path")
+                            match_place["path"] = new_p
+                            if path_changed:
+                                match_place["line"] = chk_p.get("line") if new_p is not None else None
+                                match_place["symbol"] = chk_p.get("symbol") if new_p is not None else None
+                        if "line" in chk_p and match_place.get("path") is not None:
+                            match_place["line"] = chk_p["line"]
+                        if "symbol" in chk_p and match_place.get("path") is not None:
+                            match_place["symbol"] = chk_p["symbol"]
 
-                    new_c = place.get("commit")
+                    new_c = match_place.get("commit")
                     renames_by_commit: dict[str, dict[str, str]] = {}
                     if isinstance(new_c, str) and new_c:
                         for (old_c, nc), rmap in ren_cache.items():
@@ -2181,7 +2243,7 @@ def execute_fill(
                         probe = {
                             "title": title,
                             "check": proposed.get("check"),
-                            "place": place,
+                            "place": match_place,
                             "evidence": copy.deepcopy(newest_m.get("evidence") or []),
                             "run_id": newest_m.get("run_id"),
                             "source": {"kind": "run", "run_id": newest_m.get("run_id"), "finding": newest_m.get("finding")},
@@ -2194,10 +2256,7 @@ def execute_fill(
                         standing_num = bl.standing_number(loaded.items, match_dec.target_number)
                         target = loaded.items[standing_num]
                         fix_contained: bool | None = None
-                        if decision in ("fixed", "dismissed"):
-                            # Respect the user's fill decision; do not reopen an already-fixed target from old sightings.
-                            fix_contained = False
-                        elif target.get("state") == "fixed" and isinstance(new_c, str) and new_c:
+                        if decision == "open" and target.get("state") == "fixed" and isinstance(new_c, str) and new_c:
                             res = target.get("resolution")
                             fix_c = res.get("commit") if isinstance(res, dict) else None
                             if isinstance(fix_c, str) and fix_c:
@@ -2216,13 +2275,9 @@ def execute_fill(
                                 "description": m.get("description") or "",
                                 "impact": m.get("impact") or impact,
                                 "check": m.get("check"),
-                                "place": copy.deepcopy(m.get("place") or place),
+                                "place": bl.normalize_place(copy.deepcopy(m.get("place") or place)),
                                 "evidence": copy.deepcopy(m.get("evidence") or []),
                             }
-                            # When user chose fixed/dismissed on an existing dismissed item, keep it from reopening on old sightings.
-                            prior_state = target.get("state")
-                            if decision in ("fixed", "dismissed") and prior_state == "dismissed":
-                                prob_obj["impact"] = (target.get("resolution") or {}).get("impact") or target.get("impact") or "low"
                             bl.record_sighting_on_item(
                                 project_id,
                                 target,
@@ -2233,6 +2288,7 @@ def execute_fill(
                                 now=stamp,
                                 summary=attempt_summary,
                                 fix_contained=fix_contained,
+                                allow_reopen=(decision == "open"),
                             )
                             existing_pairs.add((str(m["run_id"]), str(m["finding"])))
 
@@ -2268,6 +2324,10 @@ def execute_fill(
                                 target["type_sure"] = True
                             if target.get("state") in ("open", "planned") and dismiss_reason:
                                 bl.dismiss_item(target, reason=dismiss_reason, by=by, now=stamp)
+                            elif target.get("state") == "dismissed":
+                                target_name = bl.item_name(project_id, standing_num)
+                                if target_name not in attempt_summary["still_dismissed"]:
+                                    attempt_summary["still_dismissed"].append(target_name)
 
                         dirty[standing_num] = target
                         continue
@@ -2289,7 +2349,7 @@ def execute_fill(
                             "title": m.get("title") or title,
                             "description": m.get("description") or "",
                             "impact": m.get("impact") or impact,
-                            "place": copy.deepcopy(m.get("place") or place),
+                            "place": bl.normalize_place(copy.deepcopy(m.get("place") or place)),
                             "evidence": copy.deepcopy(m.get("evidence") or []),
                         })
                         existing_pairs.add((str(m["run_id"]), str(m["finding"])))

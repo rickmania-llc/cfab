@@ -312,28 +312,40 @@ class Transaction:
         """Acquire exclusive advisory locks for all lock_files in order."""
         deadline = time.monotonic() + _LOCK_TIMEOUT
         held = _held_ex_locks()
-        for lock_path_target in self._lock_files:
-            lock_path = lock_path_target.with_name(lock_path_target.name + ".lock")
-            lock_path.parent.mkdir(parents=True, exist_ok=True)
-            key = _lock_key(lock_path)
-            fh = open(lock_path, "w", encoding="utf-8")
-            while True:
+        try:
+            for lock_path_target in self._lock_files:
+                lock_path = lock_path_target.with_name(lock_path_target.name + ".lock")
+                lock_path.parent.mkdir(parents=True, exist_ok=True)
+                key = _lock_key(lock_path)
+                fh = open(lock_path, "w", encoding="utf-8")
+                acquired = False
                 try:
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    while True:
+                        try:
+                            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            acquired = True
+                            break
+                        except OSError as exc:
+                            if exc.errno not in (errno.EWOULDBLOCK, errno.EAGAIN):
+                                raise
+                            if time.monotonic() >= deadline:
+                                raise LockTimeoutError(
+                                    f"Could not acquire lock on {lock_path} within {_LOCK_TIMEOUT}s"
+                                )
+                            time.sleep(_POLL_INTERVAL)
                     self._lock_fhs.append(fh)
                     self._lock_keys.append(key)
                     held[key] = held.get(key, 0) + 1
-                    break
-                except OSError as exc:
-                    if exc.errno not in (errno.EWOULDBLOCK, errno.EAGAIN):
-                        fh.close()
-                        raise
-                    if time.monotonic() >= deadline:
-                        fh.close()
-                        raise LockTimeoutError(
-                            f"Could not acquire lock on {lock_path} within {_LOCK_TIMEOUT}s"
-                        )
-                    time.sleep(_POLL_INTERVAL)
+                except BaseException:
+                    if not acquired:
+                        try:
+                            fh.close()
+                        except OSError:
+                            pass
+                    raise
+        except BaseException:
+            self._release_locks()
+            raise
 
     def _release_locks(self) -> None:
         """Release all held advisory locks."""

@@ -276,9 +276,9 @@ def replace_tree(
     new_sidecars = [p.with_name(p.name + ".lock") for p in lock_files
                     if not os.path.lexists(p.with_name(p.name + ".lock"))]
     locker = Transaction(store, lock_files=lock_files)
-    locker._acquire_locks()
     record_written = moved = False
     try:
+        locker._acquire_locks()
         try:
             if precheck is not None:
                 precheck()
