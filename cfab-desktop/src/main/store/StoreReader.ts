@@ -27,6 +27,7 @@ import type {
 } from '@shared/types/planning'
 import type { FactoryRunListResponse, RunsFilter, RunStateSnapshot } from '@shared/types/factory'
 import type { ChangedKnowledge } from '@shared/bots/desk'
+import type { FloorData } from '@shared/bots/columns'
 import type { ManifestCheckResult, ReadArtifactResult } from '@shared/ipc'
 import * as knowledgeLoaders from './loaders/knowledge'
 import * as planningLoaders from './loaders/planning'
@@ -36,6 +37,7 @@ import { isSafeRelativePath } from './readScope'
 import { checkManifest } from './manifest'
 import { type CliPathRunner, resolveSourceRoot as resolveSourceRootPrimitive } from './pathResolver'
 import { StoreCache } from './cache'
+import { Floor } from './floor'
 import { withFollowUps } from './followUps'
 import { join } from 'node:path'
 import { readdir } from 'node:fs/promises'
@@ -67,6 +69,7 @@ export class StoreReader {
   private readonly testConfigViewSource: knowledgeLoaders.TestConfigViewSource | undefined
   private readonly cache = new StoreCache()
   private readonly roadmapReader: RoadmapReader
+  private readonly floor: Floor
   private lastManifestCheck: ManifestCheckResult | null = null
 
   constructor(deps: StoreReaderDeps) {
@@ -78,6 +81,13 @@ export class StoreReader {
       getCfabDir: deps.getCfabDir,
       source: deps.roadmapViewSource,
       readRuns: (dir) => factoryLoaders.getRuns(dir)
+    })
+    this.floor = new Floor({
+      cfabDir: deps.getCfabDir,
+      epics: () => this.getEpics(),
+      epic: (slug) => this.getEpic(slug),
+      feature: (epic, slug) => this.getFeature(epic, slug),
+      runs: () => this.getRuns()
     })
   }
 
@@ -138,6 +148,11 @@ export class StoreReader {
 
   async getEpic(slug: string): Promise<Epic | null> {
     return planningLoaders.getEpic(await this.cfabDir(), slug)
+  }
+
+  /** Every feature with its column and what it needs next. */
+  async getFloor(): Promise<FloorData> {
+    return this.floor.read()
   }
 
   async getEpicExportData(slug: string): Promise<EpicSelectionData | null> {
@@ -268,17 +283,20 @@ export class StoreReader {
   invalidate(key: string): void {
     this.cache.invalidate(key)
     this.roadmapReader.dropForTopic(key)
+    this.floor.dropForTopic(key)
   }
 
   invalidateAll(): void {
     this.cache.invalidateAll()
     this.roadmapReader.dropAll()
+    this.floor.dropAll()
   }
 
   /** A branch switch can land on a store written by another CLI version, so the manifest is checked again. */
   async handleStoreReloaded(): Promise<ManifestCheckResult> {
     this.cache.invalidateAll()
     this.roadmapReader.dropAll()
+    this.floor.dropAll()
     return this.checkManifest()
   }
 }

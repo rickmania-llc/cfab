@@ -41,7 +41,7 @@ const signed = (outcome = 'approved', at = SIGNED): Pick<FactoryRunRef, 'sign_of
 const mark = (state: HandOff['state'], at = SIGNED): Pick<FactoryRunRef, 'hand_off'> => ({ hand_off: { ...OPEN, state, signed_at: at } })
 const known = (id: string, over: Partial<KnownRun> = {}): KnownRun => ({ run_id: id, status: 'completed', epic_slug: 'store-ops', feature_slug: 'stock-alerts', ...over })
 
-function facts(feature: Partial<Feature> = {}, runs: KnownRun[] = [known('r1')]): StepFacts & { feature: Feature } {
+export function facts(feature: Partial<Feature> = {}, runs: KnownRun[] = [known('r1')]): StepFacts & { feature: Feature } {
   return {
     epic: 'store-ops', runs,
     feature: {
@@ -78,7 +78,7 @@ function nameOf(step: NextStep | null): string {
   return step.job === 'factory' ? 'factory' : step.why === 'write' ? `write ${step.missing}` : step.why
 }
 
-function factsOfRow([frd, hasRd, hasPlan, state, sign, marked, folder]: string[]): StepFacts {
+export function factsOfRow([frd, hasRd, hasPlan, state, sign, marked, folder]: string[]): StepFacts {
   const status = state === 'paused' ? 'running' : state
   const entry = run({ status, ...(sign === 'none' ? {} : signed(sign)), ...(marked === 'none' ? {} : mark(marked as HandOff['state'])) })
   return facts({
@@ -87,7 +87,7 @@ function factsOfRow([frd, hasRd, hasPlan, state, sign, marked, folder]: string[]
   }, folder === 'there' && state !== 'none' ? [known('r1', { status: status as KnownRun['status'] })] : [])
 }
 
-function allRows(): string[][] {
+export function allRows(): string[][] {
   const yesNo = ['yes', 'no']
   return [yesNo, yesNo, yesNo, RUNS, SIGNS, MARKS, ['there', 'gone']]
     .reduce<string[][]>((rows, values) => rows.flatMap((row) => values.map((value) => [...row, value])), [[]])

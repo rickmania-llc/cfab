@@ -1,5 +1,6 @@
-import { useId, useMemo, useState, type KeyboardEvent } from 'react'
+import { Fragment, useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { AlertTriangle, Factory, Flag } from 'lucide-react'
+import type { SessionInfo } from '../../../shared/ipc'
 import type { RoadmapItem, RoadmapView } from '../../../shared/types/roadmap'
 import { BAND_H, GUTTER_W, HEADER_H, layoutRoadmap, NODE_H, NODE_W, type LayoutNode } from '../../../shared/roadmap/roadmapLayout'
 import { columnLabel, roadmapStatusStyle } from '../../../shared/roadmap/roadmapStatus'
@@ -8,12 +9,14 @@ import { traceSet } from '../../../shared/roadmap/roadmapTrace'
 import { cx } from '../../components/shared/classNames'
 import { useAppearance } from '../../components/shared/appearanceRuntime'
 import { BUILTIN_MONO_FONT_STACK, BUILTIN_UI_FONT_STACK, resolveFontStack, type Appearance } from '../../../shared/appearance'
+import { RoadmapFaces } from './RoadmapFaces'
 import '../planning.css'
 import './roadmap.css'
 
 const CORNER_R = 6
 const TEXT_PAD = 8
 const TEXT_GAP = 6
+const NO_BOTS: readonly SessionInfo[] = []
 
 export interface RoadmapGraphProps {
   view: RoadmapView
@@ -21,6 +24,8 @@ export interface RoadmapGraphProps {
   landedCollapsed: boolean
   selectedItem: string | null
   onSelectItem: (id: string | null) => void
+  /** Left out for a picture of the roadmap, which has no faces. */
+  bots?: readonly SessionInfo[]
 }
 
 interface GraphFonts {
@@ -208,7 +213,7 @@ function RoadmapNode({ item, node, fonts, hasIssue, selected, faded, onSelect, o
   )
 }
 
-export function RoadmapGraph({ view, hiddenLanes, landedCollapsed, selectedItem, onSelectItem }: RoadmapGraphProps) {
+export function RoadmapGraph({ view, hiddenLanes, landedCollapsed, selectedItem, onSelectItem, bots = NO_BOTS }: RoadmapGraphProps) {
   const layout = useMemo(() => layoutRoadmap(view, { hiddenLanes, landedCollapsed }), [view, hiddenLanes, landedCollapsed])
   const items = useMemo(() => new Map(view.items.map((item) => [item.id, item])), [view.items])
   const appearance = useAppearance()
@@ -303,17 +308,19 @@ export function RoadmapGraph({ view, hiddenLanes, landedCollapsed, selectedItem,
           const item = items.get(id)
           if (!node || !item) return null
           return (
-            <RoadmapNode
-              key={id}
-              item={item}
-              node={node}
-              fonts={fonts}
-              hasIssue={issueItems.has(id)}
-              selected={selectedItem === id}
-              faded={trace !== null && !trace.has(id)}
-              onSelect={onSelectItem}
-              onTrace={handleTrace}
-            />
+            <Fragment key={id}>
+              <RoadmapNode
+                item={item}
+                node={node}
+                fonts={fonts}
+                hasIssue={issueItems.has(id)}
+                selected={selectedItem === id}
+                faded={trace !== null && !trace.has(id)}
+                onSelect={onSelectItem}
+                onTrace={handleTrace}
+              />
+              {item.feature !== null && <RoadmapFaces bots={bots} node={node} work={{ kind: 'feature', epic: view.epic, feature: item.feature }} />}
+            </Fragment>
           )
         })}
       </svg>

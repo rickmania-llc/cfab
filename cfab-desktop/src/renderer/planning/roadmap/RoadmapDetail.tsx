@@ -9,7 +9,7 @@ import { EmptyState, MarkdownSkeleton, StatusBadge, Tab, TabPanel, Tabs, TabsLis
 import { useRoadmap } from '../hooks/usePlanning'
 import { BotChips } from '../../bots/BotChips'
 import { EarlierBots } from '../../bots/EarlierBots'
-import { useBotsStore } from '../../bots/botsStore'
+import { useBotsStore, useSessions } from '../../bots/botsStore'
 import { sessionsForRoadmap } from '../planningSessions'
 import { RelativeDate } from './RelativeDate'
 import { RoadmapGraph } from './RoadmapGraph'
@@ -67,6 +67,7 @@ export function ProblemsTable({ problems }: { problems: RoadmapProblem[] }) {
 
 export function RoadmapDetail({ epicSlug, slug, viewState, onViewStateChange, onOpenEntity }: RoadmapDetailProps) {
   const { read, data: view, refreshError, refetch } = useRoadmap(epicSlug, slug)
+  const allBots = useSessions()
   const bots = useBotsStore(useShallow((state) => sessionsForRoadmap(state.sessions, epicSlug, slug)))
   const launch = useRoadmapLaunch()
   const continueInPlanner = (): void => launch({ kind: 'continue', epic: epicSlug, slug })
@@ -246,6 +247,7 @@ export function RoadmapDetail({ epicSlug, slug, viewState, onViewStateChange, on
             landedCollapsed={viewState.landedCollapsed ?? false}
             selectedItem={selectedItem}
             onSelectItem={(id) => onViewStateChange({ selectedItem: id })}
+            bots={allBots}
           />
           <WaitingOnYou epicSlug={epicSlug} slug={slug} view={view} onNavigate={navigateTo} />
           {drawer}

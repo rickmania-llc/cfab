@@ -140,6 +140,18 @@
   max-width: 160px;
 }
 
+/* The room is there without a bot too: a node of another size would be laid out again. */
+.cfab-planning-node__bots {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 60px;
+  height: 18px;
+  margin-left: auto;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
 .cfab-planning-node__handle {
   opacity: 0;
 }

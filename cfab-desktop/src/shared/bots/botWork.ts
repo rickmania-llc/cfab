@@ -66,6 +66,10 @@ export function facesOf<Bot>(bots: readonly Bot[], most: number): { faces: Bot[]
   return { faces: bots.slice(0, most), more: bots.length > most ? `+${bots.length - most}` : null }
 }
 
+/** The faces at a node of a graph. */
+export const NODE_FACES = 2
+export const NODE_FACE_SIZE = 18
+
 export type CardRow = 'rds' | 'plans'
 
 const ROW_OF_STEP: Partial<Record<BotStep, CardRow>> = { rd: 'rds', plan: 'plans', factory: 'plans', review: 'plans' }

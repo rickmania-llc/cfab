@@ -1,5 +1,6 @@
 // IPC channel names and payload types, shared by main, preload and renderer.
 
+import type { FloorData } from './bots/columns'
 import type { ChangedKnowledge } from './bots/desk'
 import type {
   CodeMapTreeResponse,
@@ -187,7 +188,7 @@ export const DEFAULT_SETTINGS: Settings = {
 }
 
 /** The views of the page Bots. */
-export type BotsView = 'crew' | 'wall' | 'ended'
+export type BotsView = 'crew' | 'floor' | 'wall' | 'ended'
 
 /** A file of a known project; with *changed* it is shown as the difference between the two. */
 export interface ProjectFile {
@@ -334,6 +335,8 @@ export interface StoreApi {
   getCodeMapTree(projectId: string): Promise<CodeMapTreeResponse | null>
   getDocument(projectId: string, docPath: string): Promise<DocumentResponse>
   getSystemDocument(projectId: string, slug: string): Promise<SystemDocument | null>
+  /** Every feature with its column and what it needs next, in one read. */
+  getFloor(): Promise<FloorData>
   /** When each document of a project's systems and integrations was last written. */
   getKnowledgeChanges(projectId: string): Promise<ChangedKnowledge[]>
   getIntegrations(): Promise<IntegrationListResponse>
@@ -1141,6 +1144,7 @@ export const IPC_CHANNELS = {
   storeGetCodeMapTree: 'store.getCodeMapTree',
   storeGetDocument: 'store.getDocument',
   storeGetSystemDocument: 'store.getSystemDocument',
+  storeGetFloor: 'store.getFloor',
   storeGetKnowledgeChanges: 'store.getKnowledgeChanges',
   storeGetIntegrations: 'store.getIntegrations',
   storeGetIntegration: 'store.getIntegration',

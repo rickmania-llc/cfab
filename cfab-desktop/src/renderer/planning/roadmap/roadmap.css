@@ -818,3 +818,31 @@
   margin: 0;
   padding-left: 18px;
 }
+
+.cfab-roadmap-faces__bot {
+  cursor: pointer;
+}
+
+.cfab-roadmap-faces__ground {
+  fill: transparent;
+}
+
+.cfab-roadmap-faces__bot:hover .cfab-roadmap-faces__ground,
+.cfab-roadmap-faces__bot:focus-visible .cfab-roadmap-faces__ground {
+  fill: var(--cfab-accent);
+}
+
+.cfab-roadmap-faces__bot:focus-visible {
+  outline: 2px solid var(--cfab-primary);
+}
+
+.cfab-roadmap-faces__more {
+  fill: var(--cfab-muted-foreground);
+  font-size: 11px;
+}
+
+@media print {
+  .cfab-roadmap-faces {
+    display: none;
+  }
+}

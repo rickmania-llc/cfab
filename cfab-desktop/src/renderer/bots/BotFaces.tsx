@@ -15,17 +15,19 @@ export interface BotFacesProps {
   most?: number
   /** A click shows the small card of the bot on this work; without it, the bot opens. */
   work?: Work
+  /** Not inside something that is moved by a transform, where a menu would open in the wrong place. */
+  hasMenu?: boolean
 }
 
 export function BotFaces(props: BotFacesProps) {
   return props.bots.length > 0 ? <Faces {...props} /> : null
 }
 
-function Faces({ bots, size = 22, most = 3, work }: BotFacesProps) {
+function Faces({ bots, size = 22, most = 3, work, hasMenu = true }: BotFacesProps) {
   const menu = useBotMenu(WORKBENCH)
   const { faces, more } = facesOf(bots, most)
   return (
-    <span className="cfab-bot-faces" onClick={keepFromCard} onKeyDown={keepFromCard} onContextMenu={keepFromCard}>
+    <span className="cfab-bot-faces" onClick={keepFromCard} onKeyDown={keepFromCard} onContextMenu={hasMenu ? keepFromCard : undefined}>
       {faces.map((bot) => (
         <button
           key={bot.id}
@@ -35,13 +37,13 @@ function Faces({ bots, size = 22, most = 3, work }: BotFacesProps) {
           aria-label={stripLabel(bot)}
           data-bot-face={bot.id}
           onClick={(event) => (work ? clickOnWork(bot, work, event.currentTarget) : openBot(bot.id))}
-          onContextMenu={(event) => menu.openMenu(event, bot)}
+          onContextMenu={hasMenu ? (event) => menu.openMenu(event, bot) : undefined}
         >
           <BotFace job={bot.job} look={bot.look} need={bot.need} size={size} isHidden />
         </button>
       ))}
       {more && <span className="cfab-bot-faces__more" title={bots.slice(most).map(({ name }) => name).join(', ')}>{more}</span>}
-      {menu.layer}
+      {hasMenu && menu.layer}
     </span>
   )
 }

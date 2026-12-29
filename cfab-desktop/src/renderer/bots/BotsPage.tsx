@@ -2,12 +2,14 @@
 import { useEffect, useState } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { ExternalLink } from 'lucide-react'
+import { BOTS_VIEWS, botsViewOf } from '../../shared/bots/views'
 import type { BotsView } from '../../shared/ipc'
 import { SearchField, ViewToggle } from '../components/shared'
 import { Wall } from '../command-center/Wall'
 import { Crew } from './Crew'
 import { useCrewStore } from './crewStore'
 import { EndedBots } from './EndedBots'
+import { Floor } from './Floor'
 import { WORKBENCH } from './openBot'
 import { SendBotMenu } from './SendBotMenu'
 import { useBotMenu } from './useBotMenu'
@@ -17,9 +19,8 @@ export interface BotsPageParams {
   view?: BotsView
 }
 
-const VIEWS = [{ value: 'crew', label: 'Crew' }, { value: 'wall', label: 'Wall' }]
-
-export function BotsPage({ params: { view = 'crew' }, api }: IDockviewPanelProps<BotsPageParams>) {
+export function BotsPage({ params, api }: IDockviewPanelProps<BotsPageParams>) {
+  const view = botsViewOf(params.view)
   const { query, setQuery } = useCrewStore()
   const menu = useBotMenu(WORKBENCH)
   const [isPageShown, setIsPageShown] = useState(api.isVisible)
@@ -33,7 +34,7 @@ export function BotsPage({ params: { view = 'crew' }, api }: IDockviewPanelProps
     <div className="cfab-bots-page">
       <header className="cfab-bots-page__head">
         <h1 className="cfab-bots-page__title">Bots</h1>
-        <ViewToggle value={view === 'wall' ? 'wall' : 'crew'} options={VIEWS} onChange={(next) => show(next as BotsView)} />
+        <ViewToggle value={view === 'ended' ? 'crew' : view} options={BOTS_VIEWS} onChange={(next) => show(next as BotsView)} />
         {view === 'wall' && (
           <button
             type="button"
@@ -54,9 +55,9 @@ export function BotsPage({ params: { view = 'crew' }, api }: IDockviewPanelProps
         )
         : (
           <div className="cfab-bots-page__view">
-            {view === 'ended'
-              ? <EndedBots query={query} menu={menu} onBack={() => show('crew')} />
-              : <Crew isShown={isPageShown} query={query} menu={menu} onShowEnded={() => show('ended')} />}
+            {view === 'ended' && <EndedBots query={query} menu={menu} onBack={() => show('crew')} />}
+            {view === 'floor' && <Floor query={query} isShown={isPageShown} onShowCrew={() => show('crew')} />}
+            {view === 'crew' && <Crew isShown={isPageShown} query={query} menu={menu} onShowEnded={() => show('ended')} />}
           </div>
         )}
       {menu.layer}

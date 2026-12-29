@@ -1,6 +1,6 @@
 import type { Feature } from '../../shared/types/planning'
 import type { SessionInfo } from '../../shared/ipc'
-import { stepButton } from '../../shared/bots/nextStep'
+import { stepButton, type StepFacts } from '../../shared/bots/nextStep'
 import { toastCliError } from '../components/shared'
 import { toCliToast } from '../cliError'
 import { useKnownRuns } from '../factory/knownRuns'
@@ -18,12 +18,20 @@ export interface NextStepButtonProps {
 }
 
 /** Sends the bot that the feature needs next; nothing when it needs none. */
-export function NextStepButton({ epic, feature, from, className = 'cfab-crew-button' }: NextStepButtonProps) {
+export function NextStepButton({ epic, feature, from, className }: NextStepButtonProps) {
   const runs = useKnownRuns()
+  return feature && runs ? <StepButton facts={{ epic, feature, runs }} from={from} className={className} /> : null
+}
+
+export interface StepButtonProps extends Pick<NextStepButtonProps, 'from' | 'className'> {
+  facts: StepFacts & { feature: Feature }
+}
+
+/** For who knows the runs already. */
+export function StepButton({ facts, from, className = 'cfab-crew-button' }: StepButtonProps) {
   const send = useSendBot()
-  const facts = feature && runs ? { epic, feature, runs } : undefined
   const button = stepButton(facts)
-  if (!facts || !button) return null
+  if (!button) return null
   const { step, label, reason } = button
   const Icon = AGENT_TYPE_ICONS[step.job]
   return (

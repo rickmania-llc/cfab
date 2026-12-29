@@ -1,3 +1,4 @@
+import type { FloorData } from '../../shared/bots/columns'
 import type { ChangedKnowledge } from '../../shared/bots/desk'
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS, type ManifestCheckResult, type ReadArtifactResult } from '../../shared/ipc'
@@ -42,6 +43,7 @@ export interface StoreReaderService {
   getDocument(projectId: string, docPath: string): Promise<DocumentResponse>
   getSystemDocument(projectId: string, slug: string): Promise<SystemDocument | null>
   getKnowledgeChanges(projectId: string): Promise<ChangedKnowledge[]>
+  getFloor(): Promise<FloorData>
   getIntegrations(): Promise<IntegrationListResponse>
   getIntegration(id: string): Promise<IntegrationDetail | null>
   getTestConfig(projectId: string): Promise<TestConfig | null>
@@ -111,6 +113,7 @@ export function registerStoreIpcHandlers(deps: RegisterStoreIpcHandlersDeps): vo
     )
   )
 
+  ipcMain.handle(IPC_CHANNELS.storeGetFloor, () => storeReader.getFloor())
   ipcMain.handle(IPC_CHANNELS.storeGetKnowledgeChanges, (_event, projectId: string) => storeReader.getKnowledgeChanges(projectId))
   ipcMain.handle(IPC_CHANNELS.storeGetSystemDocument, (_event, projectId: string, slug: string) =>
     safe(null, () => storeReader.getSystemDocument(projectId, slug))

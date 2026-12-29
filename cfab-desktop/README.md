@@ -26,7 +26,7 @@ npm run dev
 | `npm run harness:system` | Logic checks of the system layer: which `cfab` the app runs, account setup, About |
 | `npm run harness:roadmap` | Logic checks of the roadmap views |
 | `npm run harness:sessions` | Logic checks of the sessions: reading the records, views, starting, ending |
-| `npm run harness:bots` | Logic checks of what the app shows of the bots: words, faces, groups, runs, notifications, the question before quitting, Settings |
+| `npm run harness:bots` | Logic checks of what the app shows of the bots: words, faces, groups, requests and answers, the next step, runs, the desk, the Floor, notifications, the question before quitting, Settings |
 | `npm run build:linux` | A `.deb` and an AppImage without the bundled `cfab` command |
 | `npm run build:win` | A Windows installer; run it on Windows |
 
@@ -66,10 +66,17 @@ changes are never included and a running `npm run dev` isn't disturbed. See
   `cfab` by name; set `CFAB_DESKTOP_CLI=/abs/path` to make it use another one as if it were bundled.
   `claude` and `git` are found on the `PATH` the app was started with.
 - **Bots.** Every agent session on the account is a bot, also one that was started in a terminal. The page **Bots**
-  lists them, those that need you first, and the **Wall** shows their screens side by side. A face says which job a
-  bot has and how it stands. A click on it opens the bot at full size over the pages, which stay as they were:
-  **Back**, `Shift+Esc` or a second click on its face in the right bar returns to them. `Esc` alone goes to the agent.
+  has three views. **Crew** lists them, those that need you first. A question or a request for permission is answered on
+  the bot's card, and a finished run waits there for its review. The **Floor** shows the features of each epic from idea
+  to done, in the column of what is stored of them, with the bots on their cards. The **Wall** shows the screens side by
+  side. **Send a bot** starts one for a job, with or without its work.
+- **The desk.** A face says which job a bot has and how it stands. A click on it opens the bot at full size over the
+  pages, which stay as they were. Beside its terminal is what it works on: the document, the run, the test results or how
+  far an index is, and also the files it touched and earlier bots on the same work. The side can be made wider or hidden.
+  In a window with less than 800 px for both, a button shows it over the terminal.
+  **Back**, **Leave it running**, `Shift+Esc` or a second click on its face in the right bar returns to the pages. `Esc` alone goes to the agent.
   A bot without a terminal, because it stopped or is not connected, leads to its card on the page Bots instead.
+  A face on an epic, a feature, a roadmap or in a graph opens a small card first, which can answer the bot too.
   The right bar has a face for each bot that has not ended, and for an ended one the app held itself, which can be
   restarted there. Those that need you are on top, and the order holds while you point at it. A full frame marks the open
   one, a dashed frame one that is open in another window.
@@ -79,7 +86,8 @@ changes are never included and a running `npm run dev` isn't disturbed. See
   Sessions** turns this on and off, like `cfab sessions on` and `cfab sessions off`. Without the helper the app holds
   the agent itself.
 - **What it writes.** The app writes no session record. It ends and names held sessions through `cfab sessions`, and
-  keeps which stops you have seen in `bots.json` in its own folder.
+  keeps in `bots.json` in its own folder which stops you have seen, which finished runs you dismissed, and how the bots
+  stood when you last left Crew.
 - **Settings.** The installed app and `npm run dev` share `~/.config/cfab-desktop/`, and nothing stops both
   from running, so don't run them together. For a separate run, pass
   `cfab-desktop --user-data-dir=/path/to/folder`.

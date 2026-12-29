@@ -1,0 +1,198 @@
+.cfab-floor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 1040px;
+  padding: 0 24px 24px;
+  font-size: 0.8125rem;
+}
+
+.cfab-floor__names,
+.cfab-floor__row {
+  display: grid;
+  grid-template-columns: 130px repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cfab-floor__names {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 0;
+  background: var(--cfab-background);
+  font-weight: 600;
+}
+
+.cfab-floor__names > span {
+  padding-left: 12px;
+}
+
+.cfab-floor__names > span:first-child {
+  grid-column: 2;
+}
+
+.cfab-floor__epic {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cfab-floor__epic > svg {
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-floor__epic > button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cfab-floor__epic > button:hover,
+button.cfab-floor-card__name:hover {
+  text-decoration: underline;
+}
+
+.cfab-floor__column,
+.cfab-floor__wide {
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: color-mix(in oklch, var(--cfab-muted) 35%, transparent);
+  list-style: none;
+}
+
+.cfab-floor__column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 96px;
+}
+
+.cfab-floor__column--factory {
+  background: color-mix(in oklch, var(--cfab-muted) 65%, transparent);
+}
+
+.cfab-floor__wide {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2 / -1;
+  gap: 12px;
+}
+
+.cfab-floor-card {
+  --cfab-bot-gap: var(--cfab-card);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 8px;
+  background: var(--cfab-card);
+}
+
+.cfab-floor-card--with-bots {
+  margin-top: 24px;
+  border-color: color-mix(in oklch, var(--cfab-border) 55%, var(--cfab-muted-foreground));
+}
+
+.cfab-floor-card__bots {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin-top: -34px;
+}
+
+.cfab-floor-card__heads {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--cfab-muted-foreground);
+  font-size: 0.6875rem;
+}
+
+.cfab-floor-card__open {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The whole card opens the feature, except where its bots and its button are. */
+.cfab-floor-card__open::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.cfab-floor-card__bots,
+.cfab-floor-card > span {
+  position: relative;
+  z-index: 1;
+}
+
+.cfab-floor-card:hover {
+  border-color: var(--cfab-muted-foreground);
+}
+
+.cfab-floor-card__name {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.cfab-floor-card__name {
+  cursor: pointer;
+}
+
+.cfab-floor-card__line {
+  display: block;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-floor-card__label {
+  justify-self: start;
+  padding: 0 6px;
+  border: 1px solid var(--cfab-border);
+  border-radius: 4px;
+  color: var(--cfab-muted-foreground);
+  font-size: 0.6875rem;
+}
+
+.cfab-floor-card .cfab-floor-card__next {
+  width: 100%;
+  border-style: dashed;
+}
+
+.cfab-floor-card--wide {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.cfab-floor__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 0 142px;
+  color: var(--cfab-muted-foreground);
+}

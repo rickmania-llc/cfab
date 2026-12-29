@@ -4,6 +4,7 @@ import type { Rectangle, WebContents } from 'electron'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { APP_BUNDLE_URL } from './protocol'
+import { botsViewOf } from '../shared/bots/views'
 import type { BotsView, NotificationNavigatePayload, ProjectFile, QuitRequestedPayload } from '../shared/ipc'
 import { DEFAULT_APPEARANCE, encodeAppearanceArg, type AppearanceSnapshot } from '../shared/appearance'
 import { THEMES } from '../shared/themes'
@@ -115,8 +116,8 @@ export class WindowManager {
     await this.focusWorkbenchAndNavigate({ file })
   }
 
-  async showBots(view: BotsView = 'crew', id?: string): Promise<void> {
-    await this.focusWorkbenchAndNavigate({ bots: { view, id } })
+  async showBots(view?: BotsView, id?: string): Promise<void> {
+    await this.focusWorkbenchAndNavigate({ bots: { view: botsViewOf(view), id } })
   }
 
   /** Opens or focuses the pop-out for `sessionId` (already validated). `protocol.ts` ignores the URL query. */

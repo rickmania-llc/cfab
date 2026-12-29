@@ -1,4 +1,5 @@
 import type { EntityRef } from '../shared/entity'
+import type { FloorData } from '../shared/bots/columns'
 import type { ChangedKnowledge } from '../shared/bots/desk'
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
 import type {
@@ -157,6 +158,7 @@ const bridge: CfabBridge = {
       ipcRenderer.invoke(IPC_CHANNELS.storeGetCodeMapTree, projectId),
     getDocument: (projectId: string, docPath: string): Promise<DocumentResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.storeGetDocument, projectId, docPath),
+    getFloor: (): Promise<FloorData> => ipcRenderer.invoke(IPC_CHANNELS.storeGetFloor),
     getKnowledgeChanges: (projectId: string): Promise<ChangedKnowledge[]> => ipcRenderer.invoke(IPC_CHANNELS.storeGetKnowledgeChanges, projectId),
     getSystemDocument: (projectId: string, slug: string): Promise<SystemDocument | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.storeGetSystemDocument, projectId, slug),
