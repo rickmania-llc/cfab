@@ -9,6 +9,7 @@ import { Ticking } from './botClock'
 import { useSessions } from './botsStore'
 import { NeedsBody } from './CrewCards'
 import { HelperHeads } from './HelperHeads'
+import { IndexBar } from './IndexBar'
 import { NextStepOfBot } from './NextStepOfBot'
 import { WORKBENCH } from './openBot'
 import { useOpenBotStore } from './openBotStore'
@@ -82,6 +83,7 @@ function Card({ open: { at }, bot }: { open: OpenCard; bot: SessionInfo }) {
         : (
           <>
             {bot.run?.status === 'running' && <RunBars run={bot.run} />}
+            {bot.job === 'index' && <IndexBar bot={bot} />}
             {bot.doing && <p className="cfab-crew-card__line">{bot.doing}</p>}
             <HelperHeads bot={bot} />
             <div className="cfab-crew-card__actions">

@@ -16,7 +16,11 @@ import {
   cloneAgentChoices,
   isAgentClient,
   isClientEnabled,
+  AGENT_CLIENTS,
+  clientsFor,
   isWorkflowName,
+  whyNotClient,
+  type WorkflowName,
   LAUNCH_REQUEST_CLOSED,
   legacyInitialIntent,
   validateAgentRoleIntent
@@ -58,6 +62,8 @@ export interface AgentLaunchCoordinatorDeps {
   capabilityService: AgentCapabilityService
   sessionRegistry: SessionRegistryPort
   ledger?: LaunchRequestLedger<SessionInfo>
+  /** Whether Antigravity can do the first index of a project. */
+  hasAgyIndexSkill?: () => Promise<boolean>
 }
 
 interface SaveRetryRecord {
@@ -228,6 +234,10 @@ export class AgentLaunchCoordinator {
     ])
     if (signal.aborted) throw new Error('Launch preparation was cancelled')
     const availability = { claude, codex, agy }
+    for (const client of AGENT_CLIENTS) {
+      const reason = whyNotClient(client, context.clients)
+      if (reason) availability[client] = { available: false, reason }
+    }
     return {
       launchRequestId: entry.requestId,
       context,
@@ -247,7 +257,8 @@ export class AgentLaunchCoordinator {
         agentType: source.agentType,
         intent: structuredClone(source.intent),
         cwd: cwd.path,
-        attachment: source.attachment ? { ...source.attachment } : undefined
+        attachment: source.attachment ? { ...source.attachment } : undefined,
+        clients: await this.clientsFor(source.agentType)
       }
     }
     const original = (await this.deps.sessionRegistry.list()).find((session) => session.id === source.sessionId)
@@ -263,6 +274,7 @@ export class AgentLaunchCoordinator {
       intent,
       cwd: original.cwd,
       attachment: metadata ? metadata.attachment : original.attachment,
+      clients: await this.clientsFor(agentType),
       restartSourceSessionId: original.id,
       originalClient: metadata?.client ?? 'claude',
       originalChoices: metadata ? cloneAgentChoices(metadata.choices) : undefined,
@@ -270,6 +282,10 @@ export class AgentLaunchCoordinator {
       legacyTaskMissing: !metadata && !original.stagedCommand,
       givenName: original.nameWithout === null ? undefined : original.name
     }
+  }
+
+  private async clientsFor(agentType: WorkflowName): Promise<AgentClient[] | undefined> {
+    return clientsFor(agentType, agentType === 'index' && (await this.deps.hasAgyIndexSkill?.() ?? false))
   }
 
   private async commitWork(
@@ -284,6 +300,8 @@ export class AgentLaunchCoordinator {
       if (!preparation || !reviewedCwd) throw new Error('Launch preparation expired')
       settings = await this.deps.settingsStore.get()
       if (!isClientEnabled(settings.agentLaunch, args.client)) throw new Error('Selected client is no longer enabled')
+      const whyNot = whyNotClient(args.client, preparation.context.clients)
+      if (whyNot) throw new Error(whyNot)
       const availability = await this.deps.capabilityService.availability(args.client, reviewedCwd.path)
       if (!availability.available || !availability.executablePath) throw new Error(availability.reason ?? 'Client unavailable')
       const preparedAvailability = preparation.availability[args.client]

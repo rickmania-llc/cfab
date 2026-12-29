@@ -18,7 +18,7 @@ export interface AgentChoices {
   effort: LaunchChoice
 }
 
-export type WorkflowName = 'planner' | 'knowledge' | 'factory' | 'review'
+export type WorkflowName = 'planner' | 'knowledge' | 'factory' | 'review' | 'index'
 
 export type InitialIntent =
   | { kind: 'workflow'; workflow: WorkflowName; taskSuffix: string }
@@ -27,7 +27,7 @@ export type InitialIntent =
 
 export type NonShellAgentType = WorkflowName
 
-const WORKFLOWS = new Set<WorkflowName>(['planner', 'knowledge', 'factory', 'review'])
+const WORKFLOWS = new Set<WorkflowName>(['planner', 'knowledge', 'factory', 'review', 'index'])
 
 export function isWorkflowName(value: unknown): value is WorkflowName {
   return typeof value === 'string' && WORKFLOWS.has(value as WorkflowName)
@@ -160,6 +160,8 @@ export interface ReviewedLaunchContext {
   originalChoices?: AgentChoices
   legacyChoicesMissing?: boolean
   legacyTaskMissing?: boolean
+  /** The agents that can do this job; missing when each of them can. */
+  clients?: AgentClient[]
   /** The name that the user gave the session that is started again. */
   givenName?: string
 }
@@ -305,9 +307,25 @@ export function cloneAgentLaunchSettings(settings: AgentLaunchSettings): AgentLa
   }
 }
 
-export function initialClientFor(settings: AgentLaunchSettings): AgentClient {
-  const enabled = enabledClientList(settings)
-  return enabled.includes(settings.preferredClient) ? settings.preferredClient : enabled[0]
+export function initialClientFor(settings: AgentLaunchSettings, clients?: readonly AgentClient[]): AgentClient {
+  const offered = offeredClients(settings, clients)
+  if (offered.length === 0) return initialClientFor(settings)
+  return offered.includes(settings.preferredClient) ? settings.preferredClient : offered[0]
+}
+
+/** The enabled agents that can do the job. */
+export function offeredClients(settings: Pick<AgentLaunchSettings, 'enabledClients'>, clients?: readonly AgentClient[]): readonly AgentClient[] {
+  return enabledClientList(settings).filter((client) => !clients || clients.includes(client))
+}
+
+/** Codex has no skill for the first index; Antigravity has one where its plugin was set up with it. */
+export function clientsFor(job: WorkflowName, hasAgyIndexSkill: boolean): AgentClient[] | undefined {
+  if (job !== 'index') return undefined
+  return hasAgyIndexSkill ? ['claude', 'agy'] : ['claude']
+}
+
+export function whyNotClient(client: AgentClient, clients: readonly AgentClient[] | undefined): string | null {
+  return clients && !clients.includes(client) ? `${AGENT_CLIENT_LABELS[client]} has no skill for the first index of a project` : null
 }
 
 export function isClientEnabled(settings: AgentLaunchSettings, client: AgentClient): boolean {

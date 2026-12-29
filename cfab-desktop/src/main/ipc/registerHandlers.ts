@@ -1,6 +1,7 @@
 import type { EntityRef } from '../../shared/entity'
+import { registerBotsIpcHandlers } from './botsHandlers'
 import { ipcMain } from 'electron'
-import { IPC_CHANNELS, type BotsView, type GitApi, type SessionSetupApi, type Settings, type SettingsPatch } from '../../shared/ipc'
+import { IPC_CHANNELS, type BotsApi, type BotsView, type GitApi, type SessionSetupApi, type Settings, type SettingsPatch } from '../../shared/ipc'
 import { registerStoreIpcHandlers, type StoreReaderService } from './storeHandlers'
 import { registerWatchIpcHandlers, type WatchService } from './watchHandlers'
 import { registerCliIpcHandlers, type CliService } from './cliHandlers'
@@ -33,6 +34,7 @@ export interface RegisterIpcHandlersDeps {
   watcherService: WatchService
   cliService: CliService
   sessionService: SessionService
+  botsService: BotsApi
   quitting: QuitService
   sessionSetup: SessionSetupApi
   agentLaunchService: AgentLaunchService
@@ -53,6 +55,7 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
     watcherService,
     cliService,
     sessionService,
+    botsService,
     quitting,
     sessionSetup,
     agentLaunchService,
@@ -85,6 +88,7 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
   registerWatchIpcHandlers({ watcherService })
   registerCliIpcHandlers({ cliService })
   registerSessionIpcHandlers({ sessionService, agentLaunchService })
+  registerBotsIpcHandlers(botsService)
   registerLayoutIpcHandlers({ layoutService })
   registerCodeIpcHandlers({ sourceReader, diffLoader })
   registerGitIpcHandlers({ gitService })

@@ -1067,21 +1067,21 @@ function notIndexedChecks(): Definition[] {
       assert.equal(offersUpdate('complete', 'up_to_date', true), true)
       assert.equal(offersUpdate('complete', 'up_to_date', false), false)
     }],
-    ['[R13-T7] indexLaunchArgs carries the knowledge launch and the directory when it exists', async () => {
+    ['[R13-T7] indexLaunchArgs carries the index launch and the directory when it exists', async () => {
       const { indexLaunchArgs } = await indexState()
       const dir = join(tmpdir(), 'index-state-demo')
       const args = indexLaunchArgs('demo', dir, true)
-      assert.equal(args.agentType, 'knowledge')
+      assert.equal(args.agentType, 'index')
       assert.deepEqual(args.attachment, { type: 'project', ref: 'demo' })
-      assert.deepEqual(args.intent, { kind: 'workflow', workflow: 'knowledge', taskSuffix: ' index init project: demo' })
+      assert.deepEqual(args.intent, { kind: 'workflow', workflow: 'index', taskSuffix: ' demo' })
       assert.equal(args.cwd, dir)
     }],
     ['[R13-T8] indexLaunchArgs leaves cwd out when the directory is missing or unresolved', async () => {
       const { indexLaunchArgs } = await indexState()
       for (const args of [indexLaunchArgs('demo', join(tmpdir(), 'gone'), false), indexLaunchArgs('demo', null, true)]) {
         assert.ok(!('cwd' in args))
-        assert.equal(args.agentType, 'knowledge')
-        assert.equal(args.intent.taskSuffix, ' index init project: demo')
+        assert.equal(args.agentType, 'index')
+        assert.equal(args.intent.taskSuffix, ' demo')
       }
     }],
     ['[R13-T9] only the Index launch carries a directory, through indexLaunchArgs', async () => {

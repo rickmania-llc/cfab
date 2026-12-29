@@ -25,6 +25,7 @@ export function RestingRow({ bot, menu, memory, isTicked, onTick }: RestingRowPr
         <BotWork bot={bot} onChange={() => menu.act('change-work', bot)} />
         {note && <span className="cfab-crew-row__note">{note}</span>}
       </span>
+      <span className="cfab-crew-row__did" title={bot.doing}>{bot.doing}</span>
       <span className="cfab-crew-row__fact"><Ticking text={(now) => restingLine(bot, now)} /></span>
       <span className="cfab-crew-row__fact">{memory === undefined ? '' : memoryText(memory)}</span>
       <span className="cfab-crew-row__fact">{whereText(bot)}</span>

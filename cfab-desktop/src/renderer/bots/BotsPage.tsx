@@ -5,7 +5,6 @@ import { ExternalLink } from 'lucide-react'
 import type { BotsView } from '../../shared/ipc'
 import { SearchField, ViewToggle } from '../components/shared'
 import { Wall } from '../command-center/Wall'
-import { useSendBot } from './useSendBot'
 import { Crew } from './Crew'
 import { useCrewStore } from './crewStore'
 import { EndedBots } from './EndedBots'
@@ -23,7 +22,6 @@ const VIEWS = [{ value: 'crew', label: 'Crew' }, { value: 'wall', label: 'Wall' 
 export function BotsPage({ params: { view = 'crew' }, api }: IDockviewPanelProps<BotsPageParams>) {
   const { query, setQuery } = useCrewStore()
   const menu = useBotMenu(WORKBENCH)
-  const send = useSendBot()
   const [isPageShown, setIsPageShown] = useState(api.isVisible)
   useEffect(() => {
     const listening = api.onDidVisibilityChange(({ isVisible }) => setIsPageShown(isVisible))
@@ -46,7 +44,7 @@ export function BotsPage({ params: { view = 'crew' }, api }: IDockviewPanelProps
           </button>
         )}
         <SearchField className="cfab-bots-page__search" value={query} onChange={setQuery} placeholder="Find a bot or its work" />
-        <SendBotMenu onSend={send} />
+        <SendBotMenu />
       </header>
       {view === 'wall'
         ? (
@@ -58,7 +56,7 @@ export function BotsPage({ params: { view = 'crew' }, api }: IDockviewPanelProps
           <div className="cfab-bots-page__view">
             {view === 'ended'
               ? <EndedBots query={query} menu={menu} onBack={() => show('crew')} />
-              : <Crew query={query} menu={menu} onShowEnded={() => show('ended')} />}
+              : <Crew isShown={isPageShown} query={query} menu={menu} onShowEnded={() => show('ended')} />}
           </div>
         )}
       {menu.layer}

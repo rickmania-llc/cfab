@@ -3,10 +3,9 @@ import { X } from 'lucide-react'
 import type { AgentClient, AgentLaunchPreparation, SessionInfo } from '../../shared/ipc'
 import {
   AGENT_CLIENT_LABELS,
-  enabledClientList,
-  hasMultipleEnabledClients,
   initialClientFor,
   isClientEnabled,
+  offeredClients,
   renderInitialPrompt
 } from '../../shared/agentLaunch'
 import { madeName } from '../../shared/bots/appSessionName'
@@ -158,14 +157,14 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
               <label>Client
                 <select
                   value={form.client}
-                  disabled={!hasMultipleEnabledClients(preparation.launchSettings) || form.committing}
+                  disabled={offeredClients(preparation.launchSettings, preparation.context.clients).length < 2 || form.committing}
                   onChange={(event) => props.onClientChange(event.target.value as AgentClient)}
                 >
-                  {enabledClientList(preparation.launchSettings).map((client) => (
+                  {offeredClients(preparation.launchSettings, preparation.context.clients).map((client) => (
                     <option key={client} value={client}>{AGENT_CLIENT_LABELS[client]}</option>
                   ))}
-                  {!isClientEnabled(preparation.launchSettings, form.client) && (
-                    <option value={form.client}>{AGENT_CLIENT_LABELS[form.client]} (disabled)</option>
+                  {!offeredClients(preparation.launchSettings, preparation.context.clients).includes(form.client) && (
+                    <option value={form.client}>{AGENT_CLIENT_LABELS[form.client]} ({isClientEnabled(preparation.launchSettings, form.client) ? 'not for this job' : 'disabled'})</option>
                   )}
                 </select>
               </label>
@@ -193,7 +192,7 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
                   <button
                     type="button"
                     className="cfab-dialog__btn cfab-dialog__btn--secondary"
-                    onClick={() => props.onClientChange(initialClientFor(preparation.launchSettings))}
+                    onClick={() => props.onClientChange(initialClientFor(preparation.launchSettings, preparation.context.clients))}
                   >
                     Use enabled client
                   </button>

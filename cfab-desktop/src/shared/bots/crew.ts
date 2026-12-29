@@ -42,10 +42,15 @@ const GROUPS: { key: CrewGroupKey; name: string; has: (bot: SessionInfo) => bool
   { key: 'not-connected', name: 'Not connected', has: ({ look }) => look === 'not-connected', order: byPlace }
 ]
 
-/** The groups of Crew that have a bot. */
-export function crewGroups(sessions: readonly SessionInfo[]): CrewGroup[] {
+/** The groups of Crew that have a bot, and `Needs you` also when only finished runs wait there. */
+export function crewGroups(sessions: readonly SessionInfo[], reviews = 0): CrewGroup[] {
   const bots = sessions.filter(isBot)
-  return GROUPS.map(({ key, name, has, order }) => ({ key, name, bots: bots.filter(has).sort(order) })).filter((group) => group.bots.length > 0)
+  return GROUPS.map(({ key, name, has, order }) => ({ key, name, bots: bots.filter(has).sort(order) })).filter(({ key, bots: own }) => own.length > 0 || (key === 'needs-you' && reviews > 0))
+}
+
+/** The number beside a group. The finished runs are no bots, so no other count has them. */
+export function groupCount({ key, bots }: CrewGroup, reviews: number): number {
+  return bots.length + (key === 'needs-you' ? reviews : 0)
 }
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000

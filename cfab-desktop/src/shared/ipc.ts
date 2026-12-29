@@ -957,6 +957,7 @@ export type CfabEventChannel =
   | 'store:reloaded'
   /** Without content: read `sessions.list()` again. */
   | 'sessions:changed'
+  | 'crew:changed'
   | 'session:data'
   | 'session:view'
   | 'session:state'
@@ -983,7 +984,7 @@ export type CfabEventPayload<Channel extends CfabEventChannel> = Channel extends
       ? ActivityEntry
       : Channel extends 'cli:progress'
         ? CliProgressPayload
-        : Channel extends 'sessions:changed'
+        : Channel extends 'sessions:changed' | 'crew:changed'
         ? undefined
         : Channel extends 'session:data'
         ? SessionDataPayload
@@ -1027,6 +1028,28 @@ export interface AppearanceBridge {
   initial: AppearanceSnapshot
 }
 
+/** A run that finished and waits for a review; one for each feature. */
+export interface RunToReview {
+  epic: string
+  feature: string
+  name: string
+  runId: string
+  testStatus: string | null
+  /** The bot that ran it, when that is known. */
+  bot: string | null
+}
+
+export interface BotsApi {
+  /** Those that finished since this version was first started, the oldest first. */
+  runsToReview(): Promise<RunToReview[]>
+  /** Takes one of them away for good. */
+  dismissRun(runId: string): Promise<void>
+  /** What happened since Crew was last left, in one sentence, or nothing. */
+  sinceLast(): Promise<string | null>
+  /** The user has left Crew, or has read the line. */
+  clearSince(): Promise<void>
+}
+
 export interface CfabBridge {
   /** The home folder, for paths as a person writes them. */
   home: string
@@ -1038,6 +1061,7 @@ export interface CfabBridge {
   watch: WatchApi
   cli: CliApi
   sessions: SessionsApi
+  bots: BotsApi
   layout: LayoutApi
   events: CfabEventsApi
   source: SourceApi
@@ -1145,6 +1169,10 @@ export const IPC_CHANNELS = {
   sessionsRelink: 'sessions.relink',
   sessionsEarlier: 'sessions.earlier',
   sessionsHandOver: 'sessions.handOver',
+  botsRunsToReview: 'bots.runsToReview',
+  botsDismissRun: 'bots.dismissRun',
+  botsSinceLast: 'bots.sinceLast',
+  botsClearSince: 'bots.clearSince',
   sessionsDismiss: 'sessions.dismiss',
   sessionsRename: 'sessions.rename',
   sessionsMemory: 'sessions.memory',

@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SessionInfo } from '../../shared/ipc'
+import type { RunToReview, SessionInfo } from '../../shared/ipc'
 import { crewText } from '../../shared/bots/botText'
-import { crewGroups, endedLine, isBot, type CrewGroup } from '../../shared/bots/crew'
-import { searchBots } from '../../shared/bots/botSearch'
+import { crewGroups, endedLine, groupCount, isBot, type CrewGroup } from '../../shared/bots/crew'
+import { reviewFits, searchBots } from '../../shared/bots/botSearch'
 import { cardsThatNeedYou } from '../../shared/bots/stoppedTogether'
 import { useWorkbenchStore } from '../workbench/workbenchStore'
 import { BotFace } from './BotFace'
 import { NeedsYouCard, WorkingCard } from './CrewCards'
 import { NotConnectedRow, RestingRow } from './CrewRows'
+import { useOpenBotStore } from './openBotStore'
+import { ReviewCard } from './ReviewCard'
 import { StoppedTogetherCard } from './StoppedTogetherCard'
 import { useSessions, useBotsStore } from './botsStore'
 import { useCrewStore } from './crewStore'
-import { useBotMemory, useEndedBots, usePageNotes } from './crewData'
+import { useBotMemory, useEndedBots, usePageNotes, useRunsToReview, useSinceLast } from './crewData'
 import { tooltipOf } from './tooltip'
 import type { BotMenu } from './useBotMenu'
 
@@ -19,13 +21,19 @@ export interface CrewProps {
   query: string
   menu: BotMenu
   onShowEnded: () => void
+  /** False while the page is behind another one. */
+  isShown: boolean
 }
 
-export function Crew({ query, menu, onShowEnded }: CrewProps) {
+export function Crew({ query, menu, onShowEnded, isShown }: CrewProps) {
   const bots = useSessions().filter((session) => isBot(session) && session.look !== 'ended')
   const isLoading = useBotsStore((state) => state.isLoading)
   const found = searchBots(bots, query)
   const notes = usePageNotes()
+  const allReviews = useRunsToReview()
+  const reviews = allReviews.filter((review) => reviewFits(review, query))
+  const isCovered = useOpenBotStore((state) => state.id !== null)
+  const since = useSinceLast(isShown && !isCovered)
   const openSettings = useWorkbenchStore((state) => state.openSettings)
   const page = useRef<HTMLDivElement>(null)
   const { wanted, want } = useCrewStore()
@@ -40,7 +48,7 @@ export function Crew({ query, menu, onShowEnded }: CrewProps) {
   })
 
   if (isLoading) return null
-  const text = crewText(bots, found, query)
+  const text = reviews.length > 0 ? null : crewText(allReviews.length > 0 ? [...bots, ...allReviews] : bots, found, query)
   return (
     <div ref={page} className="cfab-crew">
       {notes.top && (
@@ -48,20 +56,26 @@ export function Crew({ query, menu, onShowEnded }: CrewProps) {
           {notes.top} <button type="button" className="cfab-crew-link" onClick={() => openSettings('sessions')}>Sessions</button>
         </p>
       )}
+      {since.line && (
+        <p className="cfab-crew__since" role="status">
+          <span><strong>Since you were last here:</strong> {since.line}</span>
+          <button type="button" className="cfab-crew-link" onClick={since.clear}>Clear</button>
+        </p>
+      )}
       {text && <p className="cfab-crew__empty">{text}</p>}
-      {crewGroups(found).map((group) => <Group key={group.key} group={group} menu={menu} />)}
+      {crewGroups(found, reviews.length).map((group) => <Group key={group.key} group={group} reviews={reviews} menu={menu} />)}
       <EndedLine menu={menu} onShowEnded={onShowEnded} />
       {notes.bottom && <p className="cfab-crew__note">{notes.bottom}</p>}
     </div>
   )
 }
 
-function Group({ group, menu }: { group: CrewGroup; menu: BotMenu }) {
+function Group({ group, reviews, menu }: { group: CrewGroup; reviews: readonly RunToReview[]; menu: BotMenu }) {
   if (group.key === 'resting') return <RestingGroup group={group} menu={menu} />
   const { key, name, bots } = group
   return (
     <section className={`cfab-crew-group cfab-crew-group--${key}`} aria-label={name}>
-      <GroupHead name={name} count={bots.length} />
+      <GroupHead name={name} count={groupCount(group, reviews.length)} />
       {key === 'not-connected'
         ? <ul className="cfab-crew-rows">{bots.map((bot) => <NotConnectedRow key={bot.id} bot={bot} menu={menu} />)}</ul>
         : (
@@ -71,6 +85,7 @@ function Group({ group, menu }: { group: CrewGroup; menu: BotMenu }) {
                 ? <StoppedTogetherCard key={card.key} card={card} menu={menu} />
                 : <NeedsYouCard key={card.id} bot={card} menu={menu} />))
               : bots.map((bot) => <WorkingCard key={bot.id} bot={bot} menu={menu} />)}
+            {key === 'needs-you' && reviews.map((review) => <ReviewCard key={review.runId} review={review} />)}
           </div>
         )}
     </section>

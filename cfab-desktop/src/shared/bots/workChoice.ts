@@ -1,6 +1,7 @@
 // The work that a bot can be put on by hand, and the change itself.
 
 import type { BotLink, SessionInfo, WorkRef } from '../ipc'
+import type { FeatureSummary } from '../types/planning'
 
 export interface WorkChoice {
   /** Null for no work. */
@@ -10,7 +11,7 @@ export interface WorkChoice {
 }
 
 export interface WorkSources {
-  epics: readonly { slug: string; name: string; features: readonly { slug: string; name: string }[] }[]
+  epics: readonly { slug: string; name: string; features: readonly Pick<FeatureSummary, 'slug' | 'name' | 'status' | 'type' | 'plan_progress'>[] }[]
   roadmaps: readonly { epic: string; slug: string; name: string }[]
   projects: readonly { id: string; name: string }[]
 }

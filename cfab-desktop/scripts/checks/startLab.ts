@@ -97,6 +97,7 @@ export interface Wanted {
 export interface StartOptions {
   settings?: Partial<Settings>
   facts?: TerminalFacts
+  hasAgyIndexSkill?: boolean
   lab?: LabOptions
   /** Changes the account before anything is started. */
   prepare?: (account: Account, root: string) => void
@@ -168,7 +169,8 @@ export class StartLab {
       capabilityService: {
         availability: async (client: AgentClient) => ({ available: true, executablePath: `/opt/${client}/versions/2.1.9`, version: '2.1.9' })
       } as unknown as AgentCapabilityService,
-      sessionRegistry: this.lab.directory
+      sessionRegistry: this.lab.directory,
+      hasAgyIndexSkill: async () => options.hasAgyIndexSkill ?? false
     })
   }
 

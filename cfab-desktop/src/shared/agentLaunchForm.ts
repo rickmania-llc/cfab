@@ -25,7 +25,7 @@ export interface AgentLaunchFormState {
 
 export function initialAgentLaunchForm(preparation: AgentLaunchPreparation): AgentLaunchFormState {
   const original = preparation.context.originalClient
-  const client = original ?? initialClientFor(preparation.launchSettings)
+  const client = original ?? initialClientFor(preparation.launchSettings, preparation.context.clients)
   const choices = preparation.context.originalChoices
     ? cloneAgentChoices(preparation.context.originalChoices)
     : cloneAgentChoices(preparation.launchSettings.defaults[client])

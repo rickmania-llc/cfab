@@ -25,9 +25,16 @@ export interface StepFacts {
 export const FOLDER_GONE = "This run's folder was cleaned up; the review needs it"
 const HAND_OFF_FILE = 'backlog-handoff.md'
 
-function isOfFeature({ epic_slug, feature_slug, plan_path }: KnownRun, epic: string, feature: string): boolean {
-  if (epic_slug && feature_slug) return epic_slug === epic && feature_slug === feature
-  return (plan_path ?? '').replace(/\\/g, '/').includes(`planning/epics/${epic}/features/${feature}/plans/`)
+/** The feature that a run builds. */
+export function workOfRun({ epic_slug, feature_slug, plan_path }: Pick<KnownRun, 'epic_slug' | 'feature_slug' | 'plan_path'>): { epic: string; feature: string } | null {
+  if (epic_slug && feature_slug) return { epic: epic_slug, feature: feature_slug }
+  const [, epic, feature] = /planning\/epics\/([^/]+)\/features\/([^/]+)\/plans\//.exec((plan_path ?? '').replace(/\\/g, '/')) ?? []
+  return epic && feature ? { epic, feature } : null
+}
+
+function isOfFeature(run: KnownRun, epic: string, feature: string): boolean {
+  const work = workOfRun(run)
+  return work?.epic === epic && work.feature === feature
 }
 
 const goesOn = ({ status }: { status: string }): boolean => status === 'pending' || status === 'running'
@@ -47,10 +54,14 @@ function openFollowUp(runs: readonly FactoryRunRef[]): FactoryRunRef | null {
   return runs.filter(isOpen).sort((one, other) => signedAt(one) - signedAt(other))[0] ?? null
 }
 
-/** A plan's latest run that nobody has signed. Runs from before there were reviews are none. */
-export function runToReview({ plans, factory_runs }: Pick<Feature, 'plans' | 'factory_runs'>): FactoryRunRef | null {
+/** The latest run of each plan that nobody has signed. Runs from before there were reviews are none. */
+export function unsignedRuns({ plans, factory_runs }: Pick<Feature, 'plans' | 'factory_runs'>): FactoryRunRef[] {
   const latest = plans.map(({ slug }) => latestRunForPlan(factory_runs, slug))
-  return latest.find((run) => run && !cameToNothing(run) && hasReviewFields(run) && !latestSignOff(run)) ?? null
+  return latest.filter((run) => run !== null).filter((run) => !cameToNothing(run) && hasReviewFields(run) && !latestSignOff(run))
+}
+
+export function runToReview(feature: Pick<Feature, 'plans' | 'factory_runs'>): FactoryRunRef | null {
+  return unsignedRuns(feature)[0] ?? null
 }
 
 export function nextStep(facts: StepFacts): NextStep | null {

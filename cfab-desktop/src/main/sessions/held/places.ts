@@ -27,6 +27,11 @@ export function homeOf(account: Account): string {
   return account.env.HOME || account.home || '/'
 }
 
+/** Where setup puts the skill for the first index in Antigravity's plugin. */
+export function agyIndexSkill(account: Account): string {
+  return join(homeOf(account), '.gemini/config/plugins/cfab/skills/cfab-index/SKILL.md')
+}
+
 function modeOf(found: Stats): number {
   return found.mode & 0o7777
 }

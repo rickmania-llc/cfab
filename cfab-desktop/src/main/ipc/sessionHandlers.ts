@@ -125,6 +125,11 @@ export function broadcastSessionsChanged(): void {
   toEveryWindow('sessions:changed')
 }
 
+/** What Crew shows besides the bots may have changed. */
+export function broadcastCrewChanged(): void {
+  toEveryWindow('crew:changed')
+}
+
 /** `write` and `resize` throw for a view that is not interactive, which rejects the renderer's `invoke`. */
 export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps): void {
   const { sessionService, agentLaunchService } = deps

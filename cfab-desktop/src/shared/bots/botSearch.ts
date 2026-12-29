@@ -1,6 +1,6 @@
 // Finds bots by what a user would call them.
 
-import type { SessionInfo } from '../ipc'
+import type { RunToReview, SessionInfo } from '../ipc'
 
 type Searched = Pick<SessionInfo, 'name' | 'job' | 'link' | 'cwd'>
 
@@ -12,4 +12,9 @@ export function searchBots<Session extends Searched>(sessions: readonly Session[
   const wanted = query.trim().toLowerCase()
   if (!wanted) return sessions
   return sessions.filter((session) => fieldsOf(session).some((field) => field?.toLowerCase().includes(wanted)))
+}
+
+export function reviewFits({ name, epic, feature }: Pick<RunToReview, 'name' | 'epic' | 'feature'>, query: string): boolean {
+  const wanted = query.trim().toLowerCase()
+  return [name, epic, feature, 'factory'].some((field) => field.toLowerCase().includes(wanted))
 }

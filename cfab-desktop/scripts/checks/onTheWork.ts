@@ -18,7 +18,7 @@ const on = (id: string, step: BotStep | null, over: Partial<SessionInfo> = {}): 
 const ids = (bots: readonly SessionInfo[]): string[] => bots.map(({ id }) => id)
 
 const STORE: WorkSources = {
-  epics: [{ slug: 'store-ops', name: 'Store Ops', features: [{ slug: 'stock-alerts', name: 'Stock Alerts' }] }],
+  epics: [{ slug: 'store-ops', name: 'Store Ops', features: [{ slug: 'stock-alerts', name: 'Stock Alerts', status: 'created' }] }],
   roadmaps: [{ epic: 'store-ops', slug: 'launch', name: 'Launch' }],
   projects: [{ id: 'storefront', name: 'storefront' }]
 }

@@ -101,6 +101,10 @@ async function contractChecks(): Promise<Check[]> {
       assert.equal(renderInitialPrompt('agy', workflow), '/cfab-planner status /literal $literal 雪')
       assert.throws(() => validateAgentRoleIntent('factory', workflow), /does not match/)
     }],
+    ['C2b', 'the first index of a project is a job that asks for its own skill', () => {
+      assert.equal(renderInitialPrompt('claude', { kind: 'workflow', workflow: 'index', taskSuffix: ' storefront' }), '/cfab-index storefront')
+      assert.throws(() => validateAgentRoleIntent('knowledge', { kind: 'workflow', workflow: 'index', taskSuffix: '' }), /does not match/)
+    }],
     ['C3', 'all selector combinations are canonical and CLI default emits no override', () => {
       assert.deepEqual(buildAgentLaunchCommand({ client: 'claude', choices: defaultChoices, intent: { kind: 'none' } }).argv, [])
       assert.deepEqual(

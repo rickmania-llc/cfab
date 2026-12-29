@@ -6,7 +6,6 @@ import { OpenBotArea } from '../bots/OpenBotArea'
 import { showBot } from '../bots/openBotStore'
 import { SendBotMenu } from '../bots/SendBotMenu'
 import { useBotMenu } from '../bots/useBotMenu'
-import { useSendBot } from '../bots/useSendBot'
 import { SearchField, ToastLayer } from '../components/shared'
 import { QuitConfirmDialog } from '../workbench/QuitConfirmDialog'
 import { AgentLaunchProvider } from '../terminal/AgentLaunchProvider'
@@ -29,7 +28,6 @@ export function CommandCenterApp() {
 function WallPage() {
   const [query, setQuery] = useState('')
   const counts = useBotCounts()
-  const send = useSendBot()
   const menu = useBotMenu({ open: showBot })
   return (
     <div className="cfab-bots-page">
@@ -37,7 +35,7 @@ function WallPage() {
         <h1 className="cfab-bots-page__title">Bots</h1>
         <span aria-live="polite">{counts && countsText(counts)}</span>
         <SearchField className="cfab-bots-page__search" value={query} onChange={setQuery} placeholder="Find a bot or its work" />
-        <SendBotMenu onSend={send} />
+        <SendBotMenu />
       </header>
       <div className="cfab-bots-page__wall">
         <Wall query={query} isPageShown onMenu={menu.openMenu} onEnd={menu.requestEnd} />

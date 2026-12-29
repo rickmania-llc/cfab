@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Ban, Folder, Lightbulb, Map as MapIcon, Mountain, type LucideIcon } from 'lucide-react'
-import type { WorkRef } from '../../shared/ipc'
+import type { WorkflowName, WorkRef } from '../../shared/ipc'
 import { NO_WORK, keyOfWork, searchWork, workChoices, type WorkChoice, type WorkSources } from '../../shared/bots/workChoice'
+import { workForJob } from '../../shared/bots/sendChoices'
+import { useKnownRuns } from '../factory/knownRuns'
 import { getEpic, getEpics, getRoadmaps } from '../planning/planningStore'
 
 const ICONS: Record<WorkRef['kind'], LucideIcon> = { epic: Mountain, feature: Lightbulb, roadmap: MapIcon, project: Folder }
@@ -21,12 +23,12 @@ export interface WorkPickerProps {
   onChoose: (choice: WorkChoice) => void
   /** Whether `No work` is offered; it is then always there, whatever is searched. */
   hasNone?: boolean
-  /** Leaves work out that cannot be chosen here. */
-  fits?: (work: WorkRef) => boolean
+  /** Only the work that a bot of this job can do. */
+  job?: WorkflowName
 }
 
 /** A search over everything in the store that a bot can work on. */
-export function WorkPicker({ chosen, onChoose, hasNone = true, fits }: WorkPickerProps) {
+export function WorkPicker({ chosen, onChoose, hasNone = true, job }: WorkPickerProps) {
   const [query, setQuery] = useState('')
   const [sources, setSources] = useState<WorkSources | null>(null)
   const [reason, setReason] = useState<string | null>(null)
@@ -39,7 +41,8 @@ export function WorkPicker({ chosen, onChoose, hasNone = true, fits }: WorkPicke
     return () => { isGone = true }
   }, [])
 
-  const all = useMemo(() => (sources ? workChoices(sources).filter(({ work }) => !work || !fits || fits(work)) : []), [sources, fits])
+  const runs = useKnownRuns()
+  const all = useMemo(() => (!sources ? [] : job ? workForJob(job, sources, runs ?? []) : workChoices(sources)), [sources, job, runs])
   const shown = [...(hasNone ? [NO_WORK] : []), ...searchWork(all, query)]
   return (
     <div className="cfab-work-picker">

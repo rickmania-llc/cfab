@@ -6,6 +6,7 @@ import { BotFace } from './BotFace'
 import { BotWork } from './BotWork'
 import { BotRequests } from './BotRequests'
 import { HelperHeads } from './HelperHeads'
+import { IndexBar } from './IndexBar'
 import { NextStepOfBot } from './NextStepOfBot'
 import { PausedRun, ResumeRun } from './PausedRun'
 import { RunBars } from './RunBars'
@@ -89,6 +90,7 @@ export function WorkingCard({ bot, menu }: BotCardProps) {
         <button type="button" className="cfab-crew-button" onClick={() => menu.act('open', bot)}>Open</button>
       </header>
       {bot.run?.status === 'running' && <RunBars run={bot.run} />}
+      {bot.job === 'index' && <IndexBar bot={bot} />}
       {bot.doing && <p className="cfab-crew-card__line">{bot.doing}</p>}
       <HelperHeads bot={bot} />
       <p className="cfab-crew-card__where"><Ticking text={(now) => workingLine(bot, now)} /></p>

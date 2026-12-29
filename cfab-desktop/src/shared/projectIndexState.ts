@@ -18,9 +18,9 @@ export interface ProjectStatusDisplay {
 }
 
 export interface IndexLaunchArgs {
-  agentType: 'knowledge'
+  agentType: 'index'
   attachment: { type: 'project'; ref: string }
-  intent: { kind: 'workflow'; workflow: 'knowledge'; taskSuffix: string }
+  intent: { kind: 'workflow'; workflow: 'index'; taskSuffix: string }
   cwd?: string
 }
 
@@ -57,9 +57,9 @@ export function offersUpdate(status: string, stalenessStatus: string | null | un
 /** The Index action's launch; the one launch that starts in the project's directory, so the run reads without prompts. */
 export function indexLaunchArgs(projectId: string, resolvedPath: string | null, pathExists: boolean): IndexLaunchArgs {
   const args: IndexLaunchArgs = {
-    agentType: 'knowledge',
+    agentType: 'index',
     attachment: { type: 'project', ref: projectId },
-    intent: { kind: 'workflow', workflow: 'knowledge', taskSuffix: ` index init project: ${projectId}` }
+    intent: { kind: 'workflow', workflow: 'index', taskSuffix: ` ${projectId}` }
   }
   if (resolvedPath && pathExists) args.cwd = resolvedPath
   return args

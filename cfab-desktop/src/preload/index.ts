@@ -22,6 +22,7 @@ import type {
   SessionSpawnArgs,
   SessionViewArgs,
   ReplayPiece,
+  RunToReview,
   SessionViewRole,
   Settings,
   SettingsPatch,
@@ -276,6 +277,12 @@ const bridge: CfabBridge = {
       ipcRenderer.invoke(IPC_CHANNELS.sessionsAttach, id, role, view),
     detach: (id: string, key?: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsDetach, id, key),
     ack: (id: string, n: number): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionAck, id, n)
+  },
+  bots: {
+    runsToReview: (): Promise<RunToReview[]> => ipcRenderer.invoke(IPC_CHANNELS.botsRunsToReview),
+    dismissRun: (runId: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.botsDismissRun, runId),
+    sinceLast: (): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.botsSinceLast),
+    clearSince: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.botsClearSince)
   },
   layout: {
     save: (name: string, state: WorkbenchSessionState): Promise<void> =>

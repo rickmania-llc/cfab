@@ -11,6 +11,7 @@ import { registerIpcHandlers } from './ipc/registerHandlers'
 import {
   broadcastSessionLaunchState,
   broadcastSessionRemoved,
+  broadcastCrewChanged,
   broadcastSessionsChanged,
   broadcastSessionStateToUnattachedViews
 } from './ipc/sessionHandlers'
@@ -39,9 +40,10 @@ import { IndexProgress } from './sessions/indexProgress'
 import { HeldLauncher } from './sessions/held/HeldLauncher'
 import { HeldSessions } from './sessions/held/HeldSessions'
 import { systemWatch } from './sessions/held/folderWatch'
-import { resolvePlaces } from './sessions/held/places'
+import { agyIndexSkill, resolvePlaces } from './sessions/held/places'
 import { Processes } from './sessions/held/processes'
 import { RecordStore } from './sessions/held/RecordStore'
+import { CrewSince } from './sessions/crewSince'
 import { SeenStops } from './sessions/seenStops'
 import { ViewGate } from './sessions/viewGate'
 import { AgentLaunchCoordinator } from './sessions/AgentLaunchCoordinator'
@@ -191,6 +193,7 @@ const heldLauncher = new HeldLauncher({
   open: (command, cwd, size, store) => spawnSessionPty({ agentType: 'agent', cwd, launchCommand: command, size, store }),
   onChanged: () => botDirectory.changed()
 })
+const seenStops = new SeenStops({ file: join(app.getPath('userData'), 'bots.json') })
 // In front of the registry: every list, view and start goes through it.
 const botDirectory = new BotDirectory({
   records: recordStore,
@@ -198,7 +201,7 @@ const botDirectory = new BotDirectory({
   views: viewGate,
   launcher: heldLauncher,
   ownWindows: (id) => viewGate.joined(id),
-  seen: new SeenStops({ file: join(app.getPath('userData'), 'bots.json') }),
+  seen: seenStops,
   watchInput: (stops) => heldSessions.watchInput(stops),
   following: heldSessions.following,
   clock: systemClock,
@@ -269,13 +272,24 @@ const quitting: Quitting = new Quitting({
     app.quit()
   }
 })
+const crewSince = new CrewSince({
+  seen: seenStops,
+  clock: systemClock,
+  bots: async () => [...await botDirectory.list(), ...await botDirectory.listEnded()],
+  runs: async () => (await getFactoryRuns(resolveCfabDir(await settingsStore.get()))).runs,
+  feature: (epic, slug) => storeReader.getFeature(epic, slug),
+  epic: (slug) => storeReader.getEpic(slug),
+  onChanged: broadcastCrewChanged
+})
 const agentLaunchCoordinator = new AgentLaunchCoordinator({
   settingsStore,
   capabilityService,
-  sessionRegistry: botDirectory
+  sessionRegistry: botDirectory,
+  hasAgyIndexSkill: () => access(agyIndexSkill(account)).then(() => true, () => false)
 })
 settingsStore.onChanged((settings) => {
   botDirectory.storeChanged()
+  crewSince.storeChanged()
   const background = THEMES[settings.appearance.theme].colors.background
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed()) continue
@@ -339,10 +353,12 @@ const watcherService = new WatcherService({
     if (topic.startsWith('factory/runs')) botDirectory.runsChanged()
     if (topic.startsWith('knowledge/')) botDirectory.knowledgeChanged(/^knowledge\/([^/*]+)\/\*$/.exec(topic)?.[1] ?? null)
     if (topic === 'branch' || topic.startsWith('planning/')) botDirectory.storeChanged()
+    if (topic === 'branch' || topic.startsWith('planning/') || topic.startsWith('factory/runs')) crewSince.storeChanged()
   },
   onManualRefresh: () => {
     void storeReader.handleStoreReloaded()
     botDirectory.storeChanged()
+    crewSince.storeChanged()
   },
   onWatchError: (err) => {
     // eslint-disable-next-line no-console
@@ -420,6 +436,7 @@ app.whenReady().then(async () => {
     watcherService,
     cliService: cliInvoker,
     sessionService: botDirectory,
+    botsService: crewSince,
     agentLaunchService: agentLaunchCoordinator,
     layoutService: layoutStore,
     sourceReader: sourceRootReader,
@@ -451,6 +468,8 @@ app.whenReady().then(async () => {
   })
 
   botDirectory.start()
+  // The directory has just read the file.
+  seenStops.noteStart()
   app.on('browser-window-focus', (_event, window) => botDirectory.windowFocused(window.webContents))
   app.on('browser-window-blur', () => botDirectory.windowBlurred())
 

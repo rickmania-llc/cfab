@@ -1,13 +1,10 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import type { Feature } from '../../shared/types/planning'
-import { botsForFeature, botsOnCard, type BotForFeature, type Work } from '../../shared/bots/botWork'
+import { botsOnCard, type Work } from '../../shared/bots/botWork'
 import { BotChips } from '../bots/BotChips'
-import { useKnownRuns } from '../factory/knownRuns'
 import { keepFromCard } from '../bots/keepFromCard'
-import { ContextMenu, toastCliError } from '../components/shared'
-import { useSendBot } from '../bots/useSendBot'
-import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
+import { SendBotDialog } from '../bots/SendBotDialog'
 import { useBotsOn } from './planningSessions'
 
 type FeatureFacts = Pick<Feature, 'slug' | 'name' | 'type' | 'status' | 'plans' | 'factory_runs'>
@@ -27,38 +24,14 @@ export function FeatureBots({ epicSlug, feature, hasRows }: FeatureBotsProps) {
 }
 
 function SendToFeature({ epicSlug, feature }: FeatureBotsProps) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; bots: BotForFeature[] } | null>(null)
-  const sendBot = useSendBot()
-  const runs = useKnownRuns()
-
-  function open(): void {
-    const box = button.current?.getBoundingClientRect()
-    setMenu({ x: box?.left ?? 0, y: (box?.bottom ?? 0) + 4, bots: botsForFeature(epicSlug, feature, runs) })
-  }
-
-  function send({ request }: BotForFeature): void {
-    void sendBot({ ...request, on: feature.name }).catch((error: unknown) => toastCliError({ message: error instanceof Error ? error.message : String(error) }))
-  }
-
+  const [isOpen, setIsOpen] = useState(false)
   return (
     <span onClick={keepFromCard} onKeyDown={keepFromCard}>
-      <button ref={button} type="button" className="cfab-bot-chip cfab-bot-chip--empty" onClick={open}>
+      <button type="button" className="cfab-bot-chip cfab-bot-chip--empty" onClick={() => setIsOpen(true)}>
         <Plus size={13} aria-hidden="true" /> Send a bot
       </button>
-      {menu && (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          items={menu.bots.map((bot) => ({
-            label: bot.label,
-            icon: AGENT_TYPE_ICONS[bot.request.agentType],
-            disabled: bot.reason !== null,
-            tooltip: bot.reason ?? undefined,
-            action: () => send(bot)
-          }))}
-          onClose={() => setMenu(null)}
-        />
+      {isOpen && (
+        <SendBotDialog work={{ ref: { kind: 'feature', epic: epicSlug, feature: feature.slug }, title: feature.name }} onClose={() => setIsOpen(false)} />
       )}
     </span>
   )

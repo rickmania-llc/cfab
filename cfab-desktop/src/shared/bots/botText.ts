@@ -392,6 +392,16 @@ export function whyNoReopen({ canReopen, isConversationThere }: Pick<SessionInfo
   return isConversationThere === false ? CONVERSATION_GONE : canReopen ? null : 'conversation unknown'
 }
 
+const TEST_RESULTS: Readonly<Record<string, string>> = {
+  pass: 'All its test cases passed.', fixed: 'Its test cases passed after repairs.', failing: 'Some of its test cases fail.',
+  not_run: 'Its test cases were not run.', 'n/a': 'It had no test cases to run.'
+}
+
+/** Empty for a result that nobody recorded or that this app does not know. */
+export function testResultText(status: string | null): string {
+  return status !== null && Object.hasOwn(TEST_RESULTS, status) ? TEST_RESULTS[status] : ''
+}
+
 /** The words of `cfab sessions`, so that the two can be compared. */
 const RECORDED: Record<SessionState, string> = {
   running: 'working',
@@ -476,7 +486,7 @@ export function tileGuess({ hold, guessedWords }: Pick<SessionInfo, 'hold' | 'gu
   return hold === 'app' ? (guessedWords ?? null) : null
 }
 
-const JOB_NAMES: Record<BotJob, string> = { planner: 'Planner', knowledge: 'Knowledge', index: 'Index', factory: 'Factory', review: 'Review' }
+export const JOB_NAMES: Record<BotJob, string> = { planner: 'Planner', knowledge: 'Knowledge', index: 'Index', factory: 'Factory', review: 'Review' }
 
 /** What a bot does and on what, or the name that the user gave it. */
 function calledInAlert({ name, nameWithout, job, link }: Pick<SessionInfo, 'name' | 'nameWithout' | 'job' | 'link'>): string {
