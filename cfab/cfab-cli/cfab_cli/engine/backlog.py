@@ -791,6 +791,77 @@ def unmerge_item(
     return True
 
 
+def record_sighting_on_item(
+    project_id: str,
+    item: dict[str, Any],
+    problem: dict[str, Any],
+    *,
+    how: str,
+    source: dict[str, Any],
+    by: str = "factory",
+    now: str | None = None,
+    summary: dict[str, Any] | None = None,
+    fix_contained: bool | None = None,
+    update_last_check: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Append a sighting to *item*, keeping stored impact unchanged and applying reopen rules."""
+    stamp = now or now_utc()
+    prob_impact = str(problem.get("impact") or item.get("impact") or "medium")
+    sighting = {
+        "at": stamp,
+        "source": copy.deepcopy(source),
+        "how": how,
+        "check": problem.get("check"),
+        "title": str(problem.get("title") or ""),
+        "description": str(problem.get("description") or ""),
+        "impact": prob_impact,
+        "place": normalize_place(problem.get("place")),
+        "evidence": copy.deepcopy(problem.get("evidence") or []),
+    }
+    item.setdefault("sightings", []).append(sighting)
+    if update_last_check is not None:
+        item["last_check"] = copy.deepcopy(update_last_check)
+
+    name = item_name(project_id, int(item["number"]))
+    _append_history(
+        item,
+        action="seen",
+        by=by,
+        from_state=item.get("state"),
+        to_state=item.get("state"),
+        note=how,
+        now=stamp,
+    )
+
+    if summary is not None and name not in summary["seen_again"]:
+        summary["seen_again"].append(name)
+
+    stored_impact = str(item.get("impact") or "low")
+    if IMPACT_RANK.get(prob_impact, 99) < IMPACT_RANK.get(stored_impact, 99):
+        if summary is not None:
+            entry = {"item": name, "impact": prob_impact}
+            if entry not in summary["seen_higher"]:
+                summary["seen_higher"].append(entry)
+
+    state = item.get("state")
+    if state == "fixed":
+        if fix_contained is not False:
+            reopen_item(item, by=by, note="found again", now=stamp, found_again=True)
+            if summary is not None and name not in summary["reopened"]:
+                summary["reopened"].append(name)
+    elif state == "dismissed":
+        dismissed_impact = (item.get("resolution") or {}).get("impact") or stored_impact
+        if IMPACT_RANK.get(prob_impact, 99) < IMPACT_RANK.get(str(dismissed_impact), 99):
+            reopen_item(item, by=by, note="found again at higher impact", now=stamp, found_again=True)
+            if summary is not None and name not in summary["reopened"]:
+                summary["reopened"].append(name)
+        else:
+            if summary is not None and name not in summary["still_dismissed"]:
+                summary["still_dismissed"].append(name)
+
+    return sighting
+
+
 def stage_backlog_writes(
     txn: Transaction,
     cfab_dir: Path,

@@ -13,6 +13,7 @@ from ... import envelope as env
 from ... import error_mapping, project_resolver
 from ...config import CFAB_DIR
 from ...engine import backlog as bl
+from ...engine import likeness as lk
 from ...engine.hooks import now_utc
 from ...engine.transaction import Transaction
 from ...index_engine import repo as git_repo
@@ -574,6 +575,31 @@ def add_cmd(
                     if rm_key is not None:
                         existing_rm.add(rm_key)
 
+                    decision = lk.match_against_items(project_id, spec, loaded.items)
+                    if decision.outcome == "same" and not as_new and decision.target_number is not None:
+                        target = loaded.items[decision.target_number]
+                        bl.record_sighting_on_item(
+                            project_id,
+                            target,
+                            spec,
+                            how=decision.how,
+                            source=spec["source"],
+                            by=by,
+                            now=stamp,
+                            summary=summary,
+                            fix_contained=None,
+                        )
+                        dirty[decision.target_number] = target
+                        continue
+
+                    maybe_nums = list(decision.maybe_numbers)
+                    note_val: str | None = None
+                    if as_new:
+                        if decision.target_number is not None:
+                            note_val = f"filed as new (--as-new); like {bl.item_name(project_id, decision.target_number)}"
+                        else:
+                            note_val = "filed as new (--as-new)"
+
                     sighting = {
                         "at": stamp,
                         "source": spec["source"],
@@ -594,14 +620,18 @@ def add_cmd(
                         description=spec["description"],
                         consequence=spec["consequence"],
                         place=spec["place"],
+                        maybe_same_as=maybe_nums,
                         sightings=[sighting],
                         by=by,
                         now=stamp,
-                        note="filed as new (--as-new)" if as_new else None,
+                        note=note_val,
                     )
                     dirty[next_num] = item
                     loaded.items[next_num] = item
-                    summary["filed"].append(bl.item_name(project_id, next_num))
+                    new_name = bl.item_name(project_id, next_num)
+                    summary["filed"].append(new_name)
+                    for m_num in maybe_nums:
+                        summary["maybe"].append({"item": new_name, "same_as": bl.item_name(project_id, m_num)})
                     next_num += 1
 
                 if dirty:

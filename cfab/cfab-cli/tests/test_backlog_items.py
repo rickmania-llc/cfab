@@ -616,3 +616,48 @@ def test_R2_T18_backlog_commands_never_modify_session_link_state(cfab_dir: Path,
     for verb in ("backlog add", "backlog list", "backlog dismiss", "backlog change", "backlog close", "backlog reopen", "backlog plan", "backlog merge", "backlog unmerge", "backlog show"):
         assert verb in work.UNLINKED
         assert verb not in work.VERBS
+
+
+def test_R3_T4_add_uses_likeness_deduplication_and_as_new_forces_new_item(cfab_dir: Path, tmp_path: Path) -> None:
+    _seed_two_projects(cfab_dir, tmp_path)
+    c1, e1 = invoke(
+        cfab_dir,
+        [
+            "backlog", "add", "inventory-service",
+            "--title", "read_rows stops at the first empty line, so every later row is lost",
+            "--type", "bug", "--impact", "medium",
+            "--file", "src/import_rows.py", "--line", "5",
+        ],
+    )
+    assert c1 == 0 and e1["post_cascade"]["backlog"]["filed"] == ["inventory-service-1"]
+
+    c2, e2 = invoke(
+        cfab_dir,
+        [
+            "backlog", "add", "inventory-service",
+            "--title", "read_rows drops each row after the first empty line",
+            "--type", "bug", "--impact", "medium",
+            "--file", "src/import_rows.py", "--line", "5",
+        ],
+    )
+    assert c2 == 0, e2
+    assert e2["post_cascade"]["backlog"]["filed"] == []
+    assert e2["post_cascade"]["backlog"]["seen_again"] == ["inventory-service-1"]
+    assert not (cfab_dir / "backlogs" / "inventory-service" / "items" / "2.json").exists()
+    item1 = json.loads((cfab_dir / "backlogs" / "inventory-service" / "items" / "1.json").read_text(encoding="utf-8"))
+    assert len(item1["sightings"]) == 2
+
+    c3, e3 = invoke(
+        cfab_dir,
+        [
+            "backlog", "add", "inventory-service",
+            "--title", "read_rows drops each row after the first empty line",
+            "--type", "bug", "--impact", "medium",
+            "--file", "src/import_rows.py", "--line", "5",
+            "--as-new",
+        ],
+    )
+    assert c3 == 0, e3
+    assert e3["post_cascade"]["backlog"]["filed"] == ["inventory-service-2"]
+    item2 = json.loads((cfab_dir / "backlogs" / "inventory-service" / "items" / "2.json").read_text(encoding="utf-8"))
+    assert item2["history"][0]["note"]
