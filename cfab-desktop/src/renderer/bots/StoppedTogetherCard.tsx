@@ -1,6 +1,8 @@
 import type { StoppedCard } from '../../shared/bots/stoppedTogether'
+import { cardOf } from '../../shared/bots/botCard'
 import { BotFace } from './BotFace'
 import { BotWork } from './BotWork'
+import { ResumeRun } from './PausedRun'
 import { tooltipOf } from './tooltip'
 import type { BotMenu } from './useBotMenu'
 
@@ -20,6 +22,7 @@ export function StoppedTogetherCard({ card: { title, reason, bots }, menu }: { c
             {bot.canReopen && (
               <button type="button" className="cfab-crew-button" disabled={menu.isPending} onClick={() => menu.act('reopen', bot)}>Reopen</button>
             )}
+            {cardOf(bot)?.buttons.includes('resume-run') && <ResumeRun bot={bot} label="Resume its run" />}
           </li>
         ))}
       </ul>

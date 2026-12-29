@@ -118,7 +118,7 @@ export function aBot(over: Partial<SessionInfo> = {}): SessionInfo {
 /** A run as a bot carries it. */
 export function aBotsRun(over: Partial<BotRun> = {}): BotRun {
   return {
-    id: 'r1', paused: false, done: 0, total: 9, steps: [], status: 'running', reason: null, pause: null, pausedAt: null, epic: 'store-ops', feature: 'stock-alerts',
+    id: 'r1', paused: false, done: 0, total: 9, steps: [], status: 'running', reason: null, pause: null, pausedAt: null, canResume: true, epic: 'store-ops', feature: 'stock-alerts',
     at: null, ...over
   }
 }

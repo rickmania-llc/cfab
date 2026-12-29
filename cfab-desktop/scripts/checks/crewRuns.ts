@@ -4,6 +4,7 @@ import { BotRuns } from '../../src/main/sessions/botRuns'
 import { getRun, getRuns } from '../../src/main/store/loaders/factory'
 import type { SessionInfo } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
+import { cardOf } from '../../src/shared/bots/botCard'
 import { CliInvoker } from '../../src/main/cli/CliInvoker'
 import { countOf, IndexProgress } from '../../src/main/sessions/indexProgress'
 import { HandClock, Lab, wait } from './doubles'
@@ -152,6 +153,20 @@ export function crewRunChecks(account: ThrowawayAccount): Definition[] {
       assert.deepEqual([(await botOf(lab, TWO)).need, (await botOf(lab, TWO)).index], [null, undefined])
       await lab.directory.dismiss([SID])
       assert.equal((await botOf(lab)).need, null)
+    }],
+    ['[R10-T30] a paused run belongs only to the bot that drives it', async () => {
+      const { lab, store } = await aCrew(account)
+      putRun(store, 'r1', SID, 4, { ...PAUSED, ...PLACE })
+      for (const id of [SID, TWO]) lab.write(id, { ...lab.live(), type: 'factory' })
+      const cards = [cardOf(await botOf(lab)), cardOf(await botOf(lab, TWO))]
+      assert.deepEqual(cards.map((card) => card?.headline), ['The run is paused', undefined])
+      assert.equal((await botOf(lab)).run?.canResume, true)
+    }],
+    ['[R10-T34] a run of an unknown pipeline cannot be resumed', async () => {
+      const { lab, store } = await aCrew(account)
+      putRun(store, 'r1', SID, 4, { pipeline_version: 'v9' })
+      lab.write(SID, { ...lab.live(), type: 'factory' })
+      assert.equal((await botOf(lab)).run?.canResume, false)
     }],
     ['[R7-T11] a run of another bot gives no need', async () => {
       const { lab, store } = await aCrew(account)

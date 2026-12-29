@@ -2,7 +2,7 @@
 import { createElement, Fragment, useCallback, useState, type ReactNode } from 'react'
 import { workflowIntent } from '../../shared/agentLaunch'
 import type { SessionAttachment } from '../../shared/ipc'
-import { isPaused } from '../../shared/runStatus'
+import { REPLIES, isPaused } from '../../shared/runStatus'
 import { ConfirmDialog, toastCliError, toastCliSuccess } from '../components/shared'
 import { toCliToast } from '../cliError'
 import { useOpenTerminal } from '../hooks/useOpenTerminal'
@@ -27,6 +27,11 @@ function featureAttachment(run: ResumeSubject): SessionAttachment | undefined {
   return match ? { type: 'feature', ref: `${match[1]}/${match[2]}` } : undefined
 }
 
+/** `a, b or c`. */
+export function listed(items: readonly ReactNode[]): ReactNode[] {
+  return items.flatMap((item, at) => (at === 0 ? [item] : [at === items.length - 1 ? ' or ' : ', ', item]))
+}
+
 function resumeConfirmMessage(run: ResumeSubject): ReactNode {
   const code = (text: string) => createElement('code', null, text)
   return createElement(
@@ -44,11 +49,7 @@ function resumeConfirmMessage(run: ResumeSubject): ReactNode {
         'p',
         null,
         'If the waiting session is still open, reply ',
-        code('resume'),
-        ', ',
-        code('skip testing'),
-        ' or ',
-        code('cancel'),
+        listed(REPLIES.map(({ text }) => createElement('code', { key: text }, text))),
         ' there instead.'
       )
   )

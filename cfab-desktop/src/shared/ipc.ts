@@ -491,6 +491,8 @@ export interface SessionInfo {
   /** What it asks and this app may show. */
   requests: BotRequest[]
   helpers: BotHelper[]
+  /** Its helper takes answers and replies. */
+  isFollowed?: true
   /** Whether its agent still has the conversation of an ended bot; null where nobody knows. */
   isConversationThere: boolean | null
   /** What it is making, or null where nothing says it. */
@@ -551,6 +553,8 @@ export interface BotRun {
   reason: string | null
   pause: { step: string | null; check: string | null } | null
   pausedAt: string | null
+  /** A new bot can take it up. */
+  canResume: boolean
   epic: string | null
   feature: string | null
   /** Where it is, while it builds or tests. */

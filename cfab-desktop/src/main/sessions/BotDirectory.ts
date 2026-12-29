@@ -817,6 +817,7 @@ export class BotDirectory {
         doing: '',
         requests: requestsFor(bot.job, told?.requests ?? []),
         helpers: told?.helpers ?? [],
+        ...(told ? { isFollowed: true } as const : {}),
         run: status.look === 'ended' ? undefined : run,
         openElsewhere: this.openElsewhere(record, bot),
         openHere: this.deps.views.isOpenHere(record.id) || undefined,

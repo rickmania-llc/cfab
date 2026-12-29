@@ -1,7 +1,7 @@
 // Which factory runs go on in a bot, by the rules of the runtime's `ending.py`.
 
 import type { BotRun } from '../../shared/ipc'
-import { isPaused } from '../../shared/runStatus'
+import { isPaused, isResumable } from '../../shared/runStatus'
 import { placeInRun } from '../../shared/bots/steps'
 import { runSteps } from '../../shared/runSteps'
 import type { FactoryRunSummary, RunStateSnapshot } from '../../shared/types/factory'
@@ -69,6 +69,7 @@ export class BotRuns {
       status: run.status,
       reason: reasonOf(run),
       pause: run.testing_pause && { step: run.testing_pause.step, check: run.testing_pause.check },
+      canResume: isResumable(run),
       pausedAt: run.testing_pause?.paused_at ?? null,
       epic: run.epic_slug,
       feature: run.feature_slug,

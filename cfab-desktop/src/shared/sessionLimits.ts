@@ -47,6 +47,9 @@ export const CONNECT_AGAIN_AT_MS = [250, 1000, 3000]
 export const FOLLOW_AGAIN_EVERY_MS = 5000
 /** Several questions are typed one after the other; what is not answered by then may have arrived or not. */
 export const ANSWER_WAIT_MS = 60_000
+/** The runtime takes no longer words of one's own. */
+export const OWN_WORDS_LIMIT = 4000
+export const CARD_STANDS_MS = 500
 /** A connection that held for so long starts the counting anew when it breaks. */
 export const CONNECTION_HOLDS_AFTER_MS = 5000
 

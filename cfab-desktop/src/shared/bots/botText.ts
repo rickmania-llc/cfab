@@ -381,23 +381,6 @@ export function botTooltip(bot: Pick<SessionInfo, 'name' | 'state' | 'since'>, n
   return `${bot.name}, ${RECORDED[bot.state]} since ${sinceText(bot.since, now, timeZone)}`
 }
 
-const CARDS: Record<BotNeed, { headline: string; line: string }> = {
-  permission: { headline: 'It asks for permission', line: 'Open it to see what it asks and answer.' },
-  question: { headline: 'It has a question', line: 'Open it to read and answer it.' },
-  auth: { headline: 'It asks you to sign in', line: 'Open it to do that.' },
-  'stopped-turn': { headline: 'Waiting for you', line: 'It stopped and you have not been there since.' },
-  quiet: { headline: 'It may be waiting for you', line: "It has gone quiet, and it doesn't report whether it waits." },
-  'stopped-unexpectedly': { headline: 'It stopped unexpectedly', line: '' },
-  'run-paused': { headline: 'The run is paused', line: '' },
-  'run-stopped': { headline: 'It stopped before its run was finished', line: 'Go to its desk to see why.' },
-  'run-failed': { headline: 'The run failed', line: '' }
-}
-
-/** The words of a card under Needs you. What the agent asks is never among them. */
-export function needCard(need: BotNeed): { headline: string; line: string } {
-  return CARDS[need]
-}
-
 /** A stop can be put aside; a question has to be answered. */
 export function canRest(need: BotNeed | null): boolean {
   return need === 'stopped-turn' || need === 'quiet' || need === 'run-stopped'

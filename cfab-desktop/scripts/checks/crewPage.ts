@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { botMenu, crewGroups, countBots, endedLine, endedPage, tableLook } from '../../src/shared/bots/crew'
 import { searchBots } from '../../src/shared/bots/botSearch'
-import { canRest, crewText, howItEnded, needCard, phaseWord, restingLine, runNote, workingLine } from '../../src/shared/bots/botText'
+import { cardOf } from '../../src/shared/bots/botCard'
+import { canRest, crewText, howItEnded, phaseWord, restingLine, runNote, workingLine } from '../../src/shared/bots/botText'
 import { barColour, runSteps } from '../../src/shared/runSteps'
 import { isUsableLayout, withoutOldNames } from '../../src/shared/savedLayout'
 import type { BotNeed, SessionInfo } from '../../src/shared/ipc'
@@ -173,12 +174,13 @@ export function crewPageChecks(): Definition[] {
       assert.deepEqual(searchBots(crew, '('), [crew[1]])
     }],
     ['[R18-T24] each need has its headline and its line on the card', () => {
-      assert.deepEqual(NEEDS.map((need) => needCard(need).headline), [
-        'It asks for permission', 'It has a question', 'It asks you to sign in', 'Waiting for you', 'It may be waiting for you', 'It stopped unexpectedly'
+      const cards = NEEDS.map((need) => cardOf(aBot({ job: 'factory', need, look: 'waiting' })))
+      assert.deepEqual(cards.map((card) => card?.headline), [
+        'It needs your permission.', 'It has a question', 'It asks you to sign in', 'Waiting for you', 'It may be waiting for you', 'It stopped unexpectedly'
       ])
-      assert.deepEqual(NEEDS.slice(0, 5).map((need) => needCard(need).line), [
-        'Open it to see what it asks and answer.', 'Open it to read and answer it.', 'Open it to do that.',
-        'It stopped and you have not been there since.', "It has gone quiet, and it doesn't report whether it waits."
+      assert.deepEqual(cards.slice(0, 5).map((card) => card?.lines), [
+        ['Go to its desk to see what it asks.'], ['Go to its desk to read and answer it.'], ['Go to its desk to do that.'],
+        ['It stopped. Go to its desk to see why.'], ["It has gone quiet, and it doesn't report whether it waits."]
       ])
     }],
     ['[R18-T25] set to resting is offered only for a stop', () => {

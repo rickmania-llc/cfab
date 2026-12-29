@@ -38,6 +38,21 @@ export function isTerminal(status: string): boolean {
   return TERMINAL_RUN_STATUSES.has(status as RunStatus)
 }
 
+export interface RunReply {
+  /** What is typed at the waiting bot. */
+  text: string
+  label: string
+  /** It cannot be taken back, so it is asked once more. */
+  asksFirst: boolean
+}
+
+/** Everything that a paused run can be answered with, in the order in which it is offered. */
+export const REPLIES: readonly RunReply[] = [
+  { text: 'resume', label: 'Resume', asksFirst: false },
+  { text: 'skip testing', label: 'Skip testing', asksFirst: false },
+  { text: 'cancel', label: 'Cancel the run', asksFirst: true }
+]
+
 // A paused run keeps status running; only the open pause record identifies it.
 export function isPaused(run: { status: string; testing_pause?: unknown }): boolean {
   return run.status === 'running' && typeof run.testing_pause === 'object' && run.testing_pause !== null

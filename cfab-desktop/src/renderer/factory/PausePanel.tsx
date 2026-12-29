@@ -1,9 +1,9 @@
 // The paused run's environment pause: what failed, what to check, and how to answer the waiting session.
 import { Copy, PauseCircle, PlayCircle } from 'lucide-react'
 import type { RunState, TestingPauseRecord } from '../../shared/types/factory'
-import { isPaused, isResumable } from '../../shared/runStatus'
+import { REPLIES, isPaused, isResumable } from '../../shared/runStatus'
 import { toast, toastCliError } from '../components/shared'
-import { resumeCommand, useResumeInTerminal } from './useResumeInTerminal'
+import { listed, resumeCommand, useResumeInTerminal } from './useResumeInTerminal'
 import './runMonitor.css'
 
 function formatTime(iso: string | null): string {
@@ -80,7 +80,7 @@ export function PausePanel({ run }: PausePanelProps) {
             <PauseField label="Paused at" value={pause.paused_at ? formatTime(pause.paused_at) : null} />
           </div>
           <p className="cfab-pause-panel__reply">
-            In the waiting session, reply <code>resume</code>, <code>skip testing</code> or <code>cancel</code>.
+            In the waiting session, reply {listed(REPLIES.map(({ text }) => <code key={text}>{text}</code>))}.
           </p>
           <div className="cfab-pause-panel__command-row">
             <span>If that session was closed:</span>
