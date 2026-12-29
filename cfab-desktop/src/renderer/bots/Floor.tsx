@@ -3,6 +3,7 @@ import { memo, useMemo, useState } from 'react'
 import { BookOpen, Mountain } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import type { SessionInfo } from '../../shared/ipc'
+import type { Work } from '../../shared/bots/botWork'
 import { helperHeads } from '../../shared/bots/smallCard'
 import { workText } from '../../shared/bots/botText'
 import { FLOOR_COLUMNS, botLine, cardLine, floorOf, notConnectedLine, type FloorCard, type FloorColumn, type FloorRow } from '../../shared/bots/columns'
@@ -46,7 +47,7 @@ export function Floor({ query, isShown, onShowCrew }: FloorProps) {
           <h2 className="cfab-floor__epic"><BookOpen size={15} aria-hidden="true" />Knowledge</h2>
           <div className="cfab-floor__wide">
             {knowledge.map(({ project, bots }) => (
-              <BotsCard key={project} name={bots[0].link?.title ?? project} bots={bots} onOpen={() => openEntity({ entityType: 'project', ref: { project } })} />
+              <BotsCard key={project} name={bots[0].link?.title ?? project} bots={bots} work={{ kind: 'project', project }} onOpen={() => openEntity({ entityType: 'project', ref: { project } })} />
             ))}
           </div>
         </section>
@@ -54,13 +55,13 @@ export function Floor({ query, isShown, onShowCrew }: FloorProps) {
       {elsewhere.length > 0 && (
         <section className="cfab-floor__row" aria-label="Elsewhere">
           <h2 className="cfab-floor__epic">Elsewhere</h2>
-          <div className="cfab-floor__wide">{elsewhere.map((bot) => <BotsCard key={bot.id} name={bot.link ? workText(bot) : bot.name} bots={[bot]} />)}</div>
+          <div className="cfab-floor__wide">{elsewhere.map((bot) => <BotsCard key={bot.id} name={bot.link ? workText(bot) : bot.name} bots={[bot]} work={{ kind: 'bot', id: bot.id }} />)}</div>
         </section>
       )}
       {notConnected.length > 0 && (
         <p className="cfab-floor__line">
           <BotFace job={notConnected[0].job} look="not-connected" size={24} isHidden />
-          {notConnectedLine(notConnected.length)} <button type="button" className="cfab-crew-link" onClick={onShowCrew}>{notConnected.length === 1 ? 'Show it in Crew' : 'Show them in Crew'}</button>
+          {notConnectedLine(notConnected)} <button type="button" className="cfab-crew-link" onClick={onShowCrew}>{notConnected.length === 1 ? 'Show it in Crew' : 'Show them in Crew'}</button>
         </p>
       )}
       {finished && <p className="cfab-floor__line"><button type="button" className="cfab-crew-link" onClick={() => setShowsFinished(true)}>{finished}</button></p>}
@@ -124,13 +125,13 @@ function Heads({ bots }: { bots: readonly SessionInfo[] }) {
 }
 
 /** A project or other work with its bots. */
-function BotsCard({ name, bots, onOpen }: { name: string; bots: readonly SessionInfo[]; onOpen?: () => void }) {
+function BotsCard({ name, bots, work, onOpen }: { name: string; bots: readonly SessionInfo[]; work: Work; onOpen?: () => void }) {
   const [first] = bots
   useIndexShown(bots.find(({ job }) => job === 'index') ?? first)
   const line = bots.map(botLine).find((text) => text !== null) ?? (first.doing || 'Resting')
   return (
     <div className="cfab-floor-card cfab-floor-card--wide">
-      <BotFaces bots={bots} size={FACE} />
+      <BotFaces bots={bots} size={FACE} work={work} />
       <Heads bots={bots} />
       <div>
         {onOpen ? <button type="button" className="cfab-floor-card__name" onClick={onOpen}>{name}</button> : <span className="cfab-floor-card__name">{name}</span>}

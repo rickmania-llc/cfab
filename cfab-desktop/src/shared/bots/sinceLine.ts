@@ -56,6 +56,7 @@ const SAID_OF_RUN: Readonly<Record<string, (name: string) => string>> = {
   failed: (name) => `the run of ${name} failed`,
   paused: (name) => `the run of ${name} was paused`,
   completed: (name) => `the run of ${name} finished`,
+  completed_with_findings: (name) => `the run of ${name} finished`,
   running: (name) => `${name} went into the factory`
 }
 
@@ -74,8 +75,8 @@ export function sinceLine(picture: CrewPicture, bots: readonly BotNow[], runs: r
     const verbs = (bot.link?.did ?? []).filter((verb, at) => Object.hasOwn(WRITTEN, verb) && !before.includes(didOf(bot)[at]))
     return verbs.map((verb) => `the ${WRITTEN[verb]} for ${bot.link?.title ?? slugOf(bot)} was written`)
   })
-  const [failed, paused, finished, began] = ofRuns
-  const things = [...new Set([...stopped.map(({ name }) => `${name} stopped unexpectedly`), ...failed, ...paused, ...finished, ...written, ...began])]
+  const [failed, paused, finished, withFindings, began] = ofRuns
+  const things = [...new Set([...stopped.map(({ name }) => `${name} stopped unexpectedly`), ...failed, ...paused, ...finished, ...withFindings, ...written, ...began])]
   if (things.length === 0) return null
   const said = things.slice(0, THINGS_SAID)
   const more = things.length - said.length

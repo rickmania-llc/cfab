@@ -52,6 +52,11 @@ export function requestMessages(): { from: 'control' | 'helper'; message: Record
   return file.messages
 }
 
+/** The welcome of a helper with everything that this app can use. */
+export function requestWelcome(): { features: string[] } {
+  return (JSON.parse(readFileSync(join(SHARED_FIXTURES, 'sessions_requests_1.json'), 'utf8')) as { welcome: { features: string[] } }).welcome
+}
+
 /** The record as the runtime's README shows it, with a time put in for each placeholder. */
 export function readmeRecord(): Record<string, unknown> & { [key: string]: unknown } {
   const readme = readFileSync(join(REPO_ROOT, 'cfab/deploy/sessions/README.md'), 'utf8')

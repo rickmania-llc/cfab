@@ -1,6 +1,6 @@
 // Every text about bots. Time, time zone and home folder are passed in, so the words are the same everywhere.
 
-import type { AgentClient, BotJob, BotLink, BotLook, BotNeed, BotStep, EndFacts, SessionInfo, SessionState } from '../ipc'
+import type { AgentClient, BotJob, BotLink, BotLook, BotNeed, BotRequest, BotStep, EndFacts, SessionInfo, SessionState } from '../ipc'
 import type { RunStatus } from '../runStatus'
 import type { AlertKind } from './alerts'
 import { worksWithYou } from './botStatus'
@@ -390,8 +390,46 @@ export const MAKING: Record<BotStep, string> = {
 
 export const NO_EARLIER_BOTS = 'No earlier bots on this computer. Bots are only known where they ran.'
 
-export function earlierText(count: number): string {
-  return count === 0 ? '' : count === 1 ? '1 earlier bot' : `${count} earlier bots`
+/** One bot is told by what it did, when that is known. */
+export function earlierText(count: number, did = ''): string {
+  return count === 0 ? '' : count === 1 ? did || '1 earlier bot' : `${count} earlier bots`
+}
+
+export const NO_WORK_YET = 'No work yet'
+
+const PERMISSIONS: Record<NonNullable<BotRequest['about']>, string> = {
+  command: 'It wants to run a command that needs your permission.',
+  edit: 'It wants to change a file and needs your permission.',
+  plan: 'It has a plan for you to approve.',
+  other: 'It needs your permission.'
+}
+
+export function permissionHeadline({ about, ofHelper }: Pick<BotRequest, 'about' | 'ofHelper'>): string {
+  return ofHelper ? 'One of its helpers needs your permission.' : PERMISSIONS[about ?? 'other']
+}
+
+/** Antigravity ends the turn of a request that is denied. */
+export function denyTooltip(client: SessionInfo['client']): string | undefined {
+  return client === 'agy' ? 'This also stops what it is doing.' : undefined
+}
+
+export const REQUEST_BUTTONS = { allow: 'Allow once', deny: 'Deny', answer: 'Answer' }
+
+export const CARD_BUTTONS = { desk: 'Go to its desk', open: 'Open', rest: 'Set to resting', reopen: 'Reopen', dismiss: 'Dismiss' }
+
+export const CARD_HEADLINES = {
+  waiting: 'Waiting for you',
+  question: 'It has a question',
+  paused: 'The run is paused',
+  runStopped: 'It stopped before its run was finished',
+  runFailed: 'The run failed',
+  indexFailed: 'The index failed'
+}
+
+/** What a bot that waits for its user was doing when it began to wait. */
+export function waitedWhile(need: BotNeed | null, step: BotStep | null): string {
+  const what = need === 'question' ? CARD_HEADLINES.question : need === 'auth' ? 'It asks you to sign in' : 'It stopped'
+  return `${what}${step ? ` while ${MAKING[step]}` : ''}.`
 }
 
 /** Why an ended bot has no button to come back; null when it has one. */
@@ -422,8 +460,14 @@ function sinceText(at: number, now: number, timeZone: string): string {
   return dayAndTime(at, now, timeZone).replace(/^today, /, '')
 }
 
-export function botTooltip(bot: Pick<SessionInfo, 'name' | 'state' | 'since'>, now: number, timeZone: string): string {
-  return `${bot.name}, ${RECORDED[bot.state]} since ${sinceText(bot.since, now, timeZone)}`
+type Hovered = Pick<SessionInfo, 'name' | 'state' | 'since'> & Partial<Pick<SessionInfo, 'look' | 'need' | 'step'>>
+
+export function botTooltip({ name, state, since, look, need, step = null }: Hovered, now: number, timeZone: string): string {
+  const at = `since ${sinceText(since, now, timeZone)}`
+  if (look !== 'waiting' || !need) return `${name}, ${RECORDED[state]} ${at}`
+  if (need === 'quiet') return `${name}: ${needInBar(need)} ${at}`
+  const isTalk = need === 'question' || need === 'auth' || need === 'stopped-turn'
+  return `${name}: ${CARD_HEADLINES.waiting} ${at}. ${isTalk ? waitedWhile(need, step) : `${needInBar(need)}.`}`
 }
 
 /** A stop can be put aside; a question has to be answered. */
@@ -495,6 +539,11 @@ export function tileGuess({ hold, guessedWords }: Pick<SessionInfo, 'hold' | 'gu
 
 export const JOB_NAMES: Record<BotJob, string> = { planner: 'Planner', knowledge: 'Knowledge', index: 'Index', factory: 'Factory', review: 'Review' }
 
+/** What a bot of this job is called in a sentence. */
+export function botOfJob(job: BotJob | null): string {
+  return job === null ? 'bot' : job === 'planner' ? 'planner' : `${JOB_NAMES[job].toLowerCase()} bot`
+}
+
 /** What a bot does and on what, or the name that the user gave it. */
 function calledInAlert({ name, nameWithout, job, link }: Pick<SessionInfo, 'name' | 'nameWithout' | 'job' | 'link'>): string {
   const what = nameWithout === null && link ? titleOfLink(link) : name
@@ -520,12 +569,17 @@ export function alertWords(bot: AlertedBot, kind: AlertKind): { title: string; b
   const body = kind === 'question' ? (tileGuess(bot) ?? place) : place
   if (kind === 'finished' || kind === 'run-failed') {
     const what = link ? titleOfLink(link) : bot.name
-    if (run) return { title: runWords(link?.title ? what : (run.feature ?? what), run.status), body }
+    if (run) return { title: runWords(workOfRunBy(bot) ?? run.feature ?? what, run.status), body }
     if (job === 'index') return { title: `The index of ${what} ${kind === 'finished' ? 'is finished' : 'failed'}`, body }
     return { title: `${called} has finished`, body }
   }
   const call = kind === 'question' && !worksWithYou(job) ? 'has a question' : (CALLS[kind] ?? 'is waiting for you')
   return { title: `${called} ${call}`, body }
+}
+
+/** What the feature of a bot's run is called, when the bot is on that feature and its name is known. */
+export function workOfRunBy({ link, run }: Pick<SessionInfo, 'link' | 'run'>): string | null {
+  return link?.title && link.feature && (!run?.feature || run.feature === link.feature) ? link.title : null
 }
 
 const RUN_ENDS: Partial<Record<RunStatus, string>> = { completed_with_findings: 'finished with findings', failed: 'failed', cancelled: 'was cancelled' }

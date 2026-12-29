@@ -2,19 +2,22 @@ import { useEffect, useMemo, useState } from 'react'
 import { Ban, Folder, Lightbulb, Map as MapIcon, Mountain, type LucideIcon } from 'lucide-react'
 import type { WorkflowName, WorkRef } from '../../shared/ipc'
 import { NO_WORK, keyOfWork, searchWork, workChoices, type WorkChoice, type WorkSources } from '../../shared/bots/workChoice'
-import { workForJob } from '../../shared/bots/sendChoices'
-import { useKnownRuns } from '../factory/knownRuns'
+import { workForJob, type BuiltFeature } from '../../shared/bots/sendChoices'
 import { getEpic, getEpics, getRoadmaps } from '../planning/planningStore'
 
 const ICONS: Record<WorkRef['kind'], LucideIcon> = { epic: Mountain, feature: Lightbulb, roadmap: MapIcon, project: Folder }
 
-async function readWork(): Promise<WorkSources> {
-  const [{ epics }, roadmaps, { projects }] = await Promise.all([getEpics(), getRoadmaps(), window.cfab.store.getProjects()])
+async function readWork(job: WorkflowName | undefined): Promise<WorkSources & { features: readonly BuiltFeature[] }> {
+  const needsFeatures = job === 'factory' || job === 'review'
+  const [{ epics }, roadmaps, { projects }, features] = await Promise.all([
+    getEpics(), getRoadmaps(), window.cfab.store.getProjects(), needsFeatures ? window.cfab.store.getFloor().then((floor) => floor.features) : []
+  ])
   const read = await Promise.all(epics.map(({ slug }) => getEpic(slug).catch(() => null)))
   return {
     epics: read.filter((epic) => epic !== null),
     roadmaps: roadmaps.state === 'ok' ? roadmaps.data.flatMap((entry) => (entry.valid ? [entry] : [])) : [],
-    projects: projects.map(({ id, display_name }) => ({ id, name: display_name || id }))
+    projects: projects.map(({ id, display_name }) => ({ id, name: display_name || id })),
+    features
   }
 }
 
@@ -30,19 +33,18 @@ export interface WorkPickerProps {
 /** A search over everything in the store that a bot can work on. */
 export function WorkPicker({ chosen, onChoose, hasNone = true, job }: WorkPickerProps) {
   const [query, setQuery] = useState('')
-  const [sources, setSources] = useState<WorkSources | null>(null)
+  const [sources, setSources] = useState<Awaited<ReturnType<typeof readWork>> | null>(null)
   const [reason, setReason] = useState<string | null>(null)
   useEffect(() => {
     let isGone = false
-    readWork().then(
+    readWork(job).then(
       (found) => { if (!isGone) setSources(found) },
       (error: unknown) => { if (!isGone) setReason(error instanceof Error ? error.message : String(error)) }
     )
     return () => { isGone = true }
-  }, [])
+  }, [job])
 
-  const runs = useKnownRuns()
-  const all = useMemo(() => (!sources ? [] : job ? workForJob(job, sources, runs ?? []) : workChoices(sources)), [sources, job, runs])
+  const all = useMemo(() => (!sources ? [] : job ? workForJob(job, sources, sources.features) : workChoices(sources)), [sources, job])
   const shown = [...(hasNone ? [NO_WORK] : []), ...searchWork(all, query)]
   return (
     <div className="cfab-work-picker">

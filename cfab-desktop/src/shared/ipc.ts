@@ -983,9 +983,8 @@ export interface StoreReloadedPayload {
 export type CfabEventChannel =
   | 'settings:changed'
   | 'store:reloaded'
-  /** Without content: read `sessions.list()` again. */
+  /** Without content: read again what is shown of the bots, of the runs to review and of what is new. */
   | 'sessions:changed'
-  | 'crew:changed'
   | 'session:data'
   | 'session:view'
   | 'session:state'
@@ -1012,7 +1011,7 @@ export type CfabEventPayload<Channel extends CfabEventChannel> = Channel extends
       ? ActivityEntry
       : Channel extends 'cli:progress'
         ? CliProgressPayload
-        : Channel extends 'sessions:changed' | 'crew:changed'
+        : Channel extends 'sessions:changed'
         ? undefined
         : Channel extends 'session:data'
         ? SessionDataPayload

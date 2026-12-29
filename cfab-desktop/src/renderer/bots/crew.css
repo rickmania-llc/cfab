@@ -458,7 +458,8 @@
   background: var(--cfab-background);
   font-family: var(--cfab-font-mono, monospace);
   font-size: 0.75rem;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .cfab-bot-request__row--gone {

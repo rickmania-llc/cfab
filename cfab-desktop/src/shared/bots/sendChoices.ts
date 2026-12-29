@@ -7,7 +7,7 @@ import { workflowIntent } from '../agentLaunch'
 import { indexLaunchArgs } from '../projectIndexState'
 import { JOB_NAMES } from './botText'
 import { botsForFeature } from './botWork'
-import { nextStep, workOfRun } from './nextStep'
+import { nextStep } from './nextStep'
 import type { BotToStart, StepToStart } from './sendBot'
 import { workChoices, type WorkChoice, type WorkSources } from './workChoice'
 
@@ -28,25 +28,22 @@ export function canWorkOnNothing(job: WorkflowName): boolean {
   return job === 'planner' || job === 'knowledge'
 }
 
-function hasFinishedPlan({ status, plan_progress }: WorkSources['epics'][number]['features'][number]): boolean {
-  return status === 'complete' || status === 'executed' || /^\s*0*[1-9]/.test(plan_progress ?? '')
+/** What a feature's own file says of its plans and runs, which the list of an epic lacks. */
+export interface BuiltFeature {
+  epic: string
+  feature: Pick<Feature, 'slug' | 'type' | 'plans' | 'factory_runs'>
 }
 
 /** The work in the store that a bot of this job can do. */
-export function workForJob(job: WorkflowName, sources: WorkSources, runs: readonly FactoryRunSummary[]): WorkChoice[] {
-  const built = new Set<string>(runs.flatMap((run) => {
-    const work = workOfRun(run)
-    return work ? [`${work.epic}/${work.feature}`] : []
-  }))
-  const features = new Map<string, WorkSources['epics'][number]['features'][number]>(sources.epics.flatMap(({ slug, features: all }) => all.map((feature) => [`${slug}/${feature.slug}`, feature] as const)))
+export function workForJob(job: WorkflowName, sources: WorkSources, features: readonly BuiltFeature[]): WorkChoice[] {
+  const known = new Map(features.map(({ epic, feature }) => [`${epic}/${feature.slug}`, feature]))
   return workChoices(sources).filter(({ work }) => {
     if (work?.kind === 'project') return job === 'knowledge' || job === 'index'
     if (job === 'planner') return true
     if (work?.kind !== 'feature') return false
-    const key = `${work.epic}/${work.feature}`
-    const feature = features.get(key)
+    const feature = known.get(`${work.epic}/${work.feature}`)
     if (!feature || feature.type === 'dev_frd') return false
-    return job === 'factory' ? hasFinishedPlan(feature) : job === 'review' && built.has(key)
+    return job === 'factory' ? feature.plans.some(({ status }) => status === 'complete') : job === 'review' && feature.factory_runs.length > 0
   })
 }
 

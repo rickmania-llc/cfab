@@ -1,9 +1,9 @@
 // What the card of a bot says and which buttons it has. Where nothing here gives an answer, it leads to the desk.
 
-import type { BotRequest, BotStep, SessionInfo } from '../ipc'
+import type { BotRequest, SessionInfo } from '../ipc'
 import { REPLIES, type RunReply } from '../runStatus'
 import { worksWithYou } from './botStatus'
-import { CONVERSATION_GONE, CONVERSATION_UNKNOWN, MAKING, NOT_CONNECTED, canRest, stoppedReason } from './botText'
+import { CARD_HEADLINES, CONVERSATION_GONE, CONVERSATION_UNKNOWN, NOT_CONNECTED, canRest, denyTooltip, permissionHeadline, stoppedReason, waitedWhile } from './botText'
 import { editOf, visibleText, type ShownEdit } from './shownText'
 
 export type CardButton = 'desk' | 'open' | 'reopen' | 'resume-run' | 'dismiss' | 'rest'
@@ -37,33 +37,17 @@ export interface Refusals {
   reply?: string | null
 }
 
-export function stoppedWhile(step: BotStep | null): string {
-  return `It stopped${step ? ` while ${MAKING[step]}` : ''}.`
-}
-
-const PERMISSIONS: Record<NonNullable<BotRequest['about']>, string> = {
-  command: 'It wants to run a command that needs your permission.',
-  edit: 'It wants to change a file and needs your permission.',
-  plan: 'It has a plan for you to approve.',
-  other: 'It needs your permission.'
-}
-
-function headlineOf({ kind, about, ofHelper }: BotRequest): string {
-  if (kind === 'question') return 'It has a question'
-  return ofHelper ? 'One of its helpers needs your permission.' : PERMISSIONS[about ?? 'other']
-}
-
 function blockOf(request: BotRequest, { client }: Pick<SessionInfo, 'client'>): CardBlock {
   const { id, kind, about, text, questions } = request
   const isAnswerable = request.canAnswer && about !== 'plan'
   return {
     id,
-    headline: headlineOf(request),
+    headline: kind === 'question' ? CARD_HEADLINES.question : permissionHeadline(request),
     text: kind === 'permission' && text ? visibleText(text) : null,
     edit: about === 'edit' && text ? editOf(text) : null,
     questions: kind === 'question' ? questions : [],
     way: isAnswerable ? kind : null,
-    denyTooltip: client === 'agy' && kind === 'permission' ? 'This also stops what it is doing.' : undefined
+    denyTooltip: kind === 'permission' ? denyTooltip(client) : undefined
   }
 }
 
@@ -93,7 +77,7 @@ function pausedCard(bot: SessionInfo, { reply }: Refusals): BotCard {
     ...(run?.pause?.step ? [{ label: 'Step', text: run.pause.step }] : []),
     ...(run?.pause?.check ? [{ label: 'To check', text: run.pause.check }] : [])
   ]
-  const card: BotCard = { ...EMPTY, headline: 'The run is paused', lines: run?.reason ? [run.reason] : [], pause }
+  const card: BotCard = { ...EMPTY, headline: CARD_HEADLINES.paused, lines: run?.reason ? [run.reason] : [], pause }
   if (look === 'ended' || look === 'stopped') return { ...card, buttons: run?.canResume ? ['resume-run'] : [] }
   const why = reply ?? (requests.length > 0 || state === 'waiting-for-input' ? 'It is asking something, so no reply can be sent from here.'
     : !isFollowed ? 'Its session helper is older than this app, so no reply can be sent from here.' : null)
@@ -117,21 +101,20 @@ export function cardOf(bot: SessionInfo, refused: Refusals = {}): BotCard | null
   if (bot.requests.length > 0) return requestCard(bot, refused)
   const said = refused.answer ? [refused.answer] : []
   const rest: CardButton[] = canRest(need) ? ['desk', 'rest'] : ['desk']
-  if (need === 'run-stopped') return { ...EMPTY, headline: 'It stopped before its run was finished', lines: ['Go to its desk to see why.'], buttons: rest }
+  if (need === 'run-stopped') return { ...EMPTY, headline: CARD_HEADLINES.runStopped, lines: ['Go to its desk to see why.'], buttons: rest }
   if (need === 'run-failed') {
     const reason = job === 'index' ? index?.reason : run?.reason
-    return { ...EMPTY, headline: job === 'index' ? 'The index failed' : 'The run failed', lines: reason ? [reason] : [], buttons: ['desk', 'dismiss'] }
+    return { ...EMPTY, headline: job === 'index' ? CARD_HEADLINES.indexFailed : CARD_HEADLINES.runFailed, lines: reason ? [reason] : [], buttons: ['desk', 'dismiss'] }
   }
   if (need === 'quiet') {
     return { ...EMPTY, headline: 'It may be waiting for you', lines: ["It has gone quiet, and it doesn't report whether it waits."], buttons: rest }
   }
-  if (need === 'permission') return { ...EMPTY, headline: PERMISSIONS.other, lines: [...said, 'Go to its desk to see what it asks.'] }
+  if (need === 'permission') return { ...EMPTY, headline: permissionHeadline({ about: 'other', ofHelper: false }), lines: [...said, 'Go to its desk to see what it asks.'] }
   if (worksWithYou(job)) {
-    const line = need === 'auth' ? 'It asks you to sign in. Go to its desk to do that.'
-      : need === 'question' ? 'It has a question. Go to its desk to talk it through.' : `${stoppedWhile(step)} Go to its desk to talk it through.`
-    return { ...EMPTY, headline: 'Waiting for you', lines: [line], buttons: rest }
+    const line = `${waitedWhile(need, step)} Go to its desk to ${need === 'auth' ? 'do that' : 'talk it through'}.`
+    return { ...EMPTY, headline: CARD_HEADLINES.waiting, lines: [line], buttons: rest }
   }
   if (need === 'auth') return { ...EMPTY, headline: 'It asks you to sign in', lines: ['Go to its desk to do that.'] }
-  if (need === 'question') return { ...EMPTY, headline: 'It has a question', lines: [...said, 'Go to its desk to read and answer it.'] }
-  return { ...EMPTY, headline: 'Waiting for you', lines: [`${stoppedWhile(step)} Go to its desk to see why.`], buttons: rest }
+  if (need === 'question') return { ...EMPTY, headline: CARD_HEADLINES.question, lines: [...said, 'Go to its desk to read and answer it.'] }
+  return { ...EMPTY, headline: CARD_HEADLINES.waiting, lines: [`${waitedWhile(need, step)} Go to its desk to see why.`], buttons: rest }
 }

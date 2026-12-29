@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { cardOf } from '../../src/shared/bots/botCard'
 import { NO_EARLIER_BOTS, earlierText, jobWithStep, whyNoReopen } from '../../src/shared/bots/botText'
-import { botsOn, botsOnCard, entityOfLink, workTag, type Work } from '../../src/shared/bots/botWork'
+import { botsOn, botsOnCard, entityOfLink, rowsOfFeature, workTag, type Work } from '../../src/shared/bots/botWork'
 import { botMenu } from '../../src/shared/bots/crew'
 import { botOfCard, cardAfterClick, helperHeads, type OpenCard } from '../../src/shared/bots/smallCard'
 import { changeWork, NO_WORK, searchWork, workChoices, type WorkSources } from '../../src/shared/bots/workChoice'
@@ -42,6 +42,21 @@ export function onTheWorkChecks(): Definition[] {
       const steps: (BotStep | null)[] = ['frd', 'rd', 'plan', 'factory', 'review', 'document', null]
       const { rds, plans, foot } = botsOnCard(steps.map((step, at) => on(String(at), step)))
       assert.deepEqual(ids([...rds, ...plans, ...foot]).sort(), ['0', '1', '2', '3', '4', '5', '6'])
+    }],
+    ['a feature has a row for what exists and for a bot that makes the first of it', () => {
+      const bots = [on('1', 'rd'), on('2', 'plan'), on('3', 'frd')]
+      const rows = (feature: Parameters<typeof rowsOfFeature>[0], own = bots): unknown[] => {
+        const { rds, plans, foot } = rowsOfFeature(feature, own)
+        return [...[rds, plans].map((row) => row && [row.current, row.total, ids(row.bots)]), ids(foot)]
+      }
+      const [done, begun] = ['complete', 'pending'].map((status) => ({ slug: status, name: status, status })) as [never, never]
+      assert.deepEqual(rows({ rds: [], plans: [] }), [[0, 0, ['1']], [0, 0, ['2']], ['3']])
+      assert.deepEqual(rows({ rds: [done, begun], plans: [] }, []), [[1, 2, []], null, []])
+      assert.deepEqual(rows({ rd_progress: '1/2' }, []), [[1, 2, []], null, []])
+      assert.deepEqual(rows({ type: 'dev_frd', rds: [], plans: [] }), [null, null, ['1', '2', '3']])
+    }],
+    ['bots that stopped together can be put on other work each', () => {
+      assert.match(readFileSync(join(DESKTOP_ROOT, 'src/renderer/bots/StoppedTogetherCard.tsx'), 'utf8'), /<BotWork bot=\{bot\} onChange=/)
     }],
     ['[R12-T4] a bot that writes the plan after the RD moves to the other row', () => {
       const rows = (['rd', 'plan'] as const).map((step) => botsOnCard([on('1', step)]))
@@ -87,7 +102,8 @@ export function onTheWorkChecks(): Definition[] {
       assert.equal(calls.length, 3)
     }],
     ['[R12-T12] the foot says how many earlier bots there are', () => {
-      assert.deepEqual([1, 3, 0].map(earlierText), ['1 earlier bot', '3 earlier bots', ''])
+      assert.deepEqual([1, 3, 0].map((count) => earlierText(count)), ['1 earlier bot', '3 earlier bots', ''])
+      assert.deepEqual([1, 3].map((count) => earlierText(count, 'Wrote the RD and plan')), ['Wrote the RD and plan', '3 earlier bots'])
     }],
     ['[R12-T13] a page without earlier bots says why', () => {
       assert.equal(NO_EARLIER_BOTS, 'No earlier bots on this computer. Bots are only known where they ran.')

@@ -5,7 +5,7 @@ import {
   answerOf, answered, canBePressed, choose, emptyForm, isAnsweredByClick, isFree, sending, standing, writeOwn
 } from '../../src/shared/bots/answerForm'
 import { cardOf, type BotCard } from '../../src/shared/bots/botCard'
-import { notSentText } from '../../src/shared/bots/botText'
+import { CARD_BUTTONS, CARD_HEADLINES, NO_WORK_YET, notSentText, REQUEST_BUTTONS } from '../../src/shared/bots/botText'
 import { botMenu } from '../../src/shared/bots/crew'
 import { editOf, visibleText } from '../../src/shared/bots/shownText'
 import { stoppedTogether } from '../../src/shared/bots/stoppedTogether'
@@ -76,6 +76,20 @@ export function cardChecks(): Definition[] {
         ['Waiting for you', ['It stopped. Go to its desk to talk it through.'], 'desk']
       ])
     }],
+    ['a question and a sign-in say what the bot was doing', () => {
+      const lines = (['question', 'auth'] as const).map((need) => cardFor(waiting(need, { job: 'planner', step: 'rd' })).lines)
+      assert.deepEqual(lines, [
+        ['It has a question while writing the RD. Go to its desk to talk it through.'], ['It asks you to sign in while writing the RD. Go to its desk to do that.']
+      ])
+    }],
+    ['the words of the cards and their buttons stand in one file', () => {
+      const words = [...Object.values(REQUEST_BUTTONS), CARD_BUTTONS.desk, CARD_BUTTONS.open, NO_WORK_YET, ...Object.values(CARD_HEADLINES), 'needs your permission', 'also stops what']
+      for (const file of ['renderer/bots/BotRequests.tsx', 'renderer/bots/CrewCards.tsx', 'shared/bots/botCard.ts', 'shared/bots/botWork.ts']) {
+        const source = readFileSync(join(DESKTOP_ROOT, 'src', file), 'utf8')
+        for (const word of words) assert.ok(![`>${word}<`, `'${word}'`, `\`${word}`].some((written) => source.includes(written)), `${file}: ${word}`)
+      }
+      assert.deepEqual([REQUEST_BUTTONS, CARD_BUTTONS.desk, CARD_BUTTONS.open], [{ allow: 'Allow once', deny: 'Deny', answer: 'Answer' }, 'Go to its desk', 'Open'])
+    }],
     ['[R10-T5] the question of a planner has no words and no answers on its card', () => {
       const card = cardFor(waiting('question', { job: 'planner' }))
       assert.equal(card.headline, 'Waiting for you')
@@ -119,6 +133,13 @@ export function cardChecks(): Definition[] {
       assert.deepEqual([edit?.path, edit?.before, edit?.after], ['/w/storefront/new.py', null, 'one\ntwo\nthree'])
       assert.equal(editOf('/w/a.py\nsomething else'), null)
       assert.equal(editOf(''), null)
+    }],
+    ['a note on a change is drawn also when nothing goes', () => {
+      const plain = ['/w/a.py\n+one', '/w/a.py\n@@ this becomes the whole file @@\n+one', '/w/a.py\n-x\n+y'].map((text) => editOf(text)?.isPlain)
+      assert.deepEqual(plain, [true, false, false])
+      assert.match(readFileSync(join(DESKTOP_ROOT, 'src/renderer/bots/BotRequests.tsx'), 'utf8'), /isPlain\n +\? after\n +: rows\.map/)
+      const styles = readFileSync(join(DESKTOP_ROOT, 'src/renderer/bots/crew.css'), 'utf8')
+      assert.match(styles, /\.cfab-bot-request__text \{[^}]*white-space: pre-wrap;/)
     }],
     ['[R10-T13] a button does nothing before the card has stood still for half a second', () => {
       const stands = standing(null, 'p-1', '0 0', 0)

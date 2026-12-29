@@ -18,7 +18,7 @@ export function StoppedTogetherCard({ card: { title, reason, bots }, menu }: { c
           <li key={bot.id} data-bot={bot.id} tabIndex={-1} className="cfab-crew-card__bot" onContextMenu={(event) => menu.openMenu(event, bot)}>
             <span className="cfab-crew-row__face" title={tooltipOf(bot)}><BotFace job={bot.job} look={bot.look} need={bot.need} size={34} /></span>
             <span className="cfab-crew-row__name" title={bot.name}>{bot.name}</span>
-            <span className="cfab-crew-row__work">{menu.reasons[bot.id] ?? <BotWork bot={bot} />}</span>
+            <span className="cfab-crew-row__work">{menu.reasons[bot.id] ?? <BotWork bot={bot} onChange={() => menu.act('change-work', bot)} />}</span>
             {bot.canReopen && (
               <button type="button" className="cfab-crew-button" disabled={menu.isPending} onClick={() => menu.act('reopen', bot)}>Reopen</button>
             )}

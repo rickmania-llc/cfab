@@ -6,7 +6,7 @@ import type { RunStatus } from '../../shared/runStatus'
 import type { TestingPause } from '../../shared/types/factory'
 import { failureKey, finishKey, pauseKey, reasonsOf, targetOf, type AlertReason, type Attendance } from '../../shared/bots/alerts'
 import { botRule } from '../../shared/bots/botStatus'
-import { alertWords, runWords } from '../../shared/bots/botText'
+import { alertWords, runWords, workOfRunBy } from '../../shared/bots/botText'
 import type { Clock } from '../sessions/held/clock'
 import { shouldNotify } from './policy'
 import { Waits } from './waits'
@@ -175,19 +175,23 @@ export class NotificationService {
     }
   }
 
-  /** A run's terminal status, once per run. The bot that drives it is where its alert leads. */
+  /** A run's terminal status, once per run. *feature* is what its feature is called. Its bot is where the alert leads. */
   async notifyRunTerminal(runId: string, status: RunStatus, feature?: string | null): Promise<void> {
     const isFailure = status === 'failed'
     const bot = await this.driverOf(runId)
     if (isFailure && bot && botRule(bot).isOpenable) return
-    await this.tellRun(isFailure ? failureKey(runId) : finishKey(runId), runId, runWords(feature ?? runId.slice(0, 8), status), 'finish', bot)
+    await this.tellRun(isFailure ? failureKey(runId) : finishKey(runId), runId, runWords(this.calledOf(runId, bot, feature), status), 'finish', bot)
   }
 
   /** A testing-environment pause: the run waits for the user's reply, which is never a failure. */
   async notifyRunPaused(runId: string, pause: Pick<TestingPause, 'paused_at'>, feature?: string | null): Promise<void> {
     const bot = await this.driverOf(runId)
     if (bot && botRule(bot).isOpenable) return
-    await this.tellRun(pauseKey(runId, pause.paused_at ?? null), runId, runWords(feature ?? runId.slice(0, 8), 'paused'), 'need', bot)
+    await this.tellRun(pauseKey(runId, pause.paused_at ?? null), runId, runWords(this.calledOf(runId, bot, feature), 'paused'), 'need', bot)
+  }
+
+  private calledOf(runId: string, bot: SessionInfo | undefined, feature: string | null | undefined): string {
+    return (bot && workOfRunBy(bot)) ?? feature ?? runId.slice(0, 8)
   }
 
   private async driverOf(runId: string): Promise<SessionInfo | undefined> {

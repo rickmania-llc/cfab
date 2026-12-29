@@ -8,7 +8,7 @@ import {
   type FaceShape, type Ground, type Paint
 } from '../../src/shared/bots/faceParts'
 import { THEMES, type ThemeSlug } from '../../src/shared/themes'
-import type { BotJob, BotLook } from '../../src/shared/ipc'
+import type { BotJob, BotLook, BotNeed, BotStep } from '../../src/shared/ipc'
 import { DESKTOP_ROOT } from './fixtures'
 import type { Definition } from './runner'
 
@@ -168,6 +168,15 @@ export function faceChecks(): Definition[] {
       const tooltip = botTooltip({ name: 'Cart bot', state: 'idle', since: Date.parse('2026-12-26T10:42:00Z') }, Date.parse('2026-12-26T16:00:00Z'), 'UTC')
       assert.ok(tooltip.includes('Cart bot') && tooltip.includes('idle since 10:42'), tooltip)
       assert.ok(!tooltip.includes('Resting'))
+    }],
+    ['the tooltip of a waiting bot says what it was doing', () => {
+      const since = Date.parse('2026-12-26T10:42:00Z')
+      const over = (need: BotNeed, step: BotStep | null = 'rd'): string =>
+        botTooltip({ name: 'Cart bot', state: 'idle', since, look: 'waiting', need, step }, since, 'UTC')
+      assert.deepEqual([over('stopped-turn'), over('stopped-turn', null), over('permission'), over('quiet')], [
+        'Cart bot: Waiting for you since 10:42. It stopped while writing the RD.', 'Cart bot: Waiting for you since 10:42. It stopped.',
+        'Cart bot: Waiting for you since 10:42. Asks for permission.', 'Cart bot: May be waiting for you since 10:42'
+      ])
     }],
     ['[R17-T16] a face moves only from 30 px on', () => {
       assert.deepEqual([24, 29, 30, 50].map((size) => faceMoves('working', size, false, false)), [false, false, true, true])

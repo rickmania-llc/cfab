@@ -18,7 +18,7 @@ export function EarlierFaces({ work }: { work: WorkRef }) {
   return (
     <span className="cfab-earlier-faces" title={bots.slice(0, 10).map(({ bot, did }) => `${bot.name}${did && `: ${did}`}`).join('\n')}>
       {bots.slice(0, FACES).map(({ bot }) => <BotFace key={bot.id} job={bot.job} look="ended" size={20} isHidden />)}
-      {hasMore ? `More than ${earlierText(bots.length)}` : earlierText(bots.length)}
+      {hasMore ? `More than ${earlierText(bots.length)}` : earlierText(bots.length, bots[0].did)}
     </span>
   )
 }

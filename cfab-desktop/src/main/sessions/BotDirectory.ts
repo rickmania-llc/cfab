@@ -783,8 +783,11 @@ export class BotDirectory {
       const known = await this.withLink(session)
       const whole = bot ? withRecord(known, bot) : known
       const run = own && whole.state !== 'exited' ? await this.runOf(own, whole) : undefined
-      const info = { ...this.shownOfApp(whole, stops, { run: runStands(run) }), run }
-      held.push({ ...info, ...this.otherWindowOf(session.id), ...await this.workOf(info, own, null) })
+      const failed = own && whole.state !== 'exited' ? await this.failureOf(own, whole, run) : null
+      const failure = failed && own ? { failure: failed.key, worked: this.knownOf(own).worked } : {}
+      const before = { ...this.knownOfApp(session), run: runStands(run), ...failure }
+      const info = { ...this.shownOfApp(whole, stops, this.putAway(session.id, factsOfApp(whole), before, failures)), run }
+      held.push({ ...info, ...this.otherWindowOf(session.id), ...await this.workOf(info, own, null, failed?.reason ?? null) })
     }
     const shared = sharedConversations(entries.filter((entry) => entry.live).map((entry) => entry.record))
     const shown: SessionInfo[] = []

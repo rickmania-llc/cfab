@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { comparable, requestsOf } from '../../src/shared/bots/requests'
-import { liveOf } from '../../src/main/sessions/held/following'
+import { FOLLOWS, liveOf } from '../../src/main/sessions/held/following'
 import type { BotAnswer, BotNeed, SessionInfo } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { appSessions, Lab, settled, type LabOptions } from './doubles'
-import { aBot, DESKTOP_ROOT, HOUR, requestMessages, SECOND, stamp, T0 } from './fixtures'
+import { aBot, DESKTOP_ROOT, HOUR, requestMessages, requestWelcome, SECOND, stamp, T0 } from './fixtures'
 import { HandWindow, MadeUpHelper, spoken, type HelperSide } from './madeUpHelper'
 import type { Definition } from './runner'
 import { openView } from './viewLab'
@@ -99,6 +99,9 @@ export function requestChecks(account: ThrowawayAccount): Definition[] {
   const ids = async (lab: FollowLab): Promise<string[]> => (await lab.bot()).requests.map(({ id }) => id)
 
   return [
+    ['the app follows a helper by the word that the runtime says in its welcome', () => {
+      assert.deepEqual(requestWelcome().features, [FOLLOWS])
+    }],
     ['[R6-T1] each live bot whose helper knows requests is followed with one connection', async () => {
       const lab = await new FollowLab(account).bots({ [ONE]: {}, [TWO]: { type: 'factory' }, [THREE]: { type: null } })
       const ended = lab.lab.bot('eeeeeeeeeeeeeeee', { ended: { at: stamp(T0), how: 'ended', cause: 'exit', exit_code: 0, signal: null } }, newHelper())

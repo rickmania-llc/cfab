@@ -25,6 +25,7 @@ export class CrewSince implements BotsApi {
   private readonly deps: CrewSinceDeps
   /** Kept until the store changes, so that a question reads no feature again. */
   private features = new Map<string, Promise<Feature | null>>()
+  private runs: Promise<FactoryRunSummary[]> | null = null
 
   constructor(deps: CrewSinceDeps) {
     this.deps = deps
@@ -32,12 +33,13 @@ export class CrewSince implements BotsApi {
 
   storeChanged(): void {
     this.features.clear()
+    this.runs = null
     this.deps.onChanged()
   }
 
   async runsToReview(): Promise<RunToReview[]> {
     const { seen } = this.deps
-    const runs = await this.deps.runs()
+    const runs = await this.knownRuns()
     const fresh = new Map<string, FactoryRunSummary>()
     const works = new Map<string, { epic: string; feature: string }>()
     for (const run of runs) {
@@ -83,6 +85,16 @@ export class CrewSince implements BotsApi {
     const at = this.deps.clock.now()
     const [bots, runs] = await Promise.all([this.deps.bots(), this.deps.runs()])
     this.deps.seen.keepPicture(pictureOf(bots, runs, at))
+  }
+
+  /** Every change of a bot asks for the runs to review, and reading the runs opens a file for each. */
+  private knownRuns(): Promise<FactoryRunSummary[]> {
+    if (!this.runs) {
+      const read = this.deps.runs()
+      this.runs = read
+      read.catch(() => { if (this.runs === read) this.runs = null })
+    }
+    return this.runs
   }
 
   private featureOf(key: string, epic: string, slug: string): Promise<Feature | null> {

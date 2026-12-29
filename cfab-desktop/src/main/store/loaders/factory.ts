@@ -98,14 +98,25 @@ function mapRawRequirements(raw: RawRequirement[] | undefined): FactoryRequireme
     }))
 }
 
-/** The cases a person or nobody runs do not count. */
+/** Whether this pass has saved something for the case. The results of a pass are written only when it is over. */
+async function hasEvidence(cfabDir: string, runId: string, id: string, pass: number): Promise<boolean> {
+  if (!isSafeSegment(id)) return false
+  const names = await readdir(join(runDir(cfabDir, runId), 'evidence', id)).catch(() => [])
+  return names.some((name) => name.startsWith(`p${pass}-`))
+}
+
+/** Null outside a pass over every case: how many a fix round tests is nowhere. The cases a person or nobody runs do not count. */
 async function readTestCases(cfabDir: string, runId: string, testing: unknown): Promise<RunStateSnapshot['test_cases']> {
-  const locked = asObject(asObject(asObject(testing)?.e2e_lock)?.cases)
-  if (!locked) return null
+  const { stage, e2e_lock } = asObject(testing) ?? {}
+  const locked = asObject(asObject(e2e_lock)?.cases)
+  if (!locked || (stage !== 'initial' && stage !== 'final')) return null
   const ids = Object.entries(locked).filter(([, entry]) => !asObject(entry)?.human_only && !asObject(entry)?.obsolete).map(([id]) => id)
   if (ids.length === 0) return null
-  const results = await readJsonFile<{ cases?: unknown }>(join(runDir(cfabDir, runId), 'e2e-results.json'))
-  const done = asArray(results?.cases).map(asObject).filter((each) => each && asString(each.result) && ids.includes(asString(each.id) ?? '')).length
+  const results = await readJsonFile<{ passes?: unknown }>(join(runDir(cfabDir, runId), 'e2e-results.json'))
+  const passes = asArray(results?.passes).map(asObject)
+  if (passes.some((pass) => pass?.stage === stage)) return null
+  const seen = await Promise.all(ids.map((id) => hasEvidence(cfabDir, runId, id, passes.length + 1)))
+  const done = seen.filter(Boolean).length
   return { at: Math.min(done + 1, ids.length), total: ids.length }
 }
 

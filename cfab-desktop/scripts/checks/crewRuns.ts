@@ -236,10 +236,28 @@ export function crewRunChecks(account: ThrowawayAccount): Definition[] {
       lab.write(SID, { ...lab.live(), type: 'factory', status: { state: 'working', source: 'agent', since: stamp(T0) } })
       assert.equal((await botOf(lab)).doing, 'Requirement 7 of 9: r7')
       const cases = Object.fromEntries(['M-1', 'M-2', 'M-3', 'M-4'].map((id) => [id, { human_only: id === 'M-4' ? 'x' : null }]))
-      putRun(store, 'r1', SID, 9, { phase: 'testing', testing: { e2e_lock: { sha256: 'x', cases } } })
-      putFile(join(store, 'factory/runs/r1/e2e-results.json'), JSON.stringify({ cases: [{ id: 'M-1', result: 'pass' }, { id: 'M-2', result: null }] }))
+      putRun(store, 'r1', SID, 9, { phase: 'testing', testing: { stage: 'initial', e2e_lock: { sha256: 'x', cases } } })
+      putFile(join(store, 'factory/runs/r1/evidence/M-1/p1-01-expected.png'), '')
       lab.directory.runsChanged()
       assert.equal((await botOf(lab)).doing, 'Test case 2 of 3')
+    }],
+    ['the place in the test cases is that of the pass that runs', async () => {
+      const { store } = await aCrew(account)
+      const at = join(store, 'factory/runs/r1')
+      const cases = { 'M-1': {}, 'M-2': {}, '../M-3': {} }
+      const placeIn = async (stage: string, passes?: string[]): Promise<unknown> => {
+        if (passes) putFile(join(at, 'e2e-results.json'), JSON.stringify({ passes: passes.map((each) => ({ stage: each })), cases: Object.keys(cases).map((id) => ({ id, result: 'pass' })) }))
+        putRun(store, 'r1', SID, 9, { phase: 'testing', testing: { stage, e2e_lock: { cases } } })
+        return (await getRun(store, 'r1'))?.test_cases
+      }
+      assert.deepEqual(await placeIn('initial'), { at: 1, total: 3 })
+      for (const id of ['M-1', 'M-2']) putFile(join(at, 'evidence', id, 'p1-01-expected.png'), '')
+      assert.deepEqual(await placeIn('initial'), { at: 3, total: 3 })
+      assert.equal(await placeIn('initial', ['initial']), null)
+      assert.equal(await placeIn('round-1', ['initial']), null)
+      assert.deepEqual(await placeIn('final', ['initial', 'round-1']), { at: 1, total: 3 })
+      putFile(join(at, 'evidence/M-1/p3-01-expected.png'), '')
+      assert.deepEqual(await placeIn('final', ['initial', 'round-1']), { at: 2, total: 3 })
     }],
     ['[R7-T23] the line never has words of a request or of the bot', async () => {
       const lab = await new FollowLab(account).bots({ [SID]: { type: 'factory' } })

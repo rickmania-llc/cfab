@@ -10,6 +10,7 @@ import {
   FLOOR_COLUMNS, botsOnNode, cardLine, columnOf, floorOf, keepUnchanged, notConnectedLine, stateLine,
   type FloorColumn, type FloorData, type FloorFeature, type FloorView
 } from '../../src/shared/bots/columns'
+import { botOfCard } from '../../src/shared/bots/smallCard'
 import { BOTS_VIEWS, botsViewOf } from '../../src/shared/bots/views'
 import { paced } from '../../src/shared/paced'
 import type { BotLink, SessionInfo } from '../../src/shared/ipc'
@@ -19,6 +20,7 @@ import { HandClock } from './doubles'
 import { drawn } from './drawn'
 import { aBot, aBotsRun, DAY, DESKTOP_ROOT, HOUR, stamp, T0 } from './fixtures'
 import { allRows, facts, factsOfRow } from './nextStep'
+import { until } from './notifications'
 import type { Definition } from './runner'
 import { putFile } from './startLab'
 
@@ -65,6 +67,8 @@ class FloorLab {
   readonly store: string
   readonly read: string[] = []
   readonly floor: Floor
+  /** No feature is there before this has passed. */
+  hold: Promise<void> = Promise.resolve()
 
   constructor(account: ThrowawayAccount, epics: { slug: string; status?: string; features: string[] }[]) {
     this.store = mkdtempSync(join(account.root, 'floor-'))
@@ -77,7 +81,8 @@ class FloorLab {
       cfabDir: async () => this.store, epics: () => getEpics(this.store), epic: (slug) => getEpic(this.store, slug), runs: () => getRuns(this.store),
       feature: (epic, slug) => {
         this.read.push(slug)
-        return getFeature(this.store, epic, slug)
+        const found = getFeature(this.store, epic, slug)
+        return this.hold.then(() => found)
       }
     }
     this.floor = new Floor(sources)
@@ -233,7 +238,9 @@ export function floorChecks(account: ThrowawayAccount): Definition[] {
     ['[R15-T14] bots that are not connected are counted apart', () => {
       const view = floor({ epics: [epicOf(EPIC)], features: [at('cart-sync')] }, [on('a', 'cart-sync', { look: 'not-connected' }), bot('b', { look: 'not-connected' })])
       assert.deepEqual([view.notConnected.length, cardsOf(view)[0].bots, view.elsewhere], [2, [], []])
-      assert.match(notConnectedLine(view.notConnected.length), /^2 bots are not connected/)
+      assert.match(notConnectedLine(view.notConnected), /^2 bots are not connected/)
+      assert.deepEqual((['planner', 'knowledge', null] as const).map((job) => notConnectedLine([{ job }])), ['planner', 'knowledge bot', 'bot'].map((called) =>
+        `1 ${called} is not connected, because it was started without the helper.`))
     }],
     ['[R15-T15] the search finds bots and work', () => {
       const data = { epics: [epicOf(EPIC)], features: [at('stock-alerts', { name: 'Stock Alerts' }), at('cart-sync', { name: 'Cart Sync' })] }
@@ -260,6 +267,39 @@ export function floorChecks(account: ThrowawayAccount): Definition[] {
       const changed = (before: FloorData, now: FloorData): string[] => now.features.filter((entry, place) => entry !== before.features[place]).map(({ feature }) => feature.slug)
       assert.deepEqual(changed(first, second), ['f7'])
       assert.deepEqual(changed(first, keepUnchanged(first, structuredClone(second))), ['f7'])
+    }],
+    ['a read that is asked for while one runs begins after it and has the last change', async () => {
+      const lab = new FloorLab(account, [{ slug: EPIC, features: ['a'] }])
+      let pass = (): void => {}
+      lab.hold = new Promise((resolve) => { pass = resolve })
+      const early = lab.floor.read()
+      await until(() => lab.read.length === 1)
+      lab.put(EPIC, 'a', { status: 'executed' })
+      const late = [lab.floor.read(), lab.floor.read()]
+      pass()
+      await early
+      const [one, other] = await Promise.all(late)
+      assert.equal(one, other)
+      assert.equal(one.features[0].column, 'done')
+    }],
+    ['what is dropped while a feature is read is not kept', async () => {
+      const lab = new FloorLab(account, [{ slug: EPIC, features: ['a'] }])
+      let pass = (): void => {}
+      lab.hold = new Promise((resolve) => { pass = resolve })
+      const early = lab.floor.read()
+      await until(() => lab.read.length === 1)
+      lab.floor.dropForTopic(`planning/${EPIC}/roadmaps/launch`)
+      pass()
+      await early
+      await lab.floor.read()
+      assert.deepEqual(lab.read, ['a', 'a'])
+    }],
+    ['a click on every face of the Floor opens the small card', () => {
+      const faces = sourceOf('bots/Floor.tsx').match(/<BotFaces [^\n]*/g) ?? []
+      assert.equal(faces.length, 2)
+      for (const each of faces) assert.match(each, / work=\{/)
+      const alone = bot('no-work')
+      assert.deepEqual([alone, bot('other')].map((each) => botOfCard({ id: 'no-work', work: { kind: 'bot', id: 'no-work' }, at: { x: 0, y: 0 } }, [each])), [alone, undefined])
     }],
     ['[R15-T18] the Floor is read at most twice a second', async () => {
       const clock = new HandClock(T0)

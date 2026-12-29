@@ -13,7 +13,6 @@ import { pictureOf, sinceLine, type RunNow } from '../../src/shared/bots/sinceLi
 import type { WorkSources } from '../../src/shared/bots/workChoice'
 import { DEFAULT_SETTINGS, type BotLink, type SessionInfo } from '../../src/shared/ipc'
 import { indexLaunchArgs } from '../../src/shared/projectIndexState'
-import type { FactoryRunSummary } from '../../src/shared/types/factory'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { HandClock } from './doubles'
 import { aBot, DESKTOP_ROOT, HOUR, MINUTE, stamp, T0 } from './fixtures'
@@ -94,7 +93,7 @@ const stopped = (id: string): SessionInfo => aBot({ id, name: `${id}-bot`, look:
 
 const STORE: WorkSources = {
   epics: [{ slug: EPIC, name: 'Store Ops', features: [
-    { slug: 'a', name: 'A', status: 'complete' }, { slug: 'b', name: 'B', status: 'executed' }, { slug: 'c', name: 'C', status: 'defined' }
+    { slug: 'a', name: 'A', status: 'planning' }, { slug: 'b', name: 'B', status: 'executed' }, { slug: 'c', name: 'C', status: 'defined' }
   ] }],
   roadmaps: [{ epic: EPIC, slug: 'launch', name: 'Launch' }],
   projects: [{ id: 'storefront', name: 'storefront' }]
@@ -167,6 +166,15 @@ export function restOfCrewChecks(account: ThrowawayAccount): Definition[] {
       assert.equal(sinceLine(picture, bots, [aRunNow('stock-alerts', 'completed')], () => 'Stock Alerts'),
         'factory-bot stopped unexpectedly, the run of Stock Alerts finished, and the RD for Cart sync was written')
     }],
+    ['a run that ended with findings is a finished run in the line', () => {
+      const picture = pictureOf([], [aRunNow('stock-alerts', 'running')], T0)
+      assert.equal(sinceLine(picture, [], [aRunNow('stock-alerts', 'completed_with_findings')], () => 'Stock Alerts'), 'the run of Stock Alerts finished')
+    }],
+    ['every change that Crew shows is told by the one event', () => {
+      const sourceAt = (path: string): string => readFileSync(join(DESKTOP_ROOT, 'src', path), 'utf8')
+      assert.doesNotMatch(['shared/ipc.ts', 'main/index.ts', 'main/ipc/sessionHandlers.ts', 'renderer/bots/crewData.ts'].map(sourceAt).join('\n'), /crew:changed/)
+      assert.match(sourceAt('main/index.ts'), /new CrewSince\(\{[\s\S]*?onChanged: broadcastSessionsChanged\n\}\)/)
+    }],
     ['[R13-T10] of seven things three are named and four are counted', () => {
       const line = sinceLine(pictureOf([], [], T0), [], Array.from({ length: 7 }, (_, at) => aRunNow(`f${at}`, 'running')), slugOf) ?? ''
       assert.ok(line.endsWith('and 4 more'), line)
@@ -228,9 +236,11 @@ export function restOfCrewChecks(account: ThrowawayAccount): Definition[] {
       assert.deepEqual([lab.kept().seen, lab.kept().first_start], [{}, new Date(T0).toISOString()])
     }],
     ['[R13-T18] a job offers only the work it can do', () => {
-      const runs = [{ run_id: 'r', epic_slug: EPIC, feature_slug: 'b' }] as FactoryRunSummary[]
+      const built = ([['a', ['pending', 'complete'], 0], ['b', ['complete'], 1], ['c', [], 0]] as const).map(([slug, plans, count]) => ({
+        epic: EPIC, feature: { slug, plans: plans.map((status) => ({ status })), factory_runs: Array.from({ length: count }, () => ({ run_id: 'r' })) }
+      })) as unknown as Parameters<typeof workForJob>[2]
       const offered = (job: WorkflowName): string[] => [
-        ...workForJob(job, STORE, runs).map(({ title }) => title), ...(canWorkOnNothing(job) ? ['none'] : [])
+        ...workForJob(job, STORE, built).map(({ title }) => title), ...(canWorkOnNothing(job) ? ['none'] : [])
       ]
       assert.deepEqual(offered('planner'), ['Store Ops', 'A', 'B', 'C', 'Launch', 'none'])
       assert.ok(offered('factory').includes('A') && !offered('factory').includes('C'))

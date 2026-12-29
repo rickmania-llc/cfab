@@ -74,12 +74,12 @@ export function useRunsToReview(): readonly RunToReview[] {
     const read = (): void => {
       const question = (asked += 1)
       void window.cfab.bots.runsToReview().then(
-        (found) => { if (!isGone && question === asked) setReviews(found) },
+        (found) => { if (!isGone && question === asked) setReviews((before) => (JSON.stringify(before) === JSON.stringify(found) ? before : found)) },
         (error: unknown) => console.error('[bots] reading the runs to review failed:', error)
       )
     }
     read()
-    const stop = window.cfab.events.on('crew:changed', read)
+    const stop = window.cfab.events.on('sessions:changed', read)
     return () => {
       isGone = true
       stop()

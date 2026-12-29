@@ -7,7 +7,7 @@ import { ProgressBadge, StatusBadge } from '../components/shared'
 import { cx } from '../components/shared/classNames'
 import { FeatureBots } from './FeatureBots'
 import { useFeature } from './hooks/usePlanning'
-import { botsOnCard } from '../../shared/bots/botWork'
+import { rowsOfFeature } from '../../shared/bots/botWork'
 import { BotFaces } from '../bots/BotFaces'
 import { EarlierFaces } from '../bots/EarlierBots'
 import { useBotsOn } from './planningSessions'
@@ -35,13 +35,10 @@ export function FeatureCard({ epicSlug, feature, onOpenEntity }: FeatureCardProp
   const isDevFrd = feature.type === 'dev_frd'
 
   const questProgress = parseProgress(feature.quest_progress)
-  const rdProgress = parseProgress(feature.rd_progress)
-  const planProgress = parseProgress(feature.plan_progress)
 
   const work = { kind: 'feature' as const, epic: epicSlug, feature: feature.slug }
   const bots = useBotsOn(work)
-  const hasRows = !isDevFrd && rdProgress !== null && planProgress !== null
-  const { rds, plans } = botsOnCard(hasRows ? bots : [])
+  const { rds, plans } = rowsOfFeature(detail ?? feature, bots)
 
   const questRefs = detail?.quest_refs ?? []
   const questPills = questRefs.slice(0, MAX_QUEST_PILLS)
@@ -66,7 +63,7 @@ export function FeatureCard({ epicSlug, feature, onOpenEntity }: FeatureCardProp
         <StatusBadge status={feature.status} type="feature" />
       </div>
 
-      {!isDevFrd && (questProgress || rdProgress || planProgress) && (
+      {!isDevFrd && (questProgress || rds || plans) && (
         <div className="cfab-feature-card__progress-stack">
           {questProgress && (
             <div className="cfab-feature-card__progress-row">
@@ -74,18 +71,18 @@ export function FeatureCard({ epicSlug, feature, onOpenEntity }: FeatureCardProp
               <ProgressBadge current={questProgress.current} total={questProgress.total} label="Quests" />
             </div>
           )}
-          {rdProgress && (
+          {rds && (
             <div className="cfab-feature-card__progress-row">
               <FileText size={13} className="cfab-feature-card__row-icon" aria-hidden="true" />
-              <ProgressBadge current={rdProgress.current} total={rdProgress.total} label="RDs" />
-              <BotFaces bots={rds} work={work} />
+              <ProgressBadge current={rds.current} total={rds.total} label="RDs" />
+              <BotFaces bots={rds.bots} work={work} />
             </div>
           )}
-          {planProgress && (
+          {plans && (
             <div className="cfab-feature-card__progress-row">
               <ListChecks size={13} className="cfab-feature-card__row-icon" aria-hidden="true" />
-              <ProgressBadge current={planProgress.current} total={planProgress.total} label="Plans" />
-              <BotFaces bots={plans} work={work} />
+              <ProgressBadge current={plans.current} total={plans.total} label="Plans" />
+              <BotFaces bots={plans.bots} work={work} />
             </div>
           )}
         </div>
@@ -106,7 +103,7 @@ export function FeatureCard({ epicSlug, feature, onOpenEntity }: FeatureCardProp
       )}
 
       <div className="cfab-feature-card__bots">
-        <FeatureBots epicSlug={epicSlug} feature={detail ?? { ...feature, plans: [], factory_runs: [] }} hasRows={hasRows} />
+        <FeatureBots epicSlug={epicSlug} feature={detail ?? { ...feature, plans: [], factory_runs: [] }} />
         <EarlierFaces work={work} />
       </div>
 

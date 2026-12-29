@@ -4,7 +4,7 @@ import type { SessionInfo } from '../ipc'
 import type { Feature } from '../types/planning'
 import { hasReviewFields, latestRunForPlan, latestSignOff, reviewStateLabel, reviewStateOf } from '../reviewState'
 import { reviewFits, searchBots } from './botSearch'
-import { duration, needInBar } from './botText'
+import { botOfJob, duration, needInBar } from './botText'
 import { byPlace, isBot } from './crew'
 import { hasRunThatGoesOn, type KnownRun, type NextStep, type StepFacts } from './nextStep'
 
@@ -181,8 +181,9 @@ export function floorOf({ epics, features }: FloorData, sessions: readonly Sessi
   }
 }
 
-export function notConnectedLine(count: number): string {
-  return count === 1 ? '1 bot is not connected, because it was started without the helper.' : `${count} bots are not connected, because they were started without the helper.`
+export function notConnectedLine(bots: readonly Pick<SessionInfo, 'job'>[]): string {
+  return bots.length === 1 ? `1 ${botOfJob(bots[0].job)} is not connected, because it was started without the helper.`
+    : `${bots.length} bots are not connected, because they were started without the helper.`
 }
 
 /** What did not change stays the same object, so that only the cards of what changed are drawn again. */

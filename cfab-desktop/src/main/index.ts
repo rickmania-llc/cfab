@@ -11,7 +11,6 @@ import { registerIpcHandlers } from './ipc/registerHandlers'
 import {
   broadcastSessionLaunchState,
   broadcastSessionRemoved,
-  broadcastCrewChanged,
   broadcastSessionsChanged,
   broadcastSessionStateToUnattachedViews
 } from './ipc/sessionHandlers'
@@ -279,7 +278,7 @@ const crewSince = new CrewSince({
   runs: async () => (await getFactoryRuns(resolveCfabDir(await settingsStore.get()))).runs,
   feature: (epic, slug) => storeReader.getFeature(epic, slug),
   epic: (slug) => storeReader.getEpic(slug),
-  onChanged: broadcastCrewChanged
+  onChanged: broadcastSessionsChanged
 })
 const agentLaunchCoordinator = new AgentLaunchCoordinator({
   settingsStore,
@@ -337,10 +336,13 @@ const watcherService = new WatcherService({
         const cfabDir = resolveCfabDir(await settingsStore.get())
         const run = await getFactoryRunState(cfabDir, runId)
         if (!run) return
+        const { epic_slug: epic, feature_slug: slug } = run
+        const feature = epic && slug ? await storeReader.getFeature(epic, slug).catch(() => null) : null
+        const called = feature?.name ?? slug
         if (isTerminal(run.status)) {
-          await notificationService.notifyRunTerminal(runId, run.status, run.feature_slug)
+          await notificationService.notifyRunTerminal(runId, run.status, called)
         } else if (isPaused(run) && run.testing_pause) {
-          await notificationService.notifyRunPaused(runId, run.testing_pause, run.feature_slug)
+          await notificationService.notifyRunPaused(runId, run.testing_pause, called)
         }
       })().catch((err: unknown) => {
         // eslint-disable-next-line no-console

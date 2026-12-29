@@ -50,6 +50,9 @@ export class Floor {
   private readonly sources: FloorSources
   private readonly known = new Map<string, Known>()
   private reading: Promise<FloorData> | null = null
+  /** Asked for and not begun. */
+  private wanted: Promise<FloorData> | null = null
+  private drops = 0
 
   constructor(sources: FloorSources) {
     this.sources = sources
@@ -59,19 +62,25 @@ export class Floor {
   dropForTopic(topic: string): void {
     const epic = /^planning\/([^/]+)\/roadmaps\//.exec(topic)?.[1]
     if (!epic) return
+    this.drops += 1
     for (const [key, { feature }] of this.known) {
       if (key.startsWith(`${epic}/`) && feature.factory_runs.some((run) => latestSignOff(run) !== null)) this.known.delete(key)
     }
   }
 
   dropAll(): void {
+    this.drops += 1
     this.known.clear()
   }
 
-  /** Several who ask at the same time get one read. */
+  /** Several who ask at the same time get one read. One that already runs may have missed what they ask for. */
   read(): Promise<FloorData> {
-    this.reading ??= this.readAll().finally(() => { this.reading = null })
-    return this.reading
+    this.wanted ??= Promise.resolve(this.reading).catch(() => null).then(() => {
+      this.wanted = null
+      this.reading = this.readAll()
+      return this.reading
+    })
+    return this.wanted
   }
 
   private async readAll(): Promise<FloorData> {
@@ -100,12 +109,13 @@ export class Floor {
     const stamp = `${cfabDir} ${stamps.map(({ text }) => text).join(' ')}`
     const before = this.known.get(key)
     if (before?.stamp === stamp) return before
+    const { drops } = this
     const read = await this.sources.feature(epic, slug)
     if (!read) return null
     const plan = read.plans.filter(({ status }) => status === 'complete').at(-1)
     const planFinished = plan ? (await stampOf(planPath(cfabDir, epic, slug, plan.slug))).at : null
     const known: Known = { stamp, feature: { ...read, frd_content: read.frd_content.trim().slice(0, FRD_SHOWN) }, planFinished }
-    this.known.set(key, known)
+    if (drops === this.drops) this.known.set(key, known)
     return known
   }
 

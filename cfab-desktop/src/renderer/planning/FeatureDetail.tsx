@@ -27,7 +27,7 @@ import { RunArtifactDocument } from '../artifacts/RunArtifactDocument'
 import { executedHolds, type ExecutedHold } from '../../shared/reviewState'
 import { toCliToast } from '../cliError'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
-import { botsOnCard } from '../../shared/bots/botWork'
+import { rowsOfFeature } from '../../shared/bots/botWork'
 import { BotFaces } from '../bots/BotFaces'
 import { EarlierBots } from '../bots/EarlierBots'
 import { useBotsOn } from './planningSessions'
@@ -302,12 +302,9 @@ export function FeatureDetail({
   const markable = isDevFrd ? feature.status !== 'executed' : feature.status === 'complete'
   const canMarkExecuted = markExecutedAvailable && markable
   const holds = isDevFrd ? [] : executedHolds(feature)
-  const hasRows = feature.rds.length > 0 && feature.plans.length > 0
-  const { rds: rdBots, plans: planBots } = botsOnCard(hasRows ? bots : [])
+  const rows = rowsOfFeature(feature, bots)
   const sizeParts = feature.size_details ? sizeScopeParts(feature.size_details) : []
   const questsComplete = feature.quest_refs.filter((ref) => ref.status === 'complete').length
-  const rdsComplete = feature.rds.filter((rd) => rd.status === 'complete').length
-  const plansComplete = feature.plans.filter((plan) => plan.status === 'complete').length
 
   // A saved tab that is now hidden falls back to the default, not to a blank body.
   const fallbackTab: FeatureDetailTab = feature.plans.length > 0 ? 'plans' : 'frd'
@@ -419,18 +416,18 @@ export function FeatureDetail({
               <ProgressBadge current={questsComplete} total={feature.quest_refs.length} label="Quests" />
             </span>
           )}
-          {feature.rds.length > 0 && (
+          {rows.rds && (
             <span className="cfab-page-header__meta-item">
               <FileText size={14} aria-hidden="true" />
-              <ProgressBadge current={rdsComplete} total={feature.rds.length} label="RDs" />
-              <BotFaces bots={rdBots} work={work} />
+              <ProgressBadge current={rows.rds.current} total={rows.rds.total} label="RDs" />
+              <BotFaces bots={rows.rds.bots} work={work} />
             </span>
           )}
-          {feature.plans.length > 0 && (
+          {rows.plans && (
             <span className="cfab-page-header__meta-item">
               <ListChecks size={14} aria-hidden="true" />
-              <ProgressBadge current={plansComplete} total={feature.plans.length} label="Plans" />
-              <BotFaces bots={planBots} work={work} />
+              <ProgressBadge current={rows.plans.current} total={rows.plans.total} label="Plans" />
+              <BotFaces bots={rows.plans.bots} work={work} />
             </span>
           )}
           {feature.related_projects.map((projectId) => (
@@ -447,7 +444,7 @@ export function FeatureDetail({
             />
           )}
         </div>
-        <FeatureBots epicSlug={epicSlug} feature={feature} hasRows={hasRows} />
+        <FeatureBots epicSlug={epicSlug} feature={feature} />
         <EarlierBots work={work} />
       </div>
 

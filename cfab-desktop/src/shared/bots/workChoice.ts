@@ -11,7 +11,7 @@ export interface WorkChoice {
 }
 
 export interface WorkSources {
-  epics: readonly { slug: string; name: string; features: readonly Pick<FeatureSummary, 'slug' | 'name' | 'status' | 'type' | 'plan_progress'>[] }[]
+  epics: readonly { slug: string; name: string; features: readonly Pick<FeatureSummary, 'slug' | 'name' | 'status' | 'type'>[] }[]
   roadmaps: readonly { epic: string; slug: string; name: string }[]
   projects: readonly { id: string; name: string }[]
 }

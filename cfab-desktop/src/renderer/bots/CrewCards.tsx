@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { SessionInfo } from '../../shared/ipc'
 import { cardOf, type CardButton, type Refusals } from '../../shared/bots/botCard'
-import { duration, whereText, workingLine } from '../../shared/bots/botText'
+import { CARD_BUTTONS, duration, whereText, workingLine } from '../../shared/bots/botText'
 import { BotFace } from './BotFace'
 import { BotWork } from './BotWork'
 import { BotRequests } from './BotRequests'
@@ -68,14 +68,14 @@ export function NeedsBody({ bot, menu }: BotCardProps) {
 
 function CardButtonOf({ button, isMain, bot, menu }: BotCardProps & { button: CardButton; isMain: boolean }) {
   if (button === 'resume-run') return <ResumeRun bot={bot} label={bot.need === 'run-paused' ? 'Resume the run' : 'Resume its run'} />
-  const { label, act, isOff } = {
-    desk: { label: 'Go to its desk', act: () => menu.act('open', bot), isOff: false },
-    open: { label: 'Open', act: () => menu.act('open', bot), isOff: false },
-    rest: { label: 'Set to resting', act: () => menu.act('rest', bot), isOff: false },
-    reopen: { label: 'Reopen', act: () => menu.act('reopen', bot), isOff: menu.isPending },
-    dismiss: { label: 'Dismiss', act: () => menu.dismiss([bot]), isOff: false }
+  const { act, isOff } = {
+    desk: { act: () => menu.act('open', bot), isOff: false },
+    open: { act: () => menu.act('open', bot), isOff: false },
+    rest: { act: () => menu.act('rest', bot), isOff: false },
+    reopen: { act: () => menu.act('reopen', bot), isOff: menu.isPending },
+    dismiss: { act: () => menu.dismiss([bot]), isOff: false }
   }[button]
-  return <button type="button" className={`cfab-crew-button${isMain ? ' cfab-crew-button--needs-you' : ''}`} disabled={isOff} onClick={act}>{label}</button>
+  return <button type="button" className={`cfab-crew-button${isMain ? ' cfab-crew-button--needs-you' : ''}`} disabled={isOff} onClick={act}>{CARD_BUTTONS[button]}</button>
 }
 
 export function WorkingCard({ bot, menu }: BotCardProps) {
@@ -87,7 +87,7 @@ export function WorkingCard({ bot, menu }: BotCardProps) {
           <h3 className="cfab-crew-card__name">{bot.name}</h3>
           <BotWork bot={bot} onChange={() => menu.act('change-work', bot)} />
         </div>
-        <button type="button" className="cfab-crew-button" onClick={() => menu.act('open', bot)}>Open</button>
+        <button type="button" className="cfab-crew-button" onClick={() => menu.act('open', bot)}>{CARD_BUTTONS.open}</button>
       </header>
       {bot.run?.status === 'running' && <RunBars run={bot.run} />}
       {bot.job === 'index' && <IndexBar bot={bot} />}

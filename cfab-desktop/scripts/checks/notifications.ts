@@ -104,7 +104,7 @@ async function aNotifiedWait(account: ThrowawayAccount): Promise<NoticeLab> {
   return made
 }
 
-const until = async (isSo: () => boolean): Promise<void> => {
+export const until = async (isSo: () => boolean): Promise<void> => {
   for (let turn = 0; turn < 200 && !isSo(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 10))
 }
 
@@ -283,9 +283,12 @@ export function notificationChecks(account: ThrowawayAccount): Definition[] {
       assert.equal(notices.shown.length, 1)
     })],
     ['[R14-T14] a notification for a held bot never has the words of its question', async () => {
-      const { title, body } = alertWords(aBot({ look: 'waiting', need: 'permission', guessedWords: 'Run rm -rf build?' }), 'permission')
+      const { title, body } = alertWords(aBot({
+        look: 'waiting', need: 'permission', guessedWords: 'Run rm -rf build?',
+        link: { kind: 'feature', epic: 'store-ops', feature: 'stock-alerts', title: 'Stock Alerts', epicTitle: 'Store Ops', here: true, inBranch: true }
+      }), 'permission')
       const { notices } = await aNotifiedWait(account)
-      assert.ok(title)
+      assert.ok(title && body)
       assert.ok(!`${title} ${body} ${JSON.stringify([notices.shown, notices.service.list()])}`.includes('rm -rf'))
     }],
     ['[R14-T15] a click leads to the bot', async () => {

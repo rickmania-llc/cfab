@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 export interface PlainDialogProps {
   title: string
@@ -14,11 +14,12 @@ const STOPS = 'input:not(:disabled), select:not(:disabled), textarea:not(:disabl
 /** A dialog that keeps the focus and gives it back. */
 export function PlainDialog({ title, isPending = false, onClose, children, actions }: PlainDialogProps) {
   const dialog = useRef<HTMLDivElement>(null)
+  // A field with autofocus has the focus before any effect runs.
+  const [before] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null))
   useEffect(() => {
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    if (!dialog.current?.contains(before)) dialog.current?.querySelector<HTMLElement>(STOPS)?.focus()
+    if (!dialog.current?.contains(document.activeElement)) dialog.current?.querySelector<HTMLElement>(STOPS)?.focus()
     return () => before?.focus()
-  }, [])
+  }, [before])
 
   function handleKeyDown(event: KeyboardEvent): void {
     event.stopPropagation()

@@ -3,6 +3,7 @@
 import type { NotificationNavigatePayload, SessionInfo } from '../ipc'
 import { isTerminal } from '../runStatus'
 import { ALERT_WAITS_MS } from '../sessionLimits'
+import { cardOf } from './botCard'
 import { worksWithYou } from './botStatus'
 
 export type AlertKind =
@@ -111,6 +112,7 @@ export function alertFor(before: SessionInfo | null, now: SessionInfo, at: Atten
 export function targetOf(bot: SessionInfo, { kind, key }: AlertReason): NotificationNavigatePayload {
   if (kind === 'stopped-unexpectedly') return { bots: { view: 'crew', id: bot.id } }
   const asked = bot.requests.find((request) => key === `${request.kind} ${request.id}`)
-  const isOnCard = asked?.canAnswer === true && !worksWithYou(bot.job)
+  const canReply = kind === 'run-paused' && (cardOf(bot)?.replies.length ?? 0) > 0
+  const isOnCard = canReply || (asked?.canAnswer === true && !worksWithYou(bot.job))
   return isOnCard ? { bots: { view: 'crew', id: bot.id } } : { sessionRef: bot.id }
 }

@@ -3,10 +3,11 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SettingsStore } from '../../src/main/SettingsStore'
 import type { Attendance } from '../../src/shared/bots/alerts'
+import { alertWords } from '../../src/shared/bots/botText'
 import { DEFAULT_SETTINGS, type BotNeed, type BotRequest, type NotificationPolicyMode, type SessionInfo, type Settings } from '../../src/shared/ipc'
 import type { ThrowawayAccount } from '../throwawayAccount'
-import { HandClock, settled } from './doubles'
-import { a_link, aBot, aBotsRun, HOUR, MINUTE, SECOND, SID, stamp, T0 } from './fixtures'
+import { appSessions, HandClock, Lab, settled } from './doubles'
+import { a_link, aBot, aBotsRun, DESKTOP_ROOT, HOUR, MINUTE, SECOND, SID, stamp, T0 } from './fixtures'
 import { HandWindow } from './madeUpHelper'
 import { aNoticeLab, Notices, waits, WORKING } from './notifications'
 import { aPermission, FollowLab } from './requests'
@@ -396,6 +397,45 @@ export function alertChecks(account: ThrowawayAccount): Definition[] {
       assert.deepEqual(lab.notices.asked, [
         { sessionRef: 'p' }, { sessionRef: 'f' }, { bots: { view: 'crew', id: 'q' } }, { sessionRef: 'q' }, { bots: { view: 'crew' } }
       ])
+    }],
+    ['a paused run leads to the card when it can be answered there', async () => {
+      const lab = await new AlertLab().begin(...['a', 'b'].map((id) => working({ ...FACTORY, id, isFollowed: id === 'a' || undefined, run: aBotsRun({ id }) })))
+      for (const id of ['a', 'b']) await lab.needs('run-paused', { state: 'idle', run: aBotsRun({ id, paused: true, pausedAt: stamp(T0) }) }, id)
+      for (const notice of lab.notices.shown) notice.click()
+      assert.deepEqual(lab.notices.asked, [{ bots: { view: 'crew', id: 'a' } }, { sessionRef: 'b' }])
+    }],
+    ['a run is called by the name of its feature', async () => {
+      const run = aBotsRun({ status: 'completed', feature: 'stock-alerts' })
+      const [own, other] = [LINK, { ...LINK, kind: 'epic', feature: undefined, title: 'Store Ops' } as typeof LINK]
+      const told = async (link: typeof LINK): Promise<string[]> => {
+        const lab = await aLab({ ...FACTORY, link, run: aBotsRun() })
+        await lab.notices.service.notifyRunTerminal('r1', 'completed', 'Stock alerts')
+        return [...lab.titles, alertWords(aBot({ job: 'factory', link, run }), 'finished').title]
+      }
+      assert.deepEqual(await told(own), ['The run for Stock alerts finished', 'The run for Stock alerts finished'])
+      assert.deepEqual(await told(other), ['The run for Stock alerts finished', 'The run for stock-alerts finished'])
+      assert.match(readFileSync(join(DESKTOP_ROOT, 'src/main/index.ts'), 'utf8'), /const called = feature\?\.name \?\? slug/)
+    }],
+    ['a failed run of a bot that the app holds needs the user and alerts once', async () => {
+      let status: 'running' | 'failed' = 'running'
+      const own = aBot({ id: 'app-1', job: 'factory', agentType: 'factory', hold: 'app', state: 'idle', since: T0, spawnedAt: T0 - HOUR })
+      const lab = new Lab(account, {
+        app: appSessions([own], { processOf: () => 700 }),
+        runs: { activeOf: async () => [], shownOf: async () => aBotsRun({ id: 'r1', status, reason: 'No contract' }) }
+      })
+      lab.process(700)
+      await lab.begin()
+      lab.write(SID, { type: 'factory', connection: 'not_connected', helper: null, agent: { name: 'claude', pid: 700, start: 700, boot: 'boot-a' }, status: { state: 'unknown', kind: null, source: 'none', since: stamp(T0) } })
+      const notices = new Notices(() => lab.directory.list())
+      await notices.service.botsChanged()
+      status = 'failed'
+      lab.directory.runsChanged()
+      await notices.service.notifyRunTerminal('r1', 'failed', 'Stock alerts')
+      await notices.service.botsChanged()
+      const [bot] = await lab.directory.list()
+      assert.deepEqual([bot.need, notices.titles.length], ['run-failed', 1], notices.titles.join())
+      await lab.directory.dismiss(['app-1'])
+      assert.equal((await lab.directory.list())[0].need, null)
     }],
     ['[R8-T24] an alert is taken away when its wait is over', async () => {
       const lab = await aLab(FACTORY)

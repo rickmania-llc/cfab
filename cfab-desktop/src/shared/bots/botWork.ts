@@ -2,10 +2,10 @@
 
 import type { EntityRef } from '../entity'
 import type { BotLink, BotStep, InitialIntent, SessionAttachment, SessionInfo, WorkflowName } from '../ipc'
-import type { Feature } from '../types/planning'
+import type { Feature, FeatureSummary } from '../types/planning'
 import { workflowIntent } from '../agentLaunch'
 import { executedHolds } from '../reviewState'
-import { workText } from './botText'
+import { NO_WORK_YET, workText } from './botText'
 import { byPlace, isOver } from './crew'
 import { FOLDER_GONE, hasRunThatGoesOn, runToReview, type KnownRun } from './nextStep'
 
@@ -23,21 +23,23 @@ export function entityOfLink(link: BotLink | undefined): EntityRef | null {
 
 /** The words of a bot's tag, and what its tooltip adds. */
 export function workTag(bot: Pick<SessionInfo, 'link' | 'cwd'>): { text: string; tooltip: string } {
-  if (!bot.link) return { text: 'No work yet', tooltip: `No work yet, in ${bot.cwd}` }
+  if (!bot.link) return { text: NO_WORK_YET, tooltip: `${NO_WORK_YET}, in ${bot.cwd}` }
   const text = workText(bot)
   if (!bot.link.inBranch) return { text, tooltip: `${text}. Not in the branch that is open now` }
   return { text, tooltip: entityOfLink(bot.link) ? `Go to ${text}` : text }
 }
 
-/** A run also names the session that works on it. */
+/** A run also names the session that works on it. A bot by itself is on whatever it is on. */
 export type Work =
   | { kind: 'epic'; epic: string }
   | { kind: 'feature'; epic: string; feature: string }
   | { kind: 'roadmap'; epic: string; roadmap: string }
   | { kind: 'project'; project: string }
   | { kind: 'run'; runId: string; sessionId: string | null }
+  | { kind: 'bot'; id: string }
 
 function isOn({ id, link }: SessionInfo, work: Work): boolean {
+  if (work.kind === 'bot') return work.id === id
   if (work.kind === 'run' && work.sessionId === id) return true
   if (!link?.here) return false
   switch (work.kind) {
@@ -78,6 +80,28 @@ const ROW_OF_STEP: Partial<Record<BotStep, CardRow>> = { rd: 'rds', plan: 'plans
 export function botsOnCard(bots: readonly SessionInfo[]): Record<CardRow | 'foot', SessionInfo[]> {
   const at = (row: CardRow | undefined): SessionInfo[] => bots.filter(({ step }) => (step ? ROW_OF_STEP[step] : undefined) === row)
   return { rds: at('rds'), plans: at('plans'), foot: at(undefined) }
+}
+
+export interface RowOnCard {
+  current: number
+  total: number
+  bots: SessionInfo[]
+}
+
+function countOf(items: Feature['rds'] | Feature['plans'] | undefined, progress: string | undefined): Omit<RowOnCard, 'bots'> {
+  if (items) return { current: items.filter(({ status }) => status === 'complete').length, total: items.length }
+  const [, current = 0, total = 0] = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(progress ?? '') ?? []
+  return { current: Number(current), total: Number(total) }
+}
+
+/** The rows of a feature: there for what exists and for a bot that makes the first of it. A Dev FRD has none. */
+export function rowsOfFeature(
+  feature: Partial<Pick<Feature, 'rds' | 'plans'>> & Pick<FeatureSummary, 'type' | 'rd_progress' | 'plan_progress'>, bots: readonly SessionInfo[]
+): Record<CardRow, RowOnCard | null> & { foot: SessionInfo[] } {
+  if (feature.type === 'dev_frd') return { rds: null, plans: null, foot: [...bots] }
+  const { rds, plans, foot } = botsOnCard(bots)
+  const row = (count: Omit<RowOnCard, 'bots'>, own: SessionInfo[]): RowOnCard | null => (count.total > 0 || own.length > 0 ? { ...count, bots: own } : null)
+  return { rds: row(countOf(feature.rds, feature.rd_progress), rds), plans: row(countOf(feature.plans, feature.plan_progress), plans), foot }
 }
 
 export function botsHere(count: number): string {

@@ -4,7 +4,7 @@ import {
   answerOf, answered, canBePressed, choose, emptyForm, isAnsweredByClick, isFree, sending, standing, writeOwn, type AnswerForm, type Sent, type Standing
 } from '../../shared/bots/answerForm'
 import type { CardBlock } from '../../shared/bots/botCard'
-import { UNKNOWN_WHETHER } from '../../shared/bots/botText'
+import { REQUEST_BUTTONS, UNKNOWN_WHETHER } from '../../shared/bots/botText'
 import { cx } from '../components/shared/classNames'
 
 export interface BotRequestsProps {
@@ -73,8 +73,8 @@ function RequestBlock({ block, hasHeadline, isFree: isUsable, onAnswer }: Reques
       {edit ? <ShownChange edit={edit} /> : text && <pre className="cfab-bot-request__text" tabIndex={0}>{text}</pre>}
       {way === 'permission' && (
         <div className="cfab-crew-card__actions">
-          <button type="button" className="cfab-crew-button cfab-crew-button--needs-you" disabled={!isUsable} onClick={() => answer({ allow: true })}>Allow once</button>
-          <button type="button" className="cfab-crew-button" disabled={!isUsable} title={denyTooltip} onClick={() => answer({ allow: false })}>Deny</button>
+          <button type="button" className="cfab-crew-button cfab-crew-button--needs-you" disabled={!isUsable} onClick={() => answer({ allow: true })}>{REQUEST_BUTTONS.allow}</button>
+          <button type="button" className="cfab-crew-button" disabled={!isUsable} title={denyTooltip} onClick={() => answer({ allow: false })}>{REQUEST_BUTTONS.deny}</button>
         </div>
       )}
       {way === 'question' && <Questions id={id} questions={questions} isUsable={isUsable} onAnswer={answer} />}
@@ -85,12 +85,12 @@ function RequestBlock({ block, hasHeadline, isFree: isUsable, onAnswer }: Reques
 
 const SIGNS = { gone: '-', new: '+', note: ' ' }
 
-function ShownChange({ edit: { path, before, after, rows } }: { edit: NonNullable<CardBlock['edit']> }) {
+function ShownChange({ edit: { path, after, rows, isPlain } }: { edit: NonNullable<CardBlock['edit']> }) {
   return (
     <>
       <p className="cfab-bot-request__path">{path}</p>
       <pre className="cfab-bot-request__text" tabIndex={0}>
-        {before === null
+        {isPlain
           ? after
           : rows.map(({ kind, text }, at) => <span key={at} className={`cfab-bot-request__row cfab-bot-request__row--${kind}`}>{SIGNS[kind]}{text}{'\n'}</span>)}
       </pre>
@@ -148,7 +148,7 @@ function Questions({ id, questions, isUsable, onAnswer }: QuestionsProps) {
         )
       })}
       {(!isByClick || isWriting) && (
-        <button type="submit" className="cfab-crew-button cfab-crew-button--needs-you" disabled={!answer || !isUsable}>Answer</button>
+        <button type="submit" className="cfab-crew-button cfab-crew-button--needs-you" disabled={!answer || !isUsable}>{REQUEST_BUTTONS.answer}</button>
       )}
     </form>
   )

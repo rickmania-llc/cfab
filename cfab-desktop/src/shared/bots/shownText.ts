@@ -23,6 +23,8 @@ export interface ShownEdit {
   after: string
   /** All of it in its order; a note says which of several places the next lines are about. */
   rows: { kind: 'gone' | 'new' | 'note'; text: string }[]
+  /** Nothing goes and nothing is noted, so the new text stands for itself. */
+  isPlain: boolean
 }
 
 const ROW_KINDS: Record<string, ShownEdit['rows'][number]['kind']> = { '-': 'gone', '+': 'new', '@': 'note' }
@@ -34,5 +36,5 @@ export function editOf(text: string): ShownEdit | null {
   const rows = lines.map((line) => ({ kind: ROW_KINDS[line[0]], text: line[0] === '@' ? line : line.slice(1) }))
   const textOf = (wanted: string): string[] => rows.filter(({ kind }) => kind === wanted).map((row) => row.text)
   const before = textOf('gone')
-  return { path, before: before.length > 0 ? before.join('\n') : null, after: textOf('new').join('\n'), rows }
+  return { path, before: before.length > 0 ? before.join('\n') : null, after: textOf('new').join('\n'), rows, isPlain: rows.every(({ kind }) => kind === 'new') }
 }
