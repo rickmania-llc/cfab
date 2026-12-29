@@ -693,6 +693,7 @@ def test_R10_T41_three_branches_keep_registry_active_branch_and_contents(env):
     for name in ("dev", "exp"):
         (root / name / "knowledge").mkdir(parents=True)
         (root / name / "planning").mkdir()
+        (root / name / "backlogs").mkdir()
         create_shared_symlinks(root / name)
     for name in ("main", "dev", "exp"):
         (root / name / "knowledge" / f"{name}.json").write_text(name)

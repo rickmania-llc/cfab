@@ -58,6 +58,8 @@ def _create_empty_scaffold(branch_dir: Path) -> None:
     planning_dir.mkdir(parents=True, exist_ok=True)
     (planning_dir / "epics").mkdir(exist_ok=True)
 
+    (branch_dir / "backlogs").mkdir(parents=True, exist_ok=True)
+
     # A stub is written only where no file exists, so a moved store keeps its own registries.
     stubs = (
         (knowledge_dir / "projects.json", {"projects": []}),

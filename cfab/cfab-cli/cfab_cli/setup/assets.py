@@ -236,7 +236,7 @@ def _plan_tiers(roots, plan: Plan) -> None:
 
 
 def _plan_branch_dirs(roots, plan: Plan) -> None:
-    for name in ("knowledge", "planning"):
+    for name in ("knowledge", "planning", "backlogs"):
         path = roots.store_path / name
         if not path.is_dir():
             plan.actions.append(Action(MKDIR, "store", "dir", path, MISSING))

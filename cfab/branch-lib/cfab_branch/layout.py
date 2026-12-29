@@ -248,7 +248,8 @@ def _step_scaffold(layout: Layout) -> bool:
         return False
     stubs = [main / "knowledge" / "projects.json", main / "knowledge" / "integrations" / "index.json",
              main / "planning" / "epics.json"]
-    dirs = [main / "knowledge" / "projects", main / "knowledge" / "integrations", main / "planning" / "epics"]
+    dirs = [main / "knowledge" / "projects", main / "knowledge" / "integrations", main / "planning" / "epics",
+            main / "backlogs"]
     if all(os.path.lexists(p) for p in stubs) and all(d.is_dir() for d in dirs):
         return False
     _create_empty_scaffold(main)
