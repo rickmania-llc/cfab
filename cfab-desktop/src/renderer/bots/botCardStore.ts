@@ -18,10 +18,20 @@ export function clickOnWork(bot: Pick<SessionInfo, 'id'>, work: Work, clicked: E
   useBotCardStore.setState({ open })
 }
 
+/** An answer can move the bot to another row, where it has a new face. Only a focus that would be lost goes there. */
+function newFaceOf({ id, at }: OpenCard): Element | undefined {
+  const { activeElement } = document
+  if (activeElement !== document.body && !activeElement?.closest('.cfab-bot-card')) return undefined
+  const far = (each: Element): number => { const { left, bottom } = each.getBoundingClientRect(); return Math.hypot(left - at.x, bottom - at.y) }
+  return [...document.querySelectorAll(`[data-bot-face="${CSS.escape(id)}"]`)].filter((each) => each.getClientRects().length > 0).sort((one, other) => far(one) - far(other))[0]
+}
+
 /** The focus goes back to the face, unless the user has just put it somewhere else. */
 export function closeBotCard(givesFocusBack = true): void {
-  if (useBotCardStore.getState().open === null) return
+  const { open } = useBotCardStore.getState()
+  if (open === null) return
+  const target = face?.isConnected ? face : newFaceOf(open)
   useBotCardStore.setState({ open: null })
-  if (givesFocusBack && (face instanceof HTMLElement || face instanceof SVGElement) && face.isConnected) face.focus({ preventScroll: true })
+  if (givesFocusBack && (target instanceof HTMLElement || target instanceof SVGElement)) target.focus({ preventScroll: true })
   face = null
 }

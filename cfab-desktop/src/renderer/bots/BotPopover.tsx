@@ -19,6 +19,8 @@ import './crew.css'
 
 const EDGE = 8
 
+const isEscape = (event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'defaultPrevented'>): boolean => event.key === 'Escape' && !event.shiftKey && !event.defaultPrevented
+
 export function BotPopover() {
   const open = useBotCardStore((state) => state.open)
   const bot = botOfCard(open, useSessions())
@@ -42,6 +44,9 @@ function Card({ open: { at }, bot }: { open: OpenCard; bot: SessionInfo }) {
     if (left !== place.left || top !== place.top) setPlace({ left, top })
   })
 
+  // The button that gave an answer goes with the request, and the focus would go with it.
+  useLayoutEffect(() => { if (document.activeElement === document.body) card.current?.focus({ preventScroll: true }) }, [bot])
+
   useEffect(() => {
     card.current?.focus({ preventScroll: true })
     const clickElsewhere = (event: PointerEvent): void => {
@@ -49,8 +54,14 @@ function Card({ open: { at }, bot }: { open: OpenCard; bot: SessionInfo }) {
       const target = event.target instanceof Element ? event.target : null
       if (!card.current?.contains(target) && !target?.closest('[data-bot-face]')) closeBotCard(false)
     }
+    // While an answer is on its way its button is off, and then keys go to the page.
+    const escapeOnPage = (event: KeyboardEvent): void => { if (event.target === document.body && isEscape(event)) closeBotCard() }
     document.addEventListener('pointerdown', clickElsewhere, true)
-    return () => document.removeEventListener('pointerdown', clickElsewhere, true)
+    document.addEventListener('keydown', escapeOnPage)
+    return () => {
+      document.removeEventListener('pointerdown', clickElsewhere, true)
+      document.removeEventListener('keydown', escapeOnPage)
+    }
   }, [])
 
   const { need, look } = bot
@@ -64,7 +75,7 @@ function Card({ open: { at }, bot }: { open: OpenCard; bot: SessionInfo }) {
       tabIndex={-1}
       style={place}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.shiftKey || event.defaultPrevented) return
+        if (!isEscape(event)) return
         event.stopPropagation()
         closeBotCard()
       }}
