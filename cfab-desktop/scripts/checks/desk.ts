@@ -329,6 +329,8 @@ export function deskChecks(account: ThrowawayAccount): Definition[] {
         counts: [{ name: 'Folders', text: '34 of 52' }, { name: 'Units', text: '5 of 9' }, { name: 'Files', text: '410' }]
       })
       assert.equal(indexParts({ ...index, reason: 'the project is not indexed' }).failure, 'the project is not indexed')
+      const uncounted = { mapped: 0, total: 0, units: { done: 0, total: 0 }, files: 0, finished: [], reason: null }
+      assert.deepEqual(indexParts(uncounted), { bar: null, counts: [], finished: [], failure: null })
     }]
   ]
 }

@@ -349,12 +349,22 @@
 }
 
 /* The buttons and figures would leave the names no room. */
-@container (max-width: 1040px) {
+@container (max-width: 1240px) {
   .cfab-crew-row__body {
     flex-direction: column;
     align-items: stretch;
     gap: 6px;
     padding: 10px 0;
+  }
+
+  .cfab-crew-row__what,
+  .cfab-crew-row__rest {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .cfab-crew-row__rest {
+    justify-content: flex-start;
   }
 }
 

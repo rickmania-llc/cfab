@@ -211,7 +211,7 @@ export interface IndexParts {
 export function indexParts(index: SessionInfo['index']): IndexParts {
   if (!index) return { bar: null, counts: [], finished: [], failure: null }
   const { mapped, total, reason, units, files, finished = [] } = index
-  const counts = [
+  const counts = total === 0 ? [] : [
     ...(total === null ? [] : [{ name: 'Folders', text: `${mapped} of ${total}` }]),
     ...(units ? [{ name: 'Units', text: `${units.done} of ${units.total}` }] : []),
     ...(files === undefined ? [] : [{ name: 'Files', text: String(files) }])
