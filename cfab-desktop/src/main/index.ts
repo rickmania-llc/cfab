@@ -34,6 +34,7 @@ import { BotDirectory, claudeSessionsFolder } from './sessions/BotDirectory'
 import { systemClock } from './sessions/held/clock'
 import { connectToSocket } from './sessions/held/HelperConnection'
 import { BotRuns } from './sessions/botRuns'
+import { Conversations } from './sessions/conversations'
 import { IndexProgress } from './sessions/indexProgress'
 import { HeldLauncher } from './sessions/held/HeldLauncher'
 import { HeldSessions } from './sessions/held/HeldSessions'
@@ -208,6 +209,15 @@ const botDirectory = new BotDirectory({
   settle: () => cliInvoker.settleSessions(),
   endSessions: (ids) => cliInvoker.endSessions(ids),
   renameSession: (id, name) => cliInvoker.renameSession(id, name),
+  linkSession: (id, work) => cliInvoker.linkSession(id, work),
+  conversations: new Conversations({ account, clock: systemClock }),
+  hasWork: async ({ epic, feature, roadmap, project }) => {
+    if (project) return (await storeReader.getProjects()).projects.some((each) => each.id === project)
+    if (!epic) return true
+    if (feature) return (await storeReader.getFeature(epic, feature)) !== null
+    const found = await storeReader.getEpic(epic)
+    return found !== null && (!roadmap || (await storeReader.getRoadmap(epic, roadmap)).state !== 'not_found')
+  },
   onEnded: (id) => {
     windowManager.closeTerminalWindow(id)
     broadcastSessionRemoved({ id })

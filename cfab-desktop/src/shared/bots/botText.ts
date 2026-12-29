@@ -526,6 +526,14 @@ export function quitNotice(staying: number): { title: string; body: string } {
   }
 }
 
+export const CONVERSATION_GONE = 'Its conversation is gone'
+export const NEW_BOT_NEVER_RAN = 'The new bot did not keep running, so the old one was left as it is.'
+
+/** Why a bot that handed its work over was not ended. */
+export function keptRunningText({ job, look }: Pick<SessionInfo, 'job' | 'look'>): string {
+  return `The ${job ? JOB_NAMES[job].toLowerCase() : 'old'}${job === 'planner' ? '' : ' bot'} ${look === 'working' ? 'is working again' : 'is asking something'}, so it was left running.`
+}
+
 export const GONE_BEFORE = 'It was answered elsewhere.'
 export const REPLACED = 'It was replaced by another question.'
 export const UNKNOWN_WHETHER = 'It is not known whether the answer arrived.'

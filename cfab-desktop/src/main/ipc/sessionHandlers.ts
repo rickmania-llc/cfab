@@ -23,6 +23,8 @@ import type {
   SessionViewRole,
   BotAnswer,
   BotsPageNotes,
+  EarlierBots,
+  WorkRef,
   EndFacts,
   EndResult,
   ReopenResult,
@@ -51,6 +53,9 @@ export interface SessionService {
   reply(id: string, text: string): Promise<string | null>
   files(id: string): Promise<TouchedFiles | null>
   indexShown(id: string): void | Promise<void>
+  relink(id: string, work: WorkRef | null): Promise<string | null>
+  earlier(work: WorkRef, page?: number): Promise<EarlierBots>
+  handOver(oldId: string, newId: string): Promise<string | null>
   pageNotes(): BotsPageNotes
   memory(): Promise<Record<string, number>>
   remove(id: string): void | Promise<void>
@@ -177,6 +182,9 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
   ipcMain.handle(IPC_CHANNELS.sessionsReply, (_event, id: string, text: string) => sessionService.reply(id, text))
   ipcMain.handle(IPC_CHANNELS.sessionsFiles, (_event, id: string) => sessionService.files(id))
   ipcMain.handle(IPC_CHANNELS.sessionsIndexShown, (_event, id: string) => sessionService.indexShown(id))
+  ipcMain.handle(IPC_CHANNELS.sessionsRelink, (_event, id: string, work: WorkRef | null) => sessionService.relink(id, work))
+  ipcMain.handle(IPC_CHANNELS.sessionsEarlier, (_event, work: WorkRef, page?: number) => sessionService.earlier(work, page))
+  ipcMain.handle(IPC_CHANNELS.sessionsHandOver, (_event, oldId: string, newId: string) => sessionService.handOver(oldId, newId))
   ipcMain.handle(IPC_CHANNELS.sessionsPageNotes, () => sessionService.pageNotes())
   ipcMain.handle(IPC_CHANNELS.sessionsMemory, () => sessionService.memory())
 

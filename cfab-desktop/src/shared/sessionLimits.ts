@@ -25,6 +25,9 @@ export const START_WINDOW_COUNTS_MS = 2000
 export const REOPEN_WAIT_MS = 30_000
 /** A reopened agent that says nothing itself counts as running after so long. */
 export const REOPEN_PROVES_MS = 2000
+export const CONVERSATIONS_LISTED_EVERY_MS = 10_000
+/** How many earlier bots of a work are given at a time. */
+export const EARLIER_SHOWN = 50
 /** One conservative observation window for the first request; it never triggers a write to the terminal. */
 export const LAUNCH_OBSERVATION_MS = 30_000
 

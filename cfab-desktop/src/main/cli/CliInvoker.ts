@@ -27,7 +27,7 @@ import type {
   ValidateResult,
   VerbCapabilityMap
 } from '../../shared/types/cli'
-import type { CliProgressPayload } from '../../shared/ipc'
+import type { CliProgressPayload, WorkRef } from '../../shared/ipc'
 import { SESSIONS_ENDED_AT_ONCE, SESSIONS_END_MARGIN_MS, SESSIONS_END_WAIT_MS, SESSIONS_TIMEOUT_MS } from '../../shared/sessionLimits'
 import type { ContextOverviewData, ContextStatusData } from './contextTypes'
 import type { CliProjectListEntry } from './projectTypes'
@@ -56,6 +56,16 @@ export interface CliInvokerDeps {
   onBranchSwitched?: () => Promise<void>
   /** Replaces `spawnCfab`, so the system harness can record calls without starting a process. */
   spawn?: typeof spawnCfab
+}
+
+function workOptions(work: WorkRef | null): string[] {
+  switch (work?.kind) {
+    case 'epic': return ['--epic', work.epic]
+    case 'feature': return ['--feature', `${work.epic}/${work.feature}`]
+    case 'roadmap': return ['--roadmap', `${work.epic}/${work.roadmap}`]
+    case 'project': return ['--project', work.project]
+    default: return ['--none']
+  }
 }
 
 export class CliInvoker {
@@ -93,6 +103,14 @@ export class CliInvoker {
     const raw = await this.spawn(['sessions', 'rename', ...args], { cfabDir, timeoutMs: SESSIONS_TIMEOUT_MS })
     const result = toCliResult(raw, 'sessions rename')
     return result.ok ? null : (result.message ?? 'The command failed without a reason.')
+  }
+
+  /** `cfab sessions link`; null takes the work away. Never queued. It answers with nothing or the reason. */
+  async linkSession(id: string, work: WorkRef | null): Promise<string | null> {
+    const cfabDir = await this.deps.getCfabDir()
+    const raw = await this.spawn(['sessions', 'link', id, ...workOptions(work), '--json'], { cfabDir, timeoutMs: SESSIONS_TIMEOUT_MS })
+    const result = toCliResult(raw, 'sessions link')
+    return result.ok ? null : (result.message ?? 'The command failed without a reason.').replace(/\s+/g, ' ').trim()
   }
 
   /** `cfab sessions config --json`, about the store of the app or, as a terminal would, the usual one. Never queued. */

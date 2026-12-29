@@ -85,6 +85,11 @@ export function isOver({ look }: Pick<SessionInfo, 'look'>): boolean {
   return look === 'ended' || look === 'stopped'
 }
 
+/** It works or has asked something, so nobody else may end it. */
+export function isInTheMiddle({ look, need, requests }: Pick<SessionInfo, 'look' | 'need' | 'requests'>): boolean {
+  return look === 'working' || requests.length > 0 || need === 'permission' || need === 'question' || need === 'auth'
+}
+
 export type BotAction = 'open' | 'pop-out' | 'reopen' | 'work' | 'rename' | 'rest' | 'end'
 
 const ACTIONS: { key: BotAction; label: string; fits: (bot: SessionInfo) => boolean }[] = [

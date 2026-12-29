@@ -110,7 +110,7 @@ export function aBot(over: Partial<SessionInfo> = {}): SessionInfo {
   return {
     id: SID, agentType: 'planner', cwd: '/w/storefront', spawnedAt: T0 - HOUR, state: 'idle', epicSlug: null,
     lastActivity: '', name: 'planner: stock-alerts', hold: 'helper', client: 'claude', job: 'planner', look: 'resting',
-    need: null, since: T0, statusFrom: 'agent', openElsewhere: 0, place: T0 - HOUR, sameConversation: [], requests: [], helpers: [], step: null, doing: '',
+    need: null, since: T0, statusFrom: 'agent', openElsewhere: 0, place: T0 - HOUR, sameConversation: [], requests: [], helpers: [], isConversationThere: null, step: null, doing: '',
     nameWithout: null, canReopen: true, ...over
   }
 }

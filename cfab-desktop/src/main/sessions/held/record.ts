@@ -207,7 +207,8 @@ function linkOf(record: SessionRecordFile, context: MappingContext): BotLink | u
     runId: textOf(link.run_id) ?? undefined,
     title: textOf(link.title),
     epicTitle: epic ? (context.epicTitle(epic) ?? epic) : null,
-    here: store !== null && isSameStore(store, context.store)
+    here: store !== null && isSameStore(store, context.store),
+    inBranch: store !== null && isSameStore(store, context.store)
   }
 }
 

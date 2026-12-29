@@ -25,7 +25,7 @@ export function notConnectedChecks(account: ThrowawayAccount): Definition[] {
       assert.deepEqual([lost(), aBot({ look: 'stopped', need: 'stopped-unexpectedly' }), aBot()].map(placeOfClick), ['crew', 'crew', 'open'])
     }],
     ['[R4-T4] its menu has no way to open or end it', () => {
-      const link = { kind: 'feature', epic: 'checkout-v2', feature: 'cart-sync', title: 'Cart sync', epicTitle: 'Checkout v2', here: true } as const
+      const link = { kind: 'feature', epic: 'checkout-v2', feature: 'cart-sync', title: 'Cart sync', epicTitle: 'Checkout v2', here: true, inBranch: true } as const
       const keys = botMenu(lost({ link })).map(({ key }) => key)
       assert.ok(keys.includes('work'))
       assert.deepEqual(keys.filter((key) => ['open', 'pop-out', 'rest', 'reopen', 'end'].includes(key)), [])

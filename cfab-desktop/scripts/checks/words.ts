@@ -14,7 +14,7 @@ import type { Definition } from './runner'
 const BERLIN = 'Europe/Berlin'
 
 function link(over: Partial<BotLink>): BotLink {
-  return { kind: 'feature', epic: 'store-ops', title: null, epicTitle: 'Store Ops', here: true, ...over }
+  return { kind: 'feature', epic: 'store-ops', title: null, epicTitle: 'Store Ops', here: true, inBranch: true, ...over }
 }
 
 function doing(over: Partial<DoingFacts>): string {

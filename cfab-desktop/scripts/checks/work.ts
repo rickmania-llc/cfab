@@ -11,7 +11,7 @@ const EPIC = 'store-ops'
 const FEATURE: Work = { kind: 'feature', epic: EPIC, feature: 'stock-alerts' }
 const THE_EPIC: Work = { kind: 'epic', epic: EPIC }
 
-const on = (link: Partial<BotLink> & Pick<BotLink, 'kind'>): BotLink => ({ title: null, epicTitle: null, here: true, ...link })
+const on = (link: Partial<BotLink> & Pick<BotLink, 'kind'>): BotLink => ({ title: null, epicTitle: null, here: true, inBranch: true, ...link })
 const ON_EPIC = on({ kind: 'epic', epic: EPIC })
 const ON_FEATURE = on({ kind: 'feature', epic: EPIC, feature: 'stock-alerts' })
 const ON_ROADMAP = on({ kind: 'roadmap', epic: EPIC, roadmap: 'launch' })

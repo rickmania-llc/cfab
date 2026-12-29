@@ -5,9 +5,11 @@ import type { WebContents } from 'electron'
 import type {
   AgentLaunchMetadata,
   BotAnswer,
+  BotLink,
   BotRun,
   BotStep,
   BotsPageNotes,
+  EarlierBots,
   EndFacts,
   EndResult,
   PixelSize,
@@ -22,25 +24,29 @@ import type {
   SessionViewRole,
   TerminalFacts,
   TouchedFiles,
-  ViewSeen
+  ViewSeen,
+  WorkRef
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
 import { botStatus, isOpenFailure, isUnseenStop, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
-import { CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, canRest, startedAgainText, unreadableText, AWAY } from '../../shared/bots/botText'
-import { byPlace } from '../../shared/bots/crew'
+import { CONVERSATION_GONE, CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, canRest, startedAgainText, unreadableText, AWAY } from '../../shared/bots/botText'
+import { byPlace, isOver } from '../../shared/bots/crew'
 import { comparable, requestsFor } from '../../shared/bots/requests'
 import { doingOf, stepOf, type DocumentsOfFeature } from '../../shared/bots/steps'
 import type { BotRuns } from './botRuns'
 import { EndBots, type EndBotsDeps } from './endBots'
-import { describeCorrelation, linkOfAttachment, matchesAttachment } from './attachmentMatch'
+import { attachmentOfWork, describeCorrelation, linkOfAttachment, matchesAttachment } from './attachmentMatch'
+import type { Conversations } from './conversations'
+import { cleanWork, earlierOn } from './earlierBots'
+import { handOver } from './handOver'
 import type { Clock } from './held/clock'
 import { FolderWatch, type StartWatch } from './held/folderWatch'
 import type { HeldLauncher } from './held/HeldLauncher'
 import type { RunningTerminal } from './held/HiddenTerminal'
-import { CHANGED_EVERY_MS, NAME_WAIT_MS } from './held/limits'
+import { CHANGED_EVERY_MS, EARLIER_SHOWN, NAME_WAIT_MS } from './held/limits'
 import { homeOf, type Account } from './held/places'
 import { isSize } from './held/wire'
-import { botOfRecord, isNotEnded, isRecordOfProcess, statusFactsOf, textOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
+import { botOfRecord, clientOf, isNotEnded, isRecordOfProcess, statusFactsOf, textOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
 import type { Following } from './held/following'
 import type { ProcessIdentity, Processes } from './held/processes'
 import type { RecordStore, StoredRecord } from './held/RecordStore'
@@ -57,6 +63,7 @@ export interface AppSessions extends AppViews {
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void
   processOf(id: string): number | undefined
   rename(id: string, name: string | null): void
+  relink(id: string, attachment: SessionInfo['attachment']): void
   list(): Promise<SessionInfo[]>
   present(): SessionInfo[]
   kill(id: string): Promise<void>
@@ -96,6 +103,11 @@ export interface BotDirectoryDeps {
   endSessions: EndBotsDeps['endSessions']
   /** `cfab sessions rename`; it answers with nothing or the reason. */
   renameSession: (id: string, name: string | null) => Promise<string | null>
+  /** `cfab sessions link`; it answers with nothing or the reason. */
+  linkSession?: (id: string, work: WorkRef | null) => Promise<string | null>
+  conversations?: Pick<Conversations, 'isThere'>
+  /** Whether the app's store has this work now. */
+  hasWork?: (link: BotLink) => Promise<boolean>
   /** A held bot was ended from this app. */
   onEnded?: (id: string) => void
   runs: Pick<BotRuns, 'activeOf' | 'shownOf'>
@@ -195,6 +207,7 @@ export class BotDirectory {
   /** The runs of the factory bots, read again only when one of them changed: that reads every run of the store. */
   private readonly shownRuns = new Map<string, { asked: string; run: Promise<BotRun | undefined> }>()
   private readonly documents = new Map<string, Promise<DocumentsOfFeature | undefined>>()
+  private readonly found = new Map<string, Promise<boolean>>()
   private readonly indexFailures = new Map<string, Promise<string | null>>()
   /** The failures that need the user, by the name under which they are put away. */
   private failures = new Map<string, string>()
@@ -362,6 +375,7 @@ export class BotDirectory {
   storeChanged(): void {
     this.titles.clear()
     this.documents.clear()
+    this.found.clear()
     this.indexFailures.clear()
     this.indexed.clear()
     this.shownRuns.clear()
@@ -372,6 +386,7 @@ export class BotDirectory {
   knowledgeChanged(project: string | null): void {
     this.indexFailures.clear()
     this.indexed.clear()
+    for (const key of this.found.keys()) if (key.startsWith('project ')) this.found.delete(key)
     if (project) this.deps.indexing?.changed(project)
     this.changed()
   }
@@ -394,7 +409,22 @@ export class BotDirectory {
   /** Everything that runs, what the app still holds, and what stopped unexpectedly and still needs the user. */
   async list(): Promise<SessionInfo[]> {
     const { shown, held } = await this.all()
-    return [...shown, ...held].sort(byPlace)
+    return this.withConversations([...shown, ...held].sort(byPlace))
+  }
+
+  /** Asked only for ended bots that are about to be shown. */
+  private withConversations(bots: SessionInfo[]): Promise<SessionInfo[]> {
+    return Promise.all(bots.map(async (bot) => {
+      if (!isOver(bot)) return bot
+      const isConversationThere = await this.isConversationThere(bot.id)
+      return { ...bot, isConversationThere, canReopen: bot.canReopen && isConversationThere !== false }
+    }))
+  }
+
+  private async isConversationThere(id: string, isFresh = false): Promise<boolean | null> {
+    const record = this.deps.records.get(id)
+    if (!record) return null
+    return this.deps.conversations?.isThere(clientOf(record), textOf(record.conversation?.id), isFresh) ?? null
   }
 
   /** For when `list` does not come in time: what the app holds now, and the other bots as they were last listed. */
@@ -410,7 +440,61 @@ export class BotDirectory {
   /** The ended records that `list` leaves out, the latest first. */
   async listEnded(): Promise<SessionInfo[]> {
     const { ended } = await this.all()
-    return ended.sort((one, other) => (other.ended?.at ?? 0) - (one.ended?.at ?? 0) || byPlace(one, other))
+    return this.withConversations(ended.sort((one, other) => (other.ended?.at ?? 0) - (one.ended?.at ?? 0) || byPlace(one, other)))
+  }
+
+  async earlier(given: WorkRef, page = 0): Promise<EarlierBots> {
+    const work = cleanWork(given)
+    if (!work) return { bots: [], hasMore: false }
+    const { shown, ended } = await this.all()
+    const bots = new Map([...shown, ...ended].map((bot) => [bot.id, bot]))
+    const places = this.deps.records.all().flatMap(({ record }) => (bots.has(record.id) ? (earlierOn(record, work, this.lastStore) ?? []) : []))
+      .sort((one, other) => other.at - one.at || (one.id < other.id ? -1 : 1))
+    const from = Math.max(0, page) * EARLIER_SHOWN
+    const wanted = places.slice(from, from + EARLIER_SHOWN)
+    const found = await this.withConversations(wanted.flatMap(({ id }) => bots.get(id) ?? []))
+    return {
+      bots: wanted.map(({ did, at, how }, index) => ({ bot: found[index], did, at, how })),
+      hasMore: places.length > from + EARLIER_SHOWN
+    }
+  }
+
+  /** Null takes the work away. Answers with nothing or the reason. */
+  async relink(id: string, given: WorkRef | null): Promise<string | null> {
+    const work = given === null ? null : cleanWork(given)
+    if (given !== null && !work) return 'This is no work that a bot can be put on.'
+    await this.all()
+    const isOwn = this.deps.app.has(id)
+    const recorded = this.recordIds.get(id) ?? (this.deps.records.get(id) ? id : undefined)
+    if (recorded === undefined && !isOwn) return 'This bot is not known any more.'
+    if (recorded !== undefined) {
+      const reason = await (this.deps.linkSession?.(recorded, work) ?? Promise.resolve('It cannot be changed here.')).catch(messageOf)
+      if (reason !== null) return reason
+      this.deps.records.readAll()
+    }
+    if (isOwn) this.deps.app.relink(id, work ? attachmentOfWork(work) : undefined)
+    this.changed()
+    return null
+  }
+
+  /** Ends *oldId* once *newId* runs. The user has said so before, so it asks nothing. */
+  handOver(oldId: string, newId: string): Promise<string | null> {
+    return handOver({
+      clock: this.deps.clock,
+      lifeOf: (id) => this.lifeOf(id),
+      look: async (id) => {
+        this.deps.records.readAll()
+        return (await this.list()).find((bot) => bot.id === id)
+      },
+      end: (id) => this.end([id])
+    }, oldId, newId)
+  }
+
+  private lifeOf(id: string): { isLive: boolean; hasReported: boolean } {
+    const own = this.deps.app.present().find((session) => session.id === id)
+    if (own) return { isLive: own.state !== 'exited', hasReported: false }
+    const found = this.running().find(({ record }) => record.id === id)?.record
+    return { isLive: found !== undefined, hasReported: found?.status?.source === 'agent' }
   }
 
   record(id: string): SessionRecordFile | undefined {
@@ -517,6 +601,7 @@ export class BotDirectory {
     const { launcher } = this.deps
     if (!record || !launcher) return { id, reason: 'This bot is not known any more.' }
     if (!record.conversation?.id) return { id, reason: CONVERSATION_UNKNOWN }
+    if ((await this.isConversationThere(id, true)) === false) return { id, reason: CONVERSATION_GONE }
     try {
       const reason = await launcher.reopen(record, view)
       if (reason !== null) {
@@ -713,9 +798,9 @@ export class BotDirectory {
       if (live && record.connection === 'held') helpers.set(record.id, `${String(record.helper?.pid)}:${String(record.helper?.start)}`)
       const bot = this.botOf(record, titles)
       const facts = statusFactsOf(record)
-      const isOver = botStatus(facts, this.knownOf(record), this.deps.clock.now()).look === 'ended'
-      const run = isOver ? undefined : await this.runOf(record, bot)
-      const failed = isOver ? null : await this.failureOf(record, bot, run)
+      const isPast = botStatus(facts, this.knownOf(record), this.deps.clock.now()).look === 'ended'
+      const run = isPast ? undefined : await this.runOf(record, bot)
+      const failed = isPast ? null : await this.failureOf(record, bot, run)
       const before = { ...this.knownOf(record), run: runStands(run), failure: failed?.key }
       const known = this.look(record.id, facts, this.putAway(record.id, facts, before, failures), stops)
       const now = this.deps.clock.now()
@@ -727,6 +812,7 @@ export class BotDirectory {
       const info: SessionInfo = {
         ...bot,
         ...status,
+        isConversationThere: null,
         step: null,
         doing: '',
         requests: requestsFor(bot.job, told?.requests ?? []),
@@ -739,6 +825,7 @@ export class BotDirectory {
         lastActivity: this.activityOf(record),
         ...this.notes.of(record.id)
       }
+      if (info.link) info.link = await this.inBranch(info.link)
       Object.assign(info, await this.workOf(info, record, told?.making ?? null, failed?.reason ?? null), { finished: await this.finishedOf(info, record) })
       ;(status.look === 'ended' ? ended : shown).push(info)
     }
@@ -867,7 +954,17 @@ export class BotDirectory {
 
   private async withLink(session: SessionInfo): Promise<SessionInfo> {
     const { attachment, epicSlug } = session
-    return attachment ? { ...session, link: linkOfAttachment(attachment, epicSlug ? await this.titleOf(epicSlug) : undefined) } : session
+    if (!attachment) return session
+    return { ...session, link: await this.inBranch(linkOfAttachment(attachment, epicSlug ? await this.titleOf(epicSlug) : undefined)) }
+  }
+
+  /** What cannot be asked counts as there, so that nothing is marked for a failed read. */
+  private async inBranch(link: BotLink): Promise<BotLink> {
+    if (!link.here) return link
+    const key = `${link.kind} ${[link.epic, link.feature, link.roadmap, link.project].join('/')}`
+    const known = this.found.get(key) ?? this.deps.hasWork?.(link).catch(() => true) ?? Promise.resolve(true)
+    this.found.set(key, known)
+    return { ...link, inBranch: await known }
   }
 
   private async fromApp(session: SessionInfo): Promise<SessionInfo> {

@@ -154,6 +154,11 @@ export class SessionRegistry {
     Object.assign(info, name === null ? { name: made, nameWithout: null } : { name, nameWithout: made })
   }
 
+  relink(id: string, attachment: SessionInfo['attachment']): void {
+    const info = this.sessions.get(id)?.info
+    if (info) Object.assign(info, { attachment, epicSlug: deriveEpicSlug(attachment) })
+  }
+
   setLaunchDefaultsSave(id: string, defaultsSave: import('../../shared/ipc').DefaultsSaveResult): void {
     const record = this.sessions.get(id)
     if (!record) return
@@ -200,6 +205,7 @@ export class SessionRegistry {
       sameConversation: [],
       requests: [],
       helpers: [],
+      isConversationThere: null,
       step: null,
       doing: '',
       nameWithout: args.name ? made : null,

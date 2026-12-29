@@ -154,7 +154,7 @@ export function crewPageChecks(): Definition[] {
     ['[R18-T21] the search looks in every field a user would name', () => {
       const bot = aBot({
         name: 'Cart bot', job: 'planner', cwd: '/w/storefront',
-        link: { kind: 'feature', epic: 'checkout-v2', feature: 'cart-sync', title: 'Cart sync', epicTitle: 'Checkout v2', here: true }
+        link: { kind: 'feature', epic: 'checkout-v2', feature: 'cart-sync', title: 'Cart sync', epicTitle: 'Checkout v2', here: true, inBranch: true }
       })
       const other = aBot({ id: 'x', name: 'other', job: 'review', cwd: '/w/x', link: undefined })
       for (const query of ['cart BOT', 'planner', 'sync', 'checkout v2', 'checkout-v2', 'storefront']) {
@@ -229,7 +229,7 @@ export function crewPageChecks(): Definition[] {
       assert.deepEqual(endedPage(all, 2), { bots: all, hasMore: false })
     }],
     ['[R18-T33] the menu of a running bot has everything that fits it', () => {
-      const link = { kind: 'feature', epic: 'checkout-v2', feature: 'cart-sync', title: 'Cart sync', epicTitle: 'Checkout v2', here: true } as const
+      const link = { kind: 'feature', epic: 'checkout-v2', feature: 'cart-sync', title: 'Cart sync', epicTitle: 'Checkout v2', here: true, inBranch: true } as const
       const [waiting, working] = [keysOf({ link, look: 'waiting', need: 'stopped-turn' }), keysOf({ link, look: 'working' })]
       for (const keys of [waiting, working]) for (const key of ['open', 'pop-out', 'work', 'end']) assert.ok(keys.includes(key), key)
       assert.deepEqual([waiting.includes('rest'), working.includes('rest')], [true, false])
@@ -237,7 +237,7 @@ export function crewPageChecks(): Definition[] {
         ['Open', 'Pop out', 'Go to its work', 'Rename', 'Set to resting', 'End'])
     }],
     ['[R18-T34] the menu of an ended bot offers to reopen it only when that is possible', () => {
-      const link = { kind: 'epic', epic: 'checkout-v2', title: 'Checkout v2', epicTitle: 'Checkout v2', here: true } as const
+      const link = { kind: 'epic', epic: 'checkout-v2', title: 'Checkout v2', epicTitle: 'Checkout v2', here: true, inBranch: true } as const
       const menus = [true, false].map((canReopen) => keysOf({ link, look: 'ended', state: 'exited', canReopen }))
       for (const keys of menus) {
         assert.ok(keys.includes('work'))

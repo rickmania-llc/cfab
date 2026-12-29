@@ -14,7 +14,7 @@ import type { Definition } from './runner'
 import { openView } from './viewLab'
 
 const SECRET = 'zebra-4711'
-const LINK = { kind: 'feature', epic: 'store-ops', feature: 'stock-alerts', title: 'Stock alerts', here: true } as SessionInfo['link']
+const LINK = { kind: 'feature', epic: 'store-ops', feature: 'stock-alerts', title: 'Stock alerts', here: true, inBranch: true } as SessionInfo['link']
 const FACTORY = { job: 'factory', agentType: 'factory' } as const
 
 const asks = (id: string, kind: BotRequest['kind'] = 'question', over: Partial<BotRequest> = {}): BotRequest => ({

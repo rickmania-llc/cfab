@@ -384,6 +384,31 @@ export interface BotLink {
   epicTitle: string | null
   /** The work is in the store the app shows. */
   here: boolean
+  /** The store has it now, in the branch that is open. */
+  inBranch: boolean
+}
+
+/** Work that a bot can be put on by hand. */
+export type WorkRef =
+  | { kind: 'epic'; epic: string }
+  | { kind: 'feature'; epic: string; feature: string }
+  | { kind: 'roadmap'; epic: string; roadmap: string }
+  | { kind: 'project'; project: string }
+
+/** How a bot left a work; `moved` has gone on to another one. */
+export type EarlierEnd = 'ended' | 'unexpected' | 'moved'
+
+export interface EarlierBot {
+  bot: SessionInfo
+  /** What it did on this work, in words, or nothing. */
+  did: string
+  at: number
+  how: EarlierEnd
+}
+
+export interface EarlierBots {
+  bots: EarlierBot[]
+  hasMore: boolean
 }
 
 /** What kind of process a session runs; `agent` has no job yet. */
@@ -466,6 +491,8 @@ export interface SessionInfo {
   /** What it asks and this app may show. */
   requests: BotRequest[]
   helpers: BotHelper[]
+  /** Whether its agent still has the conversation of an ended bot; null where nobody knows. */
+  isConversationThere: boolean | null
   /** What it is making, or null where nothing says it. */
   step: BotStep | null
   /** One line on what it is doing now, or what it did last. */
@@ -693,6 +720,12 @@ export interface SessionsApi {
   files(id: string): Promise<TouchedFiles | null>
   /** A screen shows how far this index bot is. It says so again and again, and the count comes with the list. */
   indexShown(id: string): Promise<void>
+  /** Puts a bot on another work, or on none. Null when it is done, or why not. */
+  relink(id: string, work: WorkRef | null): Promise<string | null>
+  /** The bots that were on this work, for an epic also on anything in it; the latest first, a page at a time. */
+  earlier(work: WorkRef, page?: number): Promise<EarlierBots>
+  /** Ends the old bot once the new one runs. Null when it is so, or why the old one was left. Starts nothing. */
+  handOver(oldId: string, newId: string): Promise<string | null>
   pageNotes(): Promise<BotsPageNotes>
   /** The memory of each bot's agent and everything below it, in bytes. */
   memory(): Promise<Record<string, number>>
@@ -1103,6 +1136,9 @@ export const IPC_CHANNELS = {
   sessionsReply: 'sessions.reply',
   sessionsFiles: 'sessions.files',
   sessionsIndexShown: 'sessions.indexShown',
+  sessionsRelink: 'sessions.relink',
+  sessionsEarlier: 'sessions.earlier',
+  sessionsHandOver: 'sessions.handOver',
   sessionsDismiss: 'sessions.dismiss',
   sessionsRename: 'sessions.rename',
   sessionsMemory: 'sessions.memory',
