@@ -20,6 +20,8 @@ from .transaction import Transaction
 
 SUPPORTED_FINDINGS_VERSIONS = (1, 2)
 MAX_LOCK_RETRIES = 5
+PRIORITY_IMPACT: dict[str, str] = {"P0": "high", "P1": "medium", "P2": "low"}
+VALID_DISPOSITIONS: tuple[str, ...] = ("approved", "changes-requested", "blocked")
 
 _DIFF_PROJECT_RE = re.compile(r"(?m)^-\s+\*\*Project:\*\*\s+`?([^`\n]+?)`?\s*$")
 _CHECK_TITLE_RE = re.compile(r"^\s*(lint|type_check|unit_tests)\s*:", re.IGNORECASE)
@@ -796,3 +798,260 @@ def execute_standalone_filing(
         except RetryWithFreshFacts:
             refresh_missing_git_facts(cfab_dir, plan)
     return copy.deepcopy(plan.summary), []
+
+
+def prepare_review_filing(
+    cfab_dir: Path,
+    *,
+    run_id: str,
+    reports_dir: Path,
+    payload: Mapping[str, Any],
+    epic_slug: str | None = None,
+    feature_slug: str | None = None,
+    fallback_project: str | None = None,
+    now: str | None = None,
+) -> tuple[PreparedRunFiling, list[dict[str, Any]], str]:
+    """Validate and prepare a review's deferred/extra items for filing per R8 and D14."""
+    from ..validation.errors import ValidationError
+
+    if not isinstance(payload, Mapping):
+        raise ValidationError("file-review input must be a JSON object")
+    disposition = payload.get("disposition")
+    if disposition not in VALID_DISPOSITIONS:
+        raise ValidationError(
+            f"Invalid disposition {disposition!r}; expected one of {', '.join(VALID_DISPOSITIONS)}",
+            details={"reason": "invalid_disposition", "disposition": disposition},
+        )
+    by = str(payload.get("by") or "cfab-review")
+    raw_items = payload.get("items")
+    if not isinstance(raw_items, list):
+        raise ValidationError("file-review input 'items' must be a JSON list")
+
+    stamp = now or now_utc()
+    projects = pp.registered_projects(cfab_dir)
+    proj_by_id = {p.project_id: p for p in projects}
+
+    run_state = _read_json_optional_dict(reports_dir / "run-state.json")
+    project_root_str = run_state.get("project_root") if isinstance(run_state, dict) else None
+    project_root = Path(os.path.abspath(project_root_str)) if isinstance(project_root_str, str) and project_root_str else None
+    project_name = run_state.get("project_name") if isinstance(run_state, dict) else None
+    worktree_str = run_state.get("worktree_path") if isinstance(run_state, dict) else None
+    worktree_prefixes: list[str] = []
+    if isinstance(worktree_str, str) and worktree_str.strip():
+        wt = worktree_str.rstrip("/")
+        worktree_prefixes = [f"{wt}-review", f"{wt}-base", wt]
+
+    run_project_id = pp.resolve_run_project(projects, project_root, project_name if isinstance(project_name, str) else None)
+    if run_project_id is None and fallback_project and fallback_project in proj_by_id:
+        run_project_id = fallback_project
+    if run_project_id is None:
+        diff_proj = parse_diff_project_folder(reports_dir / "DIFF.md")
+        run_project_id = match_project_from_diff_path(projects, diff_proj)
+
+    toplevel = pp.git_toplevel(project_root) if project_root is not None else None
+    findings_doc = _read_json_optional_dict(reports_dir / "findings.json") or {}
+    e2e_doc = _read_json_optional_dict(reports_dir / "e2e-results.json") or {}
+    findings_by_id = {
+        str(it.get("id")): it
+        for it in (findings_doc.get("items") or [])
+        if isinstance(it, dict) and it.get("id")
+    }
+    e2e_items_by_id = {
+        str(it.get("id")): it
+        for it in (e2e_doc.get("items") or [])
+        if isinstance(it, dict) and it.get("id")
+    }
+    e2e_cases_by_id = {
+        str(c.get("id")): c
+        for c in (e2e_doc.get("cases") or [])
+        if isinstance(c, dict) and c.get("id")
+    }
+
+    plan = PreparedRunFiling(run_id=run_id, run_project_id=run_project_id)
+    not_filed: list[dict[str, Any]] = []
+
+    for entry in raw_items:
+        if not isinstance(entry, Mapping):
+            raise ValidationError("Each entry in 'items' must be a JSON object")
+
+        if "extra" in entry:
+            extra = entry.get("extra")
+            if not isinstance(extra, Mapping):
+                raise ValidationError("extra must be a JSON object")
+            n = extra.get("n")
+            if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+                raise ValidationError("extra.n must be a positive integer")
+            title_raw = str(extra.get("title") or "").strip()
+            if not title_raw:
+                raise ValidationError("extra.title cannot be empty", details={"reason": "empty_title"})
+            impact = str(extra.get("impact") or "medium")
+            if impact not in bl.IMPACTS:
+                raise ValidationError(f"Invalid impact {impact!r}", details={"field": "impact", "value": impact})
+            explicit_type = extra.get("type")
+            if explicit_type in bl.TYPES:
+                item_type, type_sure = str(explicit_type), True
+            else:
+                item_type, type_sure = "bug", False
+            is_pre_existing = bool(extra.get("pre_existing", False))
+            fid = f"extra-{n}"
+            desc_raw = str(extra.get("description") or "")
+            cons_raw = str(extra.get("consequence") or "")
+            place_in = extra.get("place") if isinstance(extra.get("place"), Mapping) else {}
+            raw_path = place_in.get("path")
+            raw_line = place_in.get("line") if isinstance(place_in.get("line"), int) else None
+            raw_symbol = place_in.get("symbol") if isinstance(place_in.get("symbol"), str) else None
+            raw_evidence = extra.get("evidence") if isinstance(extra.get("evidence"), list) else []
+            source_kind = "review"
+            check_name = None
+            note = entry.get("note") or extra.get("note")
+        elif "id" in entry:
+            fid = str(entry.get("id") or "").strip()
+            note = entry.get("note")
+            if fid.startswith("T-"):
+                t_item = e2e_items_by_id.get(fid)
+                if t_item is None:
+                    raise PreconditionError(
+                        f"Unknown test item '{fid}' in run '{run_id}'",
+                        details={"reason": "unknown_finding", "id": fid, "run_id": run_id},
+                    )
+                case_id = t_item.get("case")
+                case_obj = e2e_cases_by_id.get(str(case_id)) if case_id else None
+                priority = t_item.get("priority") or (case_obj.get("priority") if case_obj else None)
+                impact = PRIORITY_IMPACT.get(str(priority), "medium")
+                explicit_type = entry.get("type")
+                if explicit_type in bl.TYPES:
+                    item_type, type_sure = str(explicit_type), True
+                else:
+                    item_type, type_sure = "bug", False
+                is_pre_existing = False
+                title_raw = str(t_item.get("title") or (case_obj.get("title") if case_obj else fid))
+                desc_raw = str(t_item.get("description") or "")
+                cons_raw = str(t_item.get("consequence") or "")
+                loc = t_item.get("location") if isinstance(t_item.get("location"), Mapping) else {}
+                raw_path = loc.get("path")
+                raw_line = loc.get("line") if isinstance(loc.get("line"), int) else None
+                raw_symbol = loc.get("symbol") if isinstance(loc.get("symbol"), str) else None
+                raw_evidence = t_item.get("evidence") if isinstance(t_item.get("evidence"), list) else []
+                source_kind = "review"
+                check_name = None
+            else:
+                f_item = findings_by_id.get(fid)
+                if f_item is None:
+                    raise PreconditionError(
+                        f"Unknown finding '{fid}' in run '{run_id}'",
+                        details={"reason": "unknown_finding", "id": fid, "run_id": run_id},
+                    )
+                chk = f_item.get("check") if isinstance(f_item.get("check"), Mapping) else None
+                is_pre_existing = bool(chk and chk.get("origin") == "pre-existing")
+                explicit_type = entry.get("type")
+                if explicit_type in bl.TYPES:
+                    item_type, type_sure = str(explicit_type), True
+                else:
+                    item_type, type_sure = _resolve_type_from_item(f_item)
+                impact = str((chk or {}).get("impact") or f_item.get("lens_impact_guess") or "medium")
+                if impact not in bl.IMPACTS:
+                    impact = "medium"
+                title_raw = str(f_item.get("title") or fid)
+                desc_raw = str(f_item.get("description") or "")
+                cons_raw = str((chk or {}).get("consequence") or "")
+                loc = f_item.get("location") if isinstance(f_item.get("location"), Mapping) else {}
+                raw_path = loc.get("path")
+                raw_line = loc.get("line") if isinstance(loc.get("line"), int) else None
+                raw_symbol = loc.get("symbol") if isinstance(loc.get("symbol"), str) else None
+                raw_evidence = chk.get("evidence") if (chk and isinstance(chk.get("evidence"), list)) else []
+                source_kind = "run"
+                check_name = _infer_check_name(f_item)
+        else:
+            raise ValidationError("Each entry in 'items' must specify 'id' or 'extra'")
+
+        if disposition != "approved" and not is_pre_existing:
+            not_filed.append({
+                "id": fid,
+                "title": title_raw,
+                "description": desc_raw,
+                "impact": impact,
+                "place": {"path": raw_path, "line": raw_line, "symbol": raw_symbol},
+                "note": note,
+            })
+            continue
+
+        place_res = pp.resolve_finding_place(
+            projects,
+            raw_path=raw_path if isinstance(raw_path, str) else None,
+            line=raw_line,
+            symbol=raw_symbol,
+            evidence=raw_evidence,
+            run_state=run_state,
+            fallback_project=run_project_id,
+            deferred_new=(not is_pre_existing),
+        )
+        if place_res.skipped_reason or place_res.project_id is None:
+            plan.summary["skipped"].append({"finding": fid, "reason": place_res.skipped_reason or "no_project"})
+            continue
+
+        pid = place_res.project_id
+        clean_title = clean_text_paths(
+            title_raw, worktree_prefixes=worktree_prefixes, project_root=project_root,
+            toplevel=toplevel, projects=projects, target_project_id=pid,
+        )
+        clean_desc = clean_text_paths(
+            desc_raw, worktree_prefixes=worktree_prefixes, project_root=project_root,
+            toplevel=toplevel, projects=projects, target_project_id=pid,
+        )
+        clean_cons = clean_text_paths(
+            cons_raw, worktree_prefixes=worktree_prefixes, project_root=project_root,
+            toplevel=toplevel, projects=projects, target_project_id=pid,
+        )
+        clean_ev = clean_evidence_list(
+            raw_evidence, worktree_prefixes=worktree_prefixes, project_root=project_root,
+            toplevel=toplevel, projects=projects, target_project_id=pid,
+        )
+        source = {
+            "kind": source_kind,
+            "run_id": run_id,
+            "finding": fid,
+            "epic": epic_slug,
+            "feature": feature_slug,
+        }
+        last_check = {
+            "at": stamp,
+            "commit": place_res.place.get("commit"),
+            "by": by,
+            "result": "still_there",
+            "note": str(note) if note else None,
+            "evidence": copy.deepcopy(clean_ev),
+        }
+        plan.problems_by_project.setdefault(pid, []).append(
+            PreparedProblem(
+                project_id=pid,
+                finding_id=fid,
+                title=clean_title,
+                description=clean_desc,
+                consequence=clean_cons,
+                item_type=item_type,
+                type_sure=type_sure,
+                impact=impact,
+                check=check_name,
+                place=place_res.place,
+                evidence=clean_ev,
+                source=source,
+                last_check=last_check,
+            )
+        )
+
+    # Pre-load target backlogs and gather Git facts before locking.
+    for pid, probs in list(plan.problems_by_project.items()):
+        loaded = bl.load_backlog(cfab_dir, pid)
+        plan.pre_snapshots[pid] = (
+            loaded.meta.get("updated_at") if isinstance(loaded.meta, dict) else None,
+            len(loaded.items),
+        )
+        repo_path = proj_by_id[pid].root if pid in proj_by_id else None
+        plan.project_repos[pid] = repo_path
+        ren_cache: dict[tuple[str, str], dict[str, str]] = {}
+        anc_cache: dict[tuple[str, str], bool | None] = {}
+        _gather_git_facts_for_project(repo_path, loaded, probs, ren_cache, anc_cache)
+        plan.renames_by_project[pid] = ren_cache
+        plan.ancestry_by_project[pid] = anc_cache
+
+    return plan, not_filed, by

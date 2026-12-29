@@ -14,6 +14,7 @@ from ...engine.hooks import now_utc
 from ...validation.errors import PreconditionError
 from ..planning.record_run import check_run_id
 from . import backlog_group
+from .items import read_json_source
 
 
 @backlog_group.command("file-run")
@@ -62,3 +63,54 @@ def file_run_cmd(
     for name in summary["seen_again"]:
         statuses.setdefault(name, "seen_again")
     env.success(verb, statuses=statuses, files_touched=touched, extra={"backlog": summary})
+
+
+@backlog_group.command("file-review")
+@click.argument("run_id")
+@click.option("--input", "input_file", required=True, help="JSON file (or '-') with disposition, by, and deferred/extra items.")
+@click.option("--by", "by_override", default=None)
+@click.pass_context
+def file_review_cmd(
+    ctx: click.Context,
+    run_id: str,
+    input_file: str,
+    by_override: str | None,
+) -> None:
+    """File deferred and extra review findings according to the review disposition."""
+    verb = "backlog file-review"
+    cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    try:
+        check_run_id(run_id, verb)
+        reports_dir, epic_slug, feature_slug, recorded_project = pf.locate_run_reports(cfab_dir, run_id)
+        if reports_dir is None:
+            raise PreconditionError(
+                f"{verb}: unknown run '{run_id}'",
+                details={"reason": "unknown_run", "run_id": run_id},
+            )
+        payload = read_json_source(input_file)
+        stamp = now_utc()
+        plan, not_filed, by_from_input = pf.prepare_review_filing(
+            cfab_dir,
+            run_id=run_id,
+            reports_dir=reports_dir,
+            payload=payload,
+            epic_slug=epic_slug,
+            feature_slug=feature_slug,
+            fallback_project=recorded_project,
+            now=stamp,
+        )
+        summary, touched = pf.execute_standalone_filing(
+            cfab_dir, plan, by=by_override or by_from_input, now=stamp
+        )
+    except Exception as exc:
+        error_mapping.emit_mapped_error(verb, exc)
+
+    statuses = {name: "filed" for name in summary["filed"]}
+    for name in summary["seen_again"]:
+        statuses.setdefault(name, "seen_again")
+    env.success(
+        verb,
+        statuses=statuses,
+        files_touched=touched,
+        extra={"backlog": summary, "not_filed": not_filed},
+    )

@@ -119,6 +119,7 @@ Each project has a backlog under `backlogs/<project>/`. All `cfab backlog` comma
 | `backlog merge <item>` | `--into <item> [--by TEXT]` | Joins one item into another item of the same project without deleting its file. |
 | `backlog unmerge <item>` | `[--by TEXT]` | Removes the `merged_into` link on a previously merged item. |
 | `backlog file-run <run_id>` | `[--findings CSV] [--by TEXT]` | Files eligible pre-existing problems from a run's `findings.json` (run dir or mirrored feature copy) without writing planning files; `--findings` files the named IDs regardless of impact. |
+| `backlog file-review <run_id>` | `--input PATH\|- [--by TEXT]` | Files deferred findings (`F-n`, `B-n`, `T-n`) and extra review findings according to the review disposition (`approved` files all; other dispositions file only pre-existing items and return the rest under `not_filed`). |
 
 **Excluded from the agent path** (calling these returns a structured
 `UNKNOWN_VERB` error, exit code 3 — do not attempt them): `index run`,

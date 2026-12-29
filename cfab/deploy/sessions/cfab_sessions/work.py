@@ -71,4 +71,4 @@ UNLINKED = frozenset(
     "show quest|show rd|show roadmap|show roadmap-doc|show roadmap-log|show run|show system|"
     "show test-config|"
     "backlog list|backlog show|backlog add|backlog change|backlog dismiss|backlog close|backlog reopen|"
-    "backlog plan|backlog merge|backlog unmerge|backlog file-run".split("|"))
+    "backlog plan|backlog merge|backlog unmerge|backlog file-run|backlog file-review".split("|"))
