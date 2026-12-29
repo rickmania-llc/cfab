@@ -125,6 +125,7 @@ Each project has a backlog under `backlogs/<project>/`. All `cfab backlog` comma
 | `backlog record-check` | `--checks-file PATH\|- [--by TEXT]` | Validates all check records against their commit snapshots before locking, then applies `still_there`, `moved`, `gone`, `impact_changed`, or `unclear` atomically. |
 | `backlog gather <project>` | `--out PATH [--also PROJECT]... [--rename OLD=NEW]...` | Scans all active and archived recorded runs for `<project>` without modifying the store and writes PC-5 grouped findings to `--out`. |
 | `backlog fill <project>` | `--gathered PATH --input PATH\|- [--preview] [--by TEXT]` | Validates every gathered group decision (`open`, `fixed`, `dismissed`, `leave_out`) and applies them atomically in one transaction. |
+| `backlog markdown <project>` | `--out PATH [--force] [--with-vulnerabilities] [--type CSV] [--impact CSV] [--state CSV\|all] [--file PATH] [--words TEXT] [--run UUID] [--unchecked] [--maybe] [--merged]` | Writes a clean, privacy-scrubbed Markdown backlog file outside the store, excluding vulnerabilities and unsure-type items by default and reporting left-out counts and private-text warnings. |
 
 **Excluded from the agent path** (calling these returns a structured
 `UNKNOWN_VERB` error, exit code 3 — do not attempt them): `index run`,
