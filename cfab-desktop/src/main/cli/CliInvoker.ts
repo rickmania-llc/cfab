@@ -52,7 +52,7 @@ export interface CliInvokerDeps {
   getCfabDir: () => Promise<string>
   /** Start and end of long commands, for the status bar's spinner. */
   onProgress?: (payload: CliProgressPayload) => void
-  /** Runs after a successful `branch switch`: the switch moves the store symlink, which the manifest watch cannot observe by itself. */
+  /** Runs after a successful `branch switch`: the switch moves the store symlink, which the manifest watch notices only a moment later. */
   onBranchSwitched?: () => Promise<void>
   /** Replaces `spawnCfab`, so the system harness can record calls without starting a process. */
   spawn?: typeof spawnCfab

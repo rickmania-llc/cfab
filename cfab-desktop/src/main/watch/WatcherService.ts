@@ -269,7 +269,7 @@ export class WatcherService {
     this.broadcastReload()
   }
 
-  /** The manifest watch cannot see a branch switch on its own, so the code that ran the switch reports it here. */
+  /** The code that ran a branch switch reports it here, so that it shows at once and not at the next look. */
   recheckBranch(): Promise<void> {
     return this.branchWatcher.recheck()
   }

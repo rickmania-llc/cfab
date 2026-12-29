@@ -27,9 +27,10 @@ import { floorChecks } from './checks/floor'
 import { deskChecks } from './checks/desk'
 import { onTheWorkChecks } from './checks/onTheWork'
 import { sendBotChecks } from './checks/sendBot'
+import { branchSwitchChecks } from './checks/branchSwitch'
 import { nextStepChecks } from './checks/nextStep'
 
 const account = makeThrowawayAccount()
 guardHarness(account)
 
-void runHarness('bots', [...statusChecks(), ...wordChecks(), ...faceChecks(), ...crewPageChecks(), ...cardChecks(), ...openBotChecks(), ...wallChecks(), ...workChecks(), ...onTheWorkChecks(), ...restOfCrewChecks(account), ...deskChecks(account), ...floorChecks(account), ...notificationChecks(account), ...alertChecks(account), ...typingChecks(), ...systemNoticeChecks(), ...quittingChecks(account), ...settingsChecks(), ...paletteChecks(), ...nextStepChecks(account), ...sendBotChecks(account)], async () => account.remove())
+void runHarness('bots', [...statusChecks(), ...wordChecks(), ...faceChecks(), ...crewPageChecks(), ...cardChecks(), ...openBotChecks(), ...wallChecks(), ...workChecks(), ...onTheWorkChecks(), ...restOfCrewChecks(account), ...deskChecks(account), ...floorChecks(account), ...notificationChecks(account), ...alertChecks(account), ...typingChecks(), ...systemNoticeChecks(), ...quittingChecks(account), ...settingsChecks(), ...paletteChecks(), ...nextStepChecks(account), ...sendBotChecks(account), ...branchSwitchChecks(account)], async () => account.remove())

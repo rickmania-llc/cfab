@@ -1,7 +1,7 @@
-// Detects a branch switch from the manifest's `active_branch` and `generation` alone. Watching through the store
-// symlink cannot work: an atomic swap raises no events, as watches stay on the old target's files.
+// Detects a branch switch from the manifest's `active_branch` and `generation` alone. A file watch reports writes at
+// once but stays on the old branch when the store symlink is swapped, so a slow look through the symlink finds switches.
 
-import { realpathSync } from 'node:fs'
+import { realpathSync, unwatchFile, watchFile } from 'node:fs'
 import chokidar, { type FSWatcher } from 'chokidar'
 import { checkManifest } from '../store/manifest'
 import { manifestJsonPath } from '../store/pathResolver'
@@ -9,6 +9,8 @@ import type { CliProgressPayload } from '../../shared/ipc'
 
 /** Swallows straggling file events for a moment after a branch switch has fired `store:reloaded`. */
 const SUPPRESSION_TAIL_MS = 1000
+/** How often the manifest is looked at through the store symlink. */
+const LOOK_EVERY_MS = 1000
 
 export interface BranchWatcherDeps {
   getCfabDir: () => Promise<string>
@@ -37,6 +39,9 @@ function realStoreDir(cfabDir: string): string {
 export class BranchWatcher {
   private readonly deps: BranchWatcherDeps
   private watcher: FSWatcher | null = null
+  /** The store folder behind the symlink that `watcher` is bound to. */
+  private watchedDir: string | null = null
+  private stopLooking: (() => void) | null = null
   /** `${active_branch}::${generation}` of the last manifest seen. */
   private lastKey: string | null = null
   private lastBranch: string | null = null
@@ -53,13 +58,10 @@ export class BranchWatcher {
     // Read the baseline first: chokidar reports only files that exist, so a missing manifest would go unnoticed.
     await this.handleManifestChange(cfabDir)
     this.watcher = this.openWatch(cfabDir)
+    this.stopLooking = this.lookThroughSymlink(cfabDir)
   }
 
-  /**
-   * A branch switch swaps the store symlink, so the watch stays on the old
-   * branch's manifest and never sees the new one being written. Whoever ran
-   * the switch calls this to rebind the watch and compare the manifest now.
-   */
+  /** Rebinds the watch after a switch and compares the manifest now. Whoever ran the switch need not wait for the next look. */
   async recheck(): Promise<void> {
     const stale = this.watcher
     if (!stale) return
@@ -73,9 +75,21 @@ export class BranchWatcher {
     if (!reloaded && (!hadBaseline || this.lastKey === null)) this.deps.onReload({ branchChanged: false })
   }
 
+  /** Compares the manifest in any case: the switch writes it after the swap, maybe before the new watch is ready. */
+  private lookThroughSymlink(cfabDir: string): () => void {
+    const path = manifestJsonPath(cfabDir)
+    const look = (): void => {
+      const isMoved = this.watcher !== null && realStoreDir(cfabDir) !== this.watchedDir
+      void (isMoved ? this.recheck() : this.handleManifestChange(cfabDir))
+    }
+    watchFile(path, { interval: LOOK_EVERY_MS }, look)
+    return () => unwatchFile(path, look)
+  }
+
   private openWatch(cfabDir: string): FSWatcher {
+    this.watchedDir = realStoreDir(cfabDir)
     // `followSymlinks: false` as for the content tree. The caller reads the manifest itself.
-    const watcher = chokidar.watch(manifestJsonPath(realStoreDir(cfabDir)), {
+    const watcher = chokidar.watch(manifestJsonPath(this.watchedDir), {
       followSymlinks: false,
       ignoreInitial: true,
       depth: 0
@@ -88,6 +102,8 @@ export class BranchWatcher {
   }
 
   async stop(): Promise<void> {
+    this.stopLooking?.()
+    this.stopLooking = null
     if (this.watcher) {
       const current = this.watcher
       this.watcher = null
