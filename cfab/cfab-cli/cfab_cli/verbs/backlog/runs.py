@@ -114,3 +114,29 @@ def file_review_cmd(
         files_touched=touched,
         extra={"backlog": summary, "not_filed": not_filed},
     )
+
+
+@backlog_group.command("known")
+@click.option("--run-id", "run_id", required=True, help="Factory run UUID.")
+@click.option("--input", "input_file", required=True, help="JSON file (or '-') with {'findings': [...]}.")
+@click.pass_context
+def known_cmd(
+    ctx: click.Context,
+    run_id: str,
+    input_file: str,
+) -> None:
+    """Select ranked backlog candidates for QC findings and record offered items."""
+    verb = "backlog known"
+    cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    try:
+        payload = read_json_source(input_file)
+        if not isinstance(payload, dict):
+            raise PreconditionError(
+                f"{verb}: input must be a JSON object",
+                details={"reason": "bad_input"},
+            )
+        data = pf.find_known_candidates(cfab_dir, run_id=run_id, payload=payload)
+    except Exception as exc:
+        error_mapping.emit_mapped_error(verb, exc)
+
+    env.data(verb, data)

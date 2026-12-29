@@ -1055,3 +1055,302 @@ def prepare_review_filing(
         plan.ancestry_by_project[pid] = anc_cache
 
     return plan, not_filed, by
+
+
+KNOWN_DESC_LIMIT = 1500
+KNOWN_CANDIDATE_LIMIT = 3
+KNOWN_OTHER_TITLES_LIMIT = 3
+KNOWN_OFFERED_FILENAME = "known-offered.json"
+_KNOWN_ELIGIBLE_STATES = frozenset({"open", "planned", "dismissed"})
+
+
+def _atomic_write_json(path: Path, data: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.{os.getpid()}.tmp"
+    payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    tmp.write_text(payload, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _subproject_renames(
+    raw_renames: Mapping[str, str],
+    repo_toplevel: Path | None,
+    project_root: Path | None,
+) -> dict[str, str]:
+    if not raw_renames:
+        return {}
+    if repo_toplevel is None or project_root is None or repo_toplevel == project_root:
+        return dict(raw_renames)
+    try:
+        sub = project_root.relative_to(repo_toplevel).as_posix().rstrip("/")
+    except ValueError:
+        return dict(raw_renames)
+    if not sub:
+        return dict(raw_renames)
+    prefix = sub + "/"
+    translated: dict[str, str] = {}
+    for old_p, new_p in raw_renames.items():
+        if old_p.startswith(prefix) and new_p.startswith(prefix):
+            translated[old_p[len(prefix):]] = new_p[len(prefix):]
+    return translated
+
+
+def _resolve_registered_run_project(
+    run_dir: Path,
+    projects: list[pp.ProjectEntry],
+) -> tuple[str | None, Path | None, Path | None, str | None, str | None]:
+    """Return (project_id, project_root, worktree_path, base_branch, dev_branch) for a registered project."""
+    run_state = _read_json_optional_dict(run_dir / "run-state.json") or {}
+    proj_json = _read_json_optional_dict(run_dir / "project.json") or {}
+    proj_by_id = {p.project_id: p for p in projects}
+
+    raw_root = run_state.get("project_root") or proj_json.get("project_root")
+    raw_wt = run_state.get("worktree_path") or proj_json.get("worktree_path")
+    raw_name = run_state.get("project_name") or proj_json.get("project_name")
+    base_branch = run_state.get("base_branch") or proj_json.get("base_branch")
+    dev_branch = run_state.get("dev_branch") or proj_json.get("dev_branch")
+
+    wt_path = Path(os.path.abspath(raw_wt)) if isinstance(raw_wt, str) and raw_wt.strip() else None
+    pr_path = Path(os.path.abspath(raw_root)) if isinstance(raw_root, str) and raw_root.strip() else None
+
+    pid: str | None = None
+    if pr_path is not None:
+        for p in projects:
+            if p.root is not None and p.root == pr_path:
+                pid = p.project_id
+                break
+    if pid is None and isinstance(raw_name, str) and raw_name.strip() in proj_by_id:
+        pid = raw_name.strip()
+    if pid is None:
+        diff_proj = parse_diff_project_folder(run_dir / "DIFF.md")
+        matched = match_project_from_diff_path(projects, diff_proj)
+        if matched in proj_by_id:
+            pid = matched
+
+    resolved_root = proj_by_id[pid].root if pid in proj_by_id else None
+    return (
+        pid,
+        resolved_root or pr_path,
+        wt_path,
+        base_branch if isinstance(base_branch, str) else None,
+        dev_branch if isinstance(dev_branch, str) else None,
+    )
+
+
+def _other_titles_for_group(standing: Mapping[str, Any], joined: list[dict[str, Any]]) -> list[str]:
+    standing_title = str(standing.get("title") or "").strip()
+    all_sightings: list[dict[str, Any]] = []
+    for entry in [standing, *joined]:
+        for s in entry.get("sightings") or []:
+            if isinstance(s, dict):
+                all_sightings.append(s)
+    seen: set[str] = set()
+    picked: list[str] = []
+    for s in reversed(all_sightings):
+        t = str(s.get("title") or "").strip()
+        if not t or t == standing_title or t in seen:
+            continue
+        seen.add(t)
+        picked.append(t)
+        if len(picked) >= KNOWN_OTHER_TITLES_LIMIT:
+            break
+    picked.reverse()
+    return picked
+
+
+def find_known_candidates(
+    cfab_dir: Path,
+    *,
+    run_id: str,
+    payload: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Select up to three ranked backlog candidates per QC finding and update known-offered.json."""
+    raw_findings = payload.get("findings")
+    if not isinstance(raw_findings, list):
+        raise PreconditionError(
+            "backlog known: input must contain a 'findings' list",
+            details={"reason": "bad_input"},
+        )
+    asked = len(raw_findings)
+    run_dir = cfab_dir / "factory" / "runs" / run_id
+    if not run_dir.is_dir() or (not (run_dir / "run-state.json").is_file() and not (run_dir / "project.json").is_file()):
+        return {
+            "project_id": None,
+            "asked": asked,
+            "with_candidates": 0,
+            "candidates": [],
+            "problem": f"unknown run '{run_id}'",
+        }
+
+    projects = pp.registered_projects(cfab_dir)
+    project_id, project_root, worktree_path, base_branch, dev_branch = _resolve_registered_run_project(run_dir, projects)
+    if project_id is None:
+        return {
+            "project_id": None,
+            "asked": asked,
+            "with_candidates": 0,
+            "candidates": [],
+            "problem": "run project is not registered",
+        }
+
+    try:
+        loaded = bl.load_backlog(cfab_dir, project_id)
+    except PreconditionError as exc:
+        return {
+            "project_id": project_id,
+            "asked": asked,
+            "with_candidates": 0,
+            "candidates": [],
+            "problem": exc.message,
+        }
+
+    # Determine target commit (merge base or HEAD) for tracking renamed files.
+    git_dir = worktree_path if (worktree_path is not None and worktree_path.is_dir()) else project_root
+    toplevel = pp.git_toplevel(git_dir) if git_dir is not None else None
+    target_commit: str | None = None
+    if git_dir is not None and git_dir.is_dir():
+        if base_branch and dev_branch:
+            target_commit = pp.merge_base(git_dir, base_branch, dev_branch)
+        if not target_commit and base_branch:
+            target_commit = pp.branch_tip(git_dir, base_branch)
+        if not target_commit:
+            target_commit = pp.branch_tip(git_dir, "HEAD")
+
+    # Group joined items under their standing open/planned/dismissed items.
+    standing_by_num: dict[int, dict[str, Any]] = {}
+    joined_by_standing: dict[int, list[dict[str, Any]]] = {}
+    for num, item in loaded.items.items():
+        if item.get("merged_into") is None:
+            if item.get("state") in _KNOWN_ELIGIBLE_STATES:
+                standing_by_num[num] = item
+                joined_by_standing.setdefault(num, [])
+    for num, item in loaded.items.items():
+        if item.get("merged_into") is not None:
+            root_num = bl.standing_number(loaded.items, num)
+            if root_num in standing_by_num:
+                joined_by_standing[root_num].append(item)
+
+    # Pre-fetch renames once per distinct historical commit.
+    rename_cache: dict[str, dict[str, str]] = {}
+
+    def renames_for(old_commit: Any) -> dict[str, str] | None:
+        if not target_commit or not isinstance(old_commit, str) or not old_commit or old_commit == target_commit:
+            return None
+        if git_dir is None or not git_dir.is_dir():
+            return None
+        if old_commit not in rename_cache:
+            raw = pp.renames_between(git_dir, old_commit, target_commit)
+            rename_cache[old_commit] = _subproject_renames(raw, toplevel, project_root)
+        return rename_cache[old_commit] or None
+
+    # Pre-extract signatures for every eligible standing item (including its sightings and joined children).
+    standing_sigs: dict[int, list[lk.Signature]] = {}
+    for num, standing in standing_by_num.items():
+        sigs: list[lk.Signature] = []
+        for entry in [standing, *joined_by_standing.get(num, [])]:
+            entry_commit = (entry.get("place") or {}).get("commit") if isinstance(entry.get("place"), dict) else None
+            sigs.append(lk.extract_signature(entry, renames=renames_for(entry_commit)))
+            for s in entry.get("sightings") or []:
+                if isinstance(s, dict):
+                    s_commit = (s.get("place") or {}).get("commit") if isinstance(s.get("place"), dict) else None
+                    sigs.append(lk.extract_signature(s, renames=renames_for(s_commit)))
+        standing_sigs[num] = sigs
+
+    candidates_out: list[dict[str, Any]] = []
+    newly_offered: dict[str, list[dict[str, str]]] = {}
+
+    for raw_f in raw_findings:
+        if not isinstance(raw_f, Mapping):
+            continue
+        key = str(raw_f.get("key") or "").strip()
+        if not key:
+            continue
+        prob = {
+            "title": raw_f.get("title") or "",
+            "check": raw_f.get("check"),
+            "place": {
+                "path": raw_f.get("path"),
+                "line": raw_f.get("line"),
+                "symbol": raw_f.get("symbol"),
+            },
+            "path": raw_f.get("path"),
+            "line": raw_f.get("line"),
+            "symbol": raw_f.get("symbol"),
+            "evidence": [],
+        }
+        f_sig = lk.extract_signature(prob)
+
+        scored: list[tuple[tuple[int, float, int, int, int], int]] = []
+        for num, sigs in standing_sigs.items():
+            best_tier = 0
+            best_overlap = 0.0
+            best_marks = 0
+            best_words = 0
+            for old_sig in sigs:
+                cmp = lk.compare_signatures(f_sig, old_sig)
+                if cmp.verdict == "same":
+                    tier = 3
+                elif cmp.verdict == "maybe":
+                    tier = 2
+                elif f_sig.file and old_sig.file == f_sig.file and bool(f_sig.words & old_sig.words):
+                    tier = 1
+                else:
+                    tier = 0
+                if (tier, cmp.overlap, cmp.common_marks, cmp.common_words) > (
+                    best_tier, best_overlap, best_marks, best_words
+                ):
+                    best_tier = tier
+                    best_overlap = cmp.overlap
+                    best_marks = cmp.common_marks
+                    best_words = cmp.common_words
+            if best_tier > 0:
+                scored.append(((best_tier, best_overlap, best_marks, best_words, -num), num))
+
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        top_nums = [num for _, num in scored[:KNOWN_CANDIDATE_LIMIT]]
+        if not top_nums:
+            continue
+
+        cand_items: list[dict[str, Any]] = []
+        offered_entries: list[dict[str, str]] = []
+        for num in top_nums:
+            st = standing_by_num[num]
+            name = bl.item_name(project_id, num)
+            desc = str(st.get("description") or "")[:KNOWN_DESC_LIMIT]
+            entry_out: dict[str, Any] = {
+                "item": name,
+                "uid": st["uid"],
+                "state": st["state"],
+                "type": st["type"],
+                "impact": st["impact"],
+                "title": st["title"],
+                "description": desc,
+                "place": copy.deepcopy(st.get("place")),
+                "other_titles": _other_titles_for_group(st, joined_by_standing.get(num, [])),
+            }
+            if st["state"] == "dismissed":
+                res = st.get("resolution") if isinstance(st.get("resolution"), dict) else {}
+                entry_out["impact_when_dismissed"] = res.get("impact") or st["impact"]
+            cand_items.append(entry_out)
+            offered_entries.append({"item": name, "uid": st["uid"]})
+
+        candidates_out.append({"key": key, "items": cand_items})
+        newly_offered[key] = offered_entries
+
+    if newly_offered:
+        offered_path = run_dir / KNOWN_OFFERED_FILENAME
+        existing = _read_json_optional_dict(offered_path) or {}
+        merged_offered = dict(existing.get("offered")) if isinstance(existing.get("offered"), dict) else {}
+        merged_offered.update(newly_offered)
+        _atomic_write_json(
+            offered_path,
+            {"run_id": run_id, "project_id": project_id, "offered": merged_offered},
+        )
+
+    return {
+        "project_id": project_id,
+        "asked": asked,
+        "with_candidates": len(candidates_out),
+        "candidates": candidates_out,
+        "problem": None,
+    }

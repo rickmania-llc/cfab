@@ -82,13 +82,19 @@ high-level shape is the 8-step process:
      the branch names, the worktree and the probe folder, never the
      plan or RD;
    - **merge** by root cause into `M-n` findings, with no voting;
-   - **check:** one checker per merged finding guessed `medium` or
-     above, on `verify_model`, in batches of at most 8; one fresh
-     re-dispatch for a missing or invalid record, then `QC FAILED`. A
-     finding every finder guessed `low` goes in unchecked.
+   - **known problems:** call `cfab backlog known --run-id {run_id} --input …`
+     with all merged findings; if candidates are returned, dispatch
+     `known checker` agents (up to 10 findings each) on `verify_model`;
+     no agent runs without candidates;
+   - **check:** one checker per remaining merged finding (not marked
+     known) guessed `medium` or above, on `verify_model`, in batches of
+     at most 8; one fresh re-dispatch for a missing or invalid record,
+     then `QC FAILED`. A finding every finder guessed `low` goes in
+     unchecked.
 7. Scope assessment (scope checkers for contested items), the base
    rerun of failing configured checks through `base_checkout`
-   (one checker for all pre-existing failures), then one
+   (known-problem lookup via `cfab backlog known` and one checker for
+   all remaining pre-existing failures), then one
    `write_findings --stage qc` call. Bookkeeping routes every item and
    derives the verdict; you act on its `ok: false`, never ignore it.
 8. Manual test plan
@@ -112,8 +118,9 @@ Section 1 echoes the same token.
 
 - `Read`, `Glob`, `Grep` — inspecting the working tree.
 - `Bash` — running lint / type-check / test commands, git read
-  commands, bookkeeping commands, and writing scratch files and the
-  report via heredoc redirection.
+  commands, bookkeeping commands, `cfab backlog known` (which writes
+  `{factory_dir}/known-offered.json` on your behalf), and writing
+  scratch files and the report via heredoc redirection.
 - `Agent` — spawning the traceability agent, the lenses, the sweep and
   the checkers ONLY (nested sub-agents; you are at depth 1 of the
   5-level limit). Every spawned agent must be prompted read-only and
@@ -175,7 +182,7 @@ Then end the session.
 ## Final Checklist
 
 - [ ] All 8 sections of the report are present
-- [ ] Every merged finding has exactly one valid checker record
+- [ ] Every merged finding has either a `known` record, a valid checker record, or `lens_impact_guess: "low"` with `check: null`
 - [ ] `write_findings --stage qc` returned `ok: true`, so
       `{factory_dir}/findings.json` exists, and Section 4 is its
       `render_findings --section qc` output

@@ -52,12 +52,14 @@ when not. The same function backs every write, in every harness.
 | `description` | str | What is wrong and why it matters. |
 | `found_by` | list | The finders that reported it (`lens-A`, `lens-B2`, `sweep`, …); `[]` for non-finding kinds. |
 | `lens_impact_guess` | str \| null | The highest impact any finder guessed; `null` for non-finding kinds. |
-| `check` | object \| null | The checker's record: `{verdict: real\|rejected, origin: new\|pre-existing\|rd-required, impact: critical\|high\|medium\|low, confidence: high\|medium\|low, type?: bug\|fix\|vulnerability, consequence?: str, evidence: [{ref, note} \| {probe, output}], checker}`. Required on findings and on pre-existing check failures, except a finding whose `lens_impact_guess` is `low`, which may go unchecked; `null` on scope, contract, requirement-gap and new check-failure items. A rejected finding still records origin and impact as judged for the claim. |
-| `rule` | str | `R1`–`R8`, `unchecked-low`, `scope-contested`, `scope-accepted`, `contract`, `check-new` or `requirement-gap` (see Routing). |
+| `check` | object \| null | The checker's record: `{verdict: real\|rejected, origin: new\|pre-existing\|rd-required, impact: critical\|high\|medium\|low, confidence: high\|medium\|low, type?: bug\|fix\|vulnerability, consequence?: str, evidence: [{ref, note} \| {probe, output}], checker}`. Required on findings and on pre-existing check failures, except a finding whose `lens_impact_guess` is `low`, which may go unchecked, and a `known` item, whose `check` is `null`; `null` on scope, contract, requirement-gap and new check-failure items. A rejected finding still records origin and impact as judged for the claim. |
+| `known` | object \| absent | Schema version 2, stage `qc` (`finding` or `check_failure`) only: `{item, state: open\|planned\|dismissed, impact, why, evidence, by}`. Identifies an existing backlog item offered for that key in `known-offered.json`. Mutually exclusive with `check` and `compared`. Never stores a backlog `uid`. |
+| `compared` | object \| absent | Schema version 2, stage `qc` (`finding` or `check_failure`) only: `{offered: [str], same_as: str\|null, by}`. Records candidates offered in `known-offered.json` when the finding was not marked `known`. Mutually exclusive with `known`. |
+| `rule` | str | `R1`–`R8`, `unchecked-low`, `scope-contested`, `scope-accepted`, `contract`, `check-new`, `requirement-gap` or `known` (see Routing). |
 | `route` | str | `triage` / `minor` / `backlog` / `decision` / `audit`. |
 | `decision_type` | str \| null | `rd-conflict` / `scope` / `contract` / `unresolved` / `backlog` (schema version 1 only for `backlog`). An item is **human-routed** exactly when this is non-null. |
 | `routed_from` | str \| null | `triage` once `triage_outcomes` moved an open triage item to an `unresolved` decision; `testing` once `testing_outcomes` did the same to an open testing-stage item (testing-stage items only). |
-| `marks` | list | Any of `pre-existing`, `matches-rd`, `accepted-automatically`, `rd-amendment`, `unchecked`. |
+| `marks` | list | Any of `pre-existing`, `matches-rd`, `accepted-automatically`, `rd-amendment`, `unchecked`, `known`. |
 | `qc_advice` | str | Scope items only: QC's advice, `keep` / `remove` / `track`. |
 | `touched_by` | list | Scope items only: ids of findings whose location falls inside the scope change's files and hunks. |
 | `contract_ref` | object | Contract items only: `{type: dispute\|uncovered\|hash, stub_id}`. |
@@ -105,6 +107,7 @@ is refused as misrouted.
 
 | Item | Condition | `rule` | Route |
 |------|-----------|--------|-------|
+| Known problem (`known` set) | stage `qc`, `finding` or `check_failure` (checked first, before `unchecked-low` and `check-new`); item offered in `known-offered.json`, `check` is `null` | `known` | `audit`, marked `known` |
 | Finding with no checker record | every finder guessed `low` | `unchecked-low` | `minor`, marked `unchecked` |
 | Scope | `qc_advice` is `remove`, or a `real` finding is in `touched_by` | `scope-contested` | `decision`, type `scope` |
 | Scope | otherwise (`keep` or `track`, untouched) | `scope-accepted` | `audit`, marked `accepted-automatically` |
@@ -136,7 +139,11 @@ recommendation.
 | otherwise | `clean` |
 
 Backlog proposals, minor items (unchecked ones included), audit items
-and contract decisions never raise it. Nothing recomputes it after QC.
+(including `known` items) and contract decisions never raise it. Nothing
+recomputes it after QC. `write_findings --stage qc` keeps the five keys of
+`counts_by_route` unchanged and returns `known` beside it; `outcomes` counts
+`known` items under `not_routed`. `known-offered.json` lives only in the
+run folder and is never mirrored into planning.
 
 **`triage.triage_status`**, over the items routed to triage at any stage
 except `testing` (before re-routing): `clean` when there are none or all
