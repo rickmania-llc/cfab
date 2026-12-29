@@ -13,15 +13,17 @@ import {
 } from '../../shared/runArtifacts'
 import type { ReportType } from '../../shared/types/planning'
 import type { RoadmapDetailTab, RoadmapItemsFilter, RoadmapItemsSort } from '../../shared/types/roadmap'
-import type { BotsView } from '../../shared/ipc'
+import type { BotsView, ProjectFile } from '../../shared/ipc'
 import { useCrewStore } from '../bots/crewStore'
 import { botsDocument } from './botsPage'
+import { goElsewhere } from './elsewhere'
 import { openDocument } from './openDocument'
 import { useWorkbenchStore } from './workbenchStore'
 import { useFactoryStore } from '../factory/factoryStore'
 import { switchUniverse } from './universeStore'
 import type { DiffViewerPanelParams } from '../code/DiffViewer'
 import type { CodeViewerPanelParams } from '../code/CodeViewer'
+import { codeViewerDocument, gitFileDiffDocument } from '../code/codeDocuments'
 import { baseName } from '../code/sourcePath'
 import type { QuestDetailTab } from '../planning/QuestDetail'
 import type { FeatureDetailTab } from '../planning/FeatureDetail'
@@ -104,10 +106,18 @@ export interface RunMonitorPanelParams {
   runId: string
 }
 
+/** A file of a project, or what a branch changed in it. */
+export function openProjectFile(file: ProjectFile): void {
+  const api = useWorkbenchStore.getState().dockviewApi
+  if (!api) return goElsewhere()?.file(file)
+  const { root, relPath, project: projectId, changed } = file
+  openDocument<object>(api, changed ? gitFileDiffDocument({ root, relPath, projectId, ...changed }) : codeViewerDocument(root, relPath, { projectId }))
+}
+
 /** Opens the center document of `ref`; does nothing for a type with no panel, or before the dock is mounted. */
 export function openEntity(ref: EntityRef): void {
   const api = useWorkbenchStore.getState().dockviewApi
-  if (!api) return
+  if (!api) return goElsewhere()?.entity(ref)
 
   switch (ref.entityType) {
     case 'project': {
@@ -333,7 +343,7 @@ export function openSourceCitation(
     return
   }
   const api = useWorkbenchStore.getState().dockviewApi
-  if (!api) return
+  if (!api) return goElsewhere()?.file({ root, relPath, project: projectId })
   const params: CodeViewerPanelParams = { root, relPath, line, endLine }
   openDocument(api, {
     id: `code-viewer:${root}:${relPath}`,

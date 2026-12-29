@@ -7,7 +7,12 @@ import type { Clock } from './held/clock'
 export interface IndexCount {
   mapped: number
   total: number | null
+  units?: { done: number; total: number }
+  files?: number
+  finished?: string[]
 }
+
+const AT_THE_END = { overview_md: 'Overview', tech_stack_md: 'Tech stack', index_json: 'Components' }
 
 export interface IndexProgressDeps {
   clock: Clock
@@ -27,9 +32,18 @@ interface Counted {
 
 /** Null for something that is no count. */
 export function countOf(given: unknown): IndexCount | null {
-  const directories = asObject(asObject(given)?.directories)
+  const told = asObject(given)
+  const directories = asObject(told?.directories)
   const mapped = asNumber(directories?.documented)
-  return mapped === null ? null : { mapped, total: asNumber(directories?.total) }
+  if (mapped === null) return null
+  const [units, files, finalize] = [asObject(told?.units), asNumber(told?.files_total), asObject(told?.finalize)]
+  const [total, remaining] = [asNumber(units?.total), asNumber(units?.remaining)]
+  return {
+    mapped, total: asNumber(directories?.total),
+    ...(total !== null && remaining !== null ? { units: { done: total - remaining, total } } : {}),
+    ...(files !== null ? { files } : {}),
+    ...(finalize ? { finished: Object.entries(AT_THE_END).filter(([key]) => finalize[key] === true).map(([, name]) => name) } : {})
+  }
 }
 
 export class IndexProgress {

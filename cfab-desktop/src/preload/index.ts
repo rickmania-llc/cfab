@@ -1,4 +1,5 @@
 import type { EntityRef } from '../shared/entity'
+import type { ChangedKnowledge } from '../shared/bots/desk'
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
 import type {
   AgentCapabilityResponse,
@@ -23,6 +24,7 @@ import type {
   SessionViewArgs,
   ReplayPiece,
   RunToReview,
+  ProjectFile,
   SessionViewRole,
   Settings,
   SettingsPatch,
@@ -143,6 +145,7 @@ const bridge: CfabBridge = {
     openTerminalWindow: (sessionId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.windowsOpenTerminalWindow, sessionId),
     showWork: (work: EntityRef): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.windowsShowWork, work),
+    showFile: (file: ProjectFile): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.windowsShowFile, file),
     showBots: (view?: BotsView, id?: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.windowsShowBots, view, id)
   },
   store: {
@@ -154,6 +157,7 @@ const bridge: CfabBridge = {
       ipcRenderer.invoke(IPC_CHANNELS.storeGetCodeMapTree, projectId),
     getDocument: (projectId: string, docPath: string): Promise<DocumentResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.storeGetDocument, projectId, docPath),
+    getKnowledgeChanges: (projectId: string): Promise<ChangedKnowledge[]> => ipcRenderer.invoke(IPC_CHANNELS.storeGetKnowledgeChanges, projectId),
     getSystemDocument: (projectId: string, slug: string): Promise<SystemDocument | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.storeGetSystemDocument, projectId, slug),
     getIntegrations: (): Promise<IntegrationListResponse> =>

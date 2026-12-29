@@ -1,5 +1,6 @@
 import type { Dirent } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
+import type { ChangedKnowledge } from '@shared/bots/desk'
 import { basename, join } from 'node:path'
 import type {
   CodeMapNode,
@@ -488,4 +489,18 @@ export async function getStaleness(
     error: null,
     checked_at: checkedAt
   }
+}
+
+/** By the files' own times: the store keeps none for a system. */
+export async function getKnowledgeChanges(cfabDir: string, projectId: string): Promise<ChangedKnowledge[]> {
+  const [project, { integrations }] = await Promise.all([getProject(cfabDir, projectId), getIntegrations(cfabDir)])
+  const files = [
+    ...(project?.systems ?? []).map(({ slug }) => ({ kind: 'system' as const, slug, path: projectSystemPath(cfabDir, projectId, slug) })),
+    ...integrations.filter(({ projects }) => (projects ?? []).includes(projectId)).map(({ id }) => ({ kind: 'integration' as const, slug: id, path: integrationPath(cfabDir, id) }))
+  ]
+  const found = await Promise.all(files.map(async ({ kind, slug, path }) => {
+    const at = await stat(path).then(({ mtimeMs }) => mtimeMs, () => null)
+    return at === null ? null : { kind, slug, at }
+  }))
+  return found.filter((each) => each !== null)
 }

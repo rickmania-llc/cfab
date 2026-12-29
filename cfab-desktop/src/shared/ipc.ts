@@ -1,5 +1,6 @@
 // IPC channel names and payload types, shared by main, preload and renderer.
 
+import type { ChangedKnowledge } from './bots/desk'
 import type {
   CodeMapTreeResponse,
   DocumentResponse,
@@ -188,11 +189,21 @@ export const DEFAULT_SETTINGS: Settings = {
 /** The views of the page Bots. */
 export type BotsView = 'crew' | 'wall' | 'ended'
 
+/** A file of a known project; with *changed* it is shown as the difference between the two. */
+export interface ProjectFile {
+  root: string
+  relPath: string
+  project: string
+  changed?: { base: string; head: string; oldRelPath?: string }
+}
+
 export interface WindowsApi {
   /** Shows the page Bots in the workbench, which is opened when there is none. */
   showBots(view?: BotsView, id?: string): Promise<void>
   /** Opens the page of a piece of work in the workbench, for windows that have no pages. */
   showWork(work: EntityRef): Promise<void>
+  /** The same for a file. */
+  showFile(file: ProjectFile): Promise<void>
   /** Opens or focuses the Wall in a window of its own. */
   openCommandCenter(): Promise<void>
   /**
@@ -275,6 +286,8 @@ export interface NotificationNavigatePayload {
   sessionRef?: string
   /** The entity to open, for a target that is not a session. */
   entityRef?: EntityRef
+  /** A file of a project, or what a branch changed in it. */
+  file?: ProjectFile
   /** A view of the page Bots, and a bot to lead to. */
   bots?: { view: BotsView; id?: string }
 }
@@ -321,6 +334,8 @@ export interface StoreApi {
   getCodeMapTree(projectId: string): Promise<CodeMapTreeResponse | null>
   getDocument(projectId: string, docPath: string): Promise<DocumentResponse>
   getSystemDocument(projectId: string, slug: string): Promise<SystemDocument | null>
+  /** When each document of a project's systems and integrations was last written. */
+  getKnowledgeChanges(projectId: string): Promise<ChangedKnowledge[]>
   getIntegrations(): Promise<IntegrationListResponse>
   getIntegration(id: string): Promise<IntegrationDetail | null>
   getTestConfig(projectId: string): Promise<TestConfig | null>
@@ -495,6 +510,8 @@ export interface SessionInfo {
   helpers: BotHelper[]
   /** Its helper takes answers and replies. */
   isFollowed?: true
+  /** Since when a helper agent writes the document of its step. */
+  makingSince?: number
   /** Whether its agent still has the conversation of an ended bot; null where nobody knows. */
   isConversationThere: boolean | null
   /** What it is making, or null where nothing says it. */
@@ -504,7 +521,15 @@ export interface SessionInfo {
   /** Its latest run since the bot last started, a finished one too. */
   run?: BotRun
   /** The index it makes; the counts are known only while a screen asks for them. */
-  index?: { mapped: number; total: number | null; reason: string | null }
+  index?: {
+    mapped: number
+    total: number | null
+    reason: string | null
+    units?: { done: number; total: number }
+    files?: number
+    /** The documents at its end that are there. */
+    finished?: string[]
+  }
   /** The index, or the turn that changed the knowledge, that it has finished, by a name for it. */
   finished?: string
   ended?: BotEnd
@@ -1093,6 +1118,7 @@ export const IPC_CHANNELS = {
   windowsOpenTerminalWindow: 'windows.openTerminalWindow',
   windowsShowBots: 'windows.showBots',
   windowsShowWork: 'windows.showWork',
+  windowsShowFile: 'windows.showFile',
   storeGetProjects: 'store.getProjects',
   storeGetProject: 'store.getProject',
   storeGetEpics: 'store.getEpics',
@@ -1115,6 +1141,7 @@ export const IPC_CHANNELS = {
   storeGetCodeMapTree: 'store.getCodeMapTree',
   storeGetDocument: 'store.getDocument',
   storeGetSystemDocument: 'store.getSystemDocument',
+  storeGetKnowledgeChanges: 'store.getKnowledgeChanges',
   storeGetIntegrations: 'store.getIntegrations',
   storeGetIntegration: 'store.getIntegration',
   storeGetTestConfig: 'store.getTestConfig',

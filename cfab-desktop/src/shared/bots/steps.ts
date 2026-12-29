@@ -12,10 +12,17 @@ const STEPS: Partial<Record<BotJob, BotStep>> = { factory: 'factory', review: 'r
 
 const WRITING: Partial<Record<BotStep, string>> = { frd: 'Writing the FRD', rd: 'Writing the RD', plan: 'Writing the plan' }
 
-/** What the newest helper agent with a known type writes. A plugin's agent has the plugin before its name. */
+/** The newest helper agent with a known type. A plugin's agent has the plugin before its name. */
+export function makerOf<Agent extends { type: string }>(agents: readonly Agent[]): { step: BotStep; agent: Agent } | null {
+  const known = agents.flatMap((agent) => {
+    const type = agent.type.split(':').at(-1) ?? ''
+    return Object.hasOwn(MAKERS, type) ? [{ step: MAKERS[type], agent }] : []
+  })
+  return known.at(-1) ?? null
+}
+
 export function madeBy(types: readonly string[]): BotStep | null {
-  const known = types.map((type) => type.split(':').at(-1) ?? '').filter((type) => Object.hasOwn(MAKERS, type))
-  return known.length > 0 ? MAKERS[known[known.length - 1]] : null
+  return makerOf(types.map((type) => ({ type })))?.step ?? null
 }
 
 /** The documents that a planner writes, one after the other. */

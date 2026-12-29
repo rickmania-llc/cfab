@@ -1,29 +1,14 @@
 // Keeps one run's factoryStore entry current. The watcher topic carries no payload, so every event re-reads the
 // snapshot and diffs it against the last. The subscription is held past a terminal status, so an open monitor
 // still shows reruns, evidence and sign-offs as they land.
-import { useEffect, useRef } from 'react'
-import { createTopicSubscription } from '../hooks/topicSubscription'
-import type { QueryInvalidationClient } from '../hooks/queryInvalidationClient'
-import type { RunStateSnapshot } from '../../shared/types/factory'
+import { useEffect } from 'react'
 import { useFactoryStore } from './factoryStore'
 import * as factoryApi from './factoryApi'
+import { viewRun } from './runConnection'
 import { toastCliError } from '../components/shared'
-import { isTerminal as isTerminalStatus } from '../../shared/runStatus'
 
 function toMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
-}
-
-function isTerminal(status: string | undefined): boolean {
-  return status !== undefined && isTerminalStatus(status)
-}
-
-function requirementsEqual(
-  a: RunStateSnapshot['requirements'],
-  b: RunStateSnapshot['requirements']
-): boolean {
-  if (a.length !== b.length) return false
-  return a.every((req, index) => req.id === b[index]?.id && req.status === b[index]?.status)
 }
 
 export interface UseFactoryWebSocketResult {
@@ -33,8 +18,6 @@ export interface UseFactoryWebSocketResult {
 
 export function useFactoryWebSocket(runId: string | null): UseFactoryWebSocketResult {
   const isConnected = useFactoryStore((state) => (runId ? state.runs[runId]?.ws_connected ?? false : false))
-  // The last snapshot, kept only to diff against.
-  const lastSnapshotRef = useRef<RunStateSnapshot | null>(null)
 
   // A failed cancel is toasted like a failed cleanup, not only logged.
   function cancel(): void {
@@ -44,99 +27,7 @@ export function useFactoryWebSocket(runId: string | null): UseFactoryWebSocketRe
     })
   }
 
-  useEffect(() => {
-    if (!runId) return undefined
-    // The null check on `runId` does not carry into the nested function below.
-    const currentRunId: string = runId
-
-    lastSnapshotRef.current = null
-    let disposed = false
-    let disposeSubscription: (() => void) | null = null
-
-    async function reconcile(isInitial: boolean): Promise<void> {
-      let snapshot: RunStateSnapshot | null
-      try {
-        snapshot = await factoryApi.getRun(currentRunId)
-      } catch (err) {
-        if (disposed) return
-        useFactoryStore.getState().onRunError(currentRunId, {
-          message: err instanceof Error ? err.message : 'Failed to read run state'
-        })
-        return
-      }
-      if (disposed) return
-      // A run dir can vanish at any read once the subscription outlives the run, as a cleanup does.
-      if (!snapshot) {
-        const store = useFactoryStore.getState()
-        store.onRunMissing(currentRunId)
-        store.removeRun(currentRunId)
-        lastSnapshotRef.current = null
-        return
-      }
-
-      const store = useFactoryStore.getState()
-      const previous = lastSnapshotRef.current
-
-      if (isInitial || !previous) {
-        store.onRunConnected(snapshot)
-      } else {
-        if (previous.phase !== snapshot.phase) {
-          store.onPhaseChanged(currentRunId, snapshot.phase)
-        }
-        if (
-          previous.requirements_completed !== snapshot.requirements_completed ||
-          previous.requirements_total !== snapshot.requirements_total ||
-          previous.current_requirement_id !== snapshot.current_requirement_id ||
-          !requirementsEqual(previous.requirements, snapshot.requirements)
-        ) {
-          store.onRequirementUpdated(currentRunId, {
-            requirements: snapshot.requirements,
-            requirements_completed: snapshot.requirements_completed,
-            requirements_total: snapshot.requirements_total,
-            current_requirement_id: snapshot.current_requirement_id
-          })
-        }
-        if (previous.status !== snapshot.status && isTerminal(snapshot.status)) {
-          store.onRunCompleted(currentRunId, snapshot)
-        } else {
-          // Merge the other fields (cost, elapsed, QC status): `onRunConnected` would wipe `log` and `error`.
-          useFactoryStore.setState((state) => {
-            const run = state.runs[currentRunId]
-            if (!run) return state
-            return {
-              runs: { ...state.runs, [currentRunId]: { ...run, ...snapshot, last_seq: run.last_seq + 1 } }
-            }
-          })
-        }
-      }
-
-      lastSnapshotRef.current = snapshot
-
-      if (isTerminal(snapshot.status)) store.clearRunError(currentRunId)
-    }
-
-    void reconcile(true).then(() => {
-      if (disposed) return
-
-      const reconcileClient: QueryInvalidationClient = {
-        invalidateQueries: () => void reconcile(false)
-      }
-      const subscription = createTopicSubscription(
-        `factory/runs/${currentRunId}/*`,
-        window.cfab.watch,
-        window.cfab.events,
-        { holdAfterTerminal: true },
-        reconcileClient
-      )
-      disposeSubscription = () => subscription.dispose()
-    })
-
-    return () => {
-      disposed = true
-      disposeSubscription?.()
-      useFactoryStore.getState().setWsConnected(currentRunId, false)
-    }
-  }, [runId])
+  useEffect(() => (runId ? viewRun(runId) : undefined), [runId])
 
   return { cancel, isConnected }
 }

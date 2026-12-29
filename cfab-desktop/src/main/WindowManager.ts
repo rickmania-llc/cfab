@@ -4,7 +4,7 @@ import type { Rectangle, WebContents } from 'electron'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { APP_BUNDLE_URL } from './protocol'
-import type { BotsView, NotificationNavigatePayload, QuitRequestedPayload } from '../shared/ipc'
+import type { BotsView, NotificationNavigatePayload, ProjectFile, QuitRequestedPayload } from '../shared/ipc'
 import { DEFAULT_APPEARANCE, encodeAppearanceArg, type AppearanceSnapshot } from '../shared/appearance'
 import { THEMES } from '../shared/themes'
 import appIcon from '../../build/icon.png?asset'
@@ -109,6 +109,10 @@ export class WindowManager {
 
   async showWork(entityRef: EntityRef): Promise<void> {
     await this.focusWorkbenchAndNavigate({ entityRef })
+  }
+
+  async showFile(file: ProjectFile): Promise<void> {
+    await this.focusWorkbenchAndNavigate({ file })
   }
 
   async showBots(view: BotsView = 'crew', id?: string): Promise<void> {

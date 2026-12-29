@@ -26,6 +26,7 @@ import type {
   ShardDocument
 } from '@shared/types/planning'
 import type { FactoryRunListResponse, RunsFilter, RunStateSnapshot } from '@shared/types/factory'
+import type { ChangedKnowledge } from '@shared/bots/desk'
 import type { ManifestCheckResult, ReadArtifactResult } from '@shared/ipc'
 import * as knowledgeLoaders from './loaders/knowledge'
 import * as planningLoaders from './loaders/planning'
@@ -102,6 +103,10 @@ export class StoreReader {
 
   async getSystemDocument(projectId: string, slug: string): Promise<SystemDocument | null> {
     return knowledgeLoaders.getSystemDocument(await this.cfabDir(), projectId, slug)
+  }
+
+  async getKnowledgeChanges(projectId: string): Promise<ChangedKnowledge[]> {
+    return isSafeSegment(projectId) ? knowledgeLoaders.getKnowledgeChanges(await this.cfabDir(), projectId) : []
   }
 
   async getIntegrations(): Promise<IntegrationListResponse> {

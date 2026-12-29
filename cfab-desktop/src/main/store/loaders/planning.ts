@@ -473,7 +473,7 @@ export async function getFeature(
   const detail = await readJsonFile<RawFeatureDetail>(featureJsonPath(cfabDir, epicSlug, featureSlug))
   if (!detail) return null
 
-  const frdContent = await readMarkdownFile(featureFrdPath(cfabDir, epicSlug, featureSlug))
+  const frd = await readArtifact(featureFrdPath(cfabDir, epicSlug, featureSlug))
 
   const questRefs: QuestRef[] = (detail.quest_refs ?? []).map((qr) => ({
     slug: qr.slug,
@@ -510,7 +510,8 @@ export async function getFeature(
     type: detail.type as Feature['type'],
     size: detail.size,
     size_details: detail.size_details,
-    frd_content: frdContent,
+    frd_content: frd.content,
+    ...(frd.mtime === undefined ? {} : { frd_at: frd.mtime }),
     quest_refs: questRefs,
     related_projects: detail.related_projects ?? [],
     related_systems: detail.related_systems ?? [],
@@ -535,7 +536,8 @@ export async function getRD(
   return {
     path: toRelative(planningDir(cfabDir), absolutePath),
     content: result.content,
-    exists: result.exists
+    exists: result.exists,
+    mtime: result.mtime
   }
 }
 
@@ -550,7 +552,8 @@ export async function getPlan(
   return {
     path: toRelative(planningDir(cfabDir), absolutePath),
     content: result.content,
-    exists: result.exists
+    exists: result.exists,
+    mtime: result.mtime
   }
 }
 

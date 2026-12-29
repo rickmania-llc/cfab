@@ -89,6 +89,7 @@ export const STRIP_POINTER_RESTS_MS = 5000
 export const INDEX_COUNT_EVERY_MS = 10_000
 /** How long a screen counts as showing an index after it said so, and how often it says so. */
 export const INDEX_SHOWN_FOR_MS = 15_000
+export const FILES_EVERY_MS = 5000
 export const INDEX_SHOWN_EVERY_MS = 5000
 
 /** Bots that stop so soon after the first one are told in one alert. */

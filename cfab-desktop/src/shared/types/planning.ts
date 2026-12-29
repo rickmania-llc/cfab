@@ -233,6 +233,8 @@ export interface Feature {
   size?: string
   size_details?: SizeDetails
   frd_content: string
+  /** When the FRD was last written. */
+  frd_at?: number
   quest_refs: QuestRef[]
   related_projects: string[]
   related_systems: string[]
@@ -250,6 +252,8 @@ export interface DocumentContent {
   path: string
   content: string
   exists: boolean
+  /** When the file was last written, where that was read. */
+  mtime?: number
 }
 
 /** `diff` is returned as uninterpreted text, for the diff viewer. */

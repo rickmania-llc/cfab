@@ -1,7 +1,7 @@
 import type { EntityRef } from '../../shared/entity'
 import { registerBotsIpcHandlers } from './botsHandlers'
 import { ipcMain } from 'electron'
-import { IPC_CHANNELS, type BotsApi, type BotsView, type GitApi, type SessionSetupApi, type Settings, type SettingsPatch } from '../../shared/ipc'
+import { IPC_CHANNELS, type BotsApi, type BotsView, type GitApi, type ProjectFile, type SessionSetupApi, type Settings, type SettingsPatch } from '../../shared/ipc'
 import { registerStoreIpcHandlers, type StoreReaderService } from './storeHandlers'
 import { registerWatchIpcHandlers, type WatchService } from './watchHandlers'
 import { registerCliIpcHandlers, type CliService } from './cliHandlers'
@@ -24,6 +24,7 @@ export interface WindowService {
   openCommandCenter(): void | Promise<void>
   openTerminalWindow(sessionId: string, title?: string): void | Promise<void>
   showWork(work: EntityRef): void | Promise<void>
+  showFile(file: ProjectFile): void | Promise<void>
   showBots(view?: BotsView, id?: string): void | Promise<void>
 }
 
@@ -82,6 +83,7 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.windowsShowWork, (_event, work: EntityRef) => windowService.showWork(work))
+  ipcMain.handle(IPC_CHANNELS.windowsShowFile, (_event, file: ProjectFile) => windowService.showFile(file))
   ipcMain.handle(IPC_CHANNELS.windowsShowBots, (_event, view?: BotsView, id?: string) => windowService.showBots(view, id))
 
   registerStoreIpcHandlers({ storeReader })

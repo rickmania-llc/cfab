@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { AWAY, BUSY_ANSWERING, GONE_BEFORE, REPLACED, UNKNOWN_WHETHER, notSentText } from '../../../shared/bots/botText'
 import { cleanAnswer, helpersOf, momentOf, requestsOf } from '../../../shared/bots/requests'
 import { asArray, asNumber, asObject, asString } from '../../../shared/guards'
-import { madeBy } from '../../../shared/bots/steps'
+import { makerOf } from '../../../shared/bots/steps'
 import type { BotHelper, BotRequest, BotStep, TouchedFiles } from '../../../shared/ipc'
 import type { Clock } from './clock'
 import { HelperConnection, type Connect } from './HelperConnection'
@@ -21,6 +21,8 @@ export interface LiveBot {
   helpers: BotHelper[]
   /** What the newest of them writes for a planner. */
   making: BotStep | null
+  /** Since when that helper agent runs. */
+  makingSince?: number
   /** Somebody is at the bot, in whatever terminal. */
   at: boolean
   lastInputAt: string | null
@@ -54,11 +56,13 @@ interface Followed {
 }
 
 export function liveOf(told: Message): LiveBot {
+  const maker = makerOf(asArray(told.agents).map((each) => ({ type: asString(asObject(each)?.type) ?? '', since: momentOf(asObject(each)?.since) })))
   return {
     status: asObject(told.status),
     requests: requestsOf(told.requests),
     helpers: helpersOf(told.agents),
-    making: madeBy(asArray(told.agents).map((each) => asString(asObject(each)?.type) ?? '')),
+    making: maker?.step ?? null,
+    ...(maker ? { makingSince: maker.agent.since } : {}),
     at: told.at === true,
     lastInputAt: asString(told.last_input_at)
   }

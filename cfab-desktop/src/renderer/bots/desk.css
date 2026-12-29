@@ -1,0 +1,242 @@
+.cfab-desk {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.cfab-desk .cfab-open-bot__terminal {
+  min-width: 0;
+}
+
+.cfab-desk__side {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-width: 0;
+  border-left: 1px solid var(--cfab-border);
+  background: var(--cfab-background);
+  color: var(--cfab-foreground);
+}
+
+.cfab-desk__side--over {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 5;
+  width: min(520px, 100%);
+  box-shadow: -12px 0 32px color-mix(in srgb, var(--cfab-shadow) 40%, transparent);
+}
+
+.cfab-desk__sash {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 6;
+  width: 7px;
+  margin-left: -4px;
+  touch-action: none;
+  cursor: col-resize;
+}
+
+.cfab-desk__sash:hover,
+.cfab-desk__sash:focus-visible,
+.cfab-desk__guide {
+  background: var(--cfab-status-active);
+}
+
+.cfab-desk__guide {
+  position: absolute;
+  inset: 0 auto 0 auto;
+  z-index: 7;
+  width: 2px;
+  pointer-events: none;
+}
+
+.cfab-desk__tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cfab-desk__tabs > .cfab-tabs__list {
+  border-radius: 0;
+}
+
+.cfab-desk__panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cfab-desk-document,
+.cfab-desk-tests {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cfab-desk-tests > .cfab-view-toggle {
+  align-self: flex-start;
+  margin: 12px 20px 0;
+}
+
+.cfab-desk__text {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.cfab-desk__nothing {
+  margin: 20px;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-desk-document__writing {
+  margin: 0;
+  padding: 8px 20px;
+  background: color-mix(in oklch, var(--cfab-status-active) 14%, var(--cfab-background));
+  color: var(--cfab-status-active);
+  font-size: 0.8125rem;
+}
+
+.cfab-desk-document__name,
+.cfab-desk__heading {
+  margin: 0 0 12px;
+  color: var(--cfab-muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.cfab-desk-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cfab-desk-file {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.cfab-desk-file .cfab-crew-link {
+  text-align: left;
+}
+
+.cfab-desk-file__note {
+  flex-shrink: 0;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-index-counts {
+  margin: 0;
+}
+
+.cfab-index-counts > div {
+  display: flex;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.cfab-index-counts dt {
+  width: 90px;
+  color: var(--cfab-muted-foreground);
+}
+
+.cfab-index-counts dd {
+  margin: 0;
+}
+
+.cfab-desk-strip {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 16px;
+  --cfab-bot-gap: var(--cfab-card);
+  border-bottom: 1px solid var(--cfab-border);
+  background: var(--cfab-card);
+  color: var(--cfab-muted-foreground);
+  font-size: 0.8125rem;
+  list-style: none;
+}
+
+.cfab-desk-strip__step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.cfab-desk-strip__step:not(:first-child) {
+  flex: 1;
+}
+
+.cfab-desk-strip__step:not(:first-child)::before {
+  content: '';
+  flex: 1;
+  min-width: 8px;
+  height: 1px;
+  background: var(--cfab-border);
+}
+
+.cfab-desk-strip__step--done,
+.cfab-desk-strip__step--current {
+  color: var(--cfab-foreground);
+}
+
+.cfab-desk-strip__step--current {
+  font-weight: 600;
+}
+
+.cfab-desk-strip__mark {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--cfab-border);
+  border-radius: 50%;
+}
+
+.cfab-desk-strip__step--current .cfab-desk-strip__mark {
+  border-color: var(--cfab-status-active);
+}
+
+.cfab-desk-strip__step--done .cfab-desk-strip__mark {
+  border: none;
+  background: color-mix(in oklch, var(--cfab-status-success) 25%, transparent);
+  color: var(--cfab-status-success);
+}
+
+.cfab-desk-strip__done {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.cfab-bot-bar--desk {
+  min-height: 60px;
+  font-size: 0.8125rem;
+}
+
+.cfab-bot-bar__titles {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cfab-bot-bar--desk .cfab-bot-bar__name {
+  font-size: 0.9375rem;
+}

@@ -92,6 +92,13 @@ export function openWhereInBar(elsewhere: number): string {
   return elsewhere > 0 ? `Also open in ${terminals(elsewhere)}` : 'Not open anywhere else'
 }
 
+export const LEAVE_WORDS = { leave: 'Leave it running', leaveTitle: 'The same as Back: the session keeps running (Shift+Esc).' }
+
+/** At the desk, where the bot is open in any case. */
+export function openHereToo(elsewhere: number): string {
+  return elsewhere > 0 ? `Here and in ${terminals(elsewhere)}` : 'Open here only'
+}
+
 /** Closing a view is one act and ending the session another, so their words have nothing in common. */
 export const BAR_WORDS = { back: 'Back', backTitle: 'Back to the page (Shift+Esc). The session keeps running.', popOut: 'Pop out', end: 'End' }
 

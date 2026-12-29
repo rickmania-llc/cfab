@@ -7,11 +7,14 @@ import { showBot } from '../bots/openBotStore'
 import { SendBotMenu } from '../bots/SendBotMenu'
 import { useBotMenu } from '../bots/useBotMenu'
 import { SearchField, ToastLayer } from '../components/shared'
+import { openInWorkbench } from '../workbench/elsewhere'
 import { QuitConfirmDialog } from '../workbench/QuitConfirmDialog'
 import { AgentLaunchProvider } from '../terminal/AgentLaunchProvider'
 import { Wall } from './Wall'
 import '../bots/crew.css'
 import './command-center.css'
+
+openInWorkbench()
 
 export function CommandCenterApp() {
   return (
