@@ -21,6 +21,7 @@ from ..config import CFAB_DIR
 from ..io.json_ops import read_json_optional
 from ..views import roadmap_model as rm
 from .. import envelope as env
+from .planning.hand_off import hand_off_problems
 
 
 def _check_epic(
@@ -72,6 +73,11 @@ def _check_epic(
             issues.append(
                 f"epic/{epic_slug}/feature/{f_slug}: plans[] reference unknown rd_slug(s): {orphan_plans}"
             )
+        for run in feature_data.get("factory_runs") or []:
+            for problem in hand_off_problems(run) if isinstance(run, dict) else []:
+                issues.append(
+                    f"epic/{epic_slug}/feature/{f_slug}: factory_runs[{run.get('run_id')}].hand_off{problem}"
+                )
 
 
 def _check_roadmaps(epic_dir: Path, epic_slug: str, issues: list[str]) -> None:

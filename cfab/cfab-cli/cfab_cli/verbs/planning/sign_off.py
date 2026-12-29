@@ -2,8 +2,8 @@
 
 ``/cfab-review``'s one planning-store write. In one ``Transaction`` it
 records the reviewer's outcome on the run's ``factory_runs[]`` entry
-(``sign_off`` holds the latest, ``sign_off_history`` every one), copies the
-review files and any new evidence into ``{feature}/factory-runs/{run_id}/``,
+(``sign_off`` holds the latest, ``sign_off_history`` every one, ``hand_off``
+whether it left a follow-up), copies the review files and any new evidence into ``{feature}/factory-runs/{run_id}/``,
 and, on ``approved``, marks the plan executed and promotes the feature
 through ``engine.executed.mark_plan_executed``.
 
@@ -25,12 +25,13 @@ import click
 from ...config import CFAB_DIR
 from ...engine.executed import mark_plan_executed
 from ...engine.hooks import now_utc
-from ...engine.run_mirror import SIGN_OFF_FILES, plan_mirror
+from ...engine.run_mirror import SIGN_OFF_FILES, MirrorPlan, plan_mirror
 from ...engine.transaction import Transaction
 from ...io.json_ops import read_json_optional
 from ...validation.errors import PreconditionError, ValidationError
 from ... import envelope as env
-from .record_run import check_run_id, require_feature, resolve_run_target
+from .hand_off import HAND_OFF_FILE, mark, state_of
+from .record_run import check_run_id, recorded_entry, require_feature, resolve_run_target
 
 VERB = "record-sign-off"
 OUTCOMES = ("approved", "changes-requested", "blocked")
@@ -135,14 +136,14 @@ def _check_signed_at(signed_at: str | None) -> str:
     return signed_at
 
 
-def _recorded_entry(feature_data: dict[str, Any], run_id: str) -> dict[str, Any]:
-    entry = next((r for r in feature_data.get("factory_runs") or [] if r.get("run_id") == run_id), None)
-    if entry is None:
-        raise PreconditionError(
-            f"{VERB}: run_not_recorded — run '{run_id}' has no factory_runs entry; record it first",
-            details={"reason": "run_not_recorded", "run_id": run_id},
-        )
-    return entry
+def _hand_off_text(mirror: MirrorPlan | None, run_dir: Path) -> str | None:
+    """The hand-off as the mirror holds it once this call has landed."""
+    if mirror is not None and HAND_OFF_FILE in mirror.texts:
+        return mirror.texts[HAND_OFF_FILE]
+    try:
+        return (run_dir / HAND_OFF_FILE).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
 
 
 def _check_approval(entry: dict[str, Any], last: dict[str, Any], waivers: list[dict[str, str]],
@@ -211,7 +212,7 @@ def record_sign_off(
         check_run_id(run_id, VERB)
         snapshot = read_json_optional(feature_file)
         resolve_run_target(snapshot, epic_file, VERB, epic_slug, feature_slug, rd_slug, None)
-        _recorded_entry(require_feature(snapshot, epic_file, VERB, epic_slug, feature_slug), run_id)
+        recorded_entry(require_feature(snapshot, epic_file, VERB, epic_slug, feature_slug), run_id, VERB)
         signed_at = _check_signed_at(signed_at)
         waivers = read_waivers(waivers_file)
 
@@ -241,12 +242,13 @@ def record_sign_off(
             resolved_plan = resolve_run_target(
                 feature_data, epic_file, VERB, epic_slug, feature_slug, rd_slug, None
             )
-            entry = _recorded_entry(feature_data, run_id)
+            entry = recorded_entry(feature_data, run_id, VERB)
             if outcome == "approved":
                 _check_approval(entry, last, waivers, run_waiver)
 
             entry["sign_off"] = sign_off
             entry["sign_off_history"] = [*(entry.get("sign_off_history") or []), dict(sign_off)]
+            mark(entry, state_of(_hand_off_text(mirror, run_dir)), signed_at)
             now = now_utc()
             feature_data["updated_at"] = now
             plan_entry = next(

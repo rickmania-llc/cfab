@@ -47,7 +47,7 @@ def _fill(kind: str, session_type: str, names: str, group: str = "") -> None:
 _fill("epic", "planner", "create-epic refine-epic archive-epic unarchive-epic create-quest refine-quest status-set "
       "complete-shard complete-quest synthesize refine-grail archive-quest unarchive-quest delete-quest")
 _fill("feature", "planner", "create-feature refine-feature refine-frd create-rd refine-rd create-plan refine-plan "
-      "mark-executed archive-feature unarchive-feature")
+      "mark-executed mark-hand-off-handled archive-feature unarchive-feature")
 _fill("roadmap", "planner", "create-roadmap refine-roadmap write-roadmap-doc delete-roadmap-doc append-roadmap-log")
 _fill("gone", "planner", "delete-epic delete-feature delete-roadmap")
 _fill("project", "knowledge", "register-project archive-project unarchive-project")

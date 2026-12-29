@@ -43,7 +43,7 @@ def test_R4_T14_fr9_first_append(store, tmp_path):
     code, env = append_log(store, tmp_path, {"summary": "Session one"})
     assert code == 0 and env["post_cascade"]["statuses"] == {"main": "logged"}
     extra = env["post_cascade"]["extra"]
-    assert list(extra) == ["seq", "at"] and extra["seq"] == 1
+    assert list(extra) == ["seq", "at", "hand_offs_handled"] and extra["seq"] == 1
     entry = log_of(store)["entries"][0]
     assert list(entry) == ["seq", "at", "by", "summary", "changes", "items", "docs", "absorbed", "status_snapshot"]
     assert entry["seq"] == 1 and entry["at"] == extra["at"]

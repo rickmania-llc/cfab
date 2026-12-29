@@ -11,6 +11,7 @@ from .executed import mark_executed
 from .delete import delete_quest, delete_feature, delete_epic
 from .record_run import record_factory_run
 from .sign_off import record_sign_off
+from .hand_off import mark_hand_off_handled
 from .roadmap import (
     create_roadmap, refine_roadmap, write_roadmap_doc, delete_roadmap_doc, append_roadmap_log, delete_roadmap,
 )
@@ -43,6 +44,7 @@ __all__ = [
     "delete_epic",
     "record_factory_run",
     "record_sign_off",
+    "mark_hand_off_handled",
     "create_roadmap",
     "refine_roadmap",
     "write_roadmap_doc",

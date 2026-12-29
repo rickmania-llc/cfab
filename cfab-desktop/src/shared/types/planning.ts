@@ -155,6 +155,15 @@ export interface SignOff {
   by: string | null
 }
 
+/** Whether a run's latest sign-off left a follow-up for the planner, and whether it was handled. */
+export interface HandOff {
+  signed_at: string
+  state: 'open' | 'none' | 'handled'
+  handled_at: string | null
+  by: string | null
+  note: string | null
+}
+
 /**
  * One `feature.json` `factory_runs[]` entry, mapped field by field. The fields after `diff_path`
  * appear only when the entry carries them, so an older entry maps exactly as it always did.
@@ -185,6 +194,7 @@ export interface FactoryRunRef {
   sign_off?: SignOff | null
   /** A malformed element reads as null, so it still counts as the latest. */
   sign_off_history?: Array<SignOff | null>
+  hand_off?: HandOff
 }
 
 /** A run's `factory_runs[]` entry and the feature that recorded it. */

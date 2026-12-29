@@ -158,6 +158,11 @@ The `feature.json` gets:
 - A new `factory_runs[]` entry with 11 contract fields + `source: "cli"`.
 - The matching `plans[]` entry has `executed: true`.
 
+At a review's sign-off the entry also gets `sign_off`, `sign_off_history` and
+`hand_off`, the mark of its follow-up: `{signed_at, state, handled_at, by, note}`
+with the state `open`, `none` or `handled`. `cfab mark-hand-off-handled` or a
+roadmap's log entry sets it to `handled`; recording the run again keeps it.
+
 ---
 
 ## Known limitations (v1)

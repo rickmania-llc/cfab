@@ -1,7 +1,7 @@
 """Roadmap write verbs: an epic's roadmaps under ``planning/epics/{epic}/roadmaps/{slug}/``.
 
-Every write takes the epic's ``epic.json`` lock and reads, checks and stages
-inside it, so a refusal writes nothing. Only an unknown epic is refused before
+Every write takes the epic's ``epic.json`` lock (a log entry also that of each feature whose
+follow-up it absorbs) and reads, checks and stages inside it, so a refusal writes nothing. Only an unknown epic is refused before
 the lock, because the lock is that epic's ``epic.json``. No roadmap verb writes ``epic.json``
 or ``epics.json``.
 """
@@ -16,6 +16,7 @@ from typing import Any, Optional
 import click
 
 from ...config import CFAB_DIR
+from ...engine.executed import latest_sign_off
 from ...engine.hooks import now_utc
 from ...engine.transaction import Transaction
 from ...io.json_ops import read_json
@@ -24,6 +25,7 @@ from ...views import roadmap_model as rm
 from ...views.test_config import token_for_bytes
 from ... import envelope as env
 from ... import error_mapping
+from .hand_off import mark
 
 EMPTY_LOG = {"schema_version": rm.SCHEMA_VERSION, "entries": []}
 
@@ -576,19 +578,67 @@ def delete_roadmap_doc(ctx: click.Context, epic: str, roadmap: str, doc: str) ->
     env.success(verb, statuses={doc: "deleted"}, files_touched=[str(doc_path)])
 
 
+def _absorbed_pairs(raw: Any) -> set[tuple[str, str]]:
+    pairs = raw.get("absorbed") if isinstance(raw, dict) else None
+    return {
+        (pair["run_id"], pair["signed_at"]) for pair in (pairs if isinstance(pairs, list) else [])
+        if isinstance(pair, dict) and isinstance(pair.get("run_id"), str) and isinstance(pair.get("signed_at"), str)
+    }
+
+
+def _absorbed_entries(feature: Optional[dict[str, Any]], pairs: set[tuple[str, str]]) -> list[dict[str, Any]]:
+    """The feature's runs whose latest sign-off is one of the absorbed pairs."""
+    runs = (feature or {}).get("factory_runs")
+    return [
+        run for run in (runs if isinstance(runs, list) else [])
+        if isinstance(run, dict) and (run.get("run_id"), (latest_sign_off(run) or {}).get("signed_at")) in pairs
+    ]
+
+
+def _absorbing_features(epic_dir: Path, source: SourceInput) -> list[str]:
+    """The features whose lock the log entry needs; a bad entry names none here and is refused inside the lock."""
+    try:
+        pairs = _absorbed_pairs(source.json())
+        features = read_features(epic_dir, sorted(feature_slugs(epic_dir))) if pairs else {}
+    except (OSError, ValueError, ValidationError):
+        return []
+    return [slug for slug, feature in features.items() if _absorbed_entries(feature, pairs)]
+
+
+def _mark_absorbed(txn: Transaction, epic_dir: Path, slugs: list[str], raw: dict[str, Any], roadmap: str,
+                   at: str) -> tuple[list[dict[str, str]], list[str]]:
+    """Stage ``handled`` on each absorbed follow-up, read again because a newer sign-off may have arrived meanwhile."""
+    handled: list[dict[str, str]] = []
+    touched: list[str] = []
+    pairs = _absorbed_pairs(raw)
+    for slug, feature in read_features(epic_dir, slugs).items():
+        entries = _absorbed_entries(feature, pairs)
+        for entry in entries:
+            mark(entry, "handled", latest_sign_off(entry)["signed_at"], at, f"roadmap:{roadmap}")
+            handled.append({"feature": slug, "run_id": entry["run_id"]})
+        if entries:
+            path = epic_dir / "features" / slug / "feature.json"
+            feature["updated_at"] = at
+            txn.write_json(path, feature)
+            touched.append(str(path))
+    return handled, touched
+
+
 @click.command("append-roadmap-log")
 @click.argument("epic")
 @click.argument("roadmap")
 @click.option("--entry-file", "entry_file", required=True, help="The log entry as JSON: a path, or '-' for stdin.")
 @click.pass_context
 def append_roadmap_log(ctx: click.Context, epic: str, roadmap: str, entry_file: str) -> None:
-    """Append one entry, with a status snapshot of the roadmap, to its log."""
+    """Append one entry, with a status snapshot of the roadmap, to its log, and mark the follow-ups it absorbs."""
     verb = "append-roadmap-log"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
         source = SourceInput(entry_file, "--entry-file", verb)
         epic_dir = epic_dir_for(cfab_dir, epic, verb)
-        with Transaction(cfab_dir, lock_files=[epic_dir / "epic.json"]) as txn:
+        absorbing = _absorbing_features(epic_dir, source)
+        locks = [epic_dir / "epic.json", *(epic_dir / "features" / slug / "feature.json" for slug in absorbing)]
+        with Transaction(cfab_dir, lock_files=locks) as txn:
             epic_dir_for(cfab_dir, epic, verb)
             roadmap_dir = roadmap_dir_for(epic_dir, epic, roadmap, verb)
             raw = source.json()
@@ -612,12 +662,13 @@ def append_roadmap_log(ctx: click.Context, epic: str, roadmap: str, entry_file: 
                 changes=raw.get("changes"), items=raw.get("items"), docs=raw.get("docs"),
                 absorbed=raw.get("absorbed"), snapshot=snapshot_of(epic_dir, doc),
             ))
+            handled, touched = _mark_absorbed(txn, epic_dir, absorbing, raw, roadmap, at)
             txn.write_bytes(log_path, rm.encode(log))
     except Exception as exc:
         emit_error(verb, exc)
 
-    env.success(verb, statuses={roadmap: "logged"}, files_touched=[str(log_path)],
-                extra={"extra": {"seq": seq, "at": at}})
+    env.success(verb, statuses={roadmap: "logged"}, files_touched=[*touched, str(log_path)],
+                extra={"extra": {"seq": seq, "at": at, "hand_offs_handled": handled}})
 
 
 @click.command("delete-roadmap")

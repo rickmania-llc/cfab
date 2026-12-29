@@ -647,6 +647,7 @@ proposal, a decision deferred to backlog or an amended expectation becomes
 a new feature or a plan refinement, and an approved RD amendment becomes an
 RD refinement. Review never calls a planner verb itself; this hand-off is
 how its proposals reach the planning store. When `cfab show run {run_id}` maps the run to a feature whose `cfab show feature` gives non-empty `roadmap_items`, the request is handled by Roadmap Mode on that roadmap instead.
+Once every section was routed, applied or declined with a reason, run `cfab mark-hand-off-handled {epic} {feature} --run-id {run_id} --signed-at {signed_at}`, with the time of the run's latest sign-off from `cfab show feature`, never from the text of the hand-off. When something stays open, do not run it. Roadmap Mode needs no such call: its log entry marks what it absorbs.
 
 ### Consistency Check
 

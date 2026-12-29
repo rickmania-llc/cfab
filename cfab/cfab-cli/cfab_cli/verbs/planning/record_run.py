@@ -111,7 +111,7 @@ RUN_RECORD_PATH_KEYS = {
     "test-report.md": "test_report_path",
     EVIDENCE_INDEX: "evidence_index_path",
 }
-SIGN_OFF_KEYS = ("sign_off", "sign_off_history")
+SIGN_OFF_KEYS = ("sign_off", "sign_off_history", "hand_off")
 
 
 def _read_json_object(path: Path) -> dict[str, Any]:
@@ -197,6 +197,17 @@ def check_run_id(run_id: str, verb: str) -> None:
             details={"run_id": run_id},
             code="VALIDATION_ERROR",
         )
+
+
+def recorded_entry(feature_data: dict[str, Any], run_id: str, verb: str) -> dict[str, Any]:
+    """The run's ``factory_runs[]`` entry, or a structured refusal."""
+    entry = next((r for r in feature_data.get("factory_runs") or [] if r.get("run_id") == run_id), None)
+    if entry is None:
+        raise PreconditionError(
+            f"{verb}: run_not_recorded — run '{run_id}' has no factory_runs entry; record it first",
+            details={"reason": "run_not_recorded", "run_id": run_id},
+        )
+    return entry
 
 
 @click.command("record-factory-run")

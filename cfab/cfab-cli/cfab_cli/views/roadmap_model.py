@@ -593,6 +593,11 @@ def parsed_time(value: Any) -> Optional[datetime]:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
+def says_none(hand_off: str) -> bool:
+    """Whether a review's hand-off text says that it asks for nothing."""
+    return hand_off.strip() == "(none)"
+
+
 def doc_title(name: str, body: str) -> str:
     for line in body.splitlines():
         if line.startswith("# "):

@@ -249,6 +249,7 @@ CALLS = [
     (f"refine-plan {RD} --body-file body.md", FEATURE),
     (f"record-factory-run {RD} --run-id {RUN} --reports reports --status completed", run_link()),
     (f"record-sign-off {RD} --run-id {RUN} --outcome approved", run_link()),
+    (f"mark-hand-off-handled store-ops stock-alerts --run-id {RUN}", FEATURE),
     ("""python3 -c 'import sys; p = sys.argv[1]; t = open(p).read(); """
      """open(p, "w").write(t.replace("\\"executed\\"", "\\"complete\\"", 1))' """
      "$CFAB_DIR/planning/epics/store-ops/features/stock-alerts/feature.json", None),
@@ -322,6 +323,17 @@ def test_R9_T11_each_writing_verb(lab, store):
             assert record["link"]["source"] == "cli"
             assert target["kind"] == "run" or record["link"]["did"] == [verb]
     assert seen == set(work.VERBS)
+
+
+def test_R1_T27_BC1_a_handled_follow_up_makes_a_planner_of_the_feature(cli_lab):
+    held = linked(cli_lab)
+    change(cli_lab, held.id, lambda record: record.update(type=None, link=None))
+    path = cli_lab.store / "planning/epics/store-ops/features/stock-alerts/feature.json"
+    signed = {"run_id": RUN, "sign_off": {"outcome": "approved", "signed_at": "2026-12-20T10:00:00Z"}}
+    write(path, {**json.loads(path.read_text()), "factory_runs": [signed]})
+    ran(cli_lab, held, f"mark-hand-off-handled store-ops stock-alerts --run-id {RUN}")
+    record = record_of(cli_lab, held)
+    assert (named(record["link"]), record["type"]) == (feature(), "planner")
 
 
 def test_R9_T12_a_type_only_where_there_is_none(cli_lab):

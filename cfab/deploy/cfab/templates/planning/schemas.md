@@ -391,6 +391,23 @@ Each plan corresponds to exactly one RD (1 RD → 1 Plan).
 | `created_at` | string | Yes | ISO 8601 timestamp |
 | `updated_at` | string | Yes | ISO 8601 timestamp |
 
+### Factory Run Hand-off
+
+`factory_runs[].hand_off` says whether the run's latest sign-off left a follow-up for the planner. It is written by `cfab record-sign-off` (`open` or `none`), and by `cfab mark-hand-off-handled` and `cfab append-roadmap-log` (`handled`). An entry from before has none.
+
+```json
+"hand_off": {"signed_at": "2026-12-20T10:00:00Z", "state": "handled",
+             "handled_at": "2026-12-20T11:00:00Z", "by": "cfab-planner", "note": null}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `signed_at` | string | Yes | The time of the sign-off it belongs to, which is the entry's latest |
+| `state` | enum | Yes | `open`, `none`, `handled` |
+| `handled_at` | string | Only when `handled` | ISO 8601 timestamp, else `null` |
+| `by` | string | No | `cfab-planner` or `roadmap:<slug>`, else `null` |
+| `note` | string | No | Free text, else `null` |
+
 ### Feature Status Values
 
 | Status | Description |

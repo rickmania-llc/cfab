@@ -9,6 +9,7 @@ import type {
   Feature,
   FeatureSummary,
   FactoryRunRef,
+  HandOff,
   GrailDocument,
   PlanSummary,
   Quest,
@@ -159,6 +160,7 @@ interface RawFactoryRunEntry {
   evidence_index_path?: unknown
   sign_off?: unknown
   sign_off_history?: unknown
+  hand_off?: unknown
 }
 
 interface RawFeatureDetail {
@@ -197,6 +199,14 @@ function mapSignOff(raw: unknown): SignOff | null {
     note: asString(signOff.note),
     by: asString(signOff.by)
   }
+}
+
+function mapHandOff(raw: unknown): HandOff | null {
+  const mark = asObject(raw)
+  const signedAt = asString(mark?.signed_at)
+  const state = asString(mark?.state)
+  if (!mark || signedAt === null || (state !== 'open' && state !== 'none' && state !== 'handled')) return null
+  return { signed_at: signedAt, state, handled_at: asString(mark.handled_at), by: asString(mark.by), note: asString(mark.note) }
 }
 
 function isFactoryRunEntry(value: unknown): value is RawFactoryRunEntry {
@@ -241,6 +251,8 @@ export function mapFactoryRunEntry(fr: RawFactoryRunEntry): FactoryRunRef {
   if (Array.isArray(fr.sign_off_history)) {
     ref.sign_off_history = fr.sign_off_history.map(mapSignOff)
   }
+  const handOff = mapHandOff(fr.hand_off)
+  if (handOff) ref.hand_off = handOff
   return ref
 }
 

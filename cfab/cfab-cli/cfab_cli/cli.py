@@ -311,6 +311,7 @@ from .verbs.planning import (  # noqa: E402
     delete_epic,
     record_factory_run,
     record_sign_off,
+    mark_hand_off_handled,
     create_roadmap,
     refine_roadmap,
     write_roadmap_doc,
@@ -374,6 +375,7 @@ cli.add_command(delete_feature, name="delete-feature")
 cli.add_command(delete_epic, name="delete-epic")
 cli.add_command(record_factory_run, name="record-factory-run")
 cli.add_command(record_sign_off, name="record-sign-off")
+cli.add_command(mark_hand_off_handled, name="mark-hand-off-handled")
 cli.add_command(create_roadmap, name="create-roadmap")
 cli.add_command(refine_roadmap, name="refine-roadmap")
 cli.add_command(write_roadmap_doc, name="write-roadmap-doc")

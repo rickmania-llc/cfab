@@ -20,8 +20,9 @@ import { systemNoticeChecks } from './checks/systemNotices'
 import { typingChecks } from './checks/typing'
 import { settingsChecks } from './checks/settings'
 import { paletteChecks } from './checks/palette'
+import { nextStepChecks } from './checks/nextStep'
 
 const account = makeThrowawayAccount()
 guardHarness(account)
 
-void runHarness('bots', [...statusChecks(), ...wordChecks(), ...faceChecks(), ...crewPageChecks(), ...openBotChecks(), ...wallChecks(), ...workChecks(), ...notificationChecks(account), ...typingChecks(), ...systemNoticeChecks(), ...quittingChecks(account), ...settingsChecks(), ...paletteChecks()], async () => account.remove())
+void runHarness('bots', [...statusChecks(), ...wordChecks(), ...faceChecks(), ...crewPageChecks(), ...openBotChecks(), ...wallChecks(), ...workChecks(), ...notificationChecks(account), ...typingChecks(), ...systemNoticeChecks(), ...quittingChecks(account), ...settingsChecks(), ...paletteChecks(), ...nextStepChecks(account)], async () => account.remove())

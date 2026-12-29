@@ -324,7 +324,7 @@ class RoadmapReader:
                 if (run.get("run_id"), sign_off.get("signed_at")) in absorbed:
                     continue
                 body = self._handoff_body(epic, entry["feature"], run.get("run_id"))
-                if body is not None and body.strip() == "(none)":
+                if body is not None and rm.says_none(body):
                     continue
                 found.append((signed, {
                     "item": entry["id"],
