@@ -132,11 +132,11 @@ export function RunRow({ run }: RunRowProps) {
         {paused && (
           <span className="cfab-run-row__paused">
             <span className="cfab-run-row__paused-label" title={pausedLabel(run.testing_pause?.reason)}>
-              {pausedLabel(run.testing_pause?.reason)}
+              {run.testing_pause?.reason || 'Paused'}
             </span>
             {run.testing_pause?.paused_at && (
               <span className="cfab-run-row__paused-since">
-                · waiting since {formatClock(run.testing_pause.paused_at)}
+                waiting since {formatClock(run.testing_pause.paused_at)}
               </span>
             )}
           </span>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { callEnvironment } from '../../src/main/cli/spawn'
 import { CliInvoker } from '../../src/main/cli/CliInvoker'
 import type { AgentCapabilityService } from '../../src/main/agents/AgentCapabilityService'
@@ -9,6 +9,7 @@ import { madeName } from '../../src/shared/bots/appSessionName'
 import { claudeSessionsFolder } from '../../src/main/sessions/BotDirectory'
 import { systemClock } from '../../src/main/sessions/held/clock'
 import { FolderWatch, systemWatch, type StartWatch } from '../../src/main/sessions/held/folderWatch'
+import { SwitchWatch } from '../../src/main/sessions/held/switchWatch'
 import { RecordStore, systemFiles } from '../../src/main/sessions/held/RecordStore'
 import { SettlingRunner } from '../../src/main/sessions/held/settling'
 import { byPlace, countBots } from '../../src/shared/bots/crew'
@@ -542,6 +543,29 @@ export function directoryChecks(account: ThrowawayAccount): Definition[] {
         await until('a file in the new folder', () => names.includes('b.json'))
       } finally {
         watch.close()
+      }
+    }],
+    ['turning sessions off or on in a terminal is told once each, also when the settings folder is new', async () => {
+      const file = join(new Lab(account).root, 'settings/cfab/sessions.off')
+      let told = 0
+      const watch = new SwitchWatch(file, systemWatch, systemClock, () => { told += 1 })
+      const until = async (count: number): Promise<void> => {
+        for (let turn = 0; turn < 200 && told < count; turn += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        assert.equal(told, count)
+      }
+      watch.start()
+      try {
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, '')
+        await until(1)
+        writeFileSync(join(dirname(file), 'local.json'), '{}')
+        rmSync(file)
+        await until(2)
+        writeFileSync(file, '')
+        await until(3)
+      } finally {
+        watch.stop()
       }
     }],
     ['a folder that cannot be watched is read every few seconds until a watch holds', async () => {

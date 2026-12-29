@@ -190,25 +190,29 @@
   padding: 1px 6px;
 }
 
-/* On its own line: the first has no room left in the narrow dock. The reason is cut before "waiting since". */
+/* Below the run, because the narrow dock has no room left beside it. */
 .cfab-run-row__paused {
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  column-gap: 8px;
   padding-left: 14px;
   font-size: 0.6875rem;
   color: var(--cfab-status-waiting);
   min-width: 0;
-  white-space: nowrap;
 }
 
 .cfab-run-row__paused-label {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .cfab-run-row__paused-since {
   flex-shrink: 0;
+  white-space: nowrap;
   color: var(--cfab-muted-foreground);
 }
 

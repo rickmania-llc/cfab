@@ -459,7 +459,9 @@
   outline-offset: 2px;
 }
 
+/* Its rows hold names, works and buttons, which half the page has no room for. */
 .cfab-crew-card--shared {
+  grid-column: 1 / -1;
   flex-direction: column;
   gap: 10px;
 }
@@ -471,7 +473,27 @@
 .cfab-crew-card__bot {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.cfab-crew-card__who {
+  display: grid;
+  flex: 1 1 160px;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cfab-crew-card__bot-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfab-crew-card__work {
+  display: flex;
+  min-width: 0;
 }
 
 .cfab-bot-request {

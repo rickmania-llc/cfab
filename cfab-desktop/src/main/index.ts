@@ -40,6 +40,7 @@ import { HeldLauncher } from './sessions/held/HeldLauncher'
 import { HeldSessions } from './sessions/held/HeldSessions'
 import { systemWatch } from './sessions/held/folderWatch'
 import { agyIndexSkill, resolvePlaces } from './sessions/held/places'
+import { SwitchWatch } from './sessions/held/switchWatch'
 import { Processes } from './sessions/held/processes'
 import { RecordStore } from './sessions/held/RecordStore'
 import { CrewSince } from './sessions/crewSince'
@@ -411,6 +412,8 @@ const setupService = new SetupService({
         parseCliVersion((await spawnCfab(['--version'], { executable: path, timeoutMs })).stdout)
     })
 })
+// What the pages say about the switch is read again with the state of the system.
+const switchWatch = new SwitchWatch(resolvePlaces(account).off, systemWatch, systemClock, () => broadcastSystemChanged(setupService.getInfo()))
 const layoutStore = new LayoutStore({ shippedDefault: FALLBACK_LAYOUT })
 const sourceRootReader = new SourceRootReader({
   getCfabDir: async () => resolveCfabDir(await settingsStore.get())
@@ -470,6 +473,7 @@ app.whenReady().then(async () => {
   })
 
   botDirectory.start()
+  switchWatch.start()
   // The directory has just read the file.
   seenStops.noteStart()
   app.on('browser-window-focus', (_event, window) => botDirectory.windowFocused(window.webContents))
@@ -500,5 +504,8 @@ app.on('window-all-closed', () => {
 app.on('before-quit', (event) => {
   if (quitting.quitAsked()) event.preventDefault()
   // What helper agents ask is held for this app only; their terminals get it before the process ends.
-  else botDirectory.stop()
+  else {
+    botDirectory.stop()
+    switchWatch.stop()
+  }
 })

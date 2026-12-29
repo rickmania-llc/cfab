@@ -46,7 +46,7 @@ export function useBotMemory(isWanted: boolean): Record<string, number> {
   return memory
 }
 
-/** No watch tells of what these depend on, so they are read when the page opens and when its window gets the focus. */
+/** No watch tells of the records' state, so these are read when the page opens and when its window gets the focus as well. */
 export function usePageNotes(): BotsPageNotes {
   const [notes, setNotes] = useState<BotsPageNotes>({ top: null, bottom: null })
   useEffect(() => {
