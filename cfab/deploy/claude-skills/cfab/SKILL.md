@@ -102,6 +102,23 @@ Every roadmap write takes the epic's `epic.json` lock, and roadmap verbs never w
 | `candidate remove <project_id> <candidate_slug>` | | Read-drop-write: removes one entry from `CANDIDATES.json`. Not search-indexed. |
 | `testconfig set <project_id> --config-file PATH\|- [--base-token TOKEN]` | per-project | Writes the project's `test-config.json`, validated whole: all seven check keys are required (`lint`, `type_check`, `unit_tests`, `deploy`, `smoke_test`, `e2e`, `manual`), each an object with a boolean `enabled`; the optional top-level `tracks` (`[{id, label, values}]`, the test environments `{name}` placeholders resolve against) and `files` (`[{source, dest}]`, files placed into the worktree for testing) are validated too, and every refusal is a `PRECONDITION_ERROR` naming `{key, index, field}`. `--base-token` takes the base token from `show test-config`: the write is refused with `stale_base_token` (and `current_token`) when the file changed since that read. Without it the write is as before. `post_cascade.extra.token` is the new file's base token. |
 
+### Backlog verbs
+
+Each project has a backlog under `backlogs/<project>/`. All `cfab backlog` commands are gated and do not change session links. Reading verbs return `data`; writing verbs return `post_cascade` atomically across all items in the call.
+
+| Verb | Args | What it does |
+|------|------|--------------|
+| `backlog list [<project> \| --all-projects]` | `[--type CSV] [--impact CSV] [--state CSV\|all] [--file PATH] [--words TEXT] [--run UUID] [--unchecked] [--maybe] [--merged]` | Lists backlog items sorted by impact then number, with unfiltered `counts` over the whole backlog. Defaults to `open,planned` non-merged items. |
+| `backlog show <item>…` | item names (`<project>-<n>`) or 32-hex `uid`s | Returns full item records including sightings from joined items and `feature_missing`. |
+| `backlog add <project>` | `--title TEXT --type bug\|fix\|vulnerability --impact critical\|high\|medium\|low [--description TEXT \| --description-file PATH\|-] [--consequence TEXT] [--file PATH] [--line N] [--symbol NAME] [--commit SHA] [--as-new] [--by TEXT]` or `--items-file PATH\|-` | Adds one or many items to a registered project's backlog, returning `post_cascade.backlog`. |
+| `backlog change <item>…` | `[--title TEXT] [--type ENUM] [--impact ENUM] [--description TEXT \| --description-file PATH\|-] [--consequence TEXT] [--file PATH] [--line N] [--symbol NAME] [--commit SHA] [--not-same-as ITEM]... [--by TEXT]` | Updates editable fields or clears `maybe_same_as` entries atomically. |
+| `backlog dismiss <item>…` | `--reason TEXT [--by TEXT]` | Marks open or planned items dismissed, recording their current impact. |
+| `backlog close <item>…` | `[--commit SHA] [--feature EPIC/FEATURE] [--note TEXT] [--by TEXT]` | Closes open or planned items as fixed, keeping any prior plan in history. |
+| `backlog reopen <item>…` | `[--note TEXT] [--by TEXT]` | Reopens fixed, dismissed, or planned items back to open. |
+| `backlog plan <item>…` | `--feature EPIC/FEATURE [--by TEXT]` | Marks open items planned against an existing feature. |
+| `backlog merge <item>` | `--into <item> [--by TEXT]` | Joins one item into another item of the same project without deleting its file. |
+| `backlog unmerge <item>` | `[--by TEXT]` | Removes the `merged_into` link on a previously merged item. |
+
 **Excluded from the agent path** (calling these returns a structured
 `UNKNOWN_VERB` error, exit code 3 — do not attempt them): `index run`,
 `index remove`, `transaction`, `commit`, `lock`, `reconcile` (no such verb

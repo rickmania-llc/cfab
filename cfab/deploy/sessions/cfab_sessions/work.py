@@ -69,4 +69,6 @@ UNLINKED = frozenset(
     "list candidates|list epics|list features|list integrations|list projects|list quests|list roadmaps|list runs|"
     "list systems|show code-map|show epic|show feature|show grail|show index-status|show integration|show plan|"
     "show quest|show rd|show roadmap|show roadmap-doc|show roadmap-log|show run|show system|"
-    "show test-config".split("|"))
+    "show test-config|"
+    "backlog list|backlog show|backlog add|backlog change|backlog dismiss|backlog close|backlog reopen|"
+    "backlog plan|backlog merge|backlog unmerge".split("|"))

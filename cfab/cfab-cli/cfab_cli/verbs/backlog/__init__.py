@@ -1,0 +1,15 @@
+"""Project backlog command group (`cfab backlog`)."""
+
+from __future__ import annotations
+
+import click
+
+from ... import envelope as env
+
+
+@click.group("backlog", cls=env.GatewayGroup)
+def backlog_group() -> None:
+    """Manage per-project backlogs of bugs, fixes, and vulnerabilities."""
+
+
+from . import items as _items  # noqa: E402, F401
