@@ -46,6 +46,12 @@ export function protocolFile(): Record<string, ProtocolLine[]> {
   return JSON.parse(readFileSync(join(SHARED_FIXTURES, 'sessions_protocol_1.json'), 'utf8')) as Record<string, ProtocolLine[]>
 }
 
+/** An example of every message about requests. The runtime's tests read the same file. */
+export function requestMessages(): { from: 'control' | 'helper'; message: Record<string, unknown> & { t: string } }[] {
+  const file = JSON.parse(readFileSync(join(SHARED_FIXTURES, 'sessions_requests_1.json'), 'utf8')) as { messages: ReturnType<typeof requestMessages> }
+  return file.messages
+}
+
 /** The record as the runtime's README shows it, with a time put in for each placeholder. */
 export function readmeRecord(): Record<string, unknown> & { [key: string]: unknown } {
   const readme = readFileSync(join(REPO_ROOT, 'cfab/deploy/sessions/README.md'), 'utf8')
@@ -104,7 +110,7 @@ export function aBot(over: Partial<SessionInfo> = {}): SessionInfo {
   return {
     id: SID, agentType: 'planner', cwd: '/w/storefront', spawnedAt: T0 - HOUR, state: 'idle', epicSlug: null,
     lastActivity: '', name: 'planner: stock-alerts', hold: 'helper', client: 'claude', job: 'planner', look: 'resting',
-    need: null, since: T0, statusFrom: 'agent', openElsewhere: 0, place: T0 - HOUR, sameConversation: [],
+    need: null, since: T0, statusFrom: 'agent', openElsewhere: 0, place: T0 - HOUR, sameConversation: [], requests: [], helpers: [],
     nameWithout: null, canReopen: true, ...over
   }
 }

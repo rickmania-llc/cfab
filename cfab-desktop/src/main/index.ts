@@ -170,6 +170,7 @@ const heldSessions = new HeldSessions({
   showBots: () => void windowManager.showBots(),
   onJoined: () => botDirectory.changed(),
   onInput: (id, since) => botDirectory.sawStop(id, since),
+  onFollowed: () => botDirectory.changed(),
   onOpened: (id) => heldLauncher.viewOpened(id)
 })
 const viewGate = new ViewGate(sessionRegistry, heldSessions, systemClock, () => windowManager.workbenchContents())
@@ -195,6 +196,7 @@ const botDirectory = new BotDirectory({
   ownWindows: (id) => viewGate.joined(id),
   seen: new SeenStops({ file: join(app.getPath('userData'), 'bots.json') }),
   watchInput: (stops) => heldSessions.watchInput(stops),
+  following: heldSessions.following,
   clock: systemClock,
   watch: systemWatch,
   namesFolder: claudeSessionsFolder(account),
@@ -442,4 +444,6 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', (event) => {
   if (quitting.quitAsked()) event.preventDefault()
+  // What helper agents ask is held for this app only; their terminals get it before the process ends.
+  else botDirectory.stop()
 })

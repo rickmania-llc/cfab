@@ -40,6 +40,10 @@ export const CHANGED_EVERY_MS = 100
 export const WELCOME_WAIT_MS = 5000
 /** When a broken connection is tried again, counted from the break. */
 export const CONNECT_AGAIN_AT_MS = [250, 1000, 3000]
+/** After those, a bot whose helper lives is still tried so often. */
+export const FOLLOW_AGAIN_EVERY_MS = 5000
+/** Several questions are typed one after the other; what is not answered by then may have arrived or not. */
+export const ANSWER_WAIT_MS = 60_000
 /** A connection that held for so long starts the counting anew when it breaks. */
 export const CONNECTION_HOLDS_AFTER_MS = 5000
 

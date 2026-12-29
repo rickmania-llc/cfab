@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import type { Link, LinkEvents } from '../../src/main/sessions/held/HelperConnection'
 import type { SessionViewPayload } from '../../src/shared/ipc'
-import { protocolFile } from './fixtures'
+import { protocolFile, requestMessages } from './fixtures'
 
 type Json = Record<string, unknown>
 
@@ -26,6 +26,13 @@ export function spoken(name: string, over: Json = {}): Buffer {
   const line = lines.find((each) => each.from === 'helper' && each.type === 'J' && (JSON.parse(each.payload) as Json).t === name)
   if (!line) throw new Error(`the stored conversation has no ${name}`)
   return rawFrame('J', JSON.stringify({ ...(JSON.parse(line.payload) as Json), ...over }))
+}
+
+/** The same for a message about requests. */
+export function told(name: string, over: Json = {}): Buffer {
+  const found = requestMessages().find((each) => each.from === 'helper' && each.message.t === name)
+  if (!found) throw new Error(`there is no example of ${name}`)
+  return rawFrame('J', JSON.stringify({ ...found.message, ...over }))
 }
 
 /** The helper's end of one connection. */
@@ -77,6 +84,10 @@ export class HelperSide implements Link {
 
   say(name: string, over: Json = {}): void {
     this.send(spoken(name, over))
+  }
+
+  tell(name: string, over: Json = {}): void {
+    this.send(told(name, over))
   }
 
   /** The connection ends without a word. */

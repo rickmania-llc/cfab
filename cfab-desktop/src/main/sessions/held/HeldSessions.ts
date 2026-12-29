@@ -5,6 +5,7 @@ import { cleanFacts } from '../../../shared/terminalFacts'
 import type { Clock } from './clock'
 import { isPrivateSocket, type Connect } from './HelperConnection'
 import { HeldView, type ViewSize } from './HeldView'
+import { Following } from './following'
 import { InputWatch } from './inputWatch'
 import type { Processes } from './processes'
 import { isLive, textOf, type SessionRecordFile } from './record'
@@ -32,6 +33,8 @@ export interface HeldSessionsDeps {
   onOpened?: (id: string) => void
   /** Somebody typed in a stopped bot, in whatever terminal. */
   onInput?: (id: string, since: string) => void
+  /** A bot's helper has told something new. */
+  onFollowed?: () => void
   isPrivate?: (socket: string, uid: number) => boolean
 }
 
@@ -39,18 +42,22 @@ export class HeldSessions {
   private readonly deps: HeldSessionsDeps
   private readonly views = new Set<HeldView>()
   private readonly input: InputWatch
+  readonly following: Following
   private facts: TerminalFacts | null = null
 
   constructor(deps: HeldSessionsDeps) {
     this.deps = deps
+    const socketOf = (id: string): string | null => {
+      const socket = this.socketOf(id)
+      return socket !== null && this.isPrivate(socket) ? socket : null
+    }
+    const { clock, connect, version } = deps
+    this.following = new Following({ clock, connect, version, socketOf, onChanged: () => deps.onFollowed?.() })
     this.input = new InputWatch({
-      clock: deps.clock,
-      connect: deps.connect,
-      version: deps.version,
-      socketOf: (id) => {
-        const socket = this.socketOf(id)
-        return socket !== null && this.isPrivate(socket) ? socket : null
-      },
+      clock,
+      connect,
+      version,
+      socketOf,
       onInput: (id, since) => deps.onInput?.(id, since)
     })
   }

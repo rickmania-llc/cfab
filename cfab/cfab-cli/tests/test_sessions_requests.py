@@ -770,3 +770,23 @@ def test_BC2_a_request_of_a_helper_agent_or_a_second_one_on_a_connection(desk): 
     desk.say(desk.window("control"), "work", event="tool", tool="Bash", of=None)
     desk.report("blocked:kind=permission")
     assert names(desk, follower) == [A]
+
+
+def test_R6_T31_both_sides_know_the_same_messages():
+    path = Path(__file__).parent / "fixtures/sessions_requests_1.json"
+    told = [(each["from"], each["message"]) for each in json.loads(path.read_text(encoding="utf-8"))["messages"]]
+    for sender, message in told:
+        fields = {name: value for name, value in message.items() if name != "t"}
+        assert set(fields) == set(wire.MESSAGES[message["t"], sender]), message["t"]
+        decoder = wire.Decoder()
+        assert json.loads(decoder.feed(wire.message(message["t"], sender, **fields))[0][1]) == message
+    assert {message["t"] for _sender, message in told} == {
+        "request", "held", "decision", "work", "follow", "live", "answer", "reply", "answered", "files"}
+    given = next(message for _sender, message in told if message["t"] == "request")
+    asked = requests.Requests()
+    assert asked.ask(given, 0.0) == (True, [])
+    answers = [message for _sender, message in told if message["t"] == "answer"]
+    assert asked.answer(given["request"], answers[0]["answer"]) is None
+    live = next(message for _sender, message in told if message["t"] == "live")
+    shown = requests.Request("x", "permission", live["requests"][0]["input"], None, 0.0).shown()
+    assert set(shown) == set(live["requests"][0])

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { WebContents } from 'electron'
 import type {
   AgentLaunchMetadata,
+  BotAnswer,
   BotRun,
   BotsPageNotes,
   EndFacts,
@@ -19,12 +20,14 @@ import type {
   ReplayPiece,
   SessionViewRole,
   TerminalFacts,
+  TouchedFiles,
   ViewSeen
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
 import { botStatus, isUnseenStop, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
-import { CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, startedAgainText, unreadableText } from '../../shared/bots/botText'
+import { CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, startedAgainText, unreadableText, AWAY } from '../../shared/bots/botText'
 import { byPlace } from '../../shared/bots/crew'
+import { comparable, requestsFor } from '../../shared/bots/requests'
 import type { BotRuns } from './botRuns'
 import { EndBots, type EndBotsDeps } from './endBots'
 import { describeCorrelation, linkOfAttachment, matchesAttachment } from './attachmentMatch'
@@ -36,6 +39,7 @@ import { CHANGED_EVERY_MS, NAME_WAIT_MS } from './held/limits'
 import { homeOf, type Account } from './held/places'
 import { isSize } from './held/wire'
 import { botOfRecord, isNotEnded, isRecordOfProcess, statusFactsOf, textOf, timeOf, type RecordedBot, type SessionRecordFile } from './held/record'
+import type { Following } from './held/following'
 import type { ProcessIdentity, Processes } from './held/processes'
 import type { RecordStore, StoredRecord } from './held/RecordStore'
 import { SettlingRunner } from './held/settling'
@@ -101,6 +105,8 @@ export interface BotDirectoryDeps {
   seen: SeenStops
   /** Looks for typing in these stopped bots, each with the time of its stop. */
   watchInput?: (stops: Map<string, string>) => void
+  /** Left out where every helper is too old to be followed. */
+  following?: Pick<Following, 'follow' | 'of' | 'isOlder' | 'answer' | 'reply' | 'files'>
   /** Something that a screen shows is different. */
   onChanged: () => void
 }
@@ -178,6 +184,7 @@ export class BotDirectory {
   private readonly passedOn = new Set<string>()
   /** The stops that nobody has seen, with their times as they are written. */
   private stops = new Map<string, string>()
+  private isStopped = false
   /** The processes of the agents that the app holds, kept from when they ran: a number can be given again later. */
   private readonly processes = new Map<string, ProcessIdentity>()
   private lastStore = ''
@@ -217,12 +224,14 @@ export class BotDirectory {
   }
 
   stop(): void {
+    this.isStopped = true
     this.names.close()
     this.deps.records.stop()
     this.settling.stop()
     this.stopCheck?.()
     this.stopNext?.()
     this.deps.watchInput?.(new Map())
+    this.deps.following?.follow(new Map())
   }
 
   /** The Bots page was opened. */
@@ -251,6 +260,23 @@ export class BotDirectory {
     this.stops.delete(id)
     this.deps.seen.see(id, since)
     this.changed()
+  }
+
+  /** Whether the user is at it: in a terminal, which only its helper knows, or in a view of this app. */
+  isAttended(id: string): boolean {
+    return this.deps.following?.of(id)?.at === true || this.deps.views.isInFront(id)
+  }
+
+  async answer(id: string, requestId: string, answer: BotAnswer): Promise<string | null> {
+    return this.deps.following?.answer(id, requestId, answer) ?? AWAY
+  }
+
+  async reply(id: string, text: string): Promise<string | null> {
+    return this.deps.following?.reply(id, text) ?? AWAY
+  }
+
+  async files(id: string): Promise<TouchedFiles | null> {
+    return this.deps.following?.files(id) ?? null
   }
 
   windowBlurred(): void {
@@ -603,8 +629,12 @@ export class BotDirectory {
     const shown: SessionInfo[] = []
     const ended: SessionInfo[] = []
     let next: number | null = null
-    for (const { record, live } of entries) {
+    const helpers = new Map<string, string>()
+    for (const { record: written, live } of entries) {
+      const told = this.deps.following?.of(written.id)
+      const record = told?.status && !written.ended ? { ...written, status: told.status } : written
       if ((!live && isNotEnded(record)) || merged.has(record.id)) continue
+      if (live && record.connection === 'held') helpers.set(record.id, `${String(record.helper?.pid)}:${String(record.helper?.start)}`)
       const bot = this.botOf(record, titles)
       const facts = statusFactsOf(record)
       const known = this.look(record.id, facts, this.knownOf(record), stops)
@@ -612,10 +642,13 @@ export class BotDirectory {
       const status = botStatus(facts, known, now)
       const change = nextStatusChange(facts, known, now)
       if (change !== null) next = Math.min(next ?? change, change)
-      if (status.need === 'stopped-turn' || status.need === 'quiet') heldStops.set(record.id, facts.since)
+      const isAsked = !this.deps.following || this.deps.following.isOlder(record.id)
+      if (isAsked && (status.need === 'stopped-turn' || status.need === 'quiet')) heldStops.set(record.id, facts.since)
       const info: SessionInfo = {
         ...bot,
         ...status,
+        requests: requestsFor(bot.job, told?.requests ?? []),
+        helpers: told?.helpers ?? [],
         run: status.look === 'ended' ? undefined : await this.runOf(record, bot),
         openElsewhere: this.openElsewhere(record, bot),
         openHere: this.deps.views.isOpenHere(record.id) || undefined,
@@ -633,7 +666,10 @@ export class BotDirectory {
     this.checkAt(next)
     this.stops = stops
     this.last = { shown, held }
-    this.deps.watchInput?.(heldStops)
+    if (!this.isStopped) {
+      this.deps.watchInput?.(heldStops)
+      this.deps.following?.follow(helpers)
+    }
     return { shown, held, ended }
   }
 
@@ -657,7 +693,12 @@ export class BotDirectory {
 
   private knownOf(record: SessionRecordFile): KnownOfBot {
     const worked = this.worked.get(record.id)
-    const known = { ...this.deps.seen.of(record.id), worked: worked?.startedAt === timeOf(record.started_at) }
+    const live = this.deps.following?.of(record.id)
+    const known: KnownOfBot = {
+      ...this.deps.seen.of(record.id),
+      worked: worked?.startedAt === timeOf(record.started_at),
+      hasHelpers: (live?.helpers.length ?? 0) > 0
+    }
     // While a bot is being reopened, how that ends is said where it was asked for.
     return this.reopenings.has(record.id) ? { ...known, dismissed: textOf(record.ended?.at) ?? known.dismissed } : known
   }
@@ -669,12 +710,18 @@ export class BotDirectory {
   /** A stop in front of the user is seen at once; any other goes into *stops*. */
   private look(id: string, facts: StatusFacts, known: KnownOfBot, stops: Map<string, string>): KnownOfBot {
     if (!isUnseenStop(facts, known)) return known
-    if (!this.deps.views.isInFront(id)) {
+    if (!this.deps.views.isInFront(id) && !this.wasTypedIn(id, facts.since)) {
       stops.set(id, facts.since)
       return known
     }
     this.deps.seen.see(id, facts.since)
     return { ...known, seen: facts.since }
+  }
+
+  /** Both times are cut to the second. */
+  private wasTypedIn(id: string, since: string): boolean {
+    const last = this.deps.following?.of(id)?.lastInputAt
+    return last !== null && last !== undefined && Date.parse(last) > Date.parse(since)
   }
 
   private async withLink(session: SessionInfo): Promise<SessionInfo> {
@@ -743,7 +790,7 @@ export class BotDirectory {
     if (!all) return
     const { shown, held, ended } = all
     // The guess about an app-held session changes its recency line all the time, and has its own event.
-    const now = JSON.stringify([shown, held.map((session) => ({ ...session, lastActivity: '' })), ended])
+    const now = JSON.stringify([shown.map(comparable), held.map((session) => comparable({ ...session, lastActivity: '' })), ended.map(comparable)])
     if (now === this.lastSent) return
     const wait = this.lastSentAt + CHANGED_EVERY_MS - this.deps.clock.now()
     if (wait > 0) return this.checkAfter(wait)

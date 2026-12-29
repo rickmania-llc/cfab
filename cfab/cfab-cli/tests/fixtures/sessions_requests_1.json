@@ -1,0 +1,17 @@
+{
+  "about": "One example of every message that the feature `requests` adds, by hand from cfab/deploy/sessions/README.md. Read by the runtime and by the app.",
+  "messages": [
+    {"from": "control", "message": {"t": "request", "request": "a1b2c3d4e5f60718", "kind": "question", "tool": "AskUserQuestion", "input": {"questions": [{"header": "Colour", "text": "Which colour?", "several": false, "choices": [{"label": "Red", "about": "Like the storefront"}, {"label": "Green", "about": ""}]}]}, "of": null, "conversation": "c-1"}},
+    {"from": "helper", "message": {"t": "held", "request": "a1b2c3d4e5f60718"}},
+    {"from": "helper", "message": {"t": "decision", "request": "a1b2c3d4e5f60718", "answer": {"questions": [{"choices": [1], "own": null}]}}},
+    {"from": "control", "message": {"t": "work", "event": "file", "of": {"id": "h-1", "type": "general-purpose"}, "tool": "Write", "input": null, "file": "/w/storefront/cart.py", "background": null}},
+    {"from": "control", "message": {"t": "follow"}},
+    {"from": "helper", "message": {"t": "live", "status": {"state": "waiting", "kind": "permission", "report": "blocked", "source": "agent", "since": "2026-12-26T10:00:00Z"}, "requests": [{"request": "b1b2c3d4e5f60718", "kind": "permission", "input": {"text": "make test", "about": "command"}, "of": {"id": "h-1", "type": "general-purpose"}, "since": 1798279200.5, "can_answer": true, "why": null}, {"request": "a1b2c3d4e5f60718", "kind": "question", "input": {"questions": [{"header": "Colour", "text": "Which colour?", "several": false, "choices": [{"label": "Red", "about": "Like the storefront"}, {"label": "Green", "about": ""}]}]}, "of": null, "since": 1798279201, "can_answer": true, "why": null}], "agents": [{"id": "h-1", "type": "general-purpose", "title": "Reads the cart", "since": 1798279190}], "at": false, "last_input_at": "2026-12-26T09:59:00Z"}},
+    {"from": "control", "message": {"t": "answer", "request": "a1b2c3d4e5f60718", "answer": {"questions": [{"choices": [1], "own": null}]}}},
+    {"from": "control", "message": {"t": "answer", "request": "b1b2c3d4e5f60718", "answer": {"allow": true}}},
+    {"from": "control", "message": {"t": "reply", "reply": "r-1", "text": "resume"}},
+    {"from": "helper", "message": {"t": "answered", "id": "a1b2c3d4e5f60718", "is_sent": false, "why": "over"}},
+    {"from": "control", "message": {"t": "files"}},
+    {"from": "helper", "message": {"t": "files", "files": [{"path": "/w/storefront/cart.py", "count": 2, "at": "2026-12-26T10:01:40Z"}], "since": "2026-12-26T09:00:00Z"}}
+  ]
+}

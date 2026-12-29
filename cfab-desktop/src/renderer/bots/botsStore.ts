@@ -4,6 +4,7 @@ import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import type { SessionInfo } from '../../shared/ipc'
 import { byPlace, countBots, type BotCounts } from '../../shared/bots/crew'
+import { comparable } from '../../shared/bots/requests'
 
 interface BotsState {
   sessions: readonly SessionInfo[]
@@ -19,7 +20,7 @@ function withKnownObjects(list: SessionInfo[], before: readonly SessionInfo[]): 
   const known = new Map(before.map((session) => [session.id, session]))
   const next = list.map((session) => {
     const old = known.get(session.id)
-    return old && JSON.stringify(old) === JSON.stringify(session) ? old : session
+    return old && comparable(old) === comparable(session) ? old : session
   })
   return next.length === before.length && next.every((session, index) => session === before[index]) ? before : next
 }

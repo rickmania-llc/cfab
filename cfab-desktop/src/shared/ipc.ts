@@ -449,9 +449,45 @@ export interface SessionInfo {
   sameConversation: string[]
   /** The name it goes back to when the one given in CFAB is taken away; null when it has none. */
   nameWithout: string | null
+  /** What it asks and this app may show. */
+  requests: BotRequest[]
+  helpers: BotHelper[]
   run?: BotRun
   ended?: BotEnd
   canReopen: boolean
+}
+
+export interface BotQuestion {
+  header: string
+  text: string
+  choices: { label: string; about: string }[]
+  several: boolean
+}
+
+export interface BotRequest {
+  id: string
+  kind: 'permission' | 'question'
+  /** Null when it is too long to be shown whole. */
+  text: string | null
+  /** What a permission is about; null for a question. */
+  about: 'command' | 'edit' | 'plan' | 'other' | null
+  questions: BotQuestion[]
+  /** A helper agent asks, not the bot itself. */
+  ofHelper: boolean
+  since: number
+  canAnswer: boolean
+  /** Why it cannot be answered here, in the runtime's word. */
+  why: string | null
+}
+
+/** For each question the numbers of its choices, or words of one's own. */
+export type BotAnswer = { allow: boolean } | { questions: { choices: number[]; own: string | null }[] }
+
+/** A helper agent that runs in a bot. */
+export interface BotHelper {
+  id: string
+  title: string
+  since: number
 }
 
 export interface BotRun {
@@ -579,6 +615,12 @@ export interface TerminalSize {
   rows: number
 }
 
+/** The files a bot has written since it started, the latest last. */
+export interface TouchedFiles {
+  since: number
+  files: { path: string; count: number; at: number }[]
+}
+
 export interface SessionsApi {
   spawn(args: SessionSpawnArgs): Promise<SessionInfo>
   list(): Promise<SessionInfo[]>
@@ -611,6 +653,12 @@ export interface SessionsApi {
   dismiss(ids: string[]): Promise<void>
   /** The user has dealt with a stop; a bot that waits for an answer still waits. */
   rest(id: string): Promise<void>
+  /** Answers one open request. Null when the answer went to it, or why not. */
+  answer(id: string, requestId: string, answer: BotAnswer): Promise<string | null>
+  /** Text for a bot that waits at its prompt. Null when it was sent, or why not. */
+  reply(id: string, text: string): Promise<string | null>
+  /** Null when nobody can say which. */
+  files(id: string): Promise<TouchedFiles | null>
   pageNotes(): Promise<BotsPageNotes>
   /** The memory of each bot's agent and everything below it, in bytes. */
   memory(): Promise<Record<string, number>>
@@ -1017,6 +1065,9 @@ export const IPC_CHANNELS = {
   sessionsEnd: 'sessions.end',
   sessionsReopen: 'sessions.reopen',
   sessionsRest: 'sessions.rest',
+  sessionsAnswer: 'sessions.answer',
+  sessionsReply: 'sessions.reply',
+  sessionsFiles: 'sessions.files',
   sessionsDismiss: 'sessions.dismiss',
   sessionsRename: 'sessions.rename',
   sessionsMemory: 'sessions.memory',

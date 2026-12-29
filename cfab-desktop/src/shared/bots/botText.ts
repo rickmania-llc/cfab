@@ -484,6 +484,28 @@ export function quitNotice(staying: number): { title: string; body: string } {
   }
 }
 
+export const GONE_BEFORE = 'It was answered elsewhere.'
+export const REPLACED = 'It was replaced by another question.'
+export const UNKNOWN_WHETHER = 'It is not known whether the answer arrived.'
+export const AWAY = 'It cannot be reached from here at the moment, so nothing was sent. Go to its desk.'
+export const BUSY_ANSWERING = 'An answer to it is on its way.'
+
+const NOT_SENT: Record<string, string> = {
+  over: GONE_BEFORE,
+  typed: 'Someone typed in it, so nothing was sent.',
+  not_shown: 'Its screen shows something else, so nothing was sent. Go to its desk.',
+  busy: 'It is busy with something else, so nothing was sent. Go to its desk.'
+}
+
+/** Why an answer or a reply did not get to its bot, from the helper's word for it. */
+export function notSentText(why: string, what: 'answer' | 'reply'): string {
+  if (Object.hasOwn(NOT_SENT, why)) return NOT_SENT[why]
+  if (why !== 'unclear') return 'It was not sent. Go to its desk.'
+  return what === 'reply'
+    ? 'It was typed but not sent, because the prompt held something else. Go to its desk.'
+    : 'The answer does not fit the question, so nothing was sent. Go to its desk.'
+}
+
 export const CLIENT_NAMES: Record<AgentClient, string> = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity' }
 
 export function whatEnds({ agentType, client }: Pick<SessionInfo, 'agentType' | 'client'>): string {

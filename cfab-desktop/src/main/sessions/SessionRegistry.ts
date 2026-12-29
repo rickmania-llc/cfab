@@ -198,6 +198,8 @@ export class SessionRegistry {
       openElsewhere: 0,
       place: startedAt,
       sameConversation: [],
+      requests: [],
+      helpers: [],
       nameWithout: args.name ? made : null,
       canReopen: false,
       agentType: args.agentType,

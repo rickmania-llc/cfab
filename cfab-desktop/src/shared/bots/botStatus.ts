@@ -24,6 +24,8 @@ export interface KnownOfBot {
   seen?: string
   dismissed?: string
   worked?: boolean
+  /** Helper agents run in it, so it only waits for them. */
+  hasHelpers?: boolean
 }
 
 export interface BotStatus {
@@ -32,7 +34,10 @@ export interface BotStatus {
   since: number
 }
 
-const JOBS_THAT_ASK: (BotJob | null)[] = ['planner', 'review']
+/** Whether the user talks with it, so that its questions and stops are his to look at. */
+export function worksWithYou(job: BotJob | null): boolean {
+  return job === 'planner' || job === 'review'
+}
 
 function isUndismissedEnd(facts: StatusFacts, known: KnownOfBot): boolean {
   const { ended } = facts
@@ -45,10 +50,10 @@ function hasWorked(facts: StatusFacts, known: KnownOfBot): boolean {
 
 /** The need an unseen stop has once it is old enough to count, or null for a bot that simply rests. */
 function needOfStop(facts: StatusFacts, known: KnownOfBot): 'quiet' | 'stopped-turn' | null {
-  if (facts.state !== 'idle' || facts.since === known.seen) return null
+  if (facts.state !== 'idle' || facts.since === known.seen || known.hasHelpers) return null
   if (facts.source === 'screen') return 'quiet'
   if (facts.source === 'none') return null
-  return JOBS_THAT_ASK.includes(facts.job) && hasWorked(facts, known) ? 'stopped-turn' : null
+  return worksWithYou(facts.job) && hasWorked(facts, known) ? 'stopped-turn' : null
 }
 
 /** Whether the bot is at a stop that its user would have to look at now or, for a guess, a little later. */
@@ -68,7 +73,7 @@ export function botStatus(facts: StatusFacts, known: KnownOfBot, now: number): B
   }
   if (facts.hold === 'none') return { look: 'not-connected', need: null, since }
   if (facts.state === 'waiting') return { look: 'waiting', need: facts.kind ?? 'question', since }
-  if (facts.state === 'working') return { look: 'working', need: null, since }
+  if (facts.state === 'working' || (facts.state === 'idle' && known.hasHelpers)) return { look: 'working', need: null, since }
   const need = needOfStop(facts, known)
   if (need && (!isGuess(facts) || now - since >= QUIET_AFTER_MS)) return { look: 'waiting', need, since }
   return { look: 'resting', need: null, since }

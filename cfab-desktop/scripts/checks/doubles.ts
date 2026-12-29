@@ -129,6 +129,8 @@ export interface LabOptions extends Omit<Partial<BotDirectoryDeps>, 'launcher'> 
   workbench?: GateWindow | null
   /** Asks the helpers of stopped bots for typing. Left out where a check counts the connections of its views. */
   looksForInput?: boolean
+  /** Follows the bots whose helpers know requests. Left out where a check counts the connections of its views. */
+  follows?: boolean
   /** What `bots.json` holds when the app starts. */
   seenText?: string
   /** Stands in for the rename of `bots.json`. */
@@ -193,6 +195,7 @@ export class Lab {
       showBots: () => { this.shows += 1 },
       onJoined: () => this.directory.changed(),
       onInput: (id, since) => this.directory.sawStop(id, since),
+      onFollowed: () => this.directory.changed(),
       onOpened: (id) => this.launcher?.viewOpened(id),
       ...options.held
     })
@@ -206,6 +209,7 @@ export class Lab {
       ownWindows: (id) => this.gate.joined(id),
       seen: this.seen,
       watchInput: (stops) => { if (options.looksForInput) this.held.watchInput(stops) },
+      following: options.follows ? this.held.following : undefined,
       clock: this.clock,
       watch: this.watch.start,
       store: async () => STORE,

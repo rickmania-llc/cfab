@@ -21,11 +21,13 @@ import type {
   SessionViewArgs,
   ReplayPiece,
   SessionViewRole,
+  BotAnswer,
   BotsPageNotes,
   EndFacts,
   EndResult,
   ReopenResult,
   TerminalFacts,
+  TouchedFiles,
   ViewSeen
 } from '../../shared/ipc'
 
@@ -45,6 +47,9 @@ export interface SessionService {
   rename(id: string, name: string | null): Promise<string | null>
   dismiss(ids: string[]): Promise<void>
   rest(id: string): Promise<void>
+  answer(id: string, requestId: string, answer: BotAnswer): Promise<string | null>
+  reply(id: string, text: string): Promise<string | null>
+  files(id: string): Promise<TouchedFiles | null>
   pageNotes(): BotsPageNotes
   memory(): Promise<Record<string, number>>
   remove(id: string): void | Promise<void>
@@ -165,6 +170,11 @@ export function registerSessionIpcHandlers(deps: RegisterSessionIpcHandlersDeps)
   ipcMain.handle(IPC_CHANNELS.sessionsRename, (_event, id: string, name: string | null) => sessionService.rename(id, name))
   ipcMain.handle(IPC_CHANNELS.sessionsDismiss, (_event, ids: string[]) => sessionService.dismiss(ids))
   ipcMain.handle(IPC_CHANNELS.sessionsRest, (_event, id: string) => sessionService.rest(id))
+  ipcMain.handle(IPC_CHANNELS.sessionsAnswer, (_event, id: string, requestId: string, answer: BotAnswer) =>
+    sessionService.answer(id, requestId, answer)
+  )
+  ipcMain.handle(IPC_CHANNELS.sessionsReply, (_event, id: string, text: string) => sessionService.reply(id, text))
+  ipcMain.handle(IPC_CHANNELS.sessionsFiles, (_event, id: string) => sessionService.files(id))
   ipcMain.handle(IPC_CHANNELS.sessionsPageNotes, () => sessionService.pageNotes())
   ipcMain.handle(IPC_CHANNELS.sessionsMemory, () => sessionService.memory())
 
