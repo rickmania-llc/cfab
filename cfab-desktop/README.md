@@ -86,6 +86,10 @@ changes are never included and a running `npm run dev` isn't disturbed. See
   app is opened again, also after a crash. When something would end with the app, it asks first. **Settings >
   Sessions** turns this on and off, like `cfab sessions on` and `cfab sessions off`. Without the helper the app holds
   the agent itself.
+- **Copy and paste in a terminal.** `Ctrl+C` copies what is selected, and interrupts when nothing is. `Ctrl+Shift+C` and
+  `Ctrl+Insert` only copy. `Ctrl+V`, `Ctrl+Shift+V` and `Shift+Insert` paste; without text in the clipboard `Ctrl+V` goes
+  to the agent, which may take a picture. The right mouse button has a menu for it. When an agent uses the mouse itself,
+  hold Shift to select.
 - **What it writes.** The app writes no session record. It ends and names held sessions through `cfab sessions`, and
   keeps in `bots.json` in its own folder which stops you have seen or set to resting, which finished runs you dismissed, and how the bots
   stood when you last left Crew.

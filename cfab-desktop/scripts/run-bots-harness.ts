@@ -20,6 +20,7 @@ import { notificationChecks } from './checks/notifications'
 import { quittingChecks } from './checks/quitting'
 import { systemNoticeChecks } from './checks/systemNotices'
 import { typingChecks } from './checks/typing'
+import { terminalKeyChecks } from './checks/terminalKeys'
 import { settingsChecks } from './checks/settings'
 import { paletteChecks } from './checks/palette'
 import { restOfCrewChecks } from './checks/restOfCrew'
@@ -33,4 +34,4 @@ import { nextStepChecks } from './checks/nextStep'
 const account = makeThrowawayAccount()
 guardHarness(account)
 
-void runHarness('bots', [...statusChecks(), ...wordChecks(), ...faceChecks(), ...crewPageChecks(), ...cardChecks(), ...openBotChecks(), ...wallChecks(), ...workChecks(), ...onTheWorkChecks(), ...restOfCrewChecks(account), ...deskChecks(account), ...floorChecks(account), ...notificationChecks(account), ...alertChecks(account), ...typingChecks(), ...systemNoticeChecks(), ...quittingChecks(account), ...settingsChecks(), ...paletteChecks(), ...nextStepChecks(account), ...sendBotChecks(account), ...branchSwitchChecks(account)], async () => account.remove())
+void runHarness('bots', [...statusChecks(), ...wordChecks(), ...faceChecks(), ...crewPageChecks(), ...cardChecks(), ...openBotChecks(), ...wallChecks(), ...workChecks(), ...onTheWorkChecks(), ...restOfCrewChecks(account), ...deskChecks(account), ...floorChecks(account), ...notificationChecks(account), ...alertChecks(account), ...typingChecks(), ...terminalKeyChecks(), ...systemNoticeChecks(), ...quittingChecks(account), ...settingsChecks(), ...paletteChecks(), ...nextStepChecks(account), ...sendBotChecks(account), ...branchSwitchChecks(account)], async () => account.remove())

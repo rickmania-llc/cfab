@@ -1,5 +1,5 @@
 // The xterm surface of one session, whoever holds it. It attaches when it has a size and detaches on unmount.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
@@ -7,8 +7,10 @@ import '@xterm/xterm/css/xterm.css'
 import './terminal.css'
 import { CHAR_COUNT_ACK_SIZE } from '../../shared/ipc'
 import type { PixelSize, SessionAttached, SessionStatePayload, SessionViewPayload, ViewSeen } from '../../shared/ipc'
+import { ContextMenu } from '../components/shared'
 import { getEffectiveAppearance, subscribeAppearance } from '../components/shared/appearanceRuntime'
 import { terminalOptionsFor } from './terminalAppearance'
+import { addClipboardKeys, copySelection, pasteInto } from './terminalClipboard'
 import { terminalFacts } from './terminalProbe'
 import { noteOwnSize } from './viewStore'
 import { ParkedLayer, ViewNotice } from './ViewNotice'
@@ -28,6 +30,7 @@ interface ViewHandle {
   /** Tells main whether anybody can see this view. */
   tellSeen: () => void
   tryAgain: () => void
+  isAgent: () => boolean
 }
 
 let lastKey = 0
@@ -65,6 +68,7 @@ export function TerminalView({ sessionId, isVisible }: TerminalViewProps) {
   const isVisibleRef = useRef(isVisible)
   const [told, setTold] = useState<SessionViewPayload | null>(null)
   const [parked, setParked] = useState<SessionViewPayload | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(null)
 
   useEffect(() => {
     const container = containerRef.current
@@ -91,6 +95,7 @@ export function TerminalView({ sessionId, isVisible }: TerminalViewProps) {
     terminal.loadAddon(fitAddon)
     terminal.loadAddon(webLinksAddon)
     terminal.open(container)
+    const removeClipboardKeys = addClipboardKeys(terminal, container)
 
     /** Acks once xterm has processed the bytes (flow control). They stay bytes: xterm decodes UTF-8 across writes. */
     function writeChunk(chunk: Uint8Array): void {
@@ -254,6 +259,17 @@ export function TerminalView({ sessionId, isVisible }: TerminalViewProps) {
     terminal.textarea?.addEventListener('focus', reportFocus)
     terminal.textarea?.addEventListener('blur', reportFocus)
 
+    /** Taken before the terminal, which would send the click to a program that uses the mouse. */
+    function takeRightButton(event: MouseEvent): void {
+      if (event.button !== 2) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.type === 'mousedown') terminal.focus()
+      else setMenu({ x: event.clientX, y: event.clientY, hasSelection: terminal.hasSelection() })
+    }
+    container.addEventListener('mousedown', takeRightButton, true)
+    container.addEventListener('contextmenu', takeRightButton, true)
+
     document.addEventListener('visibilitychange', tellSeen)
 
     const resizeObserver = new ResizeObserver(() => refit())
@@ -288,6 +304,7 @@ export function TerminalView({ sessionId, isVisible }: TerminalViewProps) {
       terminal,
       webglPolicy,
       tellSeen,
+      isAgent: () => by !== null && !isShell,
       tryAgain: () => {
         void window.cfab.sessions.detach(sessionId, key).catch(() => {})
         isAsked = false
@@ -298,6 +315,9 @@ export function TerminalView({ sessionId, isVisible }: TerminalViewProps) {
 
     return () => {
       disposed = true
+      removeClipboardKeys()
+      container.removeEventListener('mousedown', takeRightButton, true)
+      container.removeEventListener('contextmenu', takeRightButton, true)
       resizeObserver.disconnect()
       document.removeEventListener('visibilitychange', tellSeen)
       cancelAnimationFrame(refitFrame)
@@ -326,11 +346,29 @@ export function TerminalView({ sessionId, isVisible }: TerminalViewProps) {
     }
   }, [isVisible, sessionId])
 
+  const closeMenu = useCallback(() => setMenu(null), [])
+
+  function onTerminal(act: (view: ViewHandle) => unknown): void {
+    if (viewRef.current) act(viewRef.current)
+  }
+
   return (
     <div className="cfab-terminal-place">
       <div ref={containerRef} className="cfab-terminal-view" />
       {parked && (
         <ParkedLayer told={parked} onUseThisSize={() => void window.cfab.sessions.takeControl(sessionId).catch(() => {})} />
+      )}
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={[
+            { label: 'Copy', disabled: !menu.hasSelection, action: () => onTerminal((view) => copySelection(view.terminal, false)) },
+            { label: 'Paste', action: () => onTerminal((view) => pasteInto(view.terminal, view.isAgent())) },
+            { label: 'Select all', isApart: true, action: () => onTerminal((view) => view.terminal.selectAll()) }
+          ]}
+          onClose={closeMenu}
+        />
       )}
       {told && <ViewNotice told={told} onTryAgain={() => viewRef.current?.tryAgain()} />}
     </div>
