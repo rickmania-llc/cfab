@@ -285,6 +285,8 @@ export function nextStepChecks(account: ThrowawayAccount): Definition[] {
       const bots = [
         on('nothing', { link: { ...ON, did: [] }, since: T0 + HOUR }), on('frd', { link: { ...ON, did: ['create-feature'] } }), on('factory', { job: 'factory' }), on('review', { job: 'review' })
       ]
+      const finished = bots.map((bot) => ({ ...bot, look: 'finished' as const }))
+      assert.deepEqual([REVIEW, FOLLOW_UP, WRITE_RD].map((step) => whoHandsOver(step, WORK, finished)?.id), ['factory', 'review', 'frd'])
       assert.deepEqual([REVIEW, FOLLOW_UP, WRITE_RD].map((step) => whoHandsOver(step, WORK, bots)?.id), ['factory', 'review', 'frd'])
     }],
     ['[R11-T28] a planner that waits after its turn counts as resting', () => {

@@ -7,7 +7,7 @@ import { cardsThatNeedYou } from '../../shared/bots/stoppedTogether'
 import { useWorkbenchStore } from '../workbench/workbenchStore'
 import { BotFace } from './BotFace'
 import { NeedsYouCard, WorkingCard } from './CrewCards'
-import { NotConnectedRow, RestingRow } from './CrewRows'
+import { FinishedRow, NotConnectedRow, RestingRow } from './CrewRows'
 import { useOpenBotStore } from './openBotStore'
 import { ReviewCard } from './ReviewCard'
 import { StoppedTogetherCard } from './StoppedTogetherCard'
@@ -71,6 +71,7 @@ export function Crew({ query, menu, onShowEnded, isShown }: CrewProps) {
 }
 
 function Group({ group, reviews, menu }: { group: CrewGroup; reviews: readonly RunToReview[]; menu: BotMenu }) {
+  if (group.key === 'finished') return <FinishedGroup group={group} menu={menu} />
   if (group.key === 'resting') return <RestingGroup group={group} menu={menu} />
   const { key, name, bots } = group
   return (
@@ -94,6 +95,20 @@ function Group({ group, reviews, menu }: { group: CrewGroup; reviews: readonly R
 
 function GroupHead({ name, count }: { name: string; count: number }) {
   return <h2 className="cfab-crew-group__name">{name} <span className="cfab-crew-group__count">{count}</span></h2>
+}
+
+function FinishedGroup({ group: { name, bots }, menu }: { group: CrewGroup; menu: BotMenu }) {
+  return (
+    <section className="cfab-crew-group cfab-crew-group--finished" aria-label={name}>
+      <div className="cfab-crew-group__head">
+        <GroupHead name={name} count={bots.length} />
+        {bots.length > 1 && <button type="button" className="cfab-crew-button" onClick={() => menu.rest(bots)}>Set all to resting</button>}
+      </div>
+      <ul className="cfab-crew-rows cfab-crew-rows--framed">
+        {bots.map((bot) => <FinishedRow key={bot.id} bot={bot} menu={menu} />)}
+      </ul>
+    </section>
+  )
 }
 
 function RestingGroup({ group: { name, bots }, menu }: { group: CrewGroup; menu: BotMenu }) {

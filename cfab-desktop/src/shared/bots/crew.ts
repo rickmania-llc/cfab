@@ -24,7 +24,7 @@ export function countBots(sessions: readonly Pick<SessionInfo, 'agentType' | 'lo
   return { bots: bots.length, needYou: bots.filter((bot) => bot.need !== null).length }
 }
 
-export type CrewGroupKey = 'needs-you' | 'working' | 'resting' | 'not-connected'
+export type CrewGroupKey = 'needs-you' | 'working' | 'finished' | 'resting' | 'not-connected'
 
 export interface CrewGroup {
   key: CrewGroupKey
@@ -34,11 +34,13 @@ export interface CrewGroup {
 
 type Order = (one: SessionInfo, other: SessionInfo) => number
 const longestFirst: Order = (one, other) => one.since - other.since || byPlace(one, other)
+const latestFirst: Order = (one, other) => other.since - one.since || byPlace(one, other)
 
 const GROUPS: { key: CrewGroupKey; name: string; has: (bot: SessionInfo) => boolean; order: Order }[] = [
   { key: 'needs-you', name: 'Needs you', has: ({ need }) => need !== null, order: longestFirst },
   { key: 'working', name: 'Working', has: ({ look }) => look === 'working', order: longestFirst },
-  { key: 'resting', name: 'Resting', has: ({ look }) => look === 'resting', order: longestFirst },
+  { key: 'finished', name: 'Finished', has: ({ look }) => look === 'finished', order: latestFirst },
+  { key: 'resting', name: 'Resting', has: ({ look }) => look === 'resting', order: latestFirst },
   { key: 'not-connected', name: 'Not connected', has: ({ look }) => look === 'not-connected', order: byPlace }
 ]
 
@@ -109,7 +111,7 @@ const ACTIONS: { key: BotAction; label: string; fits: (bot: SessionInfo) => bool
   { key: 'work', label: 'Go to its work', fits: ({ link }) => link?.here === true && link.inBranch },
   { key: 'change-work', label: 'Change its work', fits: isBot },
   { key: 'rename', label: 'Rename', fits: isBot },
-  { key: 'rest', label: 'Set to resting', fits: ({ need }) => canRest(need) },
+  { key: 'rest', label: 'Set to resting', fits: ({ look, need }) => look === 'finished' || canRest(need) },
   { key: 'end', label: 'End', fits: (bot) => botRule(bot).isEndable }
 ]
 
@@ -137,19 +139,23 @@ export interface StripGroup {
   sessions: SessionInfo[]
 }
 
-const STRIP_GROUPS: StripGroupKey[] = ['needs-you', 'working', 'resting', 'not-connected', 'shells']
+const STRIP_GROUPS: StripGroupKey[] = ['needs-you', 'working', 'finished', 'resting', 'not-connected', 'shells']
 
 function stripGroupOf(session: SessionInfo): StripGroupKey {
   if (!isBot(session)) return 'shells'
   if (session.need !== null) return 'needs-you'
-  if (session.look === 'working') return 'working'
+  if (session.look === 'working' || session.look === 'finished') return session.look
   return session.look === 'not-connected' || isOver(session) ? 'not-connected' : 'resting'
 }
 
 /** The groups of the right bar that have a face. An ended bot of the app stays: only here can it be restarted or closed. */
 export function strip(sessions: readonly SessionInfo[]): StripGroup[] {
   const inBar = sessions.filter((session) => !isBot(session) || session.look !== 'ended' || session.hold === 'app').sort(byPlace)
-  return STRIP_GROUPS.map((key) => ({ key, sessions: inBar.filter((session) => stripGroupOf(session) === key) }))
+  const inGroup = (key: StripGroupKey): SessionInfo[] => {
+    const own = inBar.filter((session) => stripGroupOf(session) === key)
+    return key === 'finished' || key === 'resting' ? own.sort(latestFirst) : own
+  }
+  return STRIP_GROUPS.map((key) => ({ key, sessions: inGroup(key) }))
     .filter((group) => group.sessions.length > 0)
 }
 

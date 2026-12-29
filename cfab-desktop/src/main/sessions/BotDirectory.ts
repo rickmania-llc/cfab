@@ -29,7 +29,7 @@ import type {
 } from '../../shared/ipc'
 import type { ActivityCorrelationInput } from '../../shared/types/topics'
 import type { Attendance } from '../../shared/bots/alerts'
-import { botStatus, isOpenFailure, isUnseenStop, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
+import { botStatus, isAtRest, isOpenFailure, isUnseenStop, nextStatusChange, type KnownOfBot, type RecordedState, type StatusFacts } from '../../shared/bots/botStatus'
 import { CONVERSATION_GONE, CONVERSATION_UNKNOWN, SESSIONS_ARE_OFF, canRest, startedAgainText, unreadableText, AWAY } from '../../shared/bots/botText'
 import { byPlace, isOver } from '../../shared/bots/crew'
 import { comparable, requestsFor } from '../../shared/bots/requests'
@@ -160,6 +160,7 @@ function factsOfApp(session: SessionInfo): StatusFacts {
     source: 'app',
     since,
     startedAt: session.spawnedAt,
+    isShell: session.agentType === 'shell',
     ended: session.state === 'exited' ? { at: since, how: 'ended', cause: 'exit' } : null
   }
 }
@@ -210,8 +211,8 @@ export class BotDirectory {
   private readonly documents = new Map<string, Promise<DocumentsOfFeature | undefined>>()
   private readonly found = new Map<string, Promise<boolean>>()
   private readonly indexFailures = new Map<string, Promise<string | null>>()
-  /** The failures that need the user, by the name under which they are put away. */
-  private failures = new Map<string, string>()
+  /** The failures that need the user: the name under which one is put away, and when the bot stopped. */
+  private failures = new Map<string, { name: string; since: string }>()
   private readonly notes: LaunchNotes
   /** The starts that are not answered yet. */
   private readonly starts = new Set<Promise<SessionInfo>>()
@@ -225,6 +226,8 @@ export class BotDirectory {
   private readonly passedOn = new Set<string>()
   /** The stops that nobody has seen, with their times as they are written. */
   private stops = new Map<string, string>()
+  /** The same of the finished bots. */
+  private finishes = new Map<string, string>()
   private isStopped = false
   /** The processes of the agents that the app holds, kept from when they ran: a number can be given again later. */
   private readonly processes = new Map<string, ProcessIdentity>()
@@ -286,16 +289,23 @@ export class BotDirectory {
       const ended = this.deps.records.get(id)?.ended
       const failure = this.failures.get(id)
       if (ended?.how === 'unexpected' && typeof ended.at === 'string') this.deps.seen.dismiss(id, ended.at)
-      else if (failure !== undefined) this.deps.seen.dismiss(id, failure)
+      else if (failure !== undefined) {
+        this.deps.seen.dismiss(id, failure.name)
+        this.deps.seen.rest(id, failure.since)
+      }
     }
     this.changed()
   }
 
-  /** The user has dealt with a stop; one that waits for an answer still waits. */
-  async rest(id: string): Promise<void> {
+  /** The user has dealt with these stops and finished bots; one that waits for an answer still waits. */
+  async rest(ids: string[]): Promise<void> {
     await this.all()
-    const since = this.stops.get(id)
-    if (since !== undefined) this.sawStop(id, since)
+    for (const id of ids) {
+      const since = this.stops.get(id) ?? this.finishes.get(id)
+      if (since === undefined) continue
+      this.deps.seen.rest(id, since)
+      this.sawStop(id, since)
+    }
   }
 
   /** The stop of this time is dealt with. */
@@ -773,7 +783,8 @@ export class BotDirectory {
     }
     const stops = new Map<string, string>()
     const heldStops = new Map<string, string>()
-    const failures = new Map<string, string>()
+    const finishes = new Map<string, string>()
+    const failures: typeof this.failures = new Map()
     const held: SessionInfo[] = []
     const merged = new Map<string, string>()
     for (const session of await this.deps.app.list()) {
@@ -790,6 +801,7 @@ export class BotDirectory {
       const failure = failed && own ? { worked: this.knownOf(own).worked, ...failed.known } : {}
       const before = { ...this.knownOfApp(session), run: runStands(run), ...failure }
       const info = { ...this.shownOfApp(whole, stops, this.putAway(session.id, factsOfApp(whole), before, failures)), run }
+      if (info.look === 'finished') finishes.set(session.id, factsOfApp(whole).since)
       held.push({ ...info, ...this.otherWindowOf(session.id), ...await this.workOf(info, own, null, failed?.reason ?? null) })
     }
     const shared = sharedConversations(entries.filter((entry) => entry.live).map((entry) => entry.record))
@@ -813,6 +825,7 @@ export class BotDirectory {
       const status = botStatus(facts, known, now)
       const change = nextStatusChange(facts, known, now)
       if (change !== null) next = Math.min(next ?? change, change)
+      if (status.look === 'finished') finishes.set(record.id, facts.since)
       const isAsked = !this.deps.following || this.deps.following.isOlder(record.id)
       if (isAsked && canRest(status.need)) heldStops.set(record.id, facts.since)
       const info: SessionInfo = {
@@ -843,6 +856,7 @@ export class BotDirectory {
     }
     this.checkAt(next)
     this.stops = stops
+    this.finishes = finishes
     this.failures = failures
     this.last = { shown, held }
     if (!this.isStopped) {
@@ -865,7 +879,7 @@ export class BotDirectory {
 
   /** What it has finished besides a run, which says so itself. */
   private async finishedOf({ job, link, look, lastActivity }: SessionInfo, record: SessionRecordFile): Promise<string | undefined> {
-    if (look !== 'resting') return undefined
+    if (!isAtRest({ look })) return undefined
     if (job === 'knowledge') {
       const turn = this.worked.get(record.id)
       const hasChanged = turn !== undefined && (lastActivity !== '' || didOf(record) !== turn.did)
@@ -899,11 +913,11 @@ export class BotDirectory {
   }
 
   /** A failure is put away by whoever is at the bot; any other goes into *failures*. */
-  private putAway(id: string, facts: StatusFacts, known: KnownOfBot, failures: Map<string, string>): KnownOfBot {
+  private putAway(id: string, facts: StatusFacts, known: KnownOfBot, failures: typeof this.failures): KnownOfBot {
     const { failure } = known
     if (failure === undefined || !isOpenFailure(facts, known)) return known
     if (!this.isAttended(id)) {
-      failures.set(id, failure)
+      failures.set(id, { name: failure, since: facts.since })
       return known
     }
     this.deps.seen.dismiss(id, failure)

@@ -4,7 +4,7 @@ import { BookOpen, Mountain } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import type { SessionInfo } from '../../shared/ipc'
 import type { Work } from '../../shared/bots/botWork'
-import { workText } from '../../shared/bots/botText'
+import { lookBadge, workText } from '../../shared/bots/botText'
 import { FLOOR_COLUMNS, botLine, cardLine, floorOf, notConnectedLine, type FloorCard, type FloorColumn, type FloorRow } from '../../shared/bots/columns'
 import { openEntity } from '../workbench/openEntity'
 import { BotFace } from './BotFace'
@@ -114,7 +114,7 @@ const Card = memo(function Card({ entry, bots }: FloorCard & { column: FloorColu
 function BotsCard({ name, bots, work, onOpen }: { name: string; bots: readonly SessionInfo[]; work: Work; onOpen?: () => void }) {
   const [first] = bots
   useIndexShown(bots.find(({ job }) => job === 'index') ?? first)
-  const line = bots.map(botLine).find((text) => text !== null) ?? (first.doing || 'Resting')
+  const line = bots.map(botLine).find((text) => text !== null) ?? (first.doing || lookBadge(first.look))
   return (
     <div className="cfab-floor-card cfab-floor-card--wide">
       <BotFaces bots={bots} size={FACE} work={work} />

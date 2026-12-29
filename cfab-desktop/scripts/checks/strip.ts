@@ -90,16 +90,22 @@ export function stripChecks(account: ThrowawayAccount): Definition[] {
 
 function groupChecks(): Definition[] {
   return [
-    ['[R7-T1][F7-T1] the faces stand in five groups', () => {
+    ['[R7-T1][F7-T1] the faces stand in six groups', () => {
       assert.deepEqual(grouped([
-        aShell('shell', 8), at('lost', 9, { look: 'not-connected', hold: 'none' }), at('rests', 10), at('works', 11, working),
+        aShell('shell', 8), at('lost', 9, { look: 'not-connected', hold: 'none' }), at('rests', 10), at('done', 13, { look: 'finished' }), at('works', 11, working),
         at('asks', 12, { look: 'waiting', need: 'permission' })
-      ]), [['asks'], ['works'], ['rests'], ['lost'], ['shell']])
+      ]), [['asks'], ['works'], ['done'], ['rests'], ['lost'], ['shell']])
     }],
     ['[R7-T2][F7-T2] within a group the place decides and not the time of the last change', () => {
       assert.deepEqual(grouped([
         at('10', 10, { ...working, since: T0 - 3 * HOUR }), at('8', 8, { ...working, since: T0 }), at('9', 9, { ...working, since: T0 - HOUR })
       ]), [['8', '9', '10']])
+    }],
+    ['among the finished and the resting ones the last to stop is on top', () => {
+      const three = (look: BotLook): SessionInfo[] =>
+        [at(`${look} 8`, 8, { look, since: T0 - HOUR }), at(`${look} 9`, 9, { look, since: T0 }), at(`${look} 10`, 10, { look, since: T0 - 2 * HOUR })]
+      assert.deepEqual(grouped([...three('resting'), ...three('finished')]),
+        [['finished 9', 'finished 8', 'finished 10'], ['resting 9', 'resting 8', 'resting 10']])
     }],
     ['[R7-T3][F7-T3] a change of the look moves a face only to its new group', () => {
       const three = (over: Partial<SessionInfo> = {}): SessionInfo[] => [at('8', 8), at('9', 9), at('10', 10, over)]
@@ -119,7 +125,7 @@ function groupChecks(): Definition[] {
       assert.deepEqual(grouped([aShell('shell', 8, { look: 'waiting', state: 'waiting-for-input' }), at('rests', 9)]), [['rests'], ['shell']])
     }],
     ['[R7-T7][F7-T7] no face is lost and none stands twice', () => {
-      const looks: BotLook[] = ['working', 'waiting', 'resting', 'not-connected', 'stopped', 'ended']
+      const looks: BotLook[] = ['working', 'waiting', 'finished', 'resting', 'not-connected', 'stopped', 'ended']
       const needs: (BotNeed | null)[] = [null, 'permission', 'question', 'auth', 'stopped-turn', 'quiet', 'stopped-unexpectedly']
       const all = looks.flatMap((look) => needs.map((need) => at(`${look} ${need}`, 9, { look, need, hold: 'app' })))
       all.push(aShell('one', 8), aShell('other', 9))

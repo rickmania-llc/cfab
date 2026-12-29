@@ -425,7 +425,7 @@ export function requestChecks(account: ThrowawayAccount): Definition[] {
       assert.deepEqual([(await lab.bot()).need, await ids(lab)], ['stopped-turn', []])
       await lab.becomes({ type: 'factory', earlier_types: ['planner'] })
       const bot = await lab.bot()
-      assert.deepEqual([bot.job, bot.look, bot.need, bot.requests.length], ['factory', 'resting', null, 1])
+      assert.deepEqual([bot.job, bot.look, bot.need, bot.requests.length], ['factory', 'finished', null, 1])
     }],
     ['[R6-T29] an older helper\'s wait still shows its kind', async () => {
       const lab = await new FollowLab(account).bots({ [ONE]: { status: status('waiting', 'permission', T0 - SECOND) } }, () => new MadeUpHelper())

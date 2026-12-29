@@ -36,8 +36,8 @@ export function wallChecks(): Definition[] {
         const shown = bot('A', { look, since: T0 - ago, openElsewhere })
         return [tileTime(shown, T0), tileWhere(shown)]
       }
-      assert.deepEqual([words('waiting', 4 * MINUTE, 1), words('working', 38 * MINUTE), words('resting', 5 * HOUR)[0]],
-        [['4 min', '1 terminal'], ['38 min', 'no window'], 'idle 5 h'])
+      assert.deepEqual([words('waiting', 4 * MINUTE, 1), words('working', 38 * MINUTE), words('resting', 5 * HOUR)[0], words('finished', 5 * MINUTE)[0]],
+        [['4 min', '1 terminal'], ['38 min', 'no window'], 'idle 5 h', 'finished 5 min ago'])
     }],
     ['[R20-T4] only a tile whose bot needs the user has the button to answer', () => {
       assert.deepEqual([

@@ -70,14 +70,16 @@ export function seeingChecks(account: ThrowawayAccount): Definition[] {
     ['[R19-T1] a stop in front of the user is seen at once', async () => {
       const { lab } = await aWorkingView(account, true)
       await becomes(lab, status('idle'))
-      assert.deepEqual(await lookOf(lab), ['resting', null])
+      assert.deepEqual(await lookOf(lab), ['finished', null])
     }],
-    ['[R19-T2] opening a stopped planner in the window with the focus makes it rest', async () => {
+    ['[R19-T2] opening a stopped planner in the window with the focus makes it finished, not resting', async () => {
       const { lab } = await aStopped(account)
       assert.deepEqual(await lookOf(lab), ['waiting', 'stopped-turn'])
       const window = new HandWindow()
       lab.directory.windowFocused(window.contents)
       await openView(lab, { window })
+      assert.deepEqual(await lookOf(lab), ['finished', null])
+      await lab.directory.rest([SID])
       assert.deepEqual(await lookOf(lab), ['resting', null])
     }],
     ['[R19-T3] a view in a window without the focus does not make the stop seen', async () => {
@@ -175,7 +177,7 @@ export function seeingChecks(account: ThrowawayAccount): Definition[] {
       lab.bot(TWO, status('idle', { source: 'screen' }))
       lab.store.readAll()
       assert.deepEqual([(await lookOf(lab, ONE))[1], (await lookOf(lab, TWO))[1]], ['stopped-turn', 'quiet'])
-      for (const id of [ONE, TWO]) await lab.directory.rest(id)
+      await lab.directory.rest([ONE, TWO])
       for (const id of [ONE, TWO]) assert.deepEqual(await lookOf(lab, id), ['resting', null])
     }],
     ['[R19-T14] set to resting does not take away a question that needs an answer', async () => {
@@ -186,7 +188,7 @@ export function seeingChecks(account: ThrowawayAccount): Definition[] {
       for (const need of needs) lab.bot(need, status('waiting', { kind: need }))
       lab.store.readAll()
       for (const need of needs) {
-        await lab.directory.rest(need)
+        await lab.directory.rest([need])
         await openView(lab, { id: need, window })
       }
       await lab.clock.advance(SECOND)
@@ -194,8 +196,8 @@ export function seeingChecks(account: ThrowawayAccount): Definition[] {
     }],
     ['[R19-T15] set to resting for a bot nobody knows does nothing', async () => {
       const { lab } = await aStopped(account)
-      await lab.directory.rest('ffffffffffffffff')
-      await lab.directory.rest(SID)
+      await lab.directory.rest(['ffffffffffffffff'])
+      await lab.directory.rest([SID])
       assert.deepEqual(kept(lab).seen, { [SID]: STOPPED_AT })
     }],
     ['[R19-T16] typing in a bot the app holds makes its stop seen', async () => {
@@ -212,31 +214,56 @@ export function seeingChecks(account: ThrowawayAccount): Definition[] {
     }],
     ['[R19-T17] the next stop after a seen one needs the user again', async () => {
       const { lab } = await aStopped(account)
-      await lab.directory.rest(SID)
+      await lab.directory.rest([SID])
       assert.deepEqual(await lookOf(lab), ['resting', null])
       await becomes(lab, status('working', { since: stamp(T0 + 20 * 60 * SECOND) }))
       await becomes(lab, status('idle', { since: stamp(T0 + 30 * 60 * SECOND) }))
       assert.deepEqual(await lookOf(lab), ['waiting', 'stopped-turn'])
     }],
-    ['[R19-T18] a factory bot rests as soon as it stops', async () => {
+    ['[R19-T18] a factory bot is finished as soon as it stops', async () => {
       const { lab, helper } = await aStopped(account, {}, SID, { ...WORKING, type: 'factory' })
       await becomes(lab, status('idle'))
       await lab.clock.advance(20 * SECOND)
-      assert.deepEqual(await lookOf(lab), ['resting', null])
+      assert.deepEqual(await lookOf(lab), ['finished', null])
       assert.equal(helper.sides.length, 0)
     }],
     ['[R19-T19] what was seen is kept as the text of the record', async () => {
       const { lab } = await aStopped(account, {}, ONE)
-      await lab.directory.rest(ONE)
-      assert.deepEqual(JSON.parse(readFileSync(lab.seenFile, 'utf8')), { version: 1, seen: { [ONE]: '2026-12-26T10:00:00Z' }, dismissed: {} })
+      await lab.directory.rest([ONE])
+      assert.deepEqual(JSON.parse(readFileSync(lab.seenFile, 'utf8')), {
+        version: 1, seen: { [ONE]: '2026-12-26T10:00:00Z' }, dismissed: {}, rested: { [ONE]: '2026-12-26T10:00:00Z' }
+      })
     }],
     ['[R19-T20] seen stops are still known after a restart of the app', async () => {
       const before = await aStopped(account, {}, ONE)
-      await before.lab.directory.rest(ONE)
+      await before.lab.directory.rest([ONE])
       const lab = new Lab(account, { seenText: readFileSync(before.lab.seenFile, 'utf8') })
       lab.bot(ONE)
       await lab.begin()
       assert.deepEqual(await lookOf(lab, ONE), ['resting', null])
+    }],
+    ['a finished bot is still finished after a restart of the app, and one set to resting still rests', async () => {
+      const before = await new Lab(account).begin()
+      for (const id of [ONE, TWO]) before.bot(id, { type: 'factory' })
+      before.store.readAll()
+      assert.deepEqual([(await lookOf(before, ONE))[0], (await lookOf(before, TWO))[0]], ['finished', 'finished'])
+      await before.directory.rest([ONE])
+      const lab = new Lab(account, { seenText: readFileSync(before.seenFile, 'utf8') })
+      for (const id of [ONE, TWO]) lab.bot(id, { type: 'factory' })
+      await lab.begin()
+      assert.deepEqual([(await lookOf(lab, ONE))[0], (await lookOf(lab, TWO))[0]], ['resting', 'finished'])
+    }],
+    ['what rested before the update still rests, and what stops after it is finished', async () => {
+      const first = '2026-12-26T09:00:00.000Z'
+      const lab = new Lab(account, { seenText: JSON.stringify({ version: 1, first_start: first, seen: {}, dismissed: {} }) })
+      lab.bot(ONE, { type: 'factory' })
+      await lab.begin()
+      lab.seen.noteStart()
+      assert.deepEqual(await lookOf(lab, ONE), ['resting', null])
+      const text = JSON.parse(readFileSync(lab.seenFile, 'utf8')) as { first_start: string; rested_until: string }
+      assert.equal(text.first_start, first)
+      await becomes(lab, status('idle', { since: stamp(Date.parse(text.rested_until) + HOUR) }), ONE)
+      assert.deepEqual(await lookOf(lab, ONE), ['finished', null])
     }],
     ['[R19-T21] a file that is broken or missing counts as empty', async () => {
       for (const text of ['{oops', '[1]', '{"version": 1, "seen": "x"}', undefined]) {
@@ -251,7 +278,7 @@ export function seeingChecks(account: ThrowawayAccount): Definition[] {
       lab.bot(ONE)
       lab.bot(SID)
       await lab.begin()
-      await lab.directory.rest(SID)
+      await lab.directory.rest([SID])
       assert.deepEqual(kept(lab).seen, { [ONE]: STOPPED_AT, [SID]: STOPPED_AT })
     }],
     ['[R19-T23] nothing is dropped when the records could not be read', async () => {
@@ -268,7 +295,7 @@ export function seeingChecks(account: ThrowawayAccount): Definition[] {
       lab.put(TWO, { record_version: 2 })
       lab.bot(SID)
       await lab.begin()
-      await lab.directory.rest(SID)
+      await lab.directory.rest([SID])
       assert.deepEqual(kept(lab).seen, { [ONE]: STOPPED_AT, [TWO]: STOPPED_AT, [SID]: STOPPED_AT })
     }],
     ['[R19-T25] the file is swapped in whole', async () => {
@@ -282,14 +309,14 @@ export function seeingChecks(account: ThrowawayAccount): Definition[] {
       lab.bot(ONE)
       lab.bot(SID)
       await lab.begin()
-      await lab.directory.rest(SID)
+      await lab.directory.rest([SID])
       assert.equal(swaps, 1)
       assert.equal(readFileSync(lab.seenFile, 'utf8'), text)
     }],
     ['[R19-T26] a file that cannot be written does not undo what the user saw', () => throwsNothing(async () => {
       const { lab } = await aStopped(account)
       chmodSync(`${lab.root}/data`, 0o500)
-      await lab.directory.rest(SID)
+      await lab.directory.rest([SID])
       await lab.clock.advance(HOUR)
       assert.deepEqual(await lookOf(lab), ['resting', null])
       assert.equal(existsSync(lab.seenFile), false)

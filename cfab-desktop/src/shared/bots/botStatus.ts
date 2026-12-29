@@ -16,6 +16,8 @@ export interface StatusFacts {
   /** The time as it is written: what was seen is compared by its text. */
   since: string
   startedAt: number
+  /** A shell has no turns, so it never finishes one. */
+  isShell?: boolean
   ended: { at: string; how: 'ended' | 'unexpected'; cause: string } | null
 }
 
@@ -23,6 +25,10 @@ export interface StatusFacts {
 export interface KnownOfBot {
   seen?: string
   dismissed?: string
+  /** The stop at which the user put it to rest. */
+  rested?: string
+  /** Stops up to this time are from before the app knew finished bots. */
+  restedUntil?: number
   worked?: boolean
   /** Helper agents run in it, so it only waits for them. */
   hasHelpers?: boolean
@@ -76,6 +82,12 @@ export function isOpenFailure(facts: StatusFacts, known: KnownOfBot): boolean {
     facts.state === 'idle' && !known.hasHelpers && hasWorked(facts, known)
 }
 
+/** What it did last waits for the user to put it aside. */
+function isFinished(facts: StatusFacts, known: KnownOfBot): boolean {
+  return !facts.isShell && facts.state === 'idle' && facts.source !== 'none' && hasWorked(facts, known) && facts.since !== known.rested &&
+    Date.parse(facts.since) > (known.restedUntil ?? 0)
+}
+
 export function botStatus(facts: StatusFacts, known: KnownOfBot, now: number): BotStatus {
   const since = Date.parse(facts.ended?.at ?? facts.since) || 0
   if (facts.ended) {
@@ -90,7 +102,7 @@ export function botStatus(facts: StatusFacts, known: KnownOfBot, now: number): B
   if (isOpenFailure(facts, known)) return { look: 'waiting', need: 'run-failed', since }
   const need = needOfStop(facts, known)
   if (need && (!isGuess(facts) || now - since >= QUIET_AFTER_MS)) return { look: 'waiting', need, since }
-  return { look: 'resting', need: null, since }
+  return { look: need === null && isFinished(facts, known) ? 'finished' : 'resting', need: null, since }
 }
 
 /** When time alone will change the answer of `botStatus`, or null. */
@@ -100,6 +112,11 @@ export function nextStatusChange(facts: StatusFacts, known: KnownOfBot, now: num
   if (facts.ended) next = isUndismissedEnd(facts, known) ? since + UNEXPECTED_FOR_MS + 1 : null
   else if (facts.hold !== 'none' && isGuess(facts) && needOfStop(facts, known)) next = since + QUIET_AFTER_MS
   return next !== null && next > now ? next : null
+}
+
+/** It has nothing to do, whether or not the user has put it aside. */
+export function isAtRest({ look }: { look: BotLook }): boolean {
+  return look === 'finished' || look === 'resting'
 }
 
 export interface BotRule {
@@ -112,7 +129,7 @@ export interface BotRule {
 
 /** What can be done with a bot. Every button and menu asks here. */
 export function botRule({ look }: { look: BotLook }): BotRule {
-  const isReachable = look === 'working' || look === 'waiting' || look === 'resting'
+  const isReachable = look === 'working' || look === 'waiting' || isAtRest({ look })
   return { isOpenable: isReachable, isEndable: isReachable, isTickable: look === 'resting' }
 }
 

@@ -23,6 +23,7 @@ export interface BotMenu extends Reopen {
   act: (action: BotAction, bot: SessionInfo) => void
   requestEnd: (bots: readonly SessionInfo[]) => void
   dismiss: (bots: readonly SessionInfo[]) => void
+  rest: (bots: readonly SessionInfo[]) => void
   /** The menu and the dialog, to be put once into the page. */
   layer: ReactNode
 }
@@ -47,7 +48,7 @@ export function useBotMenu({ open }: BotPlaces): BotMenu {
       work: () => showWork(bot.link),
       'change-work': () => requestChange(bot),
       rename: () => requestRename(bot),
-      rest: () => window.cfab.sessions.rest(bot.id),
+      rest: () => window.cfab.sessions.rest([bot.id]),
       end: () => requestEnd([bot])
     }
     void Promise.resolve(actions[action]()).catch((error: unknown) => console.error(`[bots] ${action} failed:`, error))
@@ -55,6 +56,10 @@ export function useBotMenu({ open }: BotPlaces): BotMenu {
 
   function dismiss(bots: readonly SessionInfo[]): void {
     void window.cfab.sessions.dismiss(bots.map(({ id }) => id)).catch((error: unknown) => console.error('[bots] dismissing failed:', error))
+  }
+
+  function rest(bots: readonly SessionInfo[]): void {
+    void window.cfab.sessions.rest(bots.map(({ id }) => id)).catch((error: unknown) => console.error('[bots] setting to resting failed:', error))
   }
 
   function itemsOf(bot: SessionInfo): ReturnType<typeof botMenu> {
@@ -81,5 +86,5 @@ export function useBotMenu({ open }: BotPlaces): BotMenu {
       {workDialog}
     </>
   )
-  return { ...reopening, isMenuOpen: menu !== null, openMenu, canOpen: (bot) => itemsOf(bot).some(({ key }) => key === 'open'), act, requestEnd, dismiss, layer }
+  return { ...reopening, isMenuOpen: menu !== null, openMenu, canOpen: (bot) => itemsOf(bot).some(({ key }) => key === 'open'), act, requestEnd, dismiss, rest, layer }
 }

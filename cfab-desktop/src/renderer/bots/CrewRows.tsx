@@ -1,5 +1,6 @@
+import type { ReactNode } from 'react'
 import type { SessionInfo } from '../../shared/ipc'
-import { NOT_CONNECTED, memoryText, restingLine, runNote, whereText } from '../../shared/bots/botText'
+import { CARD_BUTTONS, NOT_CONNECTED, finishedLine, memoryText, restingLine, runNote, whereText } from '../../shared/bots/botText'
 import { BotFace } from './BotFace'
 import { BotWork } from './BotWork'
 import type { BotCardProps } from './CrewCards'
@@ -14,11 +15,18 @@ export interface RestingRowProps extends BotCardProps {
   onTick: (isTicked: boolean) => void
 }
 
-export function RestingRow({ bot, menu, memory, isTicked, onTick }: RestingRowProps) {
+interface RowProps extends BotCardProps {
+  before?: ReactNode
+  /** What stands beside the bot, up to its buttons. */
+  facts: ReactNode
+  lastButton: { text: string; act: 'rest' | 'end' }
+}
+
+function Row({ bot, menu, before, facts, lastButton }: RowProps) {
   const note = runNote(bot)
   return (
     <li className="cfab-crew-row" data-bot={bot.id} tabIndex={-1} onContextMenu={(event) => menu.openMenu(event, bot)}>
-      <input type="checkbox" checked={isTicked} aria-label={`Select ${bot.name}`} onChange={(event) => onTick(event.target.checked)} />
+      {before}
       <span className="cfab-crew-row__face" title={tooltipOf(bot)}><BotFace job={bot.job} look={bot.look} size={34} /></span>
       <div className="cfab-crew-row__body">
         <div className="cfab-crew-row__what">
@@ -30,15 +38,43 @@ export function RestingRow({ bot, menu, memory, isTicked, onTick }: RestingRowPr
           <span className="cfab-crew-row__did" title={bot.doing}>{bot.doing}</span>
         </div>
         <div className="cfab-crew-row__rest">
-          <span className="cfab-crew-row__fact"><Ticking text={(now) => restingLine(bot, now)} /></span>
-          <span className="cfab-crew-row__fact">{memory === undefined ? '' : memoryText(memory)}</span>
+          {facts}
           <span className="cfab-crew-row__fact">{whereText(bot)}</span>
           <NextStepOfBot bot={bot} />
           <button type="button" className="cfab-crew-button" onClick={() => menu.act('open', bot)}>Open</button>
-          <button type="button" className="cfab-crew-button" onClick={() => menu.act('end', bot)}>End</button>
+          <button type="button" className="cfab-crew-button" onClick={() => menu.act(lastButton.act, bot)}>{lastButton.text}</button>
         </div>
       </div>
     </li>
+  )
+}
+
+/** Only its button takes it out of the group, or new work. */
+export function FinishedRow({ bot, menu }: BotCardProps) {
+  return (
+    <Row
+      bot={bot}
+      menu={menu}
+      facts={<span className="cfab-crew-row__fact"><Ticking text={(now) => finishedLine(bot, now)} /></span>}
+      lastButton={{ text: CARD_BUTTONS.rest, act: 'rest' }}
+    />
+  )
+}
+
+export function RestingRow({ bot, menu, memory, isTicked, onTick }: RestingRowProps) {
+  return (
+    <Row
+      bot={bot}
+      menu={menu}
+      before={<input type="checkbox" checked={isTicked} aria-label={`Select ${bot.name}`} onChange={(event) => onTick(event.target.checked)} />}
+      facts={(
+        <>
+          <span className="cfab-crew-row__fact"><Ticking text={(now) => restingLine(bot, now)} /></span>
+          <span className="cfab-crew-row__fact">{memory === undefined ? '' : memoryText(memory)}</span>
+        </>
+      )}
+      lastButton={{ text: 'End', act: 'end' }}
+    />
   )
 }
 

@@ -36,10 +36,10 @@ export function wordChecks(): Definition[] {
         ['0 s', '2 h', '1 day 2 h', '1 min 30 s'])
     }],
     ['[R2-T58] each look has its word as a badge and on a chip', () => {
-      const looks = ['working', 'waiting', 'resting', 'not-connected', 'stopped'] as const
+      const looks = ['working', 'waiting', 'finished', 'resting', 'not-connected', 'stopped'] as const
       assert.deepEqual([...looks.map(lookBadge), lookBadge('ended')],
-        ['Working', 'Waiting', 'Resting', 'Not connected', 'Stopped', 'Ended'])
-      assert.deepEqual(looks.map(lookWords), ['working', 'waiting for you', 'resting', 'not connected', 'stopped unexpectedly'])
+        ['Working', 'Waiting', 'Finished', 'Resting', 'Not connected', 'Stopped', 'Ended'])
+      assert.deepEqual(looks.map(lookWords), ['working', 'waiting for you', 'finished', 'resting', 'not connected', 'stopped unexpectedly'])
     }],
     ['[R2-T59] each need has its words for the bars above a terminal', () => {
       assert.deepEqual((['permission', 'question', 'auth', 'stopped-turn', 'quiet'] as const).map(needInBar),

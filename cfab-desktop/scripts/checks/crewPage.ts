@@ -121,22 +121,22 @@ export function crewPageChecks(): Definition[] {
       assert.deepEqual(['success', 'active', 'waiting', 'error', 'future', 'skipped'].map((tone) => barColour(tone)),
         ['green', 'blue', 'orange', 'red', 'grey', 'grey'])
     }],
-    ['[R18-T17] the bots stand in four groups', () => {
+    ['[R18-T17] the bots stand in five groups', () => {
       const groups = crewGroups([
-        aBot({ id: 'n', look: 'not-connected', hold: 'none' }), aBot({ id: 'r' }), aBot({ id: 'w', look: 'working' }),
+        aBot({ id: 'n', look: 'not-connected', hold: 'none' }), aBot({ id: 'r' }), aBot({ id: 'f', look: 'finished' }), aBot({ id: 'w', look: 'working' }),
         aBot({ id: 'p', look: 'waiting', need: 'permission', since: T0 - 2 }), aBot({ id: 's', look: 'stopped', need: 'stopped-unexpectedly', since: T0 - 1 })
       ])
-      assert.deepEqual(idsOf(groups), [['Needs you', ['p', 's']], ['Working', ['w']], ['Resting', ['r']], ['Not connected', ['n']]])
-      assert.deepEqual(groups.map(({ bots }) => bots.length), [2, 1, 1, 1])
+      assert.deepEqual(idsOf(groups), [['Needs you', ['p', 's']], ['Working', ['w']], ['Finished', ['f']], ['Resting', ['r']], ['Not connected', ['n']]])
+      assert.deepEqual(groups.map(({ bots }) => bots.length), [2, 1, 1, 1, 1])
     }],
     ['[R18-T18] each group has its own order', () => {
       const pair = (over: Partial<SessionInfo>, key: string): SessionInfo[] =>
         [aBot({ ...over, id: `${key}10`, since: T0 }), aBot({ ...over, id: `${key}09`, since: T0 - HOUR })]
       const groups = crewGroups([
-        ...pair({ look: 'waiting', need: 'question' }, 'n'), ...pair({ look: 'working' }, 'w'), ...pair({}, 'r'),
+        ...pair({ look: 'waiting', need: 'question' }, 'n'), ...pair({ look: 'working' }, 'w'), ...pair({ look: 'finished' }, 'f'), ...pair({}, 'r'),
         aBot({ id: 'c08', look: 'not-connected', place: T0 - 2 * HOUR }), aBot({ id: 'c07', look: 'not-connected', place: T0 - 3 * HOUR })
       ])
-      assert.deepEqual(idsOf(groups).map(([, ids]) => ids), [['n09', 'n10'], ['w09', 'w10'], ['r09', 'r10'], ['c07', 'c08']])
+      assert.deepEqual(idsOf(groups).map(([, ids]) => ids), [['n09', 'n10'], ['w09', 'w10'], ['f10', 'f09'], ['r10', 'r09'], ['c07', 'c08']])
     }],
     ['[R18-T19] an empty group is not shown', () => {
       const one = [aBot()]
@@ -235,6 +235,7 @@ export function crewPageChecks(): Definition[] {
       const [waiting, working] = [keysOf({ link, look: 'waiting', need: 'stopped-turn' }), keysOf({ link, look: 'working' })]
       for (const keys of [waiting, working]) for (const key of ['open', 'pop-out', 'work', 'end']) assert.ok(keys.includes(key), key)
       assert.deepEqual([waiting.includes('rest'), working.includes('rest')], [true, false])
+      assert.deepEqual([keysOf({ look: 'finished' }).includes('rest'), keysOf({}).includes('rest')], [true, false])
       assert.deepEqual(botMenu(aBot({ link, need: 'stopped-turn', look: 'waiting' })).map(({ label }) => label),
         ['Open', 'Pop out', 'Go to its work', 'Change its work', 'Rename', 'Set to resting', 'End'])
     }],

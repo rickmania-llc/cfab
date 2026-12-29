@@ -84,6 +84,7 @@ export const statusConfig: Record<string, StatusConfigEntry> = {
     bgColor: 'var(--cfab-status-waiting-bg)',
     icon: AlertTriangle
   },
+  finished: { label: 'Finished', color: 'var(--cfab-status-success)', bgColor: 'var(--cfab-status-success-bg)', icon: CheckCircle },
   resting: {
     label: 'Resting',
     color: 'var(--cfab-status-neutral)',

@@ -265,7 +265,7 @@ const bridge: CfabBridge = {
     reopen: (ids: string[], view?: SessionViewArgs): Promise<ReopenResult[]> => ipcRenderer.invoke(IPC_CHANNELS.sessionsReopen, ids, view),
     rename: (id: string, name: string | null): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.sessionsRename, id, name),
     dismiss: (ids: string[]): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsDismiss, ids),
-    rest: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsRest, id),
+    rest: (ids: string[]): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.sessionsRest, ids),
     answer: (id: string, requestId: string, answer: BotAnswer): Promise<string | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionsAnswer, id, requestId, answer),
     reply: (id: string, text: string): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.sessionsReply, id, text),

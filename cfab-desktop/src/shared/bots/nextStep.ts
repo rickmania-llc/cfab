@@ -5,6 +5,7 @@ import type { FactoryRunRef, Feature } from '../types/planning'
 import type { FactoryRunSummary } from '../types/factory'
 import { workflowIntent } from '../agentLaunch'
 import { hasReviewFields, latestRunForPlan, latestSignOff } from '../reviewState'
+import { isAtRest } from './botStatus'
 import { isInTheMiddle, isWaitingAfterTurn } from './crew'
 
 export type NextStep =
@@ -128,9 +129,9 @@ export function requestOf(step: NextStep, { epic, feature }: Pick<StepFacts, 'ep
 
 const isLinked = ({ link }: SessionInfo, epic: string, feature: string): boolean => link?.here === true && link.epic === epic && link.feature === feature
 
-/** It rests, or a planner waits for a word, and there is a feature here that may need another bot now. */
+/** It has nothing to do, or a planner waits for a word, and there is a feature here that may need another bot now. */
 export function hasFinished(bot: SessionInfo): boolean {
-  const isDone = bot.look === 'resting' || (bot.job === 'planner' && isWaitingAfterTurn(bot))
+  const isDone = isAtRest(bot) || (bot.job === 'planner' && isWaitingAfterTurn(bot))
   return isDone && bot.link?.here === true && bot.link.inBranch && bot.link.feature !== undefined
 }
 
@@ -143,7 +144,7 @@ export function whoHandsOver(step: NextStep, work: { epic: string; feature: stri
   const didBefore = ({ job, link }: SessionInfo): boolean => (isWriting
     ? job === 'planner' && (link?.did ?? []).some((verb) => verb === 'create-feature' || verb === 'refine-frd')
     : job === JOB_BEFORE[step.job])
-  const resting = bots.filter((bot) => isLinked(bot, work.epic, work.feature) && didBefore(bot) && (bot.look === 'resting' || isWaitingAfterTurn(bot)))
+  const resting = bots.filter((bot) => isLinked(bot, work.epic, work.feature) && didBefore(bot) && (isAtRest(bot) || isWaitingAfterTurn(bot)))
   return resting.sort((one, other) => other.since - one.since)[0] ?? null
 }
 
@@ -171,7 +172,7 @@ export interface SecondBot {
 /** A bot that has the same job on the same feature already. *leaving* is about to end, so it is none. */
 export function secondBot(job: BotJob, work: { epic: string; feature: string }, name: string, bots: readonly SessionInfo[], leaving: string | null): SecondBot | null {
   const others = bots.filter((bot) => bot.job === job && bot.id !== leaving && isLinked(bot, work.epic, work.feature)
-    && (bot.look === 'working' || bot.look === 'waiting' || bot.look === 'resting'))
+    && (bot.look === 'working' || bot.look === 'waiting' || isAtRest(bot)))
   const [first] = [...others].sort((one, other) => one.place - other.place)
   if (!first) return null
   const word = JOBS[job]

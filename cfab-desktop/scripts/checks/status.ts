@@ -75,14 +75,31 @@ export function statusChecks(): Definition[] {
       assert.deepEqual(seenAs(guessed, 14_999, { worked: true }), ['resting', null])
       assert.deepEqual(seenAs(guessed, 15_000, { worked: true }), ['waiting', 'stopped-turn'])
     }],
-    ['[R2-T51] rows 6 and 7: a stop that was seen rests, and the next stop needs the user again', () => {
+    ['[R2-T51] rows 6 and 7: a stop that was seen is finished, and the next stop needs the user again', () => {
       const known = { seen: '2026-12-26T10:00:00Z' }
-      assert.deepEqual(seenAs({}, HOUR, known), ['resting', null])
+      assert.deepEqual(seenAs({}, HOUR, known), ['finished', null])
       assert.deepEqual(seenAs({ since: '2026-12-26T10:20:00Z' }, HOUR, known), ['waiting', 'stopped-turn'])
-      assert.deepEqual(seenAs({ source: 'screen' }, HOUR, known), ['resting', null])
+      assert.deepEqual(seenAs({ source: 'screen' }, HOUR, known), ['finished', null])
     }],
-    ['[R2-T52] row 8: jobs that work alone rest as soon as they stop', () => {
-      for (const job of ['factory', 'knowledge', 'index', null] as const) assert.deepEqual(seenAs({ job }), ['resting', null], String(job))
+    ['[R2-T52] row 8: jobs that work alone are finished as soon as they stop', () => {
+      for (const job of ['factory', 'knowledge', 'index', null] as const) assert.deepEqual(seenAs({ job }), ['finished', null], String(job))
+    }],
+    ['only the user puts a finished bot to rest, and its next turn is finished anew', () => {
+      const known = { rested: '2026-12-26T10:00:00Z' }
+      assert.deepEqual(seenAs({ job: 'factory' }, 30 * DAY), ['finished', null])
+      assert.deepEqual(seenAs({ job: 'factory' }, HOUR, known), ['resting', null])
+      assert.deepEqual(seenAs({ job: 'factory', since: '2026-12-26T10:20:00Z' }, HOUR, known), ['finished', null])
+    }],
+    ['a bot that has done nothing yet is not finished, and a short turn that the app saw is', () => {
+      const fresh = { job: 'factory', startedAt: T0 - 5 * SECOND } as const
+      assert.deepEqual([seenAs(fresh)[0], seenAs(fresh, HOUR, { worked: true })[0]], ['resting', 'finished'])
+    }],
+    ['bots that stopped before the app knew finished ones stay at rest', () => {
+      const looks = [T0, T0 - SECOND].map((restedUntil) => seenAs({ job: 'factory' }, HOUR, { restedUntil })[0])
+      assert.deepEqual(looks, ['resting', 'finished'])
+    }],
+    ['a shell is never finished', () => {
+      assert.deepEqual(seenAs({ job: null, isShell: true, hold: 'app', source: 'app' }, SECOND, { seen: '2026-12-26T10:00:00Z' }), ['resting', null])
     }],
     ['[R2-T53] idle with the source none is no stop', () => {
       assert.deepEqual(seenAs({ source: 'none' }), ['resting', null])
@@ -123,19 +140,19 @@ export function statusChecks(): Definition[] {
     ['[R7-T5] such a stop is none while helper agents run', () => {
       assert.deepEqual(seenAs({ job: 'factory' }, SECOND, { run: 'running', hasHelpers: true }), ['working', null])
     }],
-    ['[R7-T6] a factory bot without a run rests at once', () => {
-      assert.deepEqual(seenAs({ job: 'factory' }, 0), ['resting', null])
+    ['[R7-T6] a factory bot without a run is finished at once', () => {
+      assert.deepEqual(seenAs({ job: 'factory' }, 0), ['finished', null])
     }],
-    ['[R7-T7] a stop before the end can be put to rest, and the next one counts again', () => {
+    ['[R7-T7] a stop before the end that was seen is finished, and the next one counts again', () => {
       const known = { run: 'running', seen: '2026-12-26T10:00:00Z' } as const
-      assert.deepEqual(seenAs({ job: 'factory' }, SECOND, known), ['resting', null])
+      assert.deepEqual(seenAs({ job: 'factory' }, SECOND, known), ['finished', null])
       assert.deepEqual(seenAs({ job: 'factory', since: '2026-12-26T10:20:00Z' }, HOUR, known), ['waiting', 'run-stopped'])
       assert.equal(canRest('run-stopped'), true)
     }],
     ['[R7-T8] a failure needs the user until it is put away, and not while something else goes on', () => {
       const known = { failure: 'run r1' }
       assert.deepEqual(seenAs({ job: 'factory' }, SECOND, known), ['waiting', 'run-failed'])
-      assert.deepEqual(seenAs({ job: 'factory' }, SECOND, { ...known, dismissed: 'run r1' }), ['resting', null])
+      assert.deepEqual(seenAs({ job: 'factory' }, SECOND, { ...known, dismissed: 'run r1' }), ['finished', null])
       assert.deepEqual(seenAs({ job: 'factory' }, SECOND, { ...known, dismissed: 'run r0' }), ['waiting', 'run-failed'])
       assert.deepEqual(seenAs({ job: 'factory', state: 'working' }, SECOND, known), ['working', null])
       assert.deepEqual(seenAs({ job: 'factory', state: 'waiting', kind: 'permission' }, SECOND, known), ['waiting', 'permission'])

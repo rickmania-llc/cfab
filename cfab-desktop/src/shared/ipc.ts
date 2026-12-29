@@ -380,7 +380,8 @@ export type { CliApi } from './types/cli'
 type RunStatus = import('./runStatus').RunStatus
 
 export type BotJob = 'planner' | 'knowledge' | 'index' | 'factory' | 'review'
-export type BotLook = 'working' | 'waiting' | 'resting' | 'stopped' | 'ended' | 'not-connected'
+/** `finished` has done something since the user last put it to rest; only he makes it `resting`. */
+export type BotLook = 'working' | 'waiting' | 'finished' | 'resting' | 'stopped' | 'ended' | 'not-connected'
 /** Why a bot needs the user. */
 export type BotNeed =
   | 'permission' | 'question' | 'auth' | 'stopped-turn' | 'quiet' | 'stopped-unexpectedly'
@@ -502,7 +503,7 @@ export interface SessionInfo {
   openHere?: boolean
   /** A view that takes typing shows it in a window of the app other than the workbench, also while that is minimised. */
   inOtherWindow?: true
-  /** Never changes for a bot, so that it orders those of one group in the right bar. */
+  /** Never changes for a bot, so that it orders most groups of the right bar. */
   place: number
   /** The IDs of other running bots with the same conversation. */
   sameConversation: string[]
@@ -744,8 +745,8 @@ export interface SessionsApi {
   rename(id: string, name: string | null): Promise<string | null>
   /** Takes unexpected ends out of what needs the user, for good. */
   dismiss(ids: string[]): Promise<void>
-  /** The user has dealt with a stop; a bot that waits for an answer still waits. */
-  rest(id: string): Promise<void>
+  /** The user has dealt with these stops and finished bots; a bot that waits for an answer still waits. */
+  rest(ids: string[]): Promise<void>
   /** Answers one open request. Null when the answer went to it, or why not. */
   answer(id: string, requestId: string, answer: BotAnswer): Promise<string | null>
   /** Text for a bot that waits at its prompt. Null when it was sent, or why not. */

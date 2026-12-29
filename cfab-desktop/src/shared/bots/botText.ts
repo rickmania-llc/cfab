@@ -35,6 +35,7 @@ export function longDuration(ms: number): string {
 const BADGES: Record<BotLook, string> = {
   working: 'Working',
   waiting: 'Waiting',
+  finished: 'Finished',
   resting: 'Resting',
   'not-connected': 'Not connected',
   stopped: 'Stopped',
@@ -48,6 +49,7 @@ export function lookBadge(look: BotLook): string {
 const LOOK_WORDS: Record<BotLook, string> = {
   working: 'working',
   waiting: 'waiting for you',
+  finished: 'finished',
   resting: 'resting',
   'not-connected': 'not connected',
   stopped: 'stopped unexpectedly',
@@ -489,7 +491,11 @@ export function restingLine({ since }: Pick<SessionInfo, 'since'>, now: number):
   return `idle ${duration(now - since)}`
 }
 
-/** What is left of the run of a factory bot that rests. */
+export function finishedLine({ since }: Pick<SessionInfo, 'since'>, now: number): string {
+  return `finished ${duration(now - since)} ago`
+}
+
+/** What is left of the run of a factory bot that has nothing to do. */
 export function runNote({ run }: Pick<SessionInfo, 'run'>): string | null {
   if (run?.status !== 'running') return null
   return run.paused ? 'its run is paused' : 'its run is not finished'
@@ -525,6 +531,7 @@ export function goBackLine({ nameWithout }: Pick<SessionInfo, 'nameWithout'>): s
 }
 
 export function tileTime(bot: Pick<SessionInfo, 'look' | 'since'>, now: number): string {
+  if (bot.look === 'finished') return finishedLine(bot, now)
   return bot.look === 'resting' ? restingLine(bot, now) : duration(now - bot.since)
 }
 

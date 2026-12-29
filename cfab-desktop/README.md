@@ -66,7 +66,8 @@ changes are never included and a running `npm run dev` isn't disturbed. See
   `cfab` by name; set `CFAB_DESKTOP_CLI=/abs/path` to make it use another one as if it were bundled.
   `claude` and `git` are found on the `PATH` the app was started with.
 - **Bots.** Every agent session on the account is a bot, also one that was started in a terminal. The page **Bots**
-  has three views. **Crew** lists them, those that need you first. A question or a request for permission is answered on
+  has three views. **Crew** lists them, those that need you first. What a bot has finished stays under **Finished** until you set it to
+  resting. A question or a request for permission is answered on
   the bot's card, and a finished run waits there for its review. The **Floor** shows the features of each epic from idea
   to done, in the column of what is stored of them, with the bots on their cards. The **Wall** shows the screens side by
   side. **Send a bot** starts one for a job, with or without its work.
@@ -86,7 +87,7 @@ changes are never included and a running `npm run dev` isn't disturbed. See
   Sessions** turns this on and off, like `cfab sessions on` and `cfab sessions off`. Without the helper the app holds
   the agent itself.
 - **What it writes.** The app writes no session record. It ends and names held sessions through `cfab sessions`, and
-  keeps in `bots.json` in its own folder which stops you have seen, which finished runs you dismissed, and how the bots
+  keeps in `bots.json` in its own folder which stops you have seen or set to resting, which finished runs you dismissed, and how the bots
   stood when you last left Crew.
 - **Settings.** The installed app and `npm run dev` share `~/.config/cfab-desktop/`, and nothing stops both
   from running, so don't run them together. For a separate run, pass

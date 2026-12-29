@@ -102,6 +102,11 @@ export function faceChecks(): Definition[] {
       const lamps = LOOKS.map((look) => parts('planner', look, 'antenna')[1].fill)
       assert.deepEqual(lamps.map((lamp) => lamp === '#ffd34d'), [true, true, false, false, false, false])
     }],
+    ['a finished bot is awake with a tick, and a resting one sleeps', () => {
+      const [finished, resting] = (['finished', 'resting'] as const).map((look) => [eyesOf(look), markOf(look)])
+      assert.deepEqual([finished, resting], [['looking', 'done'], ['closed', 'sleep']])
+      assert.equal(parts('planner', 'finished', 'mark').length, 2)
+    }],
     ['[R17-T7] a bot without a job has the planner\'s head without the antenna, in sand', () => {
       const shape = ({ tag, at }: FaceShape): unknown => ({ tag, at })
       const planner = faceShapes('planner', 'working').filter((each) => each.part !== 'antenna')

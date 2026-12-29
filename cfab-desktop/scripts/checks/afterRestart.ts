@@ -33,7 +33,7 @@ export function afterRestartChecks(account: ThrowawayAccount): Definition[] {
       lab.put(THREE, { ...lab.live(), connection: 'not_connected', helper: null, started_at: stamp(T0 - 2 * HOUR) })
       lab.put(FOUR, { status: { state: 'ended', since }, ended: { at: since, how: 'unexpected', cause: 'crash', exit_code: 1, signal: null } })
       await lab.begin()
-      await lab.directory.rest(TWO)
+      await lab.directory.rest([TWO])
       await lab.directory.dismiss([FOUR])
       const before = await shown(lab)
       assert.deepEqual(before.map((each) => (each as { id: string }).id).sort(), [ONE, TWO, THREE])

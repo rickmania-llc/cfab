@@ -8,7 +8,7 @@ export type ThemePaint = 'ground' | 'side' | 'hollow' | 'filled' | 'trim' | 'lin
 export type Paint = `#${string}` | `@${ThemePaint}`
 export type FacePart = 'antenna' | 'ears' | 'head' | 'hat' | 'screen' | 'eyes' | 'mark'
 export type EyeKind = 'looking' | 'wide' | 'closed' | 'crossed' | 'flat'
-export type MarkKind = 'question' | 'sleep' | 'exclamation'
+export type MarkKind = 'question' | 'done' | 'sleep' | 'exclamation'
 
 export interface FaceShape {
   part: FacePart
@@ -141,6 +141,7 @@ const HEADS: Record<BotJob | 'plain', Head> = {
 const LOOKS: Record<BotLook, { eyes: EyeKind; mark: MarkKind | null; isGrey: boolean }> = {
   working: { eyes: 'looking', mark: null, isGrey: false },
   waiting: { eyes: 'wide', mark: 'question', isGrey: false },
+  finished: { eyes: 'looking', mark: 'done', isGrey: false },
   resting: { eyes: 'closed', mark: 'sleep', isGrey: false },
   stopped: { eyes: 'crossed', mark: 'exclamation', isGrey: false },
   ended: { eyes: 'flat', mark: null, isGrey: true },
@@ -187,6 +188,10 @@ const MARKS: Record<MarkKind, FaceShape[]> = {
       strokeWidth: 2.6, roundCap: true
     },
     { part: 'mark', tag: 'circle', at: { cx: 53.2, cy: 17.6, r: 1.7 }, fill: INK }
+  ],
+  done: [
+    { part: 'mark', tag: 'circle', at: { cx: 53, cy: 12, r: 11 }, fill: '#22c55e', stroke: '@ground', strokeWidth: 2.5 },
+    { part: 'mark', tag: 'path', at: { d: 'M47.8 12.4 L51.6 16 L58.2 8.4' }, stroke: INK, strokeWidth: 2.8, roundCap: true, roundJoin: true }
   ],
   sleep: [
     { part: 'mark', tag: 'path', at: { d: 'M50 5 H57 L50 13 H57' }, stroke: '@sleep', strokeWidth: 2.4, roundCap: true, roundJoin: true }

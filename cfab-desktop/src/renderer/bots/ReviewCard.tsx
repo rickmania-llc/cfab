@@ -1,4 +1,5 @@
 import type { RunToReview } from '../../shared/ipc'
+import { isAtRest } from '../../shared/bots/botStatus'
 import { JOB_NAMES, testResultText } from '../../shared/bots/botText'
 import { toastCliError } from '../components/shared'
 import { toCliToast } from '../cliError'
@@ -20,7 +21,7 @@ export function ReviewCard({ review: { epic, feature: slug, name, runId, testSta
 
   function sendReviewer(): void {
     if (!feature || !runs) return
-    const from = bot?.look === 'resting' ? bot : undefined
+    const from = bot && isAtRest(bot) ? bot : undefined
     void send({ step: { job: 'review', runId, blocked: null }, facts: { epic, feature, runs }, on: name, from })
       .catch((error: unknown) => toastCliError(toCliToast(error)))
   }
