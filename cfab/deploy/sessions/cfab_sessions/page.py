@@ -136,6 +136,15 @@ class Finished(NamedTuple):
         return len(self.data) + (0 if self.runs_on else 2)
 
 
+class Screen(NamedTuple):
+    """The rows a person sees now, as text, and where the cursor stands."""
+
+    rows: list[str]
+    x: int
+    y: int
+    is_second: bool
+
+
 class Page:
     """The normal screen of a session and the lines that have left it. No input or output, and no clock."""
 
@@ -170,6 +179,10 @@ class Page:
 
     def _blank(self) -> Row:
         return Row([BLANK] * self.cols, [self._ground] * self.cols, self._ground is not PLAIN)
+
+    def screen(self) -> Screen:
+        """What stands on the normal screen, also while the agent shows the second one, which is not followed."""
+        return Screen([row.text() for row in self.grid], self.x, self.y, self.second)
 
     def lines(self, since: int = 0) -> list[bytes]:
         """The finished lines from that number on, each whole: a text that ran over the edge has no break in it."""

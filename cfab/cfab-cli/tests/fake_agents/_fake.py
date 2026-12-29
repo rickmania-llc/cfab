@@ -4,6 +4,7 @@ Everything it can be told lies in $HOME/.fake-agent.json, everything it saw in $
 raw bytes it read and wrote beside it in <pid>.in and <pid>.out. Standard library only.
 """
 
+import base64
 import errno
 import fcntl
 import json
@@ -18,6 +19,7 @@ import sys
 import termios
 import time
 import tty
+import unicodedata
 import uuid
 
 QUESTIONS = [
@@ -72,6 +74,7 @@ class Fake:
         # The tool call whose prompt stands in the terminal, and the hooks that are still running for such calls.
         self.request = None
         self.asking = []
+        self.card = None
         self.prompts = []
         self.reporting = False
         self.interrupts = {b"\x03": 0, b"\x04": 0}
@@ -273,7 +276,7 @@ class Fake:
 
     def frame_lines(self):
         cols, rows, _, _ = self.size()
-        return [f"[{cols}x{rows}]"[:cols], ("> " + self.typed)[:max(1, cols - 1)]]
+        return [f"[{cols}x{rows}]"[:cols], ("> " + (self.typed or self.config.get("suggestion", "")))[:max(1, cols - 1)]]
 
     @property
     def in_place(self):
@@ -353,9 +356,12 @@ class Fake:
                         yield event, hook, folder, "1.1"
             else:
                 for group in found.values():
-                    for event, hooks in group.items():
-                        if isinstance(hooks, list):
-                            for hook in hooks:
+                    for event, entries in group.items():
+                        for entry in entries if isinstance(entries, list) else []:
+                            if entry.get("matcher") and not re.fullmatch(entry["matcher"], tool or ""):
+                                continue
+                            # Only the events around a tool have a matcher, and their hooks one level deeper.
+                            for hook in entry.get("hooks", [] if "matcher" in entry else [entry]):
                                 yield event, hook, folder, "native"
 
     def run_hooks(self, event, prompt=None, source=None, number=0):
@@ -373,9 +379,7 @@ class Fake:
                     given["prompt"] = prompt
                 if source is not None:
                     given["reason" if event == "SessionEnd" else "source"] = source
-            command = [hook["command"], *hook.get("args", [])]
-            if command[0].startswith("./"):
-                command[0] = os.path.join(folder, command[0])
+            command = self.command_of(hook, folder)
             whole = " ".join(command) if form == "claude" and "args" not in hook else command
             started = time.monotonic()
             try:
@@ -390,6 +394,14 @@ class Fake:
                      err=done.stderr.decode("utf-8", "replace"), took=time.monotonic() - started)
             refused = self.refusal(out, form) or refused
         return refused
+
+    @staticmethod
+    def command_of(hook, folder):
+        command = [*(hook["command"].split(" ") if hook["command"].startswith("./") else [hook["command"]]),
+                   *hook.get("args", [])]
+        if command[0].startswith("./"):
+            command[0] = os.path.join(folder, command[0])
+        return command
 
     @staticmethod
     def refusal(out, form):
@@ -434,6 +446,10 @@ class Fake:
                     self.pending = rest + more
 
     def key(self, data):
+        if self.card is not None:
+            if data[:1] != b"\x1b" or data == b"\x1b":
+                self.card.key(data)
+            return
         if self.request is not None:
             self.prompt_key(data)
             return
@@ -485,7 +501,7 @@ class Fake:
         word, _, rest = text.partition(" ")
         known = getattr(self, "do_" + word.lstrip("/"), None) if word in (
             "/clear", "/exit", "/rename", "/guess", "ask", "run", "flood", "suspend", "split", "crash", "raw", "again", "mute", "lines", "later",
-            "permission", "event") else None
+            "permission", "event", "call") else None
         if known:
             known(rest)
             return
@@ -502,6 +518,7 @@ class Fake:
             self.show(refused)
             return
         self.turns += 1
+        self.typed = self.config.get("left_in_prompt", "")
         self.log("turn", number=self.turns, text=text)
         self.report("working")
         self.show(f"you: {text}", f"answer {self.turns}: {text[::-1]}")
@@ -553,13 +570,18 @@ class Fake:
         """Run the hooks for an event read from a file, with the common fields filled in."""
         given = {"session_id": self.conversation, "cwd": os.getcwd(), **self.read_json(path)}
         codes = []
-        for name, hook, folder, _form in self.manifests(given.get("tool_name")):
-            if name == given["hook_event_name"]:
+        for name, hook, folder, _form in self.manifests(given.get("tool_name") or given.get("toolCall", {}).get("name")):
+            if name == (given.get("hook_event_name") or given.get("hookEventName")):
                 begun = time.monotonic()
-                done = subprocess.run([hook["command"], *hook["args"]], input=json.dumps(given).encode(), cwd=folder,
+                done = subprocess.run(self.command_of(hook, folder), input=json.dumps(given).encode(), cwd=folder,
                                       capture_output=True, env={**os.environ, self.conversation_env: self.conversation})
                 codes.append([done.returncode, done.stdout.decode(), done.stderr.decode(), time.monotonic() - begun])
-        self.log("told", name=given["hook_event_name"], codes=codes)
+        self.log("told", name=given.get("hook_event_name") or given["hookEventName"], codes=codes)
+
+    def do_call(self, path):
+        """A tool call of an agent that shows a card and takes keys only: its hook, then its report and the card."""
+        self.card = Card(self, self.read_json(path))
+        self.card.begin()
 
     def do_permission(self, path):
         """A tool call that needs the user, read from a file: its prompt and its hook at the same time, as measured.
@@ -726,6 +748,143 @@ class Fake:
         termios.tcsetattr(0, termios.TCSANOW, self.original)
         self.log("exit", code=code)
         os._exit(code)
+
+
+class Card:
+    """The card of a tool call as it was measured. *how* changes it: what it shows, and what it does with a key."""
+
+    def __init__(self, fake, how):
+        self.fake, self.how = fake, how
+        self.name, self.args = how["name"], how["args"]
+        self.questions = self.args.get("questions", [])
+        self.at, self.ticked, self.own, self.answers = 0, set(), None, []
+        self.submitting = False
+
+    def begin(self):
+        fake, how = self.fake, self.how
+        if how.get("working", True):
+            fake.report("working")
+        kind = "question" if self.questions else "permission"
+        message = how.get("msg") or (self.questions[0]["question"] if self.questions
+                                     else "Approve Bash: " + self.args.get("CommandLine", ""))
+        report = lambda: fake.report("blocked", f":kind={kind}:app=antigravity:msg="  # noqa: E731
+                                     + base64.b64encode(message.encode()).decode())
+        given = {"hookEventName": "PreToolUse", "conversationId": fake.conversation,
+                 "rootConversationId": fake.conversation, "cwd": os.getcwd(), "workspacePaths": [os.getcwd()],
+                 "toolCall": {"id": "call_1", "name": self.name, "args": self.args}}
+        if how.get("report_first"):
+            report()
+            time.sleep(0.2)
+        for _event, hook, folder, _form in (each for each in fake.manifests(self.name) if each[0] == "PreToolUse"):
+            done = subprocess.run(fake.command_of(hook, folder), input=json.dumps(given).encode(), cwd=folder,
+                                  capture_output=True)
+            fake.log("called", out=done.stdout.decode(), err=done.stderr.decode(), code=done.returncode)
+        self.draw()
+        if not how.get("report_first"):
+            report()
+        fake.log("asked", tool=self.name)
+        if how.get("gone"):
+            # The card stands there still, but no key reaches it any more.
+            fake.card = None
+
+    def lines(self):
+        """The card without a frame, one entry for each line before it is broken."""
+        if not self.questions:
+            return ["Command", "Requesting permission for:", "   " + self.args.get("CommandLine", ""),
+                    "Run this command?", "> 1. Yes, run command", "  2. Yes, and always allow in this conversation",
+                    "  3. Yes, and always allow", "  4. No, cancel", "  tab Amend"]
+        if self.submitting:
+            return ["Review your answers", "> Submit"]
+        asked = self.questions[self.at]
+        found = [f"Question {self.at + 1}/{len(self.questions)}: {asked['question']}"]
+        for number, option in enumerate(self.how.get("shown", asked["options"]), 1):
+            tick = f"[{'x' if number in self.ticked else ' '}] " if asked.get("is_multi_select") else ""
+            found.append(f"{'>' if number == 1 else ' '} {number}. {tick}{option}")
+        found.append(f"  {len(asked['options']) + 1}. Write-in...")
+        return found + (["Your answer:", self.own, "enter Submit"] if self.own is not None else ["enter Select"])
+
+    def draw(self):
+        cols, rows, _x, _y = self.fake.size()
+        frame, inner = self.how.get("frame", ""), cols - 1 - 4 * bool(self.how.get("frame"))
+        broken = []
+        for line in self.lines():
+            part = ""
+            for char in line:
+                if width(part + char) > inner:
+                    broken.append(part)
+                    part = ""
+                part += char
+            broken.append(part)
+        if frame:
+            broken = [f"{frame} {line}{' ' * (inner - width(line))} {frame}" for line in broken]
+        self.fake.write("\x1b[H\x1b[2J" + "\r\n".join(broken[-rows:]))
+        self.fake.log("card", at=self.at, ticked=sorted(self.ticked), own=self.own)
+
+    def key(self, data):
+        fake = self.fake
+        text = data.decode("utf-8", "replace")
+        if self.how.get("frozen"):
+            fake.log("ignored", key=data.hex())
+        elif data == b"\x1b":
+            self.end("denied")
+        elif not self.questions:
+            if text in "14":
+                self.end("allowed" if text == "1" else "denied")
+        elif self.submitting:
+            if text == "\r":
+                self.end("answered")
+        elif self.own is not None:
+            if text == "\r":
+                self.next(self.own)
+            else:
+                # Every byte of a character comes as a key of its own here.
+                self.typed = getattr(self, "typed", b"") + data
+                self.own = self.typed.decode("utf-8", "ignore")
+                self.draw()
+        else:
+            self.choose(text)
+
+    def choose(self, text):
+        asked = self.questions[self.at]
+        several, last = asked.get("is_multi_select"), len(asked["options"]) + 1
+        if text == "\r":
+            self.next([asked["options"][number - 1] for number in sorted(self.ticked)])
+        elif not text.isdigit() or not 0 < int(text) <= last:
+            return
+        elif int(text) == last:
+            self.own = ""
+            self.draw()
+        elif self.how.get("other_after"):
+            self.questions = [{"question": self.how["other_after"], "options": ["Yes", "No"]}]
+            self.draw()
+        elif several:
+            self.ticked ^= {int(text)}
+            self.draw()
+        else:
+            self.next(asked["options"][int(text) - 1])
+
+    def next(self, answer):
+        self.answers.append(answer)
+        self.at, self.ticked, self.own, self.typed = self.at + 1, set(), None, b""
+        if self.at == len(self.questions):
+            if self.how.get("submit"):
+                self.submitting = True
+                self.draw()
+            else:
+                self.end("answered")
+        else:
+            self.draw()
+
+    def end(self, how):
+        fake, fake.card = self.fake, None
+        fake.log("card ended", how=how, answers=self.answers)
+        fake.report("working")
+        fake.redraw()
+        fake.report("idle")
+
+
+def width(text):
+    return sum(2 if unicodedata.east_asian_width(char) in "WF" else 1 for char in text)
 
 
 def print_version(program):

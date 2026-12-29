@@ -1,5 +1,13 @@
 {
   "cfab-hooks-fallback": {
-    "PreInvocation": [{"type": "command", "command": "./hook", "timeout": 5}]
+    "PreInvocation": [{"type": "command", "command": "./hook", "timeout": 5}],
+    "SessionStart": [{"type": "command", "command": "./hook", "timeout": 5}],
+    "Stop": [{"type": "command", "command": "./hook", "timeout": 5}],
+    "PreToolUse": [
+      {
+        "matcher": "ask_question|run_command|invoke_subagent|write_file|edit_file",
+        "hooks": [{"type": "command", "command": "./hook tool", "timeout": 5}]
+      }
+    ]
   }
 }

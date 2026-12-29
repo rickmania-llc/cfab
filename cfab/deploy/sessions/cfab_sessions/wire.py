@@ -39,6 +39,7 @@ MESSAGES: dict[tuple[str, str], tuple[str, ...]] = {
     ("work", "control"): ("event", "of", "tool", "input", "file", "background"),
     ("answer", "control"): ("request", "answer"),
     ("files", "control"): (),
+    ("reply", "control"): ("reply", "text"),
     ("welcome", "helper"): ("proto", "session", "agent", "version", "features", "cols", "rows", "registered",
                             "status"),
     ("refuse", "helper"): ("reason", "message", "proto", "min_proto"),

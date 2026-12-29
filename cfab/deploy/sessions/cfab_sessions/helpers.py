@@ -12,6 +12,7 @@ from . import FILES_KEPT, REQUESTS_LIMIT, TITLE_LENGTH
 from .requests import size_of
 
 NAMES_KEPT = 200
+ANNOUNCED_KEPT = 20
 _SEQUENCE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|.)?")
 
 
@@ -35,10 +36,20 @@ class Helpers:
     def __init__(self) -> None:
         self._running: dict[str, dict] = {}
         self._titles: dict[str, str] = {}
+        self._announced: list[dict] = []
+
+    def announced(self, given: object) -> None:
+        """Who is about to start, where the start itself does not say."""
+        if isinstance(given, dict) and is_agent({"id": "x", "type": given.get("type")}):
+            self._announced = [*self._announced, given][-ANNOUNCED_KEPT:]
 
     def started(self, of: object, now: float) -> None:
         if not is_agent(of):
             return
+        if self._announced:
+            given = self._announced.pop(0)
+            of = {**of, "type": given["type"]}  # type: ignore[dict-item]
+            self._titles[of["id"]] = plain_title(str(given.get("title") or given["type"]))
         self._running.pop(of["id"], None)  # type: ignore[index]
         self._running[of["id"]] = {"id": of["id"], "type": of["type"], "since": now}  # type: ignore[index]
 
@@ -63,6 +74,7 @@ class Helpers:
 
     def clear(self) -> None:
         self._running.clear()
+        self._announced.clear()
 
     def listed(self) -> list[dict]:
         return [{**each, "title": self._titles.get(name, "")} for name, each in self._running.items()]

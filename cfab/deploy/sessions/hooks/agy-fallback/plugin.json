@@ -1,4 +1,4 @@
 {
   "name": "cfab-hooks-fallback",
-  "description": "Stands in for cfab-hooks where that plugin's event does not arrive."
+  "description": "Tells CFAB what the agent asks and which helper agents run, and stands in for cfab-hooks where that plugin's event does not arrive. It never holds the agent up."
 }

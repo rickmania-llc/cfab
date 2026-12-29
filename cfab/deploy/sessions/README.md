@@ -204,6 +204,7 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 | `event` | control | from an agent's hook: `event`, `conversation`, `source` |
 | `request` | control | from an agent's hook: the agent asks its user (see "Requests"). The connection stays open and belongs to this request |
 | `work` | control | from an agent's hook: news of the agent's work that asks for no answer, by `event` |
+| `reply` | control | `text` for the prompt of an agent that waits for nothing else; answered with `answered` |
 | `files` | control | answered with `files` |
 | `answer` | control | the user's `answer` to the `request` with this ID; answered with `answered` |
 | `record_changed` | control | somebody wrote the record; the helper writes its own fields |
@@ -229,7 +230,7 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 | `held` | helper | the helper has the `request`, and its hook may wait |
 | `decision` | helper | the `answer` to the `request`, or null: the agent asks in its terminal |
 | `files` | helper | the `files` that were written since the agent's start, `since`: `path`, `count` and `at` of the latest 500 |
-| `answered` | helper | what became of an answer: its `id`, `is_sent`, and `why` not |
+| `answered` | helper | what became of an answer or a reply: its `id`, `is_sent`, and `why` not |
 | `live` | helper | the whole state for a follower: `status` as in the record, `requests`, `agents`, `at` and `last_input_at`. At most every 100 ms, and to nobody who has not sent `follow` |
 
 **`at`** says whether somebody is at the session: a `drive` window has told that it has the focus, or a `K` frame came
@@ -262,7 +263,9 @@ the request to the helper and waits; whichever comes first, a key in the termina
   input never comes back over the socket: the hook keeps it.
 - In `live` a request is `{"request", "kind", "input", "of", "since", "can_answer", "why"}`. `why` it cannot be answered
   from outside: `too_long`, `at_desk` (it was let go for the terminal) or `no_way`.
-- `why` in `answered`: `over`, the request has ended; `unclear`, the answer does not fit it.
+- `why` in `answered`: `over`, the request has ended; `unclear`, the answer does not fit it, or the prompt did not hold
+  exactly the reply that was typed, and it was not sent; `typed`, somebody typed or clicked meanwhile; `not_shown`, the
+  screen does not show what the next key is for; `busy`, the agent works or something else is being typed.
 
 **What is held.** A request of the main agent, whether or not anybody follows: its prompt works meanwhile. The hook waits
 only when `features` has `requests` and `held` came within its usual limit.
@@ -283,6 +286,16 @@ and all are gone when the session is idle, begins another conversation or ends.
 
 **A plan** cannot be approved from outside. Its hook only tells `work` with the `event` `tool`, and with the report
 `blocked`, in either order, the plan becomes a request with `why` `no_way`.
+
+**Antigravity** has no hook that waits. Its hook before a tool tells the call with `work`, and its report `blocked` says
+what it waits for; the call that fits, whichever came first, becomes a request until the agent waits for something else.
+Commands and questions of the main agent are answered by keys in the agent's own card: digits, Enter and Escape. The
+helper types only while the card with exactly this question stands on the normal screen, and nobody has pressed a key
+since it opened. It looks at the screen after every key, for at most 2 seconds, and stops when something else comes.
+
+**A reply** is typed when the agent has reported that it is idle, nothing is asked, the normal screen is shown, and no
+window has typed since the user's last message; keys that answered a question do not count, except a lone Escape. Enter
+follows only when the prompt holds exactly the reply, within a second.
 
 **Sizes.** An input above 256 KiB, as it is encoded, is left out: `input` is null and `why` is `too_long`. The requests of
 one `live` stay below 768 KiB; the later ones then come without input.

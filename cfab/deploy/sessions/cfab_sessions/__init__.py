@@ -31,6 +31,11 @@ AT_AFTER_TYPING = 30.0
 PARENT_EVERY = 5.0
 # How long a waiting that the agent does not show yet is told on after its hook was let go.
 MADE_UP_LASTS = 1.0
+# For an answer that is typed: the next picture after a key, the prompt after a reply, and the rest after an Escape,
+# which together with the next byte would be another key.
+PICTURE_AFTER_KEY = 2.0
+PROMPT_AFTER_TEXT = 1.0
+AFTER_ESCAPE = 0.05
 REDRAW_AFTER = 0.05
 ESCAPE_WAIT = 0.02
 LOCK_POLL = 0.005
@@ -60,6 +65,8 @@ LOG_LIMIT = 256 * 1024
 INPUT_LIMIT = 256 * 1024
 REQUESTS_LIMIT = 768 * 1024
 OWN_WORDS = 4000
+# A choice that is typed is one digit.
+MOST_CHOICES = 9
 TITLE_LENGTH = 120
 FILES_KEPT = 500
 

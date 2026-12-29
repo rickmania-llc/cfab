@@ -57,7 +57,7 @@ def answer(agent: str, form: str, raw: bytes, environ: Optional[Mapping[str, str
 
 
 def _event_name(given: object) -> object:
-    return given.get("hook_event_name") if isinstance(given, dict) else None
+    return given.get("hook_event_name") or given.get("hookEventName") if isinstance(given, dict) else None
 
 
 def _ask(env: Mapping[str, str], adapter: adapters.Adapter, given: dict) -> Optional[str]:
@@ -89,7 +89,11 @@ def _ask(env: Mapping[str, str], adapter: adapters.Adapter, given: dict) -> Opti
 
 def _tell_work(env: Mapping[str, str], adapter: adapters.Adapter, given: dict) -> None:
     """News for the helper, without waiting whether it reads them."""
+    from .requests import size_of
+
     work = adapter.read_work(given)
+    if work is not None and size_of(work) > INPUT_LIMIT:
+        work.pop("input", None)
     live = _live_above(env) if work is not None else None
     if live is not None:
         connection = wire.command(live["helper"]["socket"], HOOK_LOCK_WAIT, wire.message("work", "control", **work))

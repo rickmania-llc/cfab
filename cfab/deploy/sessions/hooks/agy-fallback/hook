@@ -1,2 +1,2 @@
 #!/bin/sh
-exec @INTERPRETER@ -I -S @RUNTIME@/hook.py agy native
+exec @INTERPRETER@ -I -S @RUNTIME@/hook.py agy native "$@"

@@ -175,6 +175,16 @@ def _only_control(modifiers: int, codes: tuple[int, ...]) -> bool:
     return (modifiers - 1) & ~ignored == 4
 
 
+def is_only_mouse(data: bytes) -> bool:
+    """Whether a window's keys are clicks and nothing else, which leave no text in a prompt."""
+    return bool(data) and not _MOUSE.sub(b"", data)
+
+
+def is_escape(data: bytes) -> bool:
+    kitty = _KITTY.fullmatch(data)
+    return data == b"\x1b" or (kitty is not None and kitty[1] == b"27")
+
+
 def _is_movement(whole: bytes) -> bool:
     """Mouse movement and the wheel, which are not an act on the session."""
     match = _MOUSE.fullmatch(whole)

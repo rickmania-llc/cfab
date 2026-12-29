@@ -14,8 +14,9 @@ def finish(text):
         os._exit(0)
 
 
-def main(agent="", form=""):
-    silent = "{}" if form == "native" else ""
+def main(agent="", form="", what=""):
+    # Chosen before anything is read: the limit may strike first. Before a tool is used any answer would be a decision.
+    silent = "{}" if form == "native" and what != "tool" else ""
     try:
         sys.path.insert(0, FOLDER)
         from cfab_sessions import HOOK_LIMIT
@@ -33,4 +34,4 @@ def main(agent="", form=""):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])

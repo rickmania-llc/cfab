@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 from typing import Optional
 
 from . import REDRAW_LASTS, SETTLE_AFTER
@@ -25,6 +27,14 @@ def read_child(body: bytes) -> Optional[tuple[str, Optional[str]]]:
     """Whom a report with an ID is about, and its encoded title. It says nothing about the session itself."""
     fields = _fields(body)
     return (fields["id"], fields.get("title")) if fields.get("id") else None
+
+
+def read_message(body: bytes) -> str:
+    """What the agent says with a report, such as what it waits for."""
+    try:
+        return base64.b64decode(_fields(body).get("msg", ""), validate=True).decode("utf-8", "replace")
+    except (binascii.Error, ValueError):
+        return ""
 
 
 def read_report(body: bytes) -> Optional[tuple[str, str, Optional[str]]]:

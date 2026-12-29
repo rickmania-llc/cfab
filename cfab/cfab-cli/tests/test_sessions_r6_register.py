@@ -485,6 +485,7 @@ def test_R6_T31_the_manifests(tmp_path):
     assert read[AGY + "hooks.json"]["hooks"]["UserPromptSubmit"][0]["command"] == "./hook"
     assert "$schema" not in read[FALLBACK + "plugin.json"]
     group, = read[FALLBACK + "hooks.json"].values()
+    assert set(group) == {"PreInvocation", "PreToolUse", "SessionStart", "Stop"}
     assert group["PreInvocation"][0]["command"] == "./hook"
 
 
@@ -503,7 +504,7 @@ def test_R6_T33_modes_and_limits(tmp_path):
     limits = {root: re.findall(r'"timeout": ?(\d+)', files[root].content.decode())
               for root in (CLAUDE + "hooks/hooks.json", AGY + "hooks.json", FALLBACK + "hooks.json")}
     # The 1.1 form has no field for a time limit: its schema refuses a hook that states one.
-    assert list(limits.values()) == [[*["5"] * 7, "86400"], [], ["5"]]
+    assert list(limits.values()) == [[*["5"] * 7, "86400"], [], ["5"] * 4]
 
 
 def test_R6_T34_a_space_and_a_quote_in_the_path(session_lab):

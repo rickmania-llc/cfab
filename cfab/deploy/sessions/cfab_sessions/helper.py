@@ -16,13 +16,13 @@ import time
 from collections import deque
 from typing import Callable, Optional
 
-from . import (AGENT_INPUT, AT_AFTER_TYPING, FEATURES, KILL_WAIT, LAST_OUTPUT_WAIT, LIVE_EVERY, LOCK_RETRY, LOG_LIMIT,
-               LOOK_EVERY, PASTE_WAIT, PROTO, REDRAW_AFTER, SILENT_TURNS, START_WAIT, WINDOW_GRACE, WINDOW_QUEUE,
-               WINDOWS_EVERY, adapters, links, live, places as places_mod, procs, product_version, questions, records, screen, typed, wire)
+from . import (AFTER_ESCAPE, AGENT_INPUT, AT_AFTER_TYPING, FEATURES, KILL_WAIT, LAST_OUTPUT_WAIT, LIVE_EVERY, LOCK_RETRY,
+               LOG_LIMIT, LOOK_EVERY, PASTE_WAIT, PROTO, REDRAW_AFTER, SILENT_TURNS, START_WAIT, WINDOW_GRACE, WINDOW_QUEUE,
+               WINDOWS_EVERY, adapters, links, live, places as places_mod, procs, product_version, questions, records, screen, typed, typing_in, wire)
 from .helpers import Files, Helpers, is_agent
 from .places import CannotStart, NotPrivate, Places
-from .requests import Requests
-from .status import Status, read_child, read_report
+from .requests import Request, Requests
+from .status import Status, read_child, read_message, read_report
 
 READ = 65536
 STOPPING = "The computer shuts down or you log out, so this session ends."
@@ -180,6 +180,14 @@ class Helper:
         self.helpers = Helpers()
         self.files = Files()
         self.told_waiting: Optional[float] = None
+        # The one answer or reply that is being typed, and who wants to know what became of it.
+        self.typing: Optional[typing_in.Typing] = None
+        self.typing_for: Optional[Window] = None
+        self.escape_due = False
+        self.quiet_until: Optional[float] = None
+        # Whether the prompt may hold text that nobody sent, by the keys since the user's last message.
+        self.is_unsent = False
+        self.last_typed_in = ""
         self.claim: Optional[live.Claim] = None
         self.server: Optional[socket.socket] = None
         self.started = False
@@ -217,6 +225,7 @@ class Helper:
         path = places_mod.check_socket_path(self.places.socket(self.id))
         self.job = job
         self.adapter = adapters.by_name(job["agent"])
+        self.requests.is_about = self.adapter.is_about if self.adapter.is_typed else None
         if self.adapter is None:
             raise CannotStart("this agent is not known here")
         live.sweep(self.places)
@@ -397,6 +406,10 @@ class Helper:
                  if window.full_since is not None and time.monotonic() < window.full_since + WINDOW_GRACE]
         ends += [window.live_at for window in self.windows]
         ends += [window.typed_at + AT_AFTER_TYPING for window in self.windows if window.typed_at is not None]
+        if self.typing is not None:
+            ends.append(self.typing.deadline)
+        if self.quiet_until is not None and time.monotonic() < self.quiet_until:
+            ends.append(self.quiet_until)
         if self.paster is not None:
             ends.append(self.paste_until)
         if not self.started:
@@ -429,6 +442,7 @@ class Helper:
             self.paster = None
         if self.record_at is not None and now >= self.record_at:
             self._write_record(now)
+        self._type_on()
         self._attendance_changed()
         self._tell_live(now)
         for window in list(self.windows):
@@ -723,7 +737,7 @@ class Helper:
                     self._count_turn(before)
                     self._status_changed()
                 if read_report(body) is not None:
-                    self._let_go(self.requests.reported(self.status.current["state"], time.time()))
+                    self._let_go(self.requests.reported(self.status.current["state"], time.time(), read_message(body)))
                     if self.status.current["state"] == "idle":
                         self.helpers.clear()
                 self._child_told(read_child(body))
@@ -734,6 +748,7 @@ class Helper:
         if shown and self.status.output(time.time()):
             self._status_changed()
         self._settle_questions()
+        self._type_on()
 
     def _show(self, event: screen.Event, reports: bool = False) -> None:
         for window in self.windows:
@@ -835,7 +850,7 @@ class Helper:
                 window.send(wire.message("windows", "helper", **self.told_windows))
 
     def _next_input_ready(self) -> bool:
-        return bool(self.answers and self.paster is None or self._typist())
+        return not self._is_quiet() and bool((self.answers or self.escape_due) and self.paster is None or self._typist())
 
     def _typist(self) -> Optional[Window]:
         """Whose input is next. A paste is finished before anybody else's input goes in."""
@@ -861,7 +876,18 @@ class Helper:
                 self.writing = b""
                 return
 
+    def _is_quiet(self) -> bool:
+        return self.quiet_until is not None and time.monotonic() < self.quiet_until
+
     def _next_input(self) -> bytes:
+        if self._is_quiet():
+            return b""
+        if self.escape_due and self.paster is None:
+            if self.answers:
+                answers, self.answers = self.answers, b""
+                return answers
+            self.escape_due, self.quiet_until = False, time.monotonic() + AFTER_ESCAPE
+            return typing_in.ESCAPE
         if self.answers and self.paster is None:
             answers, self.answers = self.answers, b""
             return answers
@@ -934,6 +960,7 @@ class Helper:
             self.last_typed = window
             if any(each in data for each in ENTER):
                 self.last_enter = window
+            self._was_typed(data)
             self.last_input_at = records.timestamp()
             window.typed_at = time.monotonic()
             self._windows_changed()
@@ -1163,7 +1190,8 @@ class Helper:
     def _control_event(self, _window: Window, message: dict) -> None:
         self.unheard_turns = None
         live.note_contact(self.places, self.adapter.name)
-        if message.get("event") == "UserPromptSubmit":
+        if message.get("event") in ("UserPromptSubmit", "PreInvocation"):
+            self.is_unsent, self.last_typed_in = False, ""
             self._let_go(self.requests.new_turn())
         conversation = message.get("conversation")
         if message.get("event") == "SessionEnd" or not isinstance(conversation, str) or not conversation:
@@ -1207,7 +1235,9 @@ class Helper:
     def _control_work(self, _window: Window, message: dict) -> None:
         event, of = message.get("event"), message.get("of")
         if event == "tool" and of is None and self._is_registered():
-            self._let_go(self.requests.tool(message.get("tool"), time.time()))
+            self._let_go(self.requests.tool(message, time.time()))
+            if message.get("tool") == "invoke_subagent":
+                self.helpers.announced(message.get("input"))
         elif event == "agent_started":
             self.helpers.started(of, time.time())
         elif event == "agent_stopped" and is_agent(of):
@@ -1225,12 +1255,100 @@ class Helper:
     def _control_answer(self, window: Window, message: dict) -> None:
         """The user's answer. It counts as sent when the hook that asked was still there to take it."""
         name, answer = message.get("request"), message.get("answer")
+        asked = self.requests.find(name)
         why = self.requests.answer(name, answer)
-        if why is None and not self._give(name, answer):  # type: ignore[arg-type]
+        if why is None and asked is not None and asked.is_typed:
+            why = self._begin_typing(window, self._keys_for(asked, answer))  # type: ignore[arg-type]
+            if why is None:
+                return
+        elif why is None and not self._give(name, answer):  # type: ignore[arg-type]
             why = "over"
+        self._tell_answered(window, name, why)
+        self._requests_changed()
+
+    @staticmethod
+    def _tell_answered(window: Window, name: object, why: Optional[str]) -> None:
         window.send(wire.message("answered", "helper", id=name if isinstance(name, str) else None,
                                  is_sent=why is None, why=why))
-        self._requests_changed()
+
+    @staticmethod
+    def _keys_for(asked: Request, answer: dict) -> Optional[typing_in.Typing]:
+        if asked.kind == "permission":
+            return typing_in.for_command(asked.name, asked.input["text"], answer["allow"])  # type: ignore[index]
+        return typing_in.for_questions(asked.name, asked.input["questions"], answer["questions"])  # type: ignore[index]
+
+    def _control_reply(self, window: Window, message: dict) -> None:
+        """Text for a prompt that waits for nothing else, such as a paused run's."""
+        name, text = message.get("reply"), message.get("text")
+        why = self._why_no_reply(text)
+        if why is None:
+            keys = typing_in.for_reply(str(name), text, self.scanner.page.screen(),  # type: ignore[arg-type]
+                                       self.adapter.prompt_signs)
+            why = self._begin_typing(window, keys)
+        if why is not None:
+            self._tell_answered(window, name, why)
+
+    def _why_no_reply(self, text: object) -> Optional[str]:
+        """The reason not to type a reply at all; the prompt itself is looked at only afterwards."""
+        if not typing_in.is_typable(text, typing_in.LONGEST_REPLY):
+            return "unclear"
+        status = self._status_shown()
+        if self.typing is not None or self.requests.open or (status["state"], status["source"]) != ("idle", "agent"):
+            return "busy"
+        page = self.scanner.page.screen()
+        if page.is_second:
+            return "not_shown"
+        left = typing_in.prompt_row(page, self.adapter.prompt_signs)
+        if self.is_unsent or self.paster is not None or (self.last_typed_in and left == self.last_typed_in):
+            return "typed"
+        return None
+
+    def _begin_typing(self, window: Window, keys: Optional[typing_in.Typing]) -> Optional[str]:
+        """Type the first keys; why not, or None when it is under way and answered later."""
+        if keys is None:
+            return "unclear"
+        if self.typing is not None:
+            return "busy"
+        if self.paster is not None:
+            return "typed"
+        self.typing, self.typing_for = keys, window
+        self._type_on()
+        if keys.result and not keys.typed:
+            return keys.result
+        return None
+
+    def _type_on(self) -> None:
+        """Look at the screen again, and type what comes next or say how it ended."""
+        keys = self.typing
+        if keys is None or self.scanner.page is None:
+            return
+        is_reply = keys.is_reply
+        if is_reply and self.status.current["state"] != "idle" and keys.deadline is not None:
+            keys.stop("busy")
+        is_over = not is_reply and self.requests.find(keys.name) is None
+        found = keys.look(self.scanner.page.screen(), is_over, time.monotonic())
+        if found == typing_in.ESCAPE:
+            self.escape_due = True
+        elif found:
+            self.answers += found
+        if keys.result is None:
+            return
+        self.typing, window, self.typing_for = None, self.typing_for, None
+        if keys.result and keys.typed:
+            self.is_unsent = True
+        self.last_typed_in = keys.typed.decode("utf-8", "replace") if keys.typed.isdigit() else ""
+        if window in self.windows and (keys.typed or not keys.result):
+            self._tell_answered(window, keys.name, keys.result or None)  # type: ignore[arg-type]
+
+    def _was_typed(self, data: bytes) -> None:
+        """Keys of a window: they stop what is being typed, and may stand in the prompt from now on."""
+        self.requests.disturbed()
+        if self.typing is not None:
+            self.typing.stop("typed")
+            self._type_on()
+        waits = self._status_shown()["state"] == "waiting"
+        if not typed.is_only_mouse(data) and (typed.is_escape(data) if waits else True):
+            self.is_unsent = True
 
     def _give(self, name: str, answer: object) -> bool:
         window = next((each for each in self.windows if each.request == name), None)

@@ -41,6 +41,10 @@ class Adapter:
     kept_values: Mapping[str, re.Pattern] = {}
     kept_variables: Mapping[str, re.Pattern] = {}
     stop_code: Optional[int] = None
+    # What stands before the text in the agent's prompt.
+    prompt_signs: tuple[str, ...] = (">", "\u276f")
+    # Whether the user's answers are typed into the agent's card, because no hook of it waits for one.
+    is_typed = False
     # Hook events in which the agent asks its user something, and waits for the hook.
     asking_events: frozenset[str] = frozenset()
     # Hook events that only tell of the agent's work, each with what the helper calls it.
@@ -160,6 +164,10 @@ class Adapter:
     def read_work(self, given: dict) -> Optional[dict]:
         """The fields of the message about a work event; None for one that says nothing."""
         return None
+
+    def is_about(self, message: str, tool: str, given: dict) -> bool:
+        """Whether the agent's report that it waits is about this call."""
+        return False
 
     def is_from_helper(self, given: object) -> bool:
         """Whether an event is a helper agent's own, whose conversation and prompts are not the session's."""
