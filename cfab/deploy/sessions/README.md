@@ -204,6 +204,7 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 | `list_requested` | control | open the list in the window that typed; answered with `list_opened` |
 | `info` | control | answered with `info` |
 | `end` | control | end the agent, `by` says who asks; answered with `ending` |
+| `follow` | control | tell this connection the state now and whenever it changes, with `live` |
 | `welcome` | helper | the connection is open |
 | `refuse` | helper | there is no common protocol; the connection ends |
 | `size` | helper | the session's size changed |
@@ -219,6 +220,11 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 | `list_opened` | helper | `opened`: whether a window shows the list |
 | `info` | helper | `status`, `windows`, `cols`, `rows`, `conversation`, `registered` |
 | `ending` | helper | the agent was told to stop |
+| `live` | helper | the whole state for a follower: `status` as in the record, `requests`, `agents`, `at` and `last_input_at`. At most every 100 ms, and to nobody who has not sent `follow` |
+
+**`at`** says whether somebody is at the session: a `drive` window has told that it has the focus, or a `K` frame came
+from it within the last 30 seconds. A window that has told nothing yet does not count, and `pause` clears what it has
+told, until its next report or key. What the agent hears of the focus is worked out apart from this.
 
 Listing needs no message: it reads records. No message holds a file descriptor, a pid the other side must act on, or a
 path that must exist on both sides, so the same messages can be carried over another connection.
@@ -249,4 +255,8 @@ the numbers of the modes it knows. The size in pixels is the `px` of `hello` and
 - With no window attached, the facts of the last window in control are used.
 - A window that gets control sends its facts. When the agent asked to be told about light and dark (mode 2031), a change
   is passed on to it.
+- **Focus reports.** A terminal window switches mode 1004 on in its terminal while it shows a session and off when it
+  puts the terminal back, whatever the agent does, unless the terminal answered that it does not know the mode. The
+  window takes every switch of this mode out of the output it writes, and the agent gets reports from the helper only
+  while it has the mode on itself.
 - Writing to the clipboard goes to the window in control only. Status reports go to windows whose terminal knows them.

@@ -16,7 +16,7 @@ import time
 from collections import deque
 from typing import Callable, Optional
 
-from . import (AGENT_INPUT, KILL_WAIT, LAST_OUTPUT_WAIT, LOCK_RETRY, LOG_LIMIT, LOOK_EVERY, PASTE_WAIT, PROTO,
+from . import (AGENT_INPUT, AT_AFTER_TYPING, KILL_WAIT, LAST_OUTPUT_WAIT, LIVE_EVERY, LOCK_RETRY, LOG_LIMIT, LOOK_EVERY, PASTE_WAIT, PROTO,
                REDRAW_AFTER, SILENT_TURNS, START_WAIT, WINDOW_GRACE, WINDOW_QUEUE, WINDOWS_EVERY, adapters, links,
                live, places as places_mod, procs, product_version, questions, records, screen, typed, wire)
 from .places import CannotStart, NotPrivate, Places
@@ -73,6 +73,13 @@ class Window:
         self.facts: dict = {}
         self.facts_complete = False
         self.focused = False
+        # What it has told of its focus and when it last typed; unlike *focused*, nothing is taken for granted here.
+        self.told_focus = False
+        self.typed_at: Optional[float] = None
+        self.follows = False
+        self.live_at: Optional[float] = None
+        self.told_live_at = float("-inf")
+        self.told_live: Optional[dict] = None
         self.parked = False
         self.paused = False
         self.slow = False
@@ -96,6 +103,13 @@ class Window:
     @property
     def waiting(self) -> bool:
         return bool(self._sending or self._frames)
+
+    def is_attended(self) -> bool:
+        """Whether somebody is at this window: it has the focus by its own word, or was typed in just now."""
+        return self.role == "drive" and (self.told_focus or self.typed_at is not None)
+
+    def unattend(self) -> None:
+        self.told_focus, self.typed_at = False, None
 
     def fits(self, size: tuple[int, int]) -> bool:
         return self.any_size or (self.size[0] >= size[0] and self.size[1] >= size[1])
@@ -179,6 +193,7 @@ class Helper:
         self.told_windows_at = float("-inf")
         self.told_windows: Optional[dict] = None
         self.recorded_open = -1
+        self.at = False
         self.answers = b""
         self.writing = b""
         self.paster: Optional[Window] = None
@@ -367,10 +382,12 @@ class Helper:
                                    for window in shown)
 
     def _deadlines(self) -> list[float]:
-        ends = [self.record_at, self.kill_at, self.finish_at, self.nudge_at, self.tell_windows_at, self.questions.deadline()]
+        ends: list[Optional[float]] = [self.record_at, self.kill_at, self.finish_at, self.nudge_at, self.tell_windows_at, self.questions.deadline()]
         ends += [window.end.deadline for window in self.windows if window.role is None]
         ends += [window.full_since + WINDOW_GRACE for window in self.windows
                  if window.full_since is not None and time.monotonic() < window.full_since + WINDOW_GRACE]
+        ends += [window.live_at for window in self.windows]
+        ends += [window.typed_at + AT_AFTER_TYPING for window in self.windows if window.typed_at is not None]
         if self.paster is not None:
             ends.append(self.paste_until)
         if not self.started:
@@ -401,6 +418,8 @@ class Helper:
             self.paster = None
         if self.record_at is not None and now >= self.record_at:
             self._write_record(now)
+        self._attendance_changed()
+        self._tell_live(now)
         for window in list(self.windows):
             if window.role is None and window.end.late(now):
                 self._close(window)
@@ -542,6 +561,7 @@ class Helper:
         window = self.last_typed or self.control
         if window is not None:
             window.paused = True
+            window.unattend()
             window.send(wire.message("suspend", "helper"), screen.CLEAN)
 
     def _agent_ended(self, code: Optional[int], number: Optional[int]) -> None:
@@ -715,6 +735,37 @@ class Helper:
             if window.role in ("drive", "watch"):
                 window.send(wire.message("status", "helper", status=self.status.as_record()))
         self._record_due()
+        self._live_changed()
+
+    def _live(self) -> dict:
+        """All a follower is told, the whole of it each time."""
+        return {"status": self.status.as_record(), "requests": [], "agents": [], "at": self.at,
+                "last_input_at": self.last_input_at}
+
+    def _live_changed(self) -> None:
+        for window in self.windows:
+            if window.follows and window.live_at is None:
+                window.live_at = window.told_live_at + LIVE_EVERY
+
+    def _tell_live(self, now: float) -> None:
+        due = [window for window in self.windows if window.live_at is not None and now >= window.live_at]
+        state = self._live() if due else {}
+        for window in due:
+            window.live_at = None
+            if state != window.told_live:
+                window.told_live, window.told_live_at = state, now
+                window.send(wire.message("live", "helper", **state))
+
+    def _attendance_changed(self) -> None:
+        """Work out again whether somebody is at the session; time alone can change that."""
+        now = time.monotonic()
+        for window in self.windows:
+            if window.typed_at is not None and now >= window.typed_at + AT_AFTER_TYPING:
+                window.typed_at = None
+        at = any(window.is_attended() for window in self.windows)
+        if at != self.at:
+            self.at = at
+            self._live_changed()
 
     def _count_turn(self, before: dict) -> None:
         """An agent that works again after it was idle began a turn; an answered question goes on with the old one."""
@@ -848,7 +899,9 @@ class Helper:
             if any(each in data for each in ENTER):
                 self.last_enter = window
             self.last_input_at = records.timestamp()
+            window.typed_at = time.monotonic()
             self._windows_changed()
+            self._live_changed()
             self._queue_input(window, data)
         elif window is self.control:
             if kind == "A":
@@ -1028,12 +1081,13 @@ class Helper:
             self._settle_questions()
 
     def _window_focus(self, window: Window, message: dict) -> None:
-        window.focused = message.get("focus") is True
+        window.focused = window.told_focus = message.get("focus") is True
         self._focus_changed()
 
     def _window_pause(self, window: Window, _message: dict) -> None:
         """The window has put its terminal back, and the output on its way to it goes nowhere."""
         window.paused = True
+        window.unattend()
         window.drop()
         window.shape = screen.CLEAN
 
@@ -1078,6 +1132,11 @@ class Helper:
             return
         if conversation != self.conversation:
             self._change_conversation(conversation)
+
+    def _control_follow(self, window: Window, _message: dict) -> None:
+        self._attendance_changed()
+        window.follows, window.live_at = True, time.monotonic()
+        window.told_live = None
 
     def _control_record_changed(self, _window: Window, _message: dict) -> None:
         self._record_due()

@@ -126,7 +126,8 @@ def test_R1_T7_the_exit_code_is_the_agents(session_lab, command, code):
 
 
 WITHOUT = re.compile(b"|".join(re.escape(each) for each in (
-    b"\x1b]11;?\x1b\\", b"\x1b]10;?\x1b\\", b"\x1b[?u", b"\x1b[>q", b"\x1b]7501;?\x1b\\", b"\x1b[?2026$p", b"\x1b[c")))
+    b"\x1b]11;?\x1b\\", b"\x1b]10;?\x1b\\", b"\x1b[?u", b"\x1b[>q", b"\x1b]7501;?\x1b\\", b"\x1b[?2026$p", b"\x1b[c",
+    b"\x1b[?1004h", b"\x1b[?1004l")))
 
 
 @pytest.mark.parametrize("name", ["claude", "agy"])
@@ -147,7 +148,7 @@ def test_R1_T8_the_output_equals_the_plain_agents(session_lab, name):
     direct = session(session_lab.terminal(session_lab.bin / name), 1)
     held = session(session_lab.start(name), 2)
     begun = held.index(questions.FACT_QUESTIONS) + len(questions.FACT_QUESTIONS)
-    assert held[begun:held.rindex(screen.RESET)] == WITHOUT.sub(b"", direct)
+    assert held[begun:held.rindex(screen.RESET)].replace(b"\x1b[?1004h", b"") == WITHOUT.sub(b"", direct)
 
 
 @pytest.mark.parametrize("supported", [False, True])

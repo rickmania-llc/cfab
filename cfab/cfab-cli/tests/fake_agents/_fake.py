@@ -211,7 +211,8 @@ class Fake:
         tty.setraw(0, termios.TCSANOW)
 
     def modes_on(self):
-        self.write(b"\x1b[?1049h" * self.alternate + MODES_ON)
+        wanted = MODES_ON.replace(b"\x1b[?1004h", b"") if self.config.get("never_asks_focus") else MODES_ON
+        self.write(b"\x1b[?1049h" * self.alternate + wanted)
 
     def modes_off(self):
         self.write(MODES_OFF + b"\x1b[?1049l" * self.alternate)

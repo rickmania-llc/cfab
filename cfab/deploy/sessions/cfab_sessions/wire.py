@@ -34,6 +34,7 @@ MESSAGES: dict[tuple[str, str], tuple[str, ...]] = {
     ("list_requested", "control"): (),
     ("info", "control"): (),
     ("end", "control"): ("by",),
+    ("follow", "control"): (),
     ("welcome", "helper"): ("proto", "session", "agent", "version", "features", "cols", "rows", "registered",
                             "status"),
     ("refuse", "helper"): ("reason", "message", "proto", "min_proto"),
@@ -50,6 +51,7 @@ MESSAGES: dict[tuple[str, str], tuple[str, ...]] = {
     ("list_opened", "helper"): ("opened",),
     ("info", "helper"): ("status", "windows", "cols", "rows", "conversation", "registered"),
     ("ending", "helper"): (),
+    ("live", "helper"): ("status", "requests", "agents", "at", "last_input_at"),
 }
 _FROM_WINDOWS = {name for name, sender in MESSAGES if sender != "helper"}
 _FROM_HELPERS = {name for name, sender in MESSAGES if sender == "helper"}
@@ -210,8 +212,8 @@ class HelperEnd:
         self.hello, self.proto = hello, proto
         return True
 
-    def welcome(self, **fields: object) -> bytes:
-        return message("welcome", "helper", proto=self.proto, features=[], **fields)
+    def welcome(self, features: tuple[str, ...] = (), **fields: object) -> bytes:
+        return message("welcome", "helper", proto=self.proto, features=list(features), **fields)
 
 
 def _span(versions: tuple[int, int]) -> str:

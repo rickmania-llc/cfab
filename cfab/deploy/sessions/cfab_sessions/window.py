@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import select
 import signal
 import socket
@@ -16,6 +17,7 @@ from .places import CannotStart
 from .terminal import Terminal
 
 SAVE_TITLE, PUT_TITLE_BACK = b"\x1b[22;2t", b"\x1b[23;2t"
+FOCUS_MODE, FOCUS_ON = 1004, b"\x1b[?1004h"
 PIECE = 65536
 QUEUED = 256 * 1024
 FACTS = frozenset(questions.REPLIES) - questions.PASSED_ON
@@ -36,6 +38,31 @@ class Stopped(Exception):
     def __init__(self, number: int) -> None:
         super().__init__(number)
         self.number = number
+
+
+class FocusKept:
+    """Takes the switch of the focus reports out of what is written: in this terminal it belongs to the window."""
+
+    _SWITCH = re.compile(rb"\x1b\[\?([\d;]*)([hl])")
+    _BEGUN = re.compile(rb"\x1b(?:\[(?:\?[\d;]*)?)?\Z")
+
+    def __init__(self) -> None:
+        self._held = b""
+
+    def feed(self, data: bytes) -> bytes:
+        data, self._held = self._held + data, b""
+        begun = self._BEGUN.search(data, max(0, len(data) - screen.HELD))
+        if begun:
+            data, self._held = data[:begun.start()], data[begun.start():]
+        return self._SWITCH.sub(self._without, data)
+
+    @staticmethod
+    def _without(match: re.Match) -> bytes:
+        numbers = match[1].split(b";")
+        kept = [number for number in numbers if number.lstrip(b"0") != b"%d" % FOCUS_MODE]
+        if len(kept) == len(numbers):
+            return match[0]
+        return b"\x1b[?" + b";".join(kept) + match[2] if kept else b""
 
 
 class Window:
@@ -64,6 +91,8 @@ class Window:
         self.sending = b""
         self.result: Optional[End] = None
         self.shown = False
+        self.focus_due = False
+        self.focus_kept = FocusKept()
         self.start_until = time.monotonic() + START_WAIT
         self.scanner = screen.Scanner(*terminal.size()[:2], limit=0)
 
@@ -103,6 +132,17 @@ class Window:
         self.terminal.raw()
         self.scanner = screen.Scanner(*self.terminal.size()[:2], limit=0)
         self.terminal.follow = self.scanner.feed
+        self.focus_due, self.focus_kept = True, FocusKept()
+
+    def _watch_focus(self) -> None:
+        """Have the terminal tell its focus, whether or not the agent asks. Never in the middle of a sequence."""
+        if not self.focus_due or not self.shown or self.facts is None or not self.facts.complete:
+            return
+        if FOCUS_MODE in self.facts.lacks:
+            self.focus_due = False
+        elif not self.terminal.pending and not self.scanner.cut:
+            self.focus_due = False
+            self.terminal.write(FOCUS_ON)
 
     def show(self) -> None:
         """Take the terminal over: its title is put aside and it is asked what it can do."""
@@ -182,6 +222,7 @@ class Window:
             self._typed(self.reader.feed(data, time.monotonic()))
         if self.result is None:
             self._timers(time.monotonic())
+            self._watch_focus()
             self._flush()
 
     def _timeout(self) -> Optional[float]:
@@ -362,7 +403,7 @@ class Window:
     def _output(self, data: bytes) -> None:
         if self.skipping or self.parked:
             return
-        self.terminal.write(data)
+        self.terminal.write(self.focus_kept.feed(data))
         if self.waking:
             # The first is only the settings; what the agent draws comes after it.
             self.wake_pictures += 1

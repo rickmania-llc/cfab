@@ -61,13 +61,16 @@ class Facts:
         self.deadline = now + FACTS_WAIT
         self.complete = False
         self.known: dict[str, object] = {}
+        self.lacks: set[int] = set()
 
     def take(self, kind: str, reply: bytes) -> None:
         if kind in REPLY_FACTS:
             self.known[kind] = reply.decode("latin-1")
         elif kind == "mode":
             number, value = REPLIES["mode"].fullmatch(reply).groups()  # type: ignore[union-attr]
-            if value != b"0":
+            if value == b"0":
+                self.lacks.add(int(number))
+            else:
                 modes = self.known.setdefault("modes", [])
                 modes.append(int(number))  # type: ignore[attr-defined]
         else:
