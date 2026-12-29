@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from ..index_engine import repo as git_repo
-from ..validation.errors import PreconditionError
+from ..validation.errors import PreconditionError, ValidationError
 from . import backlog as bl
 from . import likeness as lk
 from . import problem_place as pp
@@ -1354,3 +1354,608 @@ def find_known_candidates(
         "candidates": candidates_out,
         "problem": None,
     }
+
+
+def _strip_foreign_and_rename(
+    raw_path: str | None,
+    *,
+    foreign_root: str | None,
+    projects: list[pp.ProjectEntry],
+    target_project_id: str,
+    renames: list[tuple[str, str]],
+) -> str | None:
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return None
+    cleaned = raw_path.strip()
+    if foreign_root:
+        fr = foreign_root.strip().rstrip("/")
+        if fr:
+            stripped = pp.strip_prefix_component(cleaned, fr)
+            if stripped is not None:
+                cleaned = stripped
+    # Also strip any registered project root for target_project_id.
+    for p in projects:
+        if p.project_id == target_project_id and p.root is not None:
+            stripped = pp.strip_prefix_component(cleaned, str(p.root))
+            if stripped is not None:
+                cleaned = stripped
+                break
+    cleaned = cleaned.lstrip("./") if cleaned.startswith("./") else cleaned
+    for old_pref, new_pref in renames:
+        if old_pref and cleaned.startswith(old_pref):
+            cleaned = new_pref + cleaned[len(old_pref):]
+    if not cleaned or cleaned.startswith(("/", "~")) or ".." in Path(cleaned).parts:
+        return None
+    return cleaned
+
+
+def _existing_sighting_pairs(loaded: bl.LoadedBacklog) -> set[tuple[str, str]]:
+    pairs: set[tuple[str, str]] = set()
+    for item in loaded.items.values():
+        for s in item.get("sightings") or []:
+            if isinstance(s, dict):
+                src = s.get("source")
+                if isinstance(src, dict) and src.get("run_id") and src.get("finding"):
+                    pairs.add((str(src["run_id"]), str(src["finding"])))
+    return pairs
+
+
+def _resolve_historical_run_project(
+    run_dir: Path,
+    feat_data: Mapping[str, Any],
+    run_entry: Mapping[str, Any],
+    projects: list[pp.ProjectEntry],
+    target_names: set[str],
+) -> tuple[str | None, str | None]:
+    """Return (matched_project_or_alias, foreign_root_from_diff) for a historical recorded run."""
+    diff_raw = parse_diff_project_folder(run_dir / "DIFF.md")
+    if diff_raw:
+        matched = match_project_from_diff_path(projects, diff_raw)
+        if matched is not None:
+            return matched, diff_raw
+        base = Path(diff_raw.rstrip("/")).name
+        if base in target_names:
+            return base, diff_raw
+        if diff_raw.strip() in target_names:
+            return diff_raw.strip(), diff_raw
+        return base or None, diff_raw
+
+    rec_pid = run_entry.get("project_id")
+    if isinstance(rec_pid, str) and rec_pid.strip():
+        return rec_pid.strip(), None
+
+    related = feat_data.get("related_projects")
+    if isinstance(related, list):
+        rel_ids = [r for r in related if isinstance(r, str) and r.strip()]
+        if len(rel_ids) == 1:
+            return rel_ids[0], None
+    return None, None
+
+
+def gather_project_runs(
+    cfab_dir: Path,
+    project_id: str,
+    *,
+    also: list[str] | None = None,
+    renames: list[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Scan all active and archived recorded runs for *project_id* and group eligible findings by PC-5."""
+    bl.require_safe_project_id(project_id)
+    if not bl.project_exists_for_read(cfab_dir, project_id):
+        raise PreconditionError(
+            f"Unknown project '{project_id}'",
+            details={"reason": "unknown_project", "project_id": project_id},
+        )
+
+    projects = pp.registered_projects(cfab_dir)
+    target_names = {project_id, *(a.strip() for a in (also or []) if a.strip())}
+    rename_pairs = list(renames or [])
+
+    loaded = bl.load_backlog(cfab_dir, project_id)
+    existing_pairs = _existing_sighting_pairs(loaded)
+
+    epics_dir = cfab_dir / "planning" / "epics"
+    discovered: list[tuple[str, str, str, str, Path, dict[str, Any], dict[str, Any]]] = []
+    if epics_dir.is_dir():
+        for epic_dir in sorted(p for p in epics_dir.iterdir() if p.is_dir() and not p.is_symlink()):
+            feats_dir = epic_dir / "features"
+            if not feats_dir.is_dir():
+                continue
+            for feat_dir in sorted(p for p in feats_dir.iterdir() if p.is_dir() and not p.is_symlink()):
+                feat_data = _read_json_optional_dict(feat_dir / "feature.json") or {}
+                runs_index = {
+                    r.get("run_id"): r
+                    for r in (feat_data.get("factory_runs") or [])
+                    if isinstance(r, dict) and isinstance(r.get("run_id"), str)
+                }
+                runs_dir = feat_dir / "factory-runs"
+                if not runs_dir.is_dir():
+                    continue
+                for rdir in sorted(p for p in runs_dir.iterdir() if p.is_dir() and not p.is_symlink()):
+                    rid = rdir.name
+                    rentry = runs_index.get(rid) or {}
+                    rec_at = str(rentry.get("recorded_at") or "")
+                    discovered.append((rec_at, rid, epic_dir.name, feat_dir.name, rdir, feat_data, rentry))
+
+    discovered.sort(key=lambda row: (row[0], row[1]))
+
+    left_out: list[dict[str, Any]] = []
+    already_there = 0
+    collected_members: list[dict[str, Any]] = []
+
+    for rec_at, run_id, epic_slug, feat_slug, rdir, feat_data, rentry in discovered:
+        findings_path = rdir / "findings.json"
+        if not findings_path.is_file():
+            left_out.append({"run_id": run_id, "epic": epic_slug, "feature": feat_slug, "reason": "no_findings"})
+            continue
+        doc = _read_json_optional_dict(findings_path)
+        if doc is None or not isinstance(doc.get("items"), list) or doc.get("schema_version") not in SUPPORTED_FINDINGS_VERSIONS:
+            left_out.append({"run_id": run_id, "epic": epic_slug, "feature": feat_slug, "reason": "unreadable"})
+            continue
+
+        resolved_pid, foreign_root = _resolve_historical_run_project(rdir, feat_data, rentry, projects, target_names)
+        if resolved_pid is None:
+            left_out.append({"run_id": run_id, "epic": epic_slug, "feature": feat_slug, "reason": "no_project"})
+            continue
+        if resolved_pid not in target_names:
+            continue
+
+        written_at = str(doc.get("written_at") or rec_at or "")
+        for item in doc["items"]:
+            if not isinstance(item, dict):
+                continue
+            chk = item.get("check")
+            if not isinstance(chk, dict):
+                continue
+            if chk.get("verdict") != "real" or chk.get("origin") != "pre-existing":
+                continue
+            impact = chk.get("impact")
+            if impact not in ("critical", "high", "medium"):
+                continue
+
+            fid = str(item.get("id") or item.get("key") or "")
+            if not fid:
+                continue
+            if (run_id, fid) in existing_pairs:
+                already_there += 1
+                continue
+
+            loc = item.get("location") if isinstance(item.get("location"), dict) else {}
+            norm_path = _strip_foreign_and_rename(
+                loc.get("path"),
+                foreign_root=foreign_root,
+                projects=projects,
+                target_project_id=project_id,
+                renames=rename_pairs,
+            )
+            line = loc.get("line") if isinstance(loc.get("line"), int) and not isinstance(loc.get("line"), bool) else None
+            symbol = loc.get("symbol") if isinstance(loc.get("symbol"), str) and loc["symbol"].strip() else None
+            if norm_path is None:
+                line = None
+                symbol = None
+
+            title = str(item.get("title") or "").strip()
+            if foreign_root and foreign_root.rstrip("/") + "/" in title:
+                title = title.replace(foreign_root.rstrip("/") + "/", "")
+            desc = str(item.get("description") or "").strip()
+            if foreign_root and foreign_root.rstrip("/") + "/" in desc:
+                desc = desc.replace(foreign_root.rstrip("/") + "/", "")
+            cons = str(chk.get("consequence") or "").strip()
+            raw_type = chk.get("type")
+            kind = item.get("kind")
+            check_name = None
+            m_chk = _CHECK_TITLE_RE.match(title)
+            if m_chk:
+                check_name = m_chk.group(1).lower()
+            if raw_type in bl.TYPES:
+                item_type = raw_type
+            elif kind == "check_failure" or check_name is not None:
+                item_type = "fix"
+            else:
+                item_type = "bug"
+
+            outcome = item.get("outcome") if isinstance(item.get("outcome"), dict) else None
+            outcome_val = outcome.get("value") if outcome else None
+            outcome_note = outcome.get("note") if (outcome and isinstance(outcome.get("note"), str) and outcome["note"].strip()) else None
+
+            raw_ev = chk.get("evidence") if isinstance(chk.get("evidence"), list) else []
+            cleaned_ev: list[dict[str, Any]] = []
+            for ev in raw_ev:
+                if not isinstance(ev, dict):
+                    continue
+                ev_copy = dict(ev)
+                if isinstance(ev_copy.get("ref"), str) and foreign_root:
+                    fr = foreign_root.rstrip("/") + "/"
+                    ev_copy["ref"] = ev_copy["ref"].replace(fr, "")
+                cleaned_ev.append(ev_copy)
+
+            collected_members.append({
+                "run_id": run_id,
+                "epic": epic_slug,
+                "feature": feat_slug,
+                "finding": fid,
+                "recorded_at": rec_at or written_at,
+                "title": title,
+                "description": desc,
+                "consequence": cons,
+                "type": item_type,
+                "impact": impact,
+                "check": check_name,
+                "place": {"path": norm_path, "line": line, "symbol": symbol, "commit": None},
+                "evidence": cleaned_ev,
+                "outcome": outcome_val,
+                "review_note": outcome_note,
+            })
+
+    # Group collected members in run order by PC-5 "same" verdict.
+    raw_groups: list[list[dict[str, Any]]] = []
+    group_sigs: list[list[tuple[str, lk.Signature]]] = []
+    for member in collected_members:
+        sig = lk.extract_signature(member)
+        best_idx: int | None = None
+        best_score = (-1.0, -1, -1)
+        for g_idx, g_sigs in enumerate(group_sigs):
+            for other_run, other_sig in g_sigs:
+                if other_run == member["run_id"]:
+                    continue
+                cmp = lk.compare_signatures(sig, other_sig)
+                if cmp.verdict == "same":
+                    score = (cmp.overlap, cmp.common_marks, cmp.common_words)
+                    if score > best_score:
+                        best_score = score
+                        best_idx = g_idx
+        if best_idx is not None:
+            raw_groups[best_idx].append(member)
+            group_sigs[best_idx].append((member["run_id"], sig))
+        else:
+            raw_groups.append([member])
+            group_sigs.append([(member["run_id"], sig)])
+
+    # Compute inter-group "maybe" links and existing backlog matches.
+    group_keys = [f"G-{i}" for i in range(1, len(raw_groups) + 1)]
+    maybe_map: dict[int, set[str]] = {i: set() for i in range(len(raw_groups))}
+    for i in range(len(raw_groups)):
+        for j in range(i + 1, len(raw_groups)):
+            linked = False
+            for r_i, s_i in group_sigs[i]:
+                for r_j, s_j in group_sigs[j]:
+                    if r_i == r_j:
+                        continue
+                    cmp = lk.compare_signatures(s_i, s_j)
+                    if cmp.verdict in ("same", "maybe"):
+                        linked = True
+                        break
+                if linked:
+                    break
+            if linked:
+                maybe_map[i].add(group_keys[j])
+                maybe_map[j].add(group_keys[i])
+
+    groups_out: list[dict[str, Any]] = []
+    for idx, members in enumerate(raw_groups):
+        newest = members[-1]
+        dismissed_count = sum(1 for m in members if m.get("outcome") == "dismissed")
+        filed_count = len(members) - dismissed_count
+        notes = [m["review_note"] for m in members if m.get("review_note")]
+
+        backlog_matches: set[str] = set()
+        if loaded.items:
+            for m in members:
+                probe = {**m, "source": {"kind": "run", "run_id": m["run_id"], "finding": m["finding"]}}
+                dec = lk.match_against_items(project_id, probe, loaded.items)
+                if dec.target_number is not None:
+                    backlog_matches.add(bl.item_name(project_id, dec.target_number))
+                for mn in dec.maybe_numbers:
+                    backlog_matches.add(bl.item_name(project_id, mn))
+
+        groups_out.append({
+            "group": group_keys[idx],
+            "proposed": {
+                "title": newest["title"],
+                "description": newest["description"],
+                "consequence": newest["consequence"],
+                "type": newest["type"],
+                "impact": newest["impact"],
+                "check": newest["check"],
+                "place": copy.deepcopy(newest["place"]),
+            },
+            "reviews": {
+                "filed": filed_count,
+                "dismissed": dismissed_count,
+                "notes": notes,
+            },
+            "suggested_decision": "dismissed" if (dismissed_count == len(members) and members) else "open",
+            "maybe": sorted(maybe_map[idx]),
+            "backlog_matches": sorted(backlog_matches),
+            "members": members,
+        })
+
+    return {
+        "schema_version": 1,
+        "project_id": project_id,
+        "already_there": already_there,
+        "left_out": left_out,
+        "groups": groups_out,
+    }
+
+
+def _extract_fill_decisions(raw: Any) -> list[dict[str, Any]]:
+    if isinstance(raw, list):
+        return [d for d in raw if isinstance(d, dict)]
+    if isinstance(raw, dict):
+        for key in ("groups", "decisions"):
+            if isinstance(raw.get(key), list):
+                return [d for d in raw[key] if isinstance(d, dict)]
+    raise ValidationError(
+        "backlog fill: --input must be a JSON list of group decisions (or an object with 'groups'/'decisions')",
+        details={"reason": "bad_input"},
+    )
+
+
+def execute_fill(
+    cfab_dir: Path,
+    project_id: str,
+    *,
+    gathered: Mapping[str, Any],
+    raw_decisions: Any,
+    preview: bool = False,
+    by: str = "user",
+    now: str | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Validate and atomically apply first-fill decisions for *project_id*."""
+    bl.require_safe_project_id(project_id)
+    if not bl.project_exists_for_add(cfab_dir, project_id):
+        raise PreconditionError(
+            f"Unknown project '{project_id}'",
+            details={"reason": "unknown_project", "project_id": project_id},
+        )
+
+    projects = pp.registered_projects(cfab_dir)
+    proj_entry = next((p for p in projects if p.project_id == project_id), None)
+    project_root = proj_entry.root if proj_entry is not None else None
+    toplevel = pp.git_toplevel(project_root) if (project_root is not None and project_root.is_dir()) else None
+    if project_root is None or not project_root.is_dir() or toplevel is None:
+        raise PreconditionError(
+            f"Project '{project_id}' has no local Git repository on this computer",
+            details={"reason": "no_repository", "project_id": project_id},
+        )
+    sub_prefix = pp.subproject_prefix(project_root, toplevel)
+
+    groups_list = gathered.get("groups")
+    if not isinstance(groups_list, list):
+        raise ValidationError("backlog fill: --gathered file has no 'groups' list", details={"reason": "bad_input"})
+    groups_by_key = {g["group"]: g for g in groups_list if isinstance(g, dict) and isinstance(g.get("group"), str)}
+
+    decisions_list = _extract_fill_decisions(raw_decisions)
+    dec_by_key: dict[str, dict[str, Any]] = {}
+    for dec in decisions_list:
+        gkey = dec.get("group")
+        if isinstance(gkey, str) and gkey:
+            dec_by_key[gkey] = dec
+
+    missing_groups = [k for k in groups_by_key if k not in dec_by_key]
+    if missing_groups:
+        raise ValidationError(
+            f"backlog fill: missing decision for group(s): {', '.join(missing_groups)}",
+            details={"reason": "group_missing", "missing": missing_groups},
+        )
+
+    commit_cache: dict[str, bool] = {}
+    line_cache: dict[tuple[str, str], int | None] = {}
+    hist_cache: dict[tuple[str, str], bool] = {}
+    validated: list[tuple[dict[str, Any], dict[str, Any]]] = []
+
+    for gkey, grp in groups_by_key.items():
+        dec = dec_by_key[gkey]
+        decision = dec.get("decision")
+        if decision not in ("open", "fixed", "dismissed", "leave_out"):
+            raise ValidationError(
+                f"backlog fill: invalid decision {decision!r} for {gkey}",
+                details={"reason": "bad_decision", "group": gkey},
+            )
+        if decision == "leave_out":
+            validated.append((grp, dec))
+            continue
+
+        proposed = grp.get("proposed") if isinstance(grp.get("proposed"), dict) else {}
+        item_type = dec.get("type") or proposed.get("type")
+        if item_type not in bl.TYPES:
+            raise ValidationError(
+                f"backlog fill: invalid type {item_type!r} for {gkey}",
+                details={"reason": "bad_type", "group": gkey},
+            )
+        impact = dec.get("impact") or proposed.get("impact")
+        if impact not in bl.IMPACTS:
+            raise ValidationError(
+                f"backlog fill: invalid impact {impact!r} for {gkey}",
+                details={"reason": "bad_impact", "group": gkey},
+            )
+
+        if decision in ("open", "fixed"):
+            check_rec = dec.get("check")
+            if not isinstance(check_rec, dict):
+                raise ValidationError(
+                    f"backlog fill: {gkey} ({decision}) requires a PC-7 check record",
+                    details={"reason": "not_checked", "group": gkey},
+                )
+            commit = check_rec.get("commit")
+            if not isinstance(commit, str) or not bl.HEX_SHA_RE.fullmatch(commit) or not pp.commit_exists(toplevel, commit):
+                raise ValidationError(
+                    f"backlog fill: {gkey} check commit {commit!r} is missing or not in repository",
+                    details={"reason": "not_checked", "group": gkey},
+                )
+            check_to_validate = dict(check_rec)
+            if decision == "fixed":
+                check_to_validate["result"] = "gone"
+            elif not check_to_validate.get("result"):
+                check_to_validate["result"] = "still_there"
+            prop_place = proposed.get("place") if isinstance(proposed.get("place"), dict) else {}
+            faults = bl.validate_check_record_standalone(
+                check_to_validate,
+                item_label=gkey,
+                current_impact=impact,
+                current_place_path=prop_place.get("path"),
+                repo_toplevel=toplevel,
+                sub_prefix=sub_prefix,
+                line_cache=line_cache,
+                commit_cache=commit_cache,
+                history_cache=hist_cache,
+            )
+            if faults:
+                reason = "no_evidence" if decision == "fixed" and any(f.get("field") == "evidence" for f in faults) else "not_checked"
+                raise ValidationError(
+                    f"backlog fill: {gkey} check validation failed: {faults[0]['message']}",
+                    details={"reason": reason, "group": gkey, "faults": faults},
+                )
+        elif decision == "dismissed":
+            reason_text = dec.get("reason")
+            if not isinstance(reason_text, str) or not reason_text.strip():
+                notes = (grp.get("reviews") or {}).get("notes") or []
+                if not notes:
+                    raise ValidationError(
+                        f"backlog fill: {gkey} (dismissed) requires a non-empty reason",
+                        details={"reason": "reason_missing", "group": gkey},
+                    )
+        validated.append((grp, dec))
+
+    counts = {"open": 0, "fixed": 0, "dismissed": 0, "leave_out": 0}
+    for _grp, dec in validated:
+        counts[dec["decision"]] += 1
+
+    if preview:
+        loaded_ro = bl.load_backlog(cfab_dir, project_id)
+        existing_pairs = _existing_sighting_pairs(loaded_ro)
+        already = 0
+        for grp, dec in validated:
+            if dec["decision"] == "leave_out":
+                continue
+            for m in grp.get("members") or []:
+                if (str(m.get("run_id")), str(m.get("finding"))) in existing_pairs:
+                    already += 1
+        return {"preview": True, "counts": counts, "already_there": already, "backlog": bl.empty_backlog_summary()}, []
+
+    stamp = now or now_utc()
+    summary = bl.empty_backlog_summary()
+    touched: list[str] = []
+
+    with Transaction(cfab_dir, lock_files=[bl.backlog_meta_path(cfab_dir, project_id)]) as txn:
+        loaded = bl.load_backlog(cfab_dir, project_id)
+        existing_pairs = _existing_sighting_pairs(loaded)
+        next_num = bl.allocate_next_number(loaded.meta, loaded.items)
+        meta = loaded.meta or bl.default_meta(project_id, next_num, stamp)
+        dirty: dict[int, dict[str, Any]] = {}
+
+        for grp, dec in validated:
+            decision = dec["decision"]
+            if decision == "leave_out":
+                continue
+            remaining = [
+                m for m in (grp.get("members") or [])
+                if (str(m.get("run_id")), str(m.get("finding"))) not in existing_pairs
+            ]
+            skipped_count = len(grp.get("members") or []) - len(remaining)
+            summary["already_there"] += skipped_count
+            if not remaining:
+                continue
+
+            proposed = grp.get("proposed") if isinstance(grp.get("proposed"), dict) else {}
+            title = str(dec.get("title") or proposed.get("title") or "").strip()
+            description = str(dec.get("description") if dec.get("description") is not None else proposed.get("description") or "")
+            consequence = str(dec.get("consequence") if dec.get("consequence") is not None else proposed.get("consequence") or "")
+            item_type = dec.get("type") or proposed.get("type") or "bug"
+            impact = dec.get("impact") or proposed.get("impact") or "medium"
+            check_rec = dec.get("check") if isinstance(dec.get("check"), dict) else None
+            place = copy.deepcopy(dec.get("place") or proposed.get("place") or {"path": None, "line": None, "symbol": None, "commit": None})
+            if check_rec and check_rec.get("commit"):
+                place["commit"] = check_rec["commit"]
+
+            # Re-compare against current backlog items under the lock.
+            probe = {"title": title, "check": proposed.get("check"), "place": place, "evidence": []}
+            match_dec = lk.match_against_items(project_id, probe, loaded.items)
+            if match_dec.outcome == "same" and match_dec.target_number is not None:
+                standing_num = bl.standing_number(loaded.items, match_dec.target_number)
+                target = loaded.items[standing_num]
+                for m in remaining:
+                    src_obj = {
+                        "kind": "run",
+                        "run_id": m["run_id"],
+                        "finding": m["finding"],
+                        "epic": m.get("epic"),
+                        "feature": m.get("feature"),
+                    }
+                    prob_obj = {
+                        "title": m.get("title") or title,
+                        "description": m.get("description") or "",
+                        "impact": m.get("impact") or impact,
+                        "check": m.get("check"),
+                        "place": copy.deepcopy(m.get("place") or place),
+                        "evidence": copy.deepcopy(m.get("evidence") or []),
+                    }
+                    bl.record_sighting_on_item(
+                        project_id, target, prob_obj, how="like", source=src_obj, by=by, now=stamp, summary=summary
+                    )
+                    existing_pairs.add((str(m["run_id"]), str(m["finding"])))
+                dirty[standing_num] = target
+                continue
+
+            # Create new item with all remaining members as sightings.
+            sightings = []
+            for m in remaining:
+                sightings.append({
+                    "at": stamp,
+                    "source": {
+                        "kind": "run",
+                        "run_id": m["run_id"],
+                        "finding": m["finding"],
+                        "epic": m.get("epic"),
+                        "feature": m.get("feature"),
+                    },
+                    "how": "filed",
+                    "check": m.get("check"),
+                    "title": m.get("title") or title,
+                    "description": m.get("description") or "",
+                    "impact": m.get("impact") or impact,
+                    "place": copy.deepcopy(m.get("place") or place),
+                    "evidence": copy.deepcopy(m.get("evidence") or []),
+                })
+                existing_pairs.add((str(m["run_id"]), str(m["finding"])))
+
+            new_item = bl.make_item(
+                number=next_num,
+                title=title,
+                item_type=item_type,
+                type_sure=bool(dec.get("type")),
+                impact=impact,
+                description=description,
+                consequence=consequence,
+                place=place,
+                sightings=sightings,
+                maybe_same_as=list(match_dec.maybe_numbers),
+                by=by,
+                now=stamp,
+            )
+            if decision == "open" and check_rec is not None:
+                rec_to_apply = {**check_rec, "result": check_rec.get("result") or "still_there", "type": dec.get("type")}
+                bl.apply_check_record(new_item, rec_to_apply, by=by, now=stamp)
+            elif decision == "fixed" and check_rec is not None:
+                rec_to_apply = {**check_rec, "result": "gone", "type": dec.get("type")}
+                bl.apply_check_record(new_item, rec_to_apply, by=by, now=stamp)
+            elif decision == "dismissed":
+                notes = (grp.get("reviews") or {}).get("notes") or []
+                reason_text = str(dec.get("reason") or "; ".join(notes)).strip()
+                bl.dismiss_item(new_item, reason=reason_text, by=by, now=stamp)
+
+            loaded.items[next_num] = new_item
+            dirty[next_num] = new_item
+            name = bl.item_name(project_id, next_num)
+            summary["filed"].append(name)
+            for mn in match_dec.maybe_numbers:
+                summary["maybe"].append({"item": name, "same_as": bl.item_name(project_id, mn)})
+            next_num += 1
+
+        if dirty:
+            meta["next_number"] = next_num
+            meta["updated_at"] = stamp
+            touched = bl.stage_backlog_writes(txn, cfab_dir, project_id, meta, dirty)
+
+    return {"preview": False, "counts": counts, "already_there": summary["already_there"], "backlog": summary}, touched

@@ -123,6 +123,8 @@ Each project has a backlog under `backlogs/<project>/`. All `cfab backlog` comma
 | `backlog known` | `--run-id UUID --input PATH\|-` | Returns up to three ranked open/planned/dismissed backlog candidates per QC finding and records offered items in `<run_dir>/known-offered.json`. Exits 0 with `problem` on lookup failure. |
 | `backlog changes <project>` | `[<item>…]` | Classifies code changes (`unchanged`, `changed`, `moved`, `gone`, `unknown`, `no_file`) for open/planned or named items using one `git diff --name-status -M` per distinct base commit, returning `checkable: false` (exit 0) when the local repo is absent. |
 | `backlog record-check` | `--checks-file PATH\|- [--by TEXT]` | Validates all check records against their commit snapshots before locking, then applies `still_there`, `moved`, `gone`, `impact_changed`, or `unclear` atomically. |
+| `backlog gather <project>` | `--out PATH [--also PROJECT]... [--rename OLD=NEW]...` | Scans all active and archived recorded runs for `<project>` without modifying the store and writes PC-5 grouped findings to `--out`. |
+| `backlog fill <project>` | `--gathered PATH --input PATH\|- [--preview] [--by TEXT]` | Validates every gathered group decision (`open`, `fixed`, `dismissed`, `leave_out`) and applies them atomically in one transaction. |
 
 **Excluded from the agent path** (calling these returns a structured
 `UNKNOWN_VERB` error, exit code 3 — do not attempt them): `index run`,

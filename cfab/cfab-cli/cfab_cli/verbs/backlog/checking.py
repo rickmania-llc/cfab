@@ -196,7 +196,7 @@ def record_check_cmd(
                 statuses[bl.item_name(pid, num)] = item["state"]
             for pid in touched_projects:
                 loaded = fresh_by_proj[pid]
-                meta = loaded.meta or bl.default_meta(pid, now=stamp)
+                meta = loaded.meta or bl.default_meta(pid, bl.allocate_next_number(None, loaded.items), stamp)
                 meta["updated_at"] = stamp
                 files_touched.extend(bl.stage_backlog_writes(txn, cfab_dir, pid, meta, dirty_by_proj[pid]))
     except Exception as exc:
