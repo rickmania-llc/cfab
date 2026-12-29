@@ -523,3 +523,256 @@ def resolve_finding_place(
         },
         skipped_reason=None,
     )
+
+
+def current_branch(repo_dir: Path) -> str | None:
+    """Return the checked-out branch name in *repo_dir* (or 'HEAD' when detached)."""
+    if not repo_dir.is_dir():
+        return None
+    try:
+        completed = git_repo.run_git(repo_dir, ["rev-parse", "--abbrev-ref", "HEAD"], ok_codes=(0,))
+    except PreconditionError:
+        return None
+    text = completed.stdout.decode("utf-8", errors="replace").strip() if isinstance(completed.stdout, bytes) else (completed.stdout or "").strip()
+    return text or None
+
+
+def commit_exists(repo_dir: Path, sha: str) -> bool:
+    """True when *sha* is a valid commit object in *repo_dir*."""
+    if not repo_dir.is_dir() or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-fA-F]{4,40}", sha):
+        return False
+    try:
+        git_repo.run_git(repo_dir, ["cat-file", "-e", f"{sha}^{{commit}}"], ok_codes=(0,))
+        return True
+    except PreconditionError:
+        return False
+
+
+def commit_file_lines(repo_dir: Path, commit: str, git_path: str) -> int | None:
+    """Return the 1-based line count of *git_path* at *commit*, or None when absent in that snapshot."""
+    if not repo_dir.is_dir() or not commit or not git_path:
+        return None
+    try:
+        completed = git_repo.run_git(repo_dir, ["show", f"{commit}:{git_path}"], ok_codes=(0,))
+    except PreconditionError:
+        return None
+    raw = completed.stdout if isinstance(completed.stdout, bytes) else (completed.stdout or "").encode("utf-8")
+    if not raw:
+        return 0
+    return len(raw.splitlines())
+
+
+def file_existed_before_commit(repo_dir: Path, commit: str, git_path: str) -> bool:
+    """True when *git_path* existed in *commit* or any ancestor commit."""
+    if not repo_dir.is_dir() or not commit or not git_path:
+        return False
+    try:
+        completed = git_repo.run_git(
+            repo_dir,
+            ["log", "-n", "1", "--format=%H", commit, "--", git_path],
+            ok_codes=(0,),
+        )
+    except PreconditionError:
+        return False
+    text = completed.stdout.decode("utf-8", errors="replace").strip() if isinstance(completed.stdout, bytes) else (completed.stdout or "").strip()
+    return bool(text)
+
+
+def working_tree_dirty_status(repo_dir: Path) -> dict[str, str]:
+    """Return {git_path: porcelain_xy} for modified/deleted/untracked paths in *repo_dir*."""
+    if not repo_dir.is_dir():
+        return {}
+    try:
+        completed = git_repo.run_git(repo_dir, ["-c", "core.quotepath=false", "status", "--porcelain", "-z"], ok_codes=(0,))
+    except PreconditionError:
+        return {}
+    raw = completed.stdout if isinstance(completed.stdout, bytes) else (completed.stdout or "").encode("utf-8")
+    tokens = raw.split(b"\0")
+    dirty: dict[str, str] = {}
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if len(tok) < 4:
+            i += 1
+            continue
+        try:
+            decoded = tok.decode("utf-8")
+        except UnicodeDecodeError:
+            i += 1
+            continue
+        xy = decoded[:2]
+        path = decoded[3:]
+        if xy[0] in ("R", "C") or xy[1] in ("R", "C"):
+            if i + 1 < len(tokens):
+                try:
+                    old_p = tokens[i + 1].decode("utf-8")
+                    dirty[old_p] = xy
+                except UnicodeDecodeError:
+                    pass
+                i += 2
+            else:
+                i += 1
+            dirty[path] = xy
+        else:
+            dirty[path] = xy
+            i += 1
+    return dirty
+
+
+def subproject_prefix(project_root: Path | None, toplevel: Path | None) -> str:
+    """Return POSIX subproject prefix relative to *toplevel*, or empty string."""
+    if project_root is None or toplevel is None or project_root == toplevel:
+        return ""
+    try:
+        return project_root.relative_to(toplevel).as_posix().rstrip("/")
+    except ValueError:
+        return ""
+
+
+def to_git_path(rel_path: str, sub_prefix: str) -> str:
+    """Translate a project-relative path into a repository-relative Git path."""
+    clean = rel_path.lstrip("/")
+    return f"{sub_prefix}/{clean}" if sub_prefix else clean
+
+
+def from_git_path(git_path: str, sub_prefix: str) -> str | None:
+    """Translate a repository-relative Git path into a project-relative path, or None if outside."""
+    if not sub_prefix:
+        return git_path
+    prefix = sub_prefix + "/"
+    if git_path.startswith(prefix):
+        return git_path[len(prefix):]
+    return None
+
+
+def compute_backlog_changes(
+    cfab_dir: Path,
+    project_id: str,
+    items: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Classify code changes since each item's check/place commit using one git diff per base commit."""
+    from . import backlog as bl
+
+    projects = registered_projects(cfab_dir)
+    entry = next((p for p in projects if p.project_id == project_id), None)
+    project_root = entry.root if entry is not None else None
+    toplevel = git_toplevel(project_root) if (project_root is not None and project_root.is_dir()) else None
+
+    if project_root is None or not project_root.is_dir() or toplevel is None:
+        return {
+            "project_id": project_id,
+            "checkable": False,
+            "reason": "project repository is not available on this computer",
+            "branch": None,
+            "commit": None,
+            "items": [],
+        }
+
+    head_sha = branch_tip(toplevel, "HEAD")
+    branch = current_branch(toplevel)
+    if not head_sha:
+        return {
+            "project_id": project_id,
+            "checkable": False,
+            "reason": "repository has no HEAD commit",
+            "branch": branch,
+            "commit": None,
+            "items": [],
+        }
+
+    sub_prefix = subproject_prefix(project_root, toplevel)
+    dirty_map = working_tree_dirty_status(toplevel)
+
+    commit_exists_cache: dict[str, bool] = {}
+    diff_cache: dict[str, dict[str, tuple[str, str | None]] | None] = {}
+
+    def has_commit(sha: str) -> bool:
+        if sha not in commit_exists_cache:
+            commit_exists_cache[sha] = commit_exists(toplevel, sha)
+        return commit_exists_cache[sha]
+
+    def diff_from(sha: str) -> dict[str, tuple[str, str | None]]:
+        if sha not in diff_cache:
+            diff_cache[sha] = diff_name_status(toplevel, sha, head_sha) or {}
+        return diff_cache[sha] or {}
+
+    rows: list[dict[str, Any]] = []
+    for item in items:
+        num = item["number"]
+        name = bl.item_name(project_id, num)
+        place = item.get("place") if isinstance(item.get("place"), dict) else {}
+        rel_path = place.get("path") if isinstance(place.get("path"), str) and place.get("path").strip() else None
+        old_line = place.get("line") if isinstance(place.get("line"), int) and not isinstance(place.get("line"), bool) else None
+        last_check = item.get("last_check") if isinstance(item.get("last_check"), dict) else {}
+        base_commit = last_check.get("commit") or place.get("commit")
+
+        row: dict[str, Any] = {
+            "item": name,
+            "number": num,
+            "state": item.get("state"),
+            "path": rel_path,
+            "line": old_line,
+            "commit": base_commit,
+            "status": "unknown",
+            "new_path": None,
+            "new_line": None,
+            "uncommitted": False,
+        }
+
+        if rel_path is None:
+            row["status"] = "no_file"
+            rows.append(row)
+            continue
+
+        if not isinstance(base_commit, str) or not base_commit or not has_commit(base_commit):
+            row["status"] = "unknown"
+            rows.append(row)
+            continue
+
+        git_path = to_git_path(rel_path, sub_prefix)
+        if base_commit == head_sha:
+            entry_diff = None
+        else:
+            entry_diff = diff_from(base_commit).get(git_path)
+
+        if entry_diff is not None:
+            letter, new_git_path = entry_diff
+            if letter == "D":
+                row["status"] = "gone"
+            elif letter == "R" and new_git_path is not None:
+                mapped = from_git_path(new_git_path, sub_prefix)
+                if mapped is None:
+                    row["status"] = "gone"
+                else:
+                    row["status"] = "moved"
+                    row["new_path"] = mapped
+                    if old_line is not None:
+                        row["new_line"] = carry_line_forward(toplevel, base_commit, head_sha, new_git_path, old_line)
+            else:
+                row["status"] = "changed"
+                if old_line is not None:
+                    row["new_line"] = carry_line_forward(toplevel, base_commit, head_sha, git_path, old_line)
+        else:
+            # File unchanged between base_commit and HEAD; inspect working tree.
+            xy = dirty_map.get(git_path)
+            if xy:
+                if "D" in xy:
+                    row["status"] = "gone"
+                    row["uncommitted"] = True
+                else:
+                    row["status"] = "changed"
+                    row["uncommitted"] = True
+            else:
+                row["status"] = "unchanged"
+                row["new_line"] = old_line
+
+        rows.append(row)
+
+    return {
+        "project_id": project_id,
+        "checkable": True,
+        "reason": None,
+        "branch": branch,
+        "commit": head_sha,
+        "items": rows,
+    }

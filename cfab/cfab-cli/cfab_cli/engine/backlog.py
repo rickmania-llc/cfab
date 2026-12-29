@@ -1105,3 +1105,296 @@ def validate_backlogs(cfab_dir: Path) -> list[str]:
                 )
 
     return issues
+
+
+_EVIDENCE_REF_LINE_RE = re.compile(r"^(.+?):(\d+)(?:-\d+)?$")
+_OTHER_PROJ_REF_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*:.+")
+
+
+def _parse_evidence_ref(ref: Any) -> tuple[str | None, int | None, str | None]:
+    """Parse an evidence ref into (rel_path, line_or_None, error_msg_or_None)."""
+    if not isinstance(ref, str) or not ref.strip():
+        return None, None, "evidence ref must be a non-empty string"
+    raw = ref.strip()
+    if raw.startswith(("/", "~", "\\")) or "://" in raw:
+        return None, None, f"evidence ref {raw!r} must be a relative project path"
+    if _OTHER_PROJ_REF_RE.match(raw):
+        # Distinguish '<project>:<path>' from '<file>:<line>'.
+        head, tail = raw.split(":", 1)
+        if not re.fullmatch(r"\d+(?:-\d+)?", tail):
+            return None, None, f"evidence ref {raw!r} points to another project"
+    m = _EVIDENCE_REF_LINE_RE.match(raw)
+    if m:
+        path_part = m.group(1)
+        line_num = int(m.group(2))
+        if line_num < 1:
+            return None, None, f"evidence ref {raw!r} has non-positive line number"
+    else:
+        path_part = raw
+        line_num = None
+    if ".." in Path(path_part).parts or path_part.startswith("/"):
+        return None, None, f"evidence ref {raw!r} contains path traversal"
+    return path_part, line_num, None
+
+
+def validate_check_record_standalone(
+    record: Any,
+    *,
+    item_label: str,
+    current_impact: str | None,
+    current_place_path: str | None,
+    repo_toplevel: Path | None,
+    sub_prefix: str,
+    line_cache: dict[tuple[str, str], int | None] | None = None,
+    commit_cache: dict[str, bool] | None = None,
+    history_cache: dict[tuple[str, str], bool] | None = None,
+) -> list[dict[str, str]]:
+    """Validate one PC-7 check record against the commit snapshot; returns fault dicts."""
+    from . import problem_place as pp
+
+    faults: list[dict[str, str]] = []
+    if not isinstance(record, dict):
+        return [{"item": item_label, "field": "", "message": "check record must be a JSON object"}]
+
+    result = record.get("result")
+    if result not in CHECK_RESULTS:
+        faults.append({"item": item_label, "field": "result", "message": f"invalid result {result!r}"})
+        return faults
+
+    commit = record.get("commit")
+    if not isinstance(commit, str) or not HEX_SHA_RE.fullmatch(commit):
+        faults.append({"item": item_label, "field": "commit", "message": f"invalid commit SHA {commit!r}"})
+        return faults
+
+    c_cache = commit_cache if commit_cache is not None else {}
+    l_cache = line_cache if line_cache is not None else {}
+    h_cache = history_cache if history_cache is not None else {}
+
+    def check_commit(sha: str) -> bool:
+        if repo_toplevel is None:
+            return False
+        if sha not in c_cache:
+            c_cache[sha] = pp.commit_exists(repo_toplevel, sha)
+        return c_cache[sha]
+
+    def file_lines_at(sha: str, rel: str) -> int | None:
+        if repo_toplevel is None:
+            return None
+        gpath = pp.to_git_path(rel, sub_prefix)
+        key = (sha, gpath)
+        if key not in l_cache:
+            l_cache[key] = pp.commit_file_lines(repo_toplevel, sha, gpath)
+        return l_cache[key]
+
+    def file_existed(sha: str, rel: str) -> bool:
+        if repo_toplevel is None:
+            return False
+        gpath = pp.to_git_path(rel, sub_prefix)
+        key = (sha, gpath)
+        if key not in h_cache:
+            h_cache[key] = pp.file_existed_before_commit(repo_toplevel, sha, gpath)
+        return h_cache[key]
+
+    if repo_toplevel is None or not check_commit(commit):
+        faults.append({"item": item_label, "field": "commit", "message": f"commit {commit!r} not found in repository"})
+        return faults
+
+    fixed_in = record.get("fixed_in")
+    if fixed_in is not None:
+        if not isinstance(fixed_in, str) or not HEX_SHA_RE.fullmatch(fixed_in) or not check_commit(fixed_in):
+            faults.append({"item": item_label, "field": "fixed_in", "message": f"fixed_in {fixed_in!r} not found in repository"})
+
+    rec_type = record.get("type")
+    if rec_type is not None and rec_type not in TYPES:
+        faults.append({"item": item_label, "field": "type", "message": f"invalid type {rec_type!r}"})
+
+    rec_place = record.get("place")
+    if rec_place is not None and not isinstance(rec_place, dict):
+        faults.append({"item": item_label, "field": "place", "message": "place must be an object or null"})
+        rec_place = None
+
+    if result == "moved":
+        if not isinstance(rec_place, dict) or not isinstance(rec_place.get("path"), str) or not rec_place["path"].strip():
+            faults.append({"item": item_label, "field": "place.path", "message": "moved result requires place.path"})
+        else:
+            p_str = rec_place["path"].strip()
+            if p_str.startswith(("/", "~")) or ".." in Path(p_str).parts:
+                faults.append({"item": item_label, "field": "place.path", "message": f"bad place path {p_str!r}"})
+            else:
+                nlines = file_lines_at(commit, p_str)
+                if nlines is None:
+                    faults.append({"item": item_label, "field": "place.path", "message": f"{p_str!r} does not exist at commit {commit}"})
+                else:
+                    ln = rec_place.get("line")
+                    if ln is not None and (isinstance(ln, bool) or not isinstance(ln, int) or ln < 1 or ln > nlines):
+                        faults.append({"item": item_label, "field": "place.line", "message": f"line {ln!r} outside {p_str!r} ({nlines} lines)"})
+
+    elif result == "gone":
+        evidence = record.get("evidence")
+        if not isinstance(evidence, list) or not evidence:
+            faults.append({"item": item_label, "field": "evidence", "message": "gone result requires at least one evidence entry"})
+        else:
+            has_valid_ref = False
+            ref_errors: list[str] = []
+            for ev in evidence:
+                if not isinstance(ev, dict):
+                    continue
+                rel, line_num, err = _parse_evidence_ref(ev.get("ref"))
+                if err is not None or rel is None:
+                    ref_errors.append(err or "invalid ref")
+                    continue
+                nlines = file_lines_at(commit, rel)
+                if nlines is not None:
+                    if line_num is not None and 1 <= line_num <= nlines:
+                        has_valid_ref = True
+                    else:
+                        ref_errors.append(f"{rel}:{line_num} is outside file ({nlines} lines) at {commit}")
+                else:
+                    # Deleted file: valid evidence only when cited without a line number and previously existed.
+                    if line_num is None and (rel == current_place_path or file_existed(commit, rel)):
+                        has_valid_ref = True
+                    else:
+                        ref_errors.append(f"{rel!r} does not exist at {commit}")
+            if not has_valid_ref:
+                detail = "; ".join(ref_errors) if ref_errors else "no valid project file ref at commit"
+                faults.append({"item": item_label, "field": "evidence", "message": f"gone evidence invalid: {detail}"})
+
+    elif result == "impact_changed":
+        new_impact = record.get("impact")
+        if new_impact not in IMPACTS:
+            faults.append({"item": item_label, "field": "impact", "message": "impact_changed requires a valid impact"})
+        elif current_impact is not None and new_impact == current_impact:
+            faults.append({"item": item_label, "field": "impact", "message": f"impact is already {new_impact!r}"})
+
+    elif result == "unclear":
+        note = record.get("note")
+        if not isinstance(note, str) or not note.strip():
+            faults.append({"item": item_label, "field": "note", "message": "unclear result requires a non-empty note"})
+
+    return faults
+
+
+def apply_check_record(
+    item: dict[str, Any],
+    record: dict[str, Any],
+    *,
+    by: str = "backlog-checker",
+    now: str | None = None,
+) -> bool:
+    """Apply a pre-validated PC-7 check record to *item* in place; returns True when state/fields changed."""
+    stamp = now or now_utc()
+    result = record["result"]
+    commit = record["commit"]
+    note = record.get("note")
+    note_str = str(note).strip() if isinstance(note, str) and note.strip() else None
+    evidence = [e for e in (record.get("evidence") or []) if isinstance(e, dict)]
+
+    item["last_check"] = {
+        "at": stamp,
+        "commit": commit,
+        "by": by,
+        "result": result,
+        "note": note_str,
+        "evidence": copy.deepcopy(evidence),
+    }
+
+    rec_type = record.get("type")
+    if rec_type in TYPES:
+        item["type"] = rec_type
+        item["type_sure"] = True
+
+    rec_place = record.get("place") if isinstance(record.get("place"), dict) else None
+
+    def _update_place_from_record() -> None:
+        if rec_place is None:
+            return
+        cur_place = item.get("place") if isinstance(item.get("place"), dict) else {"path": None, "line": None, "symbol": None, "commit": None}
+        new_path = rec_place.get("path", cur_place.get("path"))
+        new_line = rec_place.get("line", cur_place.get("line"))
+        new_symbol = rec_place.get("symbol", cur_place.get("symbol"))
+        item["place"] = {
+            **cur_place,
+            "path": new_path,
+            "line": new_line if new_path is not None else None,
+            "symbol": new_symbol if new_path is not None else None,
+            "commit": commit,
+        }
+
+    old_state = item["state"]
+    item.setdefault("history", []).append({
+        "at": stamp,
+        "by": by,
+        "action": "checked",
+        "from": old_state,
+        "to": old_state,
+        "note": note_str or result,
+    })
+
+    if result == "still_there":
+        _update_place_from_record()
+        if item["state"] == "fixed":
+            item["state"] = "open"
+            item["resolution"] = None
+            item["history"].append({
+                "at": stamp,
+                "by": by,
+                "action": "reopened",
+                "from": "fixed",
+                "to": "open",
+                "note": note_str or "still present on check",
+            })
+    elif result == "moved":
+        _update_place_from_record()
+        if item["state"] == "fixed":
+            item["state"] = "open"
+            item["resolution"] = None
+            item["history"].append({
+                "at": stamp,
+                "by": by,
+                "action": "reopened",
+                "from": "fixed",
+                "to": "open",
+                "note": note_str or "moved on check",
+            })
+    elif result == "gone":
+        prior_state = item["state"]
+        item["state"] = "fixed"
+        item["plan"] = None
+        item["resolution"] = {
+            "kind": "fixed",
+            "commit": record.get("fixed_in") or commit,
+            "feature": None,
+            "by": by,
+            "at": stamp,
+            "note": note_str,
+        }
+        item["history"].append({
+            "at": stamp,
+            "by": by,
+            "action": "closed",
+            "from": prior_state,
+            "to": "fixed",
+            "note": note_str,
+        })
+    elif result == "impact_changed":
+        new_impact = record["impact"]
+        item["impact"] = new_impact
+        _update_place_from_record()
+        if item["state"] == "dismissed":
+            res = item.get("resolution") if isinstance(item.get("resolution"), dict) else {}
+            dismissed_impact = res.get("impact")
+            if dismissed_impact in IMPACT_RANK and IMPACT_RANK[new_impact] < IMPACT_RANK[dismissed_impact]:
+                item["state"] = "open"
+                item["resolution"] = None
+                item["history"].append({
+                    "at": stamp,
+                    "by": by,
+                    "action": "reopened",
+                    "from": "dismissed",
+                    "to": "open",
+                    "note": f"impact raised from {dismissed_impact} to {new_impact}",
+                })
+    # result == "unclear": only last_check (and optional type) updated.
+
+    item["updated_at"] = stamp
+    return True

@@ -12,5 +12,6 @@ def backlog_group() -> None:
     """Manage per-project backlogs of bugs, fixes, and vulnerabilities."""
 
 
+from . import checking as _checking  # noqa: E402, F401
 from . import items as _items  # noqa: E402, F401
 from . import runs as _runs  # noqa: E402, F401
