@@ -17,7 +17,7 @@ import { cx } from '../components/shared/classNames'
 import { useProject } from './hooks/useKnowledge'
 import { useStaleness } from './hooks/useKnowledge'
 import { StalenessBadge } from './StalenessBadge'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import { indexLaunchArgs, isNotIndexed } from '../../shared/projectIndexState'
 import { BotFaces } from '../bots/BotFaces'
 import { useBotsOn, useIsBeingUpdated } from '../planning/planningSessions'
@@ -48,7 +48,7 @@ export function ProjectRow({ project, integrations, capabilities, onOpenEntity }
   const [archiveTarget, setArchiveTarget] = useState<string | null>(null)
   const { data: detail } = useProject(project.id)
   const { data: staleness, isLoading: stalenessLoading } = useStaleness(project.id)
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
 
   const projectIntegrations = integrations.filter((integration) => integration.projects.includes(project.id))
   const isReindexing = useIsBeingUpdated(project.id)
@@ -69,11 +69,11 @@ export function ProjectRow({ project, integrations, capabilities, onOpenEntity }
   }
 
   function handleIndex(): void {
-    void openTerminal(indexLaunchArgs(project.id, detail?.resolvedPath ?? null, detail?.pathExists ?? false))
+    void sendBot(indexLaunchArgs(project.id, detail?.resolvedPath ?? null, detail?.pathExists ?? false))
   }
 
   function handleReindex(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'knowledge',
       attachment: { type: 'project', ref: project.id },
       intent: { kind: 'workflow', workflow: 'knowledge', taskSuffix: '' }

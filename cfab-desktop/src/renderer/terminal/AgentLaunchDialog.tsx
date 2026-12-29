@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
-import type { AgentClient, AgentLaunchPreparation } from '../../shared/ipc'
+import type { AgentClient, AgentLaunchPreparation, SessionInfo } from '../../shared/ipc'
 import {
   AGENT_CLIENT_LABELS,
   enabledClientList,
@@ -10,7 +10,10 @@ import {
   renderInitialPrompt
 } from '../../shared/agentLaunch'
 import { madeName } from '../../shared/bots/appSessionName'
+import type { HandOverBox } from '../../shared/bots/nextStep'
+import type { LaunchOptions } from '../../shared/bots/sendBot'
 import { shortPath } from '../../shared/bots/botText'
+import { HandOverPicture } from '../bots/HandOverPicture'
 import { agentLaunchDialogKeyAction, canSubmitAgentLaunch, capabilityWords, factorySettingsNote, formatCapabilityAge, type AgentLaunchFormState } from './agentLaunchForm'
 import './agentLaunchDialog.css'
 
@@ -28,6 +31,11 @@ export interface AgentLaunchDialogProps {
   onConfirmLegacyDefaults: () => void
   onCancel: () => void
   onSubmit: () => void
+  /** For a bot that takes over a piece of work. */
+  options?: LaunchOptions
+  old?: SessionInfo
+  box: HandOverBox | null
+  onBoxChange: (isTicked: boolean) => void
 }
 
 const NAME_FIELD = 'agent-launch-name'
@@ -38,7 +46,7 @@ function choiceValue(choice: AgentLaunchFormState['choices']['model']): string {
 
 export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
-  const { preparation, form } = props
+  const { preparation, form, options, old, box } = props
   const prompt = preparation && form ? renderInitialPrompt(form.client, preparation.context.intent) : undefined
   const modelChoice = form?.choices.model
   const selectedModel = modelChoice?.kind === 'explicit'
@@ -89,6 +97,37 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
     }
   }
 
+  const modelAndEffort = form && (
+    <>
+      <label>Model
+        <select
+          value={choiceValue(form.choices.model)}
+          disabled={form.committing}
+          onChange={(event) => props.onModelChange(event.target.value)}
+        >
+          <option value="">Use CLI default</option>
+          {modelChoice?.kind === 'explicit' && !modelValues.some((model) => model.id === modelChoice.value) && (
+            <option value={modelChoice.value}>{modelChoice.value} (unavailable)</option>
+          )}
+          {modelValues.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+        </select>
+      </label>
+      <label>Effort
+        <select
+          value={choiceValue(form.choices.effort)}
+          disabled={form.committing}
+          onChange={(event) => props.onEffortChange(event.target.value)}
+        >
+          <option value="">Use CLI default</option>
+          {form.choices.effort.kind === 'explicit' && !effortValues.includes(form.choices.effort.value) && (
+            <option value={form.choices.effort.value}>{form.choices.effort.value} (unavailable)</option>
+          )}
+          {effortValues.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
+        </select>
+      </label>
+    </>
+  )
+
   return (
     <div className="cfab-agent-launch__overlay" data-cfab-modal-active="true">
       <div
@@ -100,8 +139,9 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
         tabIndex={-1}
         onKeyDown={handleKeyDown}
       >
+        {options && <HandOverPicture options={options} old={old} />}
         <header className="cfab-agent-launch__header">
-          <h2 id="agent-launch-title" className="cfab-dialog__title">Review agent launch</h2>
+          <h2 id="agent-launch-title" className="cfab-dialog__title">{options?.title ?? 'Review agent launch'}</h2>
           <button className="cfab-dialog__close" aria-label="Close" disabled={form?.committing} onClick={props.onCancel}><X size={16} /></button>
         </header>
         <div className="cfab-agent-launch__body">
@@ -114,6 +154,7 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
                   Saved launch settings were invalid ({preparation.launchSettingsIssue}); defaults are in use. Save Settings to correct them.
                 </p>
               )}
+              <div className={options && 'cfab-agent-launch__choices'}>
               <label>Client
                 <select
                   value={form.client}
@@ -128,6 +169,19 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
                   )}
                 </select>
               </label>
+              {modelAndEffort}
+              </div>
+              {box && (
+                <label className="cfab-agent-launch__checkbox cfab-agent-launch__old">
+                  <input
+                    type="checkbox"
+                    checked={box.isTicked}
+                    disabled={form.committing || box.reason !== null}
+                    onChange={(event) => props.onBoxChange(event.target.checked)}
+                  />
+                  <span>{box.label}<small>{box.reason ?? 'You can still reopen it from the feature.'}</small></span>
+                </label>
+              )}
               {!preparation.availability[form.client].available && (
                 <p className="cfab-agent-launch__error" role="alert">
                   {preparation.availability[form.client].reason ?? `${form.client} is unavailable`}
@@ -145,32 +199,6 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
                   </button>
                 </div>
               )}
-              <label>Model
-                <select
-                  value={choiceValue(form.choices.model)}
-                  disabled={form.committing}
-                  onChange={(event) => props.onModelChange(event.target.value)}
-                >
-                  <option value="">Use CLI default</option>
-                  {modelChoice?.kind === 'explicit' && !modelValues.some((model) => model.id === modelChoice.value) && (
-                    <option value={modelChoice.value}>{modelChoice.value} (unavailable)</option>
-                  )}
-                  {modelValues.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
-                </select>
-              </label>
-              <label>Effort
-                <select
-                  value={choiceValue(form.choices.effort)}
-                  disabled={form.committing}
-                  onChange={(event) => props.onEffortChange(event.target.value)}
-                >
-                  <option value="">Use CLI default</option>
-                  {form.choices.effort.kind === 'explicit' && !effortValues.includes(form.choices.effort.value) && (
-                    <option value={form.choices.effort.value}>{form.choices.effort.value} (unavailable)</option>
-                  )}
-                  {effortValues.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
-                </select>
-              </label>
               {factoryNote && <p>{factoryNote}</p>}
               <label>Name (optional)
                 <input
@@ -233,7 +261,7 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
             disabled={form?.committing || (!canSubmit && !form?.needsNewPreparation)}
             onClick={props.onSubmit}
           >
-            {form?.committing ? 'Launching…' : form?.needsNewPreparation ? 'Review again' : 'Launch'}
+            {form?.committing ? 'Launching…' : form?.needsNewPreparation ? 'Review again' : options ? 'Send and go to its desk' : 'Launch'}
           </button>
         </footer>
       </div>

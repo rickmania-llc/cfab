@@ -23,7 +23,7 @@ import {
   type ContextMenuItem
 } from '../components/shared'
 import { useEpic, useUpdateEpicStatus, useDeleteEpic } from './hooks/usePlanning'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import { openPlanningBoardPanel } from '../workbench/openEntity'
 import { BotFaces } from '../bots/BotFaces'
 import { useBotsInRow, useWhyNoDelete } from './planningSessions'
@@ -59,7 +59,7 @@ export function EpicRow({ epic, capabilities, roadmaps, roadmapsAvailable, onOpe
   const { data: detail } = useEpic(epic.slug)
   const { updateEpicStatus, isPending: statusPending } = useUpdateEpicStatus()
   const { deleteEpic, isPending: deletePending } = useDeleteEpic()
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
 
   const bots = useBotsInRow(epic.slug, expanded)
   const whyNoDelete = useWhyNoDelete(epic.slug)
@@ -74,7 +74,7 @@ export function EpicRow({ epic, capabilities, roadmaps, roadmapsAvailable, onOpe
   }
 
   function handleOpenPlannerSession(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'planner',
       attachment: { type: 'epic', ref: epic.slug },
       intent: { kind: 'workflow', workflow: 'planner', taskSuffix: '' }

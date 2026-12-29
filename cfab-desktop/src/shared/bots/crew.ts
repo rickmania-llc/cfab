@@ -85,6 +85,11 @@ export function isOver({ look }: Pick<SessionInfo, 'look'>): boolean {
   return look === 'ended' || look === 'stopped'
 }
 
+/** It has said what it wanted to say. The user can go on with it, and so can another bot. */
+export function isWaitingAfterTurn({ look, need }: Pick<SessionInfo, 'look' | 'need'>): boolean {
+  return look === 'waiting' && need === 'stopped-turn'
+}
+
 /** It works or has asked something, so nobody else may end it. */
 export function isInTheMiddle({ look, need, requests }: Pick<SessionInfo, 'look' | 'need' | 'requests'>): boolean {
   return look === 'working' || requests.length > 0 || need === 'permission' || need === 'question' || need === 'auth'

@@ -9,7 +9,7 @@ import { isBeingUpdated } from '../../shared/bots/botWork'
 import { cx } from '../components/shared/classNames'
 import { useIntegrations, useProjects } from './hooks/useKnowledge'
 import { useSessions } from '../bots/botsStore'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import { ProjectCard } from './ProjectCard'
 import { IntegrationListCard } from './IntegrationListCard'
 import { KnowledgeGraph } from './KnowledgeGraph'
@@ -41,7 +41,7 @@ export function KnowledgeBoard({ panelApi, onOpenEntity }: KnowledgeBoardProps) 
   const { data: projectsResponse, isLoading } = useProjects()
   const { data: integrationsResponse } = useIntegrations()
   const sessions = useSessions()
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
 
   const projects = projectsResponse?.projects ?? []
   const integrations = integrationsResponse?.integrations ?? []
@@ -57,7 +57,7 @@ export function KnowledgeBoard({ panelApi, onOpenEntity }: KnowledgeBoardProps) 
   }
 
   function handleUpdateProject(projectId: string): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'knowledge',
       attachment: { type: 'project', ref: projectId },
       intent: { kind: 'workflow', workflow: 'knowledge', taskSuffix: ` update project: ${projectId}` }
@@ -65,14 +65,14 @@ export function KnowledgeBoard({ panelApi, onOpenEntity }: KnowledgeBoardProps) 
   }
 
   function handleDiscoverIntegrations(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'knowledge',
       intent: { kind: 'workflow', workflow: 'knowledge', taskSuffix: ' discover integrations' }
     }).catch((err: unknown) => toastCliError({ message: toMessage(err) }))
   }
 
   function handleDocumentIntegration(integrationId: string): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'knowledge',
       intent: { kind: 'workflow', workflow: 'knowledge', taskSuffix: ` document integration: ${integrationId}` }
     }).catch((err: unknown) => toastCliError({ message: toMessage(err) }))

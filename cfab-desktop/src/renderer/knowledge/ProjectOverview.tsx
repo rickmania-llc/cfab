@@ -17,7 +17,7 @@ import {
 import { useProject, useProjects, useStaleness } from './hooks/useKnowledge'
 import { BotChips } from '../bots/BotChips'
 import { useBotsOn, useIsBeingUpdated } from '../planning/planningSessions'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
 import { StalenessPanel } from './StalenessPanel'
 import { OverviewTab } from './tabs/OverviewTab'
@@ -52,7 +52,7 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
   const { data: staleness, isLoading: stalenessLoading } = useStaleness(projectId)
   const isUpdating = useIsBeingUpdated(projectId)
   const bots = useBotsOn({ kind: 'project', project: projectId })
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
   const { capabilities } = useCliCapabilities()
   const canLocate = capabilities?.[OVERRIDE_VERB]?.available ?? false
   const [isLocating, setIsLocating] = useState(false)
@@ -124,7 +124,7 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
   ) : null
 
   function handleRunSystemsAgent(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'knowledge',
       attachment: { type: 'project', ref: projectId },
       intent: { kind: 'workflow', workflow: 'knowledge', taskSuffix: ` explore systems in project: ${projectId}` }
@@ -132,7 +132,7 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
   }
 
   function handleUpdateKnowledge(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'knowledge',
       attachment: { type: 'project', ref: projectId },
       intent: { kind: 'workflow', workflow: 'knowledge', taskSuffix: ` update project: ${projectId}` }
@@ -140,7 +140,7 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
   }
 
   function handleIndexProject(): void {
-    void openTerminal(indexLaunchArgs(projectId, project?.resolvedPath ?? null, project?.pathExists ?? false)).catch(
+    void sendBot(indexLaunchArgs(projectId, project?.resolvedPath ?? null, project?.pathExists ?? false)).catch(
       (err: unknown) => toastCliError({ message: toMessage(err) })
     )
   }

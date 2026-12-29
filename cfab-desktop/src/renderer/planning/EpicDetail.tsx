@@ -19,7 +19,7 @@ import {
 } from '../components/shared'
 import { useEpic, useUpdateEpicStatus, useDeleteEpic, useRoadmaps } from './hooks/usePlanning'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import { openPlanningBoardPanel } from '../workbench/openEntity'
 import { epicDescriptionFilePath } from './planningDocPath'
 import { botsHere } from '../../shared/bots/botWork'
@@ -59,7 +59,7 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
   const whyNoDelete = useWhyNoDelete(epicSlug)
   const { updateEpicStatus, isPending: statusPending } = useUpdateEpicStatus()
   const { deleteEpic, isPending: deletePending } = useDeleteEpic()
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
   const roadmaps = useRoadmaps()
 
   if (isLoading && !epic) return <MarkdownSkeleton />
@@ -87,7 +87,7 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
   }
 
   function handleNewQuest(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'planner',
       attachment,
       intent: { kind: 'workflow', workflow: 'planner', taskSuffix: ` create quest in epic: ${epicSlug}` }
@@ -95,7 +95,7 @@ export function EpicDetail({ epicSlug, tab, onTabChange, featuresView, onFeature
   }
 
   function handleNewFeature(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'planner',
       attachment,
       intent: { kind: 'workflow', workflow: 'planner', taskSuffix: ` create feature in epic: ${epicSlug}` }

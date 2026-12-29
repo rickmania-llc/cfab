@@ -6,6 +6,7 @@ import type { Feature } from '../types/planning'
 import { workflowIntent } from '../agentLaunch'
 import { executedHolds } from '../reviewState'
 import { byPlace, isOver } from './crew'
+import { FOLDER_GONE, hasRunThatGoesOn, runToReview, type KnownRun } from './nextStep'
 
 /** The page of the work; null for work of another store, which this app cannot show. */
 export function entityOfLink(link: BotLink | undefined): EntityRef | null {
@@ -81,17 +82,21 @@ export interface BotForFeature {
 export function botsForFeature(
   epic: string,
   feature: Pick<Feature, 'slug' | 'type' | 'status' | 'plans' | 'factory_runs'>,
-  isRunHere = true
+  runs?: readonly KnownRun[]
 ): BotForFeature[] {
   const attachment: SessionAttachment = { type: 'feature', ref: `${epic}/${feature.slug}` }
   const send = (agentType: WorkflowName, label: string, reason: string | null, taskSuffix: string): BotForFeature =>
     ({ label, reason, request: { agentType, attachment, intent: workflowIntent(agentType, taskSuffix) } })
-  const hasPlan = feature.status === 'complete' && feature.plans.some((plan) => !plan.executed)
-  const [hold] = feature.type === 'dev_frd' ? [] : executedHolds(feature)
-  const noReview = !hold ? 'It has no run that waits for a review' : isRunHere ? null : "This run's folder was cleaned up; the review needs it"
+  const hasPlan = feature.plans.some((plan) => !plan.executed && (feature.status === 'complete' || plan.status === 'complete'))
+  const noFactory = hasRunThatGoesOn({ epic, feature, runs: runs ?? [] }) ? 'A run of it is not over yet'
+    : hasPlan ? null : 'It has no finished plan that still has to run'
+  // Also the one whose review asked for changes, which no button offers any more.
+  const run = feature.type === 'dev_frd' ? undefined : (runToReview(feature) ?? executedHolds(feature)[0])
+  const isRunHere = runs === undefined || runs.some(({ run_id }) => run_id === run?.run_id)
+  const noReview = !run ? 'It has no run that waits for a review' : isRunHere ? null : FOLDER_GONE
   return [
     send('planner', 'Planner', null, ` feature: ${attachment.ref}`),
-    send('factory', 'Factory', hasPlan ? null : 'It has no finished plan that still has to run', ` run for feature: ${feature.slug} in epic: ${epic}`),
-    send('review', 'Review', noReview, ` ${hold?.run_id ?? ''}`)
+    send('factory', 'Factory', noFactory, ` run for feature: ${feature.slug} in epic: ${epic}`),
+    send('review', 'Review', noReview, ` ${run?.run_id ?? ''}`)
   ]
 }

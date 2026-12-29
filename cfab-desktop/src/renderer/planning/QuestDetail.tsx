@@ -14,7 +14,7 @@ import {
   toastCliError
 } from '../components/shared'
 import { useGrail, useQuest, useShard } from './hooks/usePlanning'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import { openPlanningBoardPanel } from '../workbench/openEntity'
 import { questGrailFilePath, questShardFilePath } from './planningDocPath'
 import { GoalSection } from './GoalSection'
@@ -82,7 +82,7 @@ export function QuestDetail({
   const { data: quest, isLoading } = useQuest(epicSlug, questSlug)
   // Read here, not in its tab, because it also decides whether the Grail tab shows.
   const { data: grail } = useGrail(epicSlug, questSlug)
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
 
   if (isLoading && !quest) return <MarkdownSkeleton />
 
@@ -103,7 +103,7 @@ export function QuestDetail({
   const canSynthesize = quest.status !== 'complete' && quest.shard_map.length > 0 && completedShards === quest.shard_map.length
 
   function handleRunShards(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'planner',
       attachment,
       intent: { kind: 'workflow', workflow: 'planner', taskSuffix: ` run shards for quest: ${questSlug} in epic: ${epicSlug}` }
@@ -111,7 +111,7 @@ export function QuestDetail({
   }
 
   function handleSynthesizeGrail(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'planner',
       attachment,
       intent: { kind: 'workflow', workflow: 'planner', taskSuffix: ` synthesize grail for quest: ${questSlug} in epic: ${epicSlug}` }

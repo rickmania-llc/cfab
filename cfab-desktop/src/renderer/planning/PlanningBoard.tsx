@@ -9,7 +9,7 @@ import { useCliCapabilities } from '../hooks/useCliCapabilities'
 import { useEpics, useRoadmaps } from './hooks/usePlanning'
 import { summarizeRoadmapsByEpic } from '../../shared/roadmap/roadmapSummary'
 import { useSessions } from '../bots/botsStore'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import { EpicList } from './EpicList'
 import { PlanningGraph } from './PlanningGraph'
 import { EpicExportDialog } from './epicBundle/EpicExportDialog'
@@ -46,7 +46,7 @@ export function PlanningBoard({ epicFilter, panelApi, onOpenEntity }: PlanningBo
   const { data: epicsResponse, isLoading } = useEpics()
   const { data: roadmapEntries } = useRoadmaps()
   const sessions = useSessions()
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
   const { capabilities } = useCliCapabilities()
   const canExport = capabilities?.export?.available ?? false
   const canImport = capabilities?.['import preview']?.available ?? false
@@ -69,7 +69,7 @@ export function PlanningBoard({ epicFilter, panelApi, onOpenEntity }: PlanningBo
   }
 
   function handleNewEpic(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'planner',
       intent: { kind: 'workflow', workflow: 'planner', taskSuffix: ' create epic' }
     }).catch((err: unknown) => toastCliError({ message: toMessage(err) }))

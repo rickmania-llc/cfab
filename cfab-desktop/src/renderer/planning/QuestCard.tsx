@@ -5,7 +5,7 @@ import type { QuestSummary } from '../../shared/types/planning'
 import type { EntityRef } from '../../shared/entity'
 import { ProgressBadge, StatusBadge, toastCliError } from '../components/shared'
 import { useQuest } from './hooks/usePlanning'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import './planning.css'
 import './epicDetail.css'
 
@@ -17,7 +17,7 @@ export interface QuestCardProps {
 
 export function QuestCard({ epicSlug, quest, onOpenEntity }: QuestCardProps) {
   const { data: detail } = useQuest(epicSlug, quest.slug)
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
 
   const shardMap = detail?.shard_map ?? []
   const shardsComplete = shardMap.filter((shard) => shard.status === 'complete').length
@@ -37,7 +37,7 @@ export function QuestCard({ epicSlug, quest, onOpenEntity }: QuestCardProps) {
 
   function handleResearch(event: MouseEvent): void {
     event.stopPropagation()
-    void openTerminal({
+    void sendBot({
       agentType: 'planner',
       attachment: { type: 'quest', ref: `${epicSlug}/${quest.slug}` },
       intent: { kind: 'workflow', workflow: 'planner', taskSuffix: ` research quest: ${quest.slug} in epic: ${epicSlug}` }

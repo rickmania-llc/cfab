@@ -5,7 +5,7 @@ import { ExternalLink } from 'lucide-react'
 import type { BotsView } from '../../shared/ipc'
 import { SearchField, ViewToggle } from '../components/shared'
 import { Wall } from '../command-center/Wall'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from './useSendBot'
 import { Crew } from './Crew'
 import { useCrewStore } from './crewStore'
 import { EndedBots } from './EndedBots'
@@ -23,7 +23,7 @@ const VIEWS = [{ value: 'crew', label: 'Crew' }, { value: 'wall', label: 'Wall' 
 export function BotsPage({ params: { view = 'crew' }, api }: IDockviewPanelProps<BotsPageParams>) {
   const { query, setQuery } = useCrewStore()
   const menu = useBotMenu(WORKBENCH)
-  const send = useOpenTerminal()
+  const send = useSendBot()
   const [isPageShown, setIsPageShown] = useState(api.isVisible)
   useEffect(() => {
     const listening = api.onDidVisibilityChange(({ isVisible }) => setIsPageShown(isVisible))

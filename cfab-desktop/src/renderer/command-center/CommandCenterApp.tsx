@@ -4,10 +4,10 @@ import { countsText } from '../../shared/bots/botText'
 import { useBotCounts } from '../bots/botsStore'
 import { OpenBotArea } from '../bots/OpenBotArea'
 import { showBot } from '../bots/openBotStore'
-import { SendBotMenu, type BotToSend } from '../bots/SendBotMenu'
+import { SendBotMenu } from '../bots/SendBotMenu'
 import { useBotMenu } from '../bots/useBotMenu'
+import { useSendBot } from '../bots/useSendBot'
 import { SearchField, ToastLayer } from '../components/shared'
-import { useAgentLaunch } from '../terminal/AgentLaunchContext'
 import { QuitConfirmDialog } from '../workbench/QuitConfirmDialog'
 import { AgentLaunchProvider } from '../terminal/AgentLaunchProvider'
 import { Wall } from './Wall'
@@ -29,13 +29,8 @@ export function CommandCenterApp() {
 function WallPage() {
   const [query, setQuery] = useState('')
   const counts = useBotCounts()
-  const { openAgentLaunch } = useAgentLaunch()
+  const send = useSendBot()
   const menu = useBotMenu({ open: showBot })
-  async function send(bot: BotToSend): Promise<void> {
-    if (bot.agentType === 'shell') return showBot((await window.cfab.sessions.spawn(bot)).id)
-    const result = await openAgentLaunch({ kind: 'new', ...bot })
-    if (result.kind === 'created') showBot(result.session.id)
-  }
   return (
     <div className="cfab-bots-page">
       <header className="cfab-bots-page__head">

@@ -195,6 +195,8 @@ export interface FactoryRunRef {
   /** A malformed element reads as null, so it still counts as the latest. */
   sign_off_history?: Array<SignOff | null>
   hand_off?: HandOff
+  /** Its follow-up waits on this roadmap. Not in the file; the app works it out. */
+  follow_up?: { roadmap: string }
 }
 
 /** A run's `factory_runs[]` entry and the feature that recorded it. */
@@ -238,6 +240,8 @@ export interface Feature {
   rds: RDSummary[]
   plans: PlanSummary[]
   factory_runs: FactoryRunRef[]
+  /** The absolute path of its folder in the store. */
+  folder: string
   created_at?: string
   updated_at?: string
 }

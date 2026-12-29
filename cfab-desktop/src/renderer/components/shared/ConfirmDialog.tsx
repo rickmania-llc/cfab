@@ -12,6 +12,8 @@ export interface ConfirmDialogProps {
   /** The dialog never awaits `onConfirm`; the caller says when the action is running. */
   isPending: boolean
   variant?: 'destructive' | 'default'
+  /** A further button between the two. */
+  other?: { label: string; onClick: () => void }
   onConfirm: () => void
   onClose: () => void
 }
@@ -27,6 +29,7 @@ export function ConfirmDialog({
   isOpen,
   isPending,
   variant = 'destructive',
+  other,
   onConfirm,
   onClose
 }: ConfirmDialogProps) {
@@ -107,6 +110,9 @@ export function ConfirmDialog({
             >
               {cancelLabel}
             </button>
+            {other && (
+              <button type="button" onClick={other.onClick} disabled={isPending} className="cfab-dialog__btn cfab-dialog__btn--secondary">{other.label}</button>
+            )}
             <button
               type="button"
               onClick={onConfirm}

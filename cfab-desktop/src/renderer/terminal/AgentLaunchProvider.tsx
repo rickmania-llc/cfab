@@ -9,19 +9,26 @@ import {
   switchAgentClient,
   type AgentLaunchFormState
 } from './agentLaunchForm'
+import { handOverBox } from '../../shared/bots/nextStep'
+import { clicked, type Launched, type LaunchOptions } from '../../shared/bots/sendBot'
+import { useBotsStore, useSession } from '../bots/botsStore'
+import { SecondBotQuestion } from '../bots/SecondBotQuestion'
 import { likelyView } from './likelySize'
 import { AgentLaunchDialog } from './AgentLaunchDialog'
-import { AgentLaunchContext, type AgentLaunchOpenResult } from './AgentLaunchContext'
+import { AgentLaunchContext } from './AgentLaunchContext'
 
 interface ActiveInteraction {
   interactionId: string
   source: AgentLaunchSource
+  options?: LaunchOptions
+  /** The tick of the user in the box about the old bot. */
+  endsOld: boolean
   preparation?: Awaited<ReturnType<typeof window.cfab.agentLaunch.prepare>>
   form?: AgentLaunchFormState
   preparing: boolean
   prepareError?: string
   origin?: HTMLElement
-  resolve: (result: AgentLaunchOpenResult) => void
+  resolve: (result: Launched) => void
 }
 
 const EXPIRED_REVIEW = 'This launch review expired and was refreshed. Check the details, then launch again.'
@@ -34,7 +41,7 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<ActiveInteraction | null>(null)
   const activeRef = useRef(active)
   activeRef.current = active
-  const pendingPromise = useRef<Promise<AgentLaunchOpenResult> | null>(null)
+  const pendingPromise = useRef<Promise<Launched> | null>(null)
 
   const loadCapabilities = useCallback(async (
     launchRequestId: string,
@@ -92,7 +99,7 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
   const reprepareRef = useRef(reprepare)
   reprepareRef.current = reprepare
 
-  const openAgentLaunch = useCallback((source: AgentLaunchSource): Promise<AgentLaunchOpenResult> => {
+  const openAgentLaunch = useCallback((source: AgentLaunchSource, options?: LaunchOptions): Promise<Launched> => {
     if (pendingPromise.current) {
       document.querySelector<HTMLElement>('.cfab-agent-launch')?.focus()
       // The active caller alone owns its eventual result. A separate action
@@ -100,12 +107,12 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
       // origin's created session as its own (notably Restart replacement).
       return Promise.resolve({ kind: 'cancelled' })
     }
-    let resolvePromise!: (result: AgentLaunchOpenResult) => void
-    const promise = new Promise<AgentLaunchOpenResult>((resolve) => { resolvePromise = resolve })
+    let resolvePromise!: (result: Launched) => void
+    const promise = new Promise<Launched>((resolve) => { resolvePromise = resolve })
     pendingPromise.current = promise
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     const interactionId = crypto.randomUUID()
-    const interaction = { interactionId, source, preparing: true, origin, resolve: resolvePromise }
+    const interaction = { interactionId, source, options, endsOld: true, preparing: true, origin, resolve: resolvePromise }
     activeRef.current = interaction
     setActive(interaction)
     const flowId = crypto.randomUUID()
@@ -127,7 +134,7 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
     return promise
   }, [loadCapabilities])
 
-  function finish(result: AgentLaunchOpenResult): void {
+  function finish(result: Launched): void {
     const current = activeRef.current
     activeRef.current = null
     setActive(null)
@@ -146,15 +153,24 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
     setActive((current) => current?.form ? { ...current, form: update(current.form) } : current)
   }
 
-  function submit(): void {
+  async function submit(): Promise<void> {
     const current = activeRef.current
     if (!current?.preparation || !current.form || current.form.committing) return
-    const { preparation, form } = current
-    if (form.needsNewPreparation) {
+    if (current.form.needsNewPreparation) {
       reprepare(current.interactionId)
       return
     }
+    const { preparation, form, options } = current
+    const old = useBotsStore.getState().sessions.find(({ id }) => id === options?.oldId)
     updateForm((value) => ({ ...value, committing: true, error: undefined }))
+    const click = await clicked(options, old, current.endsOld)
+    if (activeRef.current?.interactionId !== current.interactionId) return
+    if (click === 'stay') return updateForm((value) => ({ ...value, committing: false }))
+    if (click === 'leave') {
+      void window.cfab.agentLaunch.cancel(preparation.launchRequestId)
+      return finish({ kind: 'cancelled' })
+    }
+    const { endsOld } = click
     void window.cfab.agentLaunch.commit({
       launchRequestId: preparation.launchRequestId,
       client: form.client,
@@ -164,7 +180,7 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
       name: form.name,
       view: likelyView()
     }).then((result) => {
-      if (result.kind === 'created') finish({ kind: 'created', session: result.session })
+      if (result.kind === 'created') finish({ kind: 'created', session: result.session, endsOld })
       else updateForm((value) => ({
         ...value, committing: false, needsNewPreparation: true, error: result.message
       }))
@@ -172,7 +188,7 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
       try {
         const recovered = await window.cfab.agentLaunch.result(preparation.launchRequestId)
         if (recovered.kind === 'created') {
-          finish({ kind: 'created', session: recovered.session })
+          finish({ kind: 'created', session: recovered.session, endsOld })
           return
         }
         if (recovered.kind === 'preProcessFailed') {
@@ -196,6 +212,8 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
       }))
     })
   }
+
+  const old = useSession(active?.options?.oldId ?? null)
 
   return (
     <AgentLaunchContext.Provider value={{ openAgentLaunch }}>
@@ -237,9 +255,14 @@ export function AgentLaunchProvider({ children }: { children: ReactNode }) {
             void loadCapabilities(active.preparation.launchRequestId, active.form.client, true)
           }}
           onCancel={cancel}
-          onSubmit={submit}
+          onSubmit={() => void submit()}
+          options={active.options}
+          old={old}
+          box={active.options ? handOverBox(old, active.options.job, active.endsOld) : null}
+          onBoxChange={(endsOld) => setActive((current) => current && { ...current, endsOld })}
         />
       )}
+      <SecondBotQuestion />
     </AgentLaunchContext.Provider>
   )
 }

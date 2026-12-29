@@ -30,6 +30,7 @@ import {
   epicDescriptionPath,
   epicJsonPath,
   epicsJsonPath,
+  featureDir,
   featureFrdPath,
   featureJsonPath,
   planningDir,
@@ -517,6 +518,7 @@ export async function getFeature(
     rds,
     plans,
     factory_runs: factoryRuns,
+    folder: featureDir(cfabDir, epicSlug, featureSlug),
     created_at: detail.created_at,
     updated_at: detail.updated_at
   }

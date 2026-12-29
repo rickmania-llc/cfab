@@ -35,6 +35,7 @@ export interface FactoryRunSummary {
   epic_slug: string | null
   feature_slug: string | null
   rd_slug: string | null
+  plan_path?: string
   test_status: string | null
   test_track: TestTrackRef | null
   testing_pause: TestingPauseSummary | null

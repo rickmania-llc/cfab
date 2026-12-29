@@ -1,5 +1,5 @@
 // The Reports tab reads a run's mirrored files, from its recorded paths and the mirror listing.
-import { ClipboardCheck, Compass, Copy, Factory, FileQuestion, FileSearch, FileText, Lightbulb, ListChecks, Scale } from 'lucide-react'
+import { Compass, Copy, FileQuestion, FileSearch, FileText, Lightbulb, ListChecks, Scale } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import { artifactLabel, mirrorArtifactsOf, orderArtifacts } from '../../shared/runArtifacts'
 import type { FactoryRunRef, SizeDetails } from '../../shared/types/planning'
@@ -26,10 +26,8 @@ import { FeatureRoadmapChips } from './roadmap/FeatureRoadmapChips'
 import { RunArtifactDocument } from '../artifacts/RunArtifactDocument'
 import { executedHolds, type ExecutedHold } from '../../shared/reviewState'
 import { toCliToast } from '../cliError'
-import { workflowIntent } from '../../shared/agentLaunch'
-import { useFactoryRun } from '../factory/useFactory'
 import { useCliCapabilities } from '../hooks/useCliCapabilities'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { NextStepButton } from '../bots/NextStepButton'
 import { openPlanningBoardPanel } from '../workbench/openEntity'
 import { featureFrdFilePath } from './planningDocPath'
 import { RDList } from './RDList'
@@ -60,39 +58,6 @@ export interface FeatureDetailProps {
   selectedArtifact: string | null
   onSelectedArtifactChange: (name: string | null) => void
   onOpenEntity: (ref: EntityRef) => void
-}
-
-// `/cfab-review` reads the run directory, so a cleaned-up run cannot be reviewed.
-function ReviewRunButton({ epicSlug, featureSlug, runId }: { epicSlug: string; featureSlug: string; runId: string }) {
-  const { data: snapshot, isLoading } = useFactoryRun(runId)
-  const openTerminal = useOpenTerminal()
-  const available = Boolean(snapshot)
-
-  function handleReview(): void {
-    void openTerminal({
-      agentType: 'review',
-      attachment: { type: 'feature', ref: `${epicSlug}/${featureSlug}` },
-      intent: workflowIntent('review', ` ${runId}`)
-    }).catch((err: unknown) => toastCliError(toCliToast(err)))
-  }
-
-  return (
-    <button
-      type="button"
-      className="cfab-action-button cfab-action-button--amber"
-      disabled={!available}
-      title={
-        available
-          ? `Review run ${runId} in a review terminal`
-          : isLoading
-            ? undefined
-            : "This run's directory was cleaned up; /cfab-review needs it"
-      }
-      onClick={handleReview}
-    >
-      <ClipboardCheck size={13} aria-hidden="true" /> Review run
-    </button>
-  )
 }
 
 function holdLine(hold: ExecutedHold): string {
@@ -307,7 +272,6 @@ export function FeatureDetail({
   const { data: feature, isLoading } = useFeature(epicSlug, featureSlug)
   const { capabilities } = useCliCapabilities()
   const { updateFeatureStatus, isPending: statusPending } = useUpdateFeatureStatus()
-  const openTerminal = useOpenTerminal()
   const roadmaps = useRoadmaps()
   const epicHasRoadmaps = roadmaps.read?.state === 'ok' && roadmaps.read.data.some((entry) => entry.epic === epicSlug)
   const roadmapItems = useFeatureRoadmapItems(epicSlug, featureSlug, { enabled: epicHasRoadmaps })
@@ -327,7 +291,6 @@ export function FeatureDetail({
   const markExecutedAvailable = capabilities?.['mark-executed']?.available ?? false
   const selectedRun = feature.factory_runs.find((run) => run.run_id === selectedRunId) ?? null
 
-  const canRunFactory = feature.status === 'complete' && feature.plans.some((plan) => !plan.executed)
   // A dev FRD has no plans to gate it, so any status but executed can be marked.
   const isDevFrd = feature.type === 'dev_frd'
   const markable = isDevFrd ? feature.status !== 'executed' : feature.status === 'complete'
@@ -350,14 +313,6 @@ export function FeatureDetail({
     void updateFeatureStatus(epicSlug, featureSlug, 'executed')
       .then(() => toastCliSuccess(`Feature marked executed — ${featureSlug}`))
       .catch((err: unknown) => toastCliError(toCliToast(err)))
-  }
-
-  function handleRunInFactory(): void {
-    void openTerminal({
-      agentType: 'factory',
-      attachment: { type: 'feature', ref: `${epicSlug}/${featureSlug}` },
-      intent: { kind: 'workflow', workflow: 'factory', taskSuffix: ` run for feature: ${featureSlug} in epic: ${epicSlug}` }
-    }).catch((err: unknown) => toastCliError({ message: toMessage(err) }))
   }
 
   async function handleCopyFrdPath(): Promise<void> {
@@ -399,18 +354,7 @@ export function FeatureDetail({
           />
           <h1 className="cfab-page-header__title">{feature.name}</h1>
           <div className="cfab-page-header__actions">
-            {holds.length > 0 && (
-              <ReviewRunButton epicSlug={epicSlug} featureSlug={featureSlug} runId={holds[0].run_id} />
-            )}
-            {canRunFactory && (
-              <button
-                type="button"
-                className={cx('cfab-action-button', holds.length > 0 ? 'cfab-action-button--outline' : 'cfab-action-button--amber')}
-                onClick={handleRunInFactory}
-              >
-                <Factory size={13} aria-hidden="true" /> Run in Code Factory
-              </button>
-            )}
+            <NextStepButton epic={epicSlug} feature={feature} className="cfab-action-button cfab-action-button--amber" />
             {feature.size && <span className="cfab-planning-pill cfab-planning-pill--purple">Size: {feature.size}</span>}
             <span
               title={

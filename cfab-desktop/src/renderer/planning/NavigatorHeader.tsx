@@ -1,7 +1,7 @@
 import { LayoutGrid, Plus, Waypoints } from 'lucide-react'
 import { SearchField, StatusFilter, toastCliError, type StatusFilterMode } from '../components/shared'
 import { openPlanningBoardPanel, openPlanningGraphPanel } from '../workbench/openEntity'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import './planning.css'
 
 export interface NavigatorHeaderProps {
@@ -16,11 +16,11 @@ function toMessage(err: unknown): string {
 }
 
 export function NavigatorHeader({ filter, onFilterChange, statusFilter, onStatusFilterChange }: NavigatorHeaderProps) {
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
 
   // No `attachment`: a new epic has nothing to attach to yet.
   function handleNewEpic(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'planner',
       intent: { kind: 'workflow', workflow: 'planner', taskSuffix: ' create epic' }
     }).catch((err: unknown) => toastCliError({ message: toMessage(err) }))

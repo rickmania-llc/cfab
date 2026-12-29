@@ -208,7 +208,8 @@ function linkOf(record: SessionRecordFile, context: MappingContext): BotLink | u
     title: textOf(link.title),
     epicTitle: epic ? (context.epicTitle(epic) ?? epic) : null,
     here: store !== null && isSameStore(store, context.store),
-    inBranch: store !== null && isSameStore(store, context.store)
+    inBranch: store !== null && isSameStore(store, context.store),
+    ...(Array.isArray(link.did) ? { did: link.did.filter((verb): verb is string => typeof verb === 'string') } : {})
   }
 }
 

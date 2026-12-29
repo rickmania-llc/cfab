@@ -20,6 +20,7 @@ import type {
 } from '../../../shared/types/planning'
 import type { FeatureRoadmapItems, RoadmapListEntry, RoadmapLog, RoadmapRead, RoadmapView } from '../../../shared/types/roadmap'
 import { createReadGuard } from '../../../shared/readGuard'
+import { latestSignOff } from '../../../shared/reviewState'
 import { roadmapDocPath } from '../../../shared/roadmap/roadmapPaths'
 import * as planningStore from '../planningStore'
 import {
@@ -284,6 +285,9 @@ export function useFeature(epicSlug: string, featureSlug: string): PlanningQuery
     { enabled }
   )
   useTopic(`planning/${epicSlug}/features/${featureSlug}/*`, { enabled })
+  // A roadmap can take up a follow-up, which writes nothing in the feature.
+  const isOnRoadmaps = result.data?.factory_runs.some((run) => run.follow_up || (!run.hand_off && latestSignOff(run))) ?? false
+  useTopic(`planning/${epicSlug}`, { enabled: enabled && isOnRoadmaps, queryKeys: [['feature', epicSlug, featureSlug]] })
   return result
 }
 

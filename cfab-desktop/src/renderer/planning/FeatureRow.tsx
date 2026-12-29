@@ -3,9 +3,8 @@ import { Archive, Lightbulb } from 'lucide-react'
 import type { FeatureSummary } from '../../shared/types/planning'
 import type { EntityRef } from '../../shared/entity'
 import type { VerbCapabilityMap } from '../../shared/types/cli'
-import { ContextMenu, type ContextMenuItem, toastCliError } from '../components/shared'
+import { ContextMenu, type ContextMenuItem } from '../components/shared'
 import { statusConfig } from '../components/shared/StatusBadge'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
 import { BotFaces } from '../bots/BotFaces'
 import { useBotsOn } from './planningSessions'
 import './planning.css'
@@ -22,36 +21,14 @@ interface MenuState {
   y: number
 }
 
-function reportSpawnFailure(err: unknown): void {
-  toastCliError({ message: err instanceof Error ? err.message : String(err) })
-}
-
 export function FeatureRow({ epicSlug, feature, capabilities, onOpenEntity }: FeatureRowProps) {
   const [menu, setMenu] = useState<MenuState | null>(null)
-  const openTerminal = useOpenTerminal()
   const bots = useBotsOn({ kind: 'feature', epic: epicSlug, feature: feature.slug })
   const dotColor = statusConfig[feature.status]?.color ?? 'var(--cfab-status-neutral)'
   const archiveAvailable = capabilities?.['archive-feature']?.available ?? false
-  const attachment = { type: 'feature' as const, ref: `${epicSlug}/${feature.slug}` }
 
   function handleOpen(): void {
     onOpenEntity({ entityType: 'feature', ref: { epic: epicSlug, feature: feature.slug } })
-  }
-
-  function handleCreateRDs(): void {
-    void openTerminal({
-      agentType: 'planner',
-      attachment,
-      intent: { kind: 'workflow', workflow: 'planner', taskSuffix: ` create rds for feature: ${feature.slug} in epic: ${epicSlug}` }
-    }).catch(reportSpawnFailure)
-  }
-
-  function handleCreatePlans(): void {
-    void openTerminal({
-      agentType: 'planner',
-      attachment,
-      intent: { kind: 'workflow', workflow: 'planner', taskSuffix: ` create plans for feature: ${feature.slug} in epic: ${epicSlug}` }
-    }).catch(reportSpawnFailure)
   }
 
   function handleContextMenu(event: ReactMouseEvent): void {
@@ -61,8 +38,6 @@ export function FeatureRow({ epicSlug, feature, capabilities, onOpenEntity }: Fe
 
   const menuItems: ContextMenuItem[] = [
     { label: 'Open', action: handleOpen },
-    { label: 'Create RDs', action: handleCreateRDs },
-    { label: 'Create Plans', action: handleCreatePlans },
     {
       label: 'Archive',
       icon: Archive,

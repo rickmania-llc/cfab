@@ -245,6 +245,7 @@ export async function getRuns(cfabDir: string, filter?: RunsFilter): Promise<Fac
       epic_slug: asString(state.epic_slug),
       feature_slug: asString(state.feature_slug),
       rd_slug: asString(state.rd_slug),
+      ...(state.plan_path ? { plan_path: state.plan_path } : {}),
       test_status: asString(state.test_status),
       test_track: track ? { id: track.id, label: track.label } : null,
       testing_pause: pause ? { reason: pause.reason, step: pause.step, paused_at: pause.paused_at } : null,

@@ -5,7 +5,7 @@ import type { SessionAttachment } from '../../shared/ipc'
 import { REPLIES, isPaused } from '../../shared/runStatus'
 import { ConfirmDialog, toastCliError, toastCliSuccess } from '../components/shared'
 import { toCliToast } from '../cliError'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import { parsePlanPathSuffix } from './factoryDocPath'
 
 export interface ResumeSubject {
@@ -63,7 +63,7 @@ export interface ResumeInTerminal {
 }
 
 export function useResumeInTerminal(): ResumeInTerminal {
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
   const [pending, setPending] = useState<ResumeSubject | null>(null)
 
   const requestResume = useCallback((run: ResumeSubject) => setPending(run), [])
@@ -73,13 +73,13 @@ export function useResumeInTerminal(): ResumeInTerminal {
     const run = pending
     setPending(null)
     const attachment = featureAttachment(run)
-    openTerminal({
+    sendBot({
       agentType: 'factory',
       intent: workflowIntent('factory', ` resume ${run.run_id}`),
       ...(attachment ? { attachment } : {})
     })
       .then((result) => {
-        if ('cancelled' in result) return
+        if (!result) return
         toastCliSuccess(`Opened a factory terminal to resume ${run.run_id.slice(0, 8)}`)
       })
       .catch((err: unknown) => toastCliError(toCliToast(err)))

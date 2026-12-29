@@ -4,7 +4,7 @@ import { RotateCcw, X } from 'lucide-react'
 import { takesKeyForBack } from '../../shared/bots/openView'
 import { isOver } from '../../shared/bots/crew'
 import type { SessionInfo } from '../../shared/ipc'
-import { useAgentLaunch } from '../terminal/AgentLaunchContext'
+import { useSendBot } from './useSendBot'
 import { LaunchConfigurationDetails } from '../terminal/LaunchConfigurationDetails'
 import { TerminalStatusRow } from '../terminal/TerminalStatusRow'
 import { TerminalView } from '../terminal/TerminalView'
@@ -54,7 +54,7 @@ export function OpenBotView({ id }: { id: string }) {
 }
 
 function ExitedBar({ session }: { session: SessionInfo }) {
-  const { openAgentLaunch } = useAgentLaunch()
+  const send = useSendBot()
 
   /** A shell starts again at once and takes the place of the ended one, an agent goes through the launch dialog. */
   async function restart(): Promise<void> {
@@ -63,8 +63,8 @@ function ExitedBar({ session }: { session: SessionInfo }) {
       tellOpenBot({ what: 'replaced', id: session.id, next: id })
       return window.cfab.sessions.remove(session.id)
     }
-    const result = await openAgentLaunch({ kind: 'restart', sessionId: session.id })
-    if (result.kind === 'created') tellOpenBot({ what: 'replaced', id: session.id, next: result.session.id })
+    const next = await send({ restart: session.id })
+    if (next) tellOpenBot({ what: 'replaced', id: session.id, next: next.id })
   }
 
   function close(): void {

@@ -1,12 +1,9 @@
 import { createContext, useContext } from 'react'
-import type { AgentLaunchSource, SessionInfo } from '../../shared/ipc'
-
-export type AgentLaunchOpenResult =
-  | { kind: 'created'; session: SessionInfo }
-  | { kind: 'cancelled' }
+import type { AgentLaunchSource } from '../../shared/ipc'
+import type { Launched, LaunchOptions } from '../../shared/bots/sendBot'
 
 export interface AgentLaunchContextValue {
-  openAgentLaunch(source: AgentLaunchSource): Promise<AgentLaunchOpenResult>
+  openAgentLaunch(source: AgentLaunchSource, options?: LaunchOptions): Promise<Launched>
 }
 
 export const AgentLaunchContext = createContext<AgentLaunchContextValue | null>(null)

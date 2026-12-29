@@ -11,7 +11,7 @@ import { SendBotMenu } from '../bots/SendBotMenu'
 import { tooltipOf } from '../bots/tooltip'
 import { useBotMenu } from '../bots/useBotMenu'
 import { useStrip } from '../bots/useStrip'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import { useWorkbenchStore } from './workbenchStore'
 import './chrome.css'
 
@@ -22,7 +22,7 @@ export const RightRail: FC = () => {
   const openId = useOpenBotStore((state) => state.id)
   const menu = useBotMenu(WORKBENCH)
   const { groups, handlers } = useStrip(bar, menu.isMenuOpen)
-  const send = useOpenTerminal()
+  const send = useSendBot()
 
   function face(session: SessionInfo) {
     const mark = stripMark(session, openId)

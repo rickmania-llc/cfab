@@ -5,7 +5,8 @@ import { isBot } from '../../../shared/bots/crew'
 import { BotFace } from '../../bots/BotFace'
 import { useSessions } from '../../bots/botsStore'
 import { openBot } from '../../bots/openBot'
-import { useOpenTerminal, TERMINAL_SPAWN_OPTIONS } from '../../hooks/useOpenTerminal'
+import { useSendBot } from '../../bots/useSendBot'
+import { TERMINAL_SPAWN_OPTIONS } from '../../terminal/terminalSpawnOptions'
 import { AGENT_TYPE_LABELS } from '../../terminal/agentTypeIcon'
 import { StatusBadge, toastCliError } from '../../components/shared'
 import { PaletteRowView, type PaletteRow } from '../CommandPalette'
@@ -19,7 +20,7 @@ export interface SessionsGroupProps {
 
 export function SessionsGroup({ query, activeRowId, onRowsChange, onClosePalette }: SessionsGroupProps) {
   const sessions = useSessions()
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
 
   const rows: PaletteRow[] = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -47,7 +48,7 @@ export function SessionsGroup({ query, activeRowId, onRowsChange, onClosePalette
       hint: 'new session',
       onActivate: () => {
         onClosePalette()
-        void openTerminal(option.agentType === 'shell'
+        void sendBot(option.agentType === 'shell'
           ? { agentType: 'shell' }
           : { agentType: option.agentType, intent: option.intent! }).catch(
           (err: unknown) => toastCliError({ message: err instanceof Error ? err.message : String(err) })
@@ -56,7 +57,7 @@ export function SessionsGroup({ query, activeRowId, onRowsChange, onClosePalette
     }))
 
     return [...sessionRows, ...spawnRows]
-  }, [sessions, query, onClosePalette, openTerminal])
+  }, [sessions, query, onClosePalette, sendBot])
 
   useEffect(() => {
     onRowsChange(rows)

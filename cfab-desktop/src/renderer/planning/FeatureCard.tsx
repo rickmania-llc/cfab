@@ -1,13 +1,13 @@
 // Each card reads its full feature for `size` and `quest_refs`, which the summary lacks.
-import type { KeyboardEvent, MouseEvent } from 'react'
-import { Compass, FileText, Lightbulb, ListChecks, Plus } from 'lucide-react'
+import type { KeyboardEvent } from 'react'
+import { Compass, FileText, Lightbulb, ListChecks } from 'lucide-react'
 import type { FeatureSummary } from '../../shared/types/planning'
 import type { EntityRef } from '../../shared/entity'
-import { ProgressBadge, StatusBadge, toastCliError } from '../components/shared'
+import { ProgressBadge, StatusBadge } from '../components/shared'
 import { cx } from '../components/shared/classNames'
 import { FeatureBots } from './FeatureBots'
 import { useFeature } from './hooks/usePlanning'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { NextStepButton } from '../bots/NextStepButton'
 import './planning.css'
 import './epicDetail.css'
 
@@ -28,9 +28,7 @@ function parseProgress(value: string | undefined): { current: number; total: num
 
 export function FeatureCard({ epicSlug, feature, onOpenEntity }: FeatureCardProps) {
   const { data: detail } = useFeature(epicSlug, feature.slug)
-  const openTerminal = useOpenTerminal()
   const isDevFrd = feature.type === 'dev_frd'
-  const isPlannable = !isDevFrd && feature.status !== 'complete' && feature.status !== 'executed'
 
   const questProgress = parseProgress(feature.quest_progress)
   const rdProgress = parseProgress(feature.rd_progress)
@@ -46,24 +44,6 @@ export function FeatureCard({ epicSlug, feature, onOpenEntity }: FeatureCardProp
 
   function handleKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Enter') handleOpen()
-  }
-
-  function handleCreateRDs(event: MouseEvent): void {
-    event.stopPropagation()
-    void openTerminal({
-      agentType: 'planner',
-      attachment: { type: 'feature', ref: `${epicSlug}/${feature.slug}` },
-      intent: { kind: 'workflow', workflow: 'planner', taskSuffix: ` create rds for feature: ${feature.slug} in epic: ${epicSlug}` }
-    }).catch((err: unknown) => toastCliError({ message: err instanceof Error ? err.message : String(err) }))
-  }
-
-  function handleCreatePlans(event: MouseEvent): void {
-    event.stopPropagation()
-    void openTerminal({
-      agentType: 'planner',
-      attachment: { type: 'feature', ref: `${epicSlug}/${feature.slug}` },
-      intent: { kind: 'workflow', workflow: 'planner', taskSuffix: ` create plans for feature: ${feature.slug} in epic: ${epicSlug}` }
-    }).catch((err: unknown) => toastCliError({ message: err instanceof Error ? err.message : String(err) }))
   }
 
   return (
@@ -120,16 +100,7 @@ export function FeatureCard({ epicSlug, feature, onOpenEntity }: FeatureCardProp
 
       <div className="cfab-feature-card__footer">
         <div className="cfab-feature-card__footer-actions">
-          {isPlannable && (
-            <>
-              <button type="button" className="cfab-feature-card__plan-action" onClick={handleCreateRDs}>
-                <Plus size={12} aria-hidden="true" /> RDs
-              </button>
-              <button type="button" className="cfab-feature-card__plan-action" onClick={handleCreatePlans}>
-                <Plus size={12} aria-hidden="true" /> Plans
-              </button>
-            </>
-          )}
+          <NextStepButton epic={epicSlug} feature={detail} className="cfab-feature-card__plan-action" />
         </div>
         <span className="cfab-card-view">View →</span>
       </div>

@@ -2,7 +2,7 @@ import { Eye, LayoutGrid, Terminal as TerminalIcon } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import type { PlanningNodeKind } from './graphSync'
 import { ContextMenu, toastCliError, type ContextMenuItem } from '../components/shared'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import { openPlanningBoardPanel } from '../workbench/openEntity'
 
 export interface NodeContextMenuState {
@@ -20,7 +20,7 @@ export interface NodeContextMenuProps {
 }
 
 export function NodeContextMenu({ state, onOpenEntity, onClose }: NodeContextMenuProps) {
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
 
   function handleOpen(): void {
     if (state.kind === 'epic') {
@@ -33,7 +33,7 @@ export function NodeContextMenu({ state, onOpenEntity, onClose }: NodeContextMen
   }
 
   function handleOpenPlannerSession(): void {
-    void openTerminal({
+    void sendBot({
       agentType: 'planner',
       attachment: { type: 'epic', ref: state.epicSlug },
       intent: { kind: 'workflow', workflow: 'planner', taskSuffix: '' }

@@ -71,7 +71,7 @@ function runAllowsExecuted(entry: FactoryRunRef): boolean {
 
 // The plan's run with the greatest completed_at, compared as strings: a missing one sorts first and a tie
 // goes to the later entry, exactly as the CLI's predicate does.
-function latestRunForPlan(runs: readonly FactoryRunRef[], planSlug: string): FactoryRunRef | null {
+export function latestRunForPlan(runs: readonly FactoryRunRef[], planSlug: string): FactoryRunRef | null {
   let latest: FactoryRunRef | null = null
   let latestKey = ''
   for (const entry of runs) {

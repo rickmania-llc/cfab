@@ -1,5 +1,5 @@
 // The session types every new-session menu offers. A separate leaf module, so the Wall's own window can import them
-// without pulling useOpenTerminal's workbench code into its bundle.
+// without pulling useSendBot's workbench code into its bundle.
 import type { InitialIntent, WorkflowName } from '../../shared/ipc'
 
 export interface TerminalSpawnOption {

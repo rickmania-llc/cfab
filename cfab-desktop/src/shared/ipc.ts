@@ -386,6 +386,8 @@ export interface BotLink {
   here: boolean
   /** The store has it now, in the branch that is open. */
   inBranch: boolean
+  /** The verbs that it has used on this work, each once. */
+  did?: string[]
 }
 
 /** Work that a bot can be put on by hand. */

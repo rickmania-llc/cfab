@@ -2,15 +2,15 @@ import { useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import type { Feature } from '../../shared/types/planning'
 import { botsForFeature, type BotForFeature } from '../../shared/bots/botWork'
-import { executedHolds } from '../../shared/reviewState'
 import { BotChips } from '../bots/BotChips'
+import { useKnownRuns } from '../factory/knownRuns'
 import { keepFromCard } from '../bots/keepFromCard'
 import { ContextMenu, toastCliError } from '../components/shared'
-import { useOpenTerminal } from '../hooks/useOpenTerminal'
+import { useSendBot } from '../bots/useSendBot'
 import { AGENT_TYPE_ICONS } from '../terminal/agentTypeIcon'
 import { useBotsOn } from './planningSessions'
 
-type FeatureFacts = Pick<Feature, 'slug' | 'type' | 'status' | 'plans' | 'factory_runs'>
+type FeatureFacts = Pick<Feature, 'slug' | 'name' | 'type' | 'status' | 'plans' | 'factory_runs'>
 
 export interface FeatureBotsProps {
   epicSlug: string
@@ -26,23 +26,21 @@ export function FeatureBots({ epicSlug, feature }: FeatureBotsProps) {
 function SendToFeature({ epicSlug, feature }: FeatureBotsProps) {
   const button = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; bots: BotForFeature[] } | null>(null)
-  const openTerminal = useOpenTerminal()
+  const sendBot = useSendBot()
+  const runs = useKnownRuns()
 
-  /** Read only now, because a page has many cards: the review needs the run's folder. */
-  async function open(): Promise<void> {
+  function open(): void {
     const box = button.current?.getBoundingClientRect()
-    const [hold] = executedHolds(feature)
-    const isRunHere = hold !== undefined && (await window.cfab.store.getRun(hold.run_id).catch(() => null)) !== null
-    setMenu({ x: box?.left ?? 0, y: (box?.bottom ?? 0) + 4, bots: botsForFeature(epicSlug, feature, isRunHere) })
+    setMenu({ x: box?.left ?? 0, y: (box?.bottom ?? 0) + 4, bots: botsForFeature(epicSlug, feature, runs) })
   }
 
   function send({ request }: BotForFeature): void {
-    void openTerminal(request).catch((error: unknown) => toastCliError({ message: error instanceof Error ? error.message : String(error) }))
+    void sendBot({ ...request, on: feature.name }).catch((error: unknown) => toastCliError({ message: error instanceof Error ? error.message : String(error) }))
   }
 
   return (
     <span onClick={keepFromCard} onKeyDown={keepFromCard}>
-      <button ref={button} type="button" className="cfab-bot-chip cfab-bot-chip--empty" onClick={() => void open()}>
+      <button ref={button} type="button" className="cfab-bot-chip cfab-bot-chip--empty" onClick={open}>
         <Plus size={13} aria-hidden="true" /> Send a bot
       </button>
       {menu && (

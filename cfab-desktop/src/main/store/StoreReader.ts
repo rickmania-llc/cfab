@@ -35,6 +35,7 @@ import { isSafeRelativePath } from './readScope'
 import { checkManifest } from './manifest'
 import { type CliPathRunner, resolveSourceRoot as resolveSourceRootPrimitive } from './pathResolver'
 import { StoreCache } from './cache'
+import { withFollowUps } from './followUps'
 import { join } from 'node:path'
 import { readdir } from 'node:fs/promises'
 import { kindOf, EVIDENCE_DIR } from '../../shared/runArtifacts'
@@ -155,7 +156,10 @@ export class StoreReader {
   }
 
   async getFeature(epicSlug: string, featureSlug: string): Promise<Feature | null> {
-    return planningLoaders.getFeature(await this.cfabDir(), epicSlug, featureSlug)
+    const cfabDir = await this.cfabDir()
+    const feature = await planningLoaders.getFeature(cfabDir, epicSlug, featureSlug)
+    // Without its roadmaps a feature is still a feature.
+    return feature && withFollowUps(this.roadmapReader, cfabDir, epicSlug, feature).catch(() => feature)
   }
 
   async getRD(epicSlug: string, featureSlug: string, rdSlug: string): Promise<DocumentContent> {
