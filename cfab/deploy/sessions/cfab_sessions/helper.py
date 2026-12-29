@@ -1272,10 +1272,10 @@ class Helper:
         window.send(wire.message("answered", "helper", id=name if isinstance(name, str) else None,
                                  is_sent=why is None, why=why))
 
-    @staticmethod
-    def _keys_for(asked: Request, answer: dict) -> Optional[typing_in.Typing]:
+    def _keys_for(self, asked: Request, answer: dict) -> Optional[typing_in.Typing]:
         if asked.kind == "permission":
-            return typing_in.for_command(asked.name, asked.input["text"], answer["allow"])  # type: ignore[index]
+            return typing_in.for_command(asked.name, asked.input["text"], answer["allow"],  # type: ignore[index]
+                                         self.requests.look_alikes(asked))
         return typing_in.for_questions(asked.name, asked.input["questions"], answer["questions"])  # type: ignore[index]
 
     def _control_reply(self, window: Window, message: dict) -> None:

@@ -18,10 +18,10 @@ def _is_text(*values: object) -> bool:
     return all(isinstance(value, str) for value in values)
 
 
-def _is_begin(shown: str, whole: str) -> bool:
+def _names(shown: str, whole: str, is_whole: bool) -> bool:
     shown, whole = " ".join(shown.split()), " ".join(whole.split())
     cut = shown.rstrip(".\u2026")
-    return bool(shown) and (shown == whole or (len(cut) >= ENOUGH and whole.startswith(cut)))
+    return bool(shown) and (shown == whole or (not is_whole and len(cut) >= ENOUGH and whole.startswith(cut)))
 
 
 def _questions(given: object) -> Optional[dict]:
@@ -121,11 +121,11 @@ class Antigravity(Adapter):
             asked = {"type": args["TypeName"], "title": args["Role"] if _is_text(args.get("Role")) else ""}
         return {"event": "tool", "tool": name, "input": asked} if asked is not None else None
 
-    def is_about(self, message: str, tool: str, given: dict) -> bool:
-        """The report names the command behind a fixed word, or the question that stands there."""
+    def is_about(self, message: str, tool: str, given: dict, is_whole: bool = False) -> bool:
+        """The report names the command behind a fixed word, or the question that stands there; both may be cut."""
         if tool == "run_command":
-            return message.startswith(APPROVES) and _is_begin(message[len(APPROVES):], given["text"])
-        return tool == "ask_question" and any(_is_begin(message, each["text"]) for each in given["questions"])
+            return message.startswith(APPROVES) and _names(message[len(APPROVES):], given["text"], is_whole)
+        return tool == "ask_question" and any(_names(message, each["text"], is_whole) for each in given["questions"])
 
 
 adapter = Antigravity()

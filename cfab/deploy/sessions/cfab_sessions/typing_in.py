@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Callable, NamedTuple, Optional
+from typing import Callable, NamedTuple, Optional, Sequence
 
 from . import MOST_CHOICES, PICTURE_AFTER_KEY, PROMPT_AFTER_TEXT
 from .page import Screen
@@ -172,8 +172,11 @@ class Typing:
         return keys
 
 
-def for_command(name: str, text: str, is_allowed: bool) -> Typing:
-    return Typing(name, [Step(lambda screen: shows_command(screen, text), b"1" if is_allowed else ESCAPE)])
+def for_command(name: str, text: str, is_allowed: bool, others: Sequence[str] = ()) -> Typing:
+    """*others*: commands whose card may stand there instead, so a cut card that fits one of them gets no key."""
+    def stands(screen: Screen) -> bool:
+        return shows_command(screen, text) and not any(shows_command(screen, other) for other in others)
+    return Typing(name, [Step(stands, b"1" if is_allowed else ESCAPE)])
 
 
 def for_questions(name: str, questions: list[dict], answers: list[dict]) -> Optional[Typing]:

@@ -250,6 +250,72 @@ def test_BC4_a_whole_report_finds_its_call_behind_a_later_one(desk):  # noqa: F8
     assert [each["input"]["text"] for each in asked_of(desk, follower)] == ["make a"]
 
 
+CUT = "Approve Bash: " + FOLDER.strip() + "..."
+
+
+def texts(desk, follower):  # noqa: F811
+    return [each["input"] and each["input"]["text"].removeprefix(FOLDER) for each in asked_of(desk, follower)]
+
+
+def run_told(desk, *commands):  # noqa: F811
+    for command in commands:
+        told(desk, "run_command", {"CommandLine": FOLDER + command})
+
+
+def test_BC4_a_later_call_that_fits_as_well_takes_the_text_away(desk):  # noqa: F811
+    follower = agy_desk(desk)
+    run_told(desk, "make test")
+    desk.report(report("blocked", CUT))
+    first, = asked_of(desk, follower)
+    assert first["can_answer"] is True
+    run_told(desk, "rm -r build")
+    second, = asked_of(desk, follower)
+    assert (second["input"], second["can_answer"], second["why"]) == (None, False, "no_way")
+    assert answered(desk, first["request"], {"allow": True}) == (False, "over") and desk.helper.answers == b""
+
+
+def test_BC4_the_next_of_several_calls_gets_its_card_too(desk):  # noqa: F811
+    follower = agy_desk(desk)
+    run_told(desk, "make a", "make b", "make b")
+    for command in ("make a", "make b", "make b"):
+        desk.report(report("blocked", "Approve Bash: " + FOLDER + command))
+        assert texts(desk, follower) == [command]
+        desk.report(report("working"))
+        assert texts(desk, follower) == []
+
+
+def test_BC4_a_call_that_ran_without_a_card_is_in_nobodys_way(desk):  # noqa: F811
+    follower = agy_desk(desk)
+    run_told(desk, "make test")
+    desk.report(report("working"))
+    desk.report(report("blocked", CUT))
+    run_told(desk, "make lint")
+    assert texts(desk, follower) == ["make lint"]
+
+
+@pytest.mark.parametrize("calls", (("make test", "make test -k a"), ("make test -k a", "make test")))
+def test_BC4_a_call_that_is_named_in_full_goes_first(desk, calls):  # noqa: F811
+    follower = agy_desk(desk)
+    run_told(desk, *calls)
+    desk.report(report("blocked", "Approve Bash: " + FOLDER + "make test"))
+    assert texts(desk, follower) == ["make test"]
+
+
+def test_BC4_a_call_that_asks_nothing_makes_no_other_forgotten(desk):  # noqa: F811
+    follower = agy_desk(desk)
+    run_told(desk, "make test")
+    told(desk, "invoke_subagent", {"TypeName": "builder", "Role": "Reads the cart"})
+    desk.report(report("blocked", "Approve Bash: " + FOLDER + "make test"))
+    assert texts(desk, follower) == ["make test"]
+
+
+def test_R14_a_cut_card_that_fits_another_command_gets_no_key():
+    begin = "echo " + "a" * 130
+    card = command_card(begin + "\u2026")
+    for others, key in (((), b"1"), (("make b",), b"1"), ((begin + " --production",), b"")):
+        assert typing_in.for_command("p", begin + " --dry-run", True, others).look(card, False, 0.0) == key
+
+
 def test_R5_T8_R14_allow_is_the_digit_1(asked):
     found = asked.call(RUN)
     assert result(asked.answer(found["request"], {"allow": True})) == SENT

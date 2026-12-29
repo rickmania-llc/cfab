@@ -292,10 +292,14 @@ and all are gone when the session is idle, begins another conversation or ends.
 
 **Antigravity** has no hook that waits. Its hook before a tool tells the call with `work`, and its report `blocked` says
 what it waits for; the call that fits its kind and text, whichever came first, becomes a request until the agent waits
-for something else. A report that is cut can fit several calls; the request then has no input and `why` is `no_way`.
+for something else. A report that is cut can fit several calls. One that it names in full goes first, then those after
+the last card and the last report of `working`; if there are still several, the request has no input and `why` is
+`no_way`. When a call that comes later fits better, the request is over and a new one takes its place.
 Commands and questions of the main agent are answered by keys in the agent's own card: digits, Enter and Escape. The
 helper types only while the card with exactly this question or command stands on the normal screen, and nobody has
-pressed a key since it opened. Of a command that the card cuts at least 120 characters have to be there. It looks at the screen after every key, for at most 2 seconds, and stops when something else comes.
+pressed a key since it opened. Of a command that the card cuts, at least 120 characters have to be there, and no other
+command of the turn may begin with them. It looks at the screen after every key, for at most 2 seconds, and stops when
+something else comes.
 
 **A reply** is typed when the agent has reported that it is idle, nothing is asked, the normal screen is shown, and no
 window has typed since the user's last message; keys that answered a question do not count, except a lone Escape. Enter

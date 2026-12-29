@@ -167,7 +167,7 @@ class Adapter:
         """The fields of the message about a work event; None for one that says nothing."""
         return None
 
-    def is_about(self, message: str, tool: str, given: dict) -> bool:
+    def is_about(self, message: str, tool: str, given: dict, is_whole: bool = False) -> bool:
         """Whether the agent's report that it waits is about this call."""
         return False
 
