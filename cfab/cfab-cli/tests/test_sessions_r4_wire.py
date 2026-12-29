@@ -266,7 +266,7 @@ def test_R4_T22_document_and_code_agree():
 def test_R4_T23_no_message_ties_a_window_to_the_computer():
     for (name, sender), fields in wire.MESSAGES.items():
         # News of the agent's work names the files it touched. The other side only shows them.
-        for field in set(fields) - ({"file"} if name == "work" else set()):
+        for field in set(fields) - ({"file", "files"} if name in ("work", "files") else set()):
             assert not re.search(r"pid|fd|path|folder|socket|file", field), (name, sender, field)
     with pytest.raises(KeyError):
         wire.message("size", "window", pid=1)

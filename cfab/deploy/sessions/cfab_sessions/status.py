@@ -11,14 +11,25 @@ STATES = {"working": "working", "blocked": "waiting", "idle": "idle", "done": "i
 KINDS = ("permission", "question", "auth")
 
 
-def read_report(body: bytes) -> Optional[tuple[str, str, Optional[str]]]:
-    """A report as the agent's word, the state and the kind; None for a child's report or a broken one."""
+def _fields(body: bytes) -> dict[str, str]:
     fields = {}
     for part in body.decode("utf-8", "replace").split(":"):
         key, equals, value = part.partition("=")
         if not key or not equals:
-            return None
+            return {}
         fields[key] = value
+    return fields
+
+
+def read_child(body: bytes) -> Optional[tuple[str, Optional[str]]]:
+    """Whom a report with an ID is about, and its encoded title. It says nothing about the session itself."""
+    fields = _fields(body)
+    return (fields["id"], fields.get("title")) if fields.get("id") else None
+
+
+def read_report(body: bytes) -> Optional[tuple[str, str, Optional[str]]]:
+    """A report as the agent's word, the state and the kind; None for a child's report or a broken one."""
+    fields = _fields(body)
     word = fields.get("state", "")
     if word not in STATES or "id" in fields:
         return None

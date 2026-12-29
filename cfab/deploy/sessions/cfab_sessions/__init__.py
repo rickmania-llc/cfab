@@ -29,6 +29,8 @@ WINDOWS_EVERY = 1.0
 LIVE_EVERY = 0.1
 AT_AFTER_TYPING = 30.0
 PARENT_EVERY = 5.0
+# How long a waiting that the agent does not show yet is told on after its hook was let go.
+MADE_UP_LASTS = 1.0
 REDRAW_AFTER = 0.05
 ESCAPE_WAIT = 0.02
 LOCK_POLL = 0.005
@@ -58,6 +60,8 @@ LOG_LIMIT = 256 * 1024
 INPUT_LIMIT = 256 * 1024
 REQUESTS_LIMIT = 768 * 1024
 OWN_WORDS = 4000
+TITLE_LENGTH = 120
+FILES_KEPT = 500
 
 # What this helper can do beyond protocol 1.
 FEATURES = ("requests",)

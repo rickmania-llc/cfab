@@ -43,6 +43,8 @@ class Adapter:
     stop_code: Optional[int] = None
     # Hook events in which the agent asks its user something, and waits for the hook.
     asking_events: frozenset[str] = frozenset()
+    # Hook events that only tell of the agent's work, each with what the helper calls it.
+    work_events: Mapping[str, str] = {}
 
     def _tokens(self, argv: Sequence[str]) -> Iterator[Token]:
         """The options, each with its value, and the words; nothing after a bare ``--`` is looked at."""
@@ -154,6 +156,14 @@ class Adapter:
     def read_request(self, given: object) -> Optional[dict]:
         """What an asking event asks, in the one form of all agents, or None for what has no such form."""
         return None
+
+    def read_work(self, given: dict) -> Optional[dict]:
+        """The fields of the message about a work event; None for one that says nothing."""
+        return None
+
+    def is_from_helper(self, given: object) -> bool:
+        """Whether an event is a helper agent's own, whose conversation and prompts are not the session's."""
+        return False
 
     def decide(self, given: dict, answer: dict) -> str:
         """The text with which the hook hands the user's answer to the agent."""

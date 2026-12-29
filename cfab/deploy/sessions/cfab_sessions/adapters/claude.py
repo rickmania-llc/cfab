@@ -37,9 +37,13 @@ def _permission(tool: str, given: dict) -> dict:
     return {"text": f"{tool}\n{json.dumps(given, ensure_ascii=False, indent=2)}", "about": "other"}
 
 
+def _path(given: dict) -> str:
+    return _text(given.get("file_path")) or _text(given.get("notebook_path"))
+
+
 def _change(given: dict) -> str:
     """The file's path, then each line that goes behind a minus and each that comes behind a plus."""
-    lines = [_text(given.get("file_path")) or _text(given.get("notebook_path"))]
+    lines = [_path(given)]
     edits = given.get("edits") if isinstance(given.get("edits"), list) else [given]
     for each in (each for each in edits if isinstance(each, dict)):
         if each.get("replace_all") is True:
@@ -106,6 +110,8 @@ class Claude(Adapter):
     kept_variables = {"CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS": SWITCH}
     stop_code = 143
     asking_events = frozenset({"PermissionRequest"})
+    work_events = {"SubagentStart": "agent_started", "SubagentStop": "agent_stopped", "Stop": "stopped",
+                   "PostToolUse": "file"}
 
     def block(self, text: str, form: str = "") -> str:
         return json.dumps({"decision": "block", "reason": text, "hookSpecificOutput": {
@@ -116,11 +122,30 @@ class Claude(Adapter):
         tool, tool_input = found.get("tool_name"), found.get("tool_input")
         if not isinstance(tool, str) or not isinstance(tool_input, dict):
             return None
+        if self.is_from_helper(found) and _helper_agent(found) is None:
+            return None
         asked = _questions(tool_input) if tool == "AskUserQuestion" else _permission(tool, tool_input)
         if asked is None:
             return None
         return {"kind": "question" if tool == "AskUserQuestion" else "permission", "tool": tool, "input": asked,
                 "of": _helper_agent(found)}
+
+    def is_from_helper(self, given: object) -> bool:
+        return isinstance(given, dict) and bool(_text(given.get("agent_id")))
+
+    def read_work(self, given: dict) -> Optional[dict]:
+        event, of = self.work_events[given["hook_event_name"]], _helper_agent(given)
+        if event == "file":
+            tool, tool_input = given.get("tool_name"), given.get("tool_input")
+            path = _path(tool_input) if isinstance(tool_input, dict) else ""
+            return {"event": event, "of": of, "tool": _text(tool), "file": path} if path else None
+        if event == "stopped":
+            tasks = given.get("background_tasks")
+            if self.is_from_helper(given) or not isinstance(tasks, list):
+                return None
+            return {"event": event, "background": [each["id"] for each in tasks
+                                                   if isinstance(each, dict) and _text(each.get("id"))]}
+        return {"event": event, "of": of} if of else None
 
     def decide(self, given: dict, answer: dict) -> str:
         """An answer to questions is the tool's own input with the labels filled in under each question's text."""

@@ -72,6 +72,7 @@ class Fake:
         # The tool call whose prompt stands in the terminal, and the hooks that are still running for such calls.
         self.request = None
         self.asking = []
+        self.prompts = []
         self.reporting = False
         self.interrupts = {b"\x03": 0, b"\x04": 0}
         self.frame = 0
@@ -323,7 +324,7 @@ class Fake:
         if self.reporting and not self.config.get("mute"):
             self.write(f"\x1b]7501;state={state}{extra}\x1b\\")
 
-    def manifests(self):
+    def manifests(self, tool=None):
         """The hook commands of every plugin, each with the folder it runs in and the format of its input."""
         if self.reports_clear:
             root = os.path.join(self.home, ".claude", "skills")
@@ -333,6 +334,8 @@ class Fake:
                     found = self.read_json(os.path.join(folder, "hooks", "hooks.json")) or {}
                     for event, groups in found.get("hooks", {}).items():
                         for group in groups:
+                            if group.get("matcher") and not re.fullmatch(group["matcher"], tool or ""):
+                                continue
                             for hook in group["hooks"]:
                                 yield event, hook, folder, "claude"
             return
@@ -482,7 +485,7 @@ class Fake:
         word, _, rest = text.partition(" ")
         known = getattr(self, "do_" + word.lstrip("/"), None) if word in (
             "/clear", "/exit", "/rename", "/guess", "ask", "run", "flood", "suspend", "split", "crash", "raw", "again", "mute", "lines", "later",
-            "permission") else None
+            "permission", "event") else None
         if known:
             known(rest)
             return
@@ -546,9 +549,30 @@ class Fake:
         self.show("Do you want to allow this? (y/n)")
         self.log("asked")
 
+    def do_event(self, path):
+        """Run the hooks for an event read from a file, with the common fields filled in."""
+        given = {"session_id": self.conversation, "cwd": os.getcwd(), **self.read_json(path)}
+        codes = []
+        for name, hook, folder, _form in self.manifests(given.get("tool_name")):
+            if name == given["hook_event_name"]:
+                begun = time.monotonic()
+                done = subprocess.run([hook["command"], *hook["args"]], input=json.dumps(given).encode(), cwd=folder,
+                                      capture_output=True, env={**os.environ, self.conversation_env: self.conversation})
+                codes.append([done.returncode, done.stdout.decode(), done.stderr.decode(), time.monotonic() - begun])
+        self.log("told", name=given["hook_event_name"], codes=codes)
+
     def do_permission(self, path):
-        """A tool call that needs the user, read from a file: its prompt and its hook at the same time, as measured."""
+        """A tool call that needs the user, read from a file: its prompt and its hook at the same time, as measured.
+
+        A helper agent in the background shows and reports nothing while its hook runs.
+        """
         call = self.read_json(path)
+        if call.get("more", {}).get("agent_id"):
+            self.start_asking({"session_id": self.conversation, "cwd": os.getcwd(),
+                               "hook_event_name": "PermissionRequest", "tool_name": call["tool"],
+                               "tool_input": call["input"], **call["more"]})
+            self.asking[-1]["prompt_after"] = call.get("prompt_after", 0.2)
+            return
         kind = "question" if call["tool"] == "AskUserQuestion" else "permission"
         given = {"session_id": self.conversation, "transcript_path": os.path.join(self.home, "none.jsonl"),
                  "cwd": os.getcwd(), "permission_mode": "default", "hook_event_name": "PermissionRequest",
@@ -588,8 +612,22 @@ class Fake:
         out = each["said"].decode()
         self.log("hook ended", pid=each["process"].pid, out=out, code=each["process"].wait(),
                  err=each["process"].stderr.read().decode())
-        if out and self.request is each["given"]:
+        if "prompt_after" in each:
+            if out:
+                self.log("settled", by="hook", agent=each["given"]["agent_id"],
+                         behavior=json.loads(out)["hookSpecificOutput"]["decision"]["behavior"])
+            elif each["prompt_after"] is not None:
+                time.sleep(each["prompt_after"])
+                self.prompts.append(each["given"])
+                self.next_prompt()
+        elif out and self.request is each["given"]:
             self.settle("hook", json.loads(out)["hookSpecificOutput"]["decision"]["behavior"])
+
+    def next_prompt(self):
+        if self.prompts and self.request is None:
+            self.request = self.prompts.pop(0)
+            self.show(f"Do you want this? {self.request['agent_id']}", "1. Yes", "2. No")
+            self.report("blocked", ":kind=permission")
 
     def prompt_key(self, data):
         if data == b"\x1b":
@@ -601,9 +639,12 @@ class Fake:
             self.settle("key", "allow" if data == b"1" else "deny")
 
     def settle(self, by, behavior):
-        self.request = None
-        self.log("settled", by=by, behavior=behavior)
+        agent, self.request = self.request.get("agent_id"), None
+        self.log("settled", by=by, behavior=behavior, agent=agent)
         self.report("working")
+        if agent:
+            self.next_prompt()
+            return
         self.show(f"{behavior} by {by}")
         self.report("done")
         self.report("idle")

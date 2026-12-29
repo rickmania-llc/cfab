@@ -30,9 +30,13 @@ def answer(agent: str, form: str, raw: bytes, environ: Optional[Mapping[str, str
     if adapter is None or env.get("CFAB_SESSIONS_RECORD") == "off":
         return None
     given = json.loads(raw)
+    # What is no message must not come near the code that registers, nor must a helper agent's own events.
     if _event_name(given) in adapter.asking_events:
-        # It is no message, so it must not come near the code that registers.
         return _ask(env, adapter, given)
+    if _event_name(given) in adapter.work_events:
+        return _tell_work(env, adapter, given)
+    if adapter.is_from_helper(given):
+        return None
     event = adapter.read_event(given)
     if event["event"] not in EVENTS:
         return None
@@ -81,6 +85,16 @@ def _ask(env: Mapping[str, str], adapter: adapters.Adapter, given: dict) -> Opti
         connection.sendall(_request_message(name, request, given))
         answer = _wait_for_answer(connection, end, name)
     return None if answer is None else adapter.decide(given, answer)
+
+
+def _tell_work(env: Mapping[str, str], adapter: adapters.Adapter, given: dict) -> None:
+    """News for the helper, without waiting whether it reads them."""
+    work = adapter.read_work(given)
+    live = _live_above(env) if work is not None else None
+    if live is not None:
+        connection = wire.command(live["helper"]["socket"], HOOK_LOCK_WAIT, wire.message("work", "control", **work))
+        if connection is not None:
+            connection.close()
 
 
 def _live_above(env: Mapping[str, str]) -> Optional[dict]:

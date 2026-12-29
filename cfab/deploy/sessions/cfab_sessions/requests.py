@@ -6,7 +6,7 @@ import json
 import re
 from typing import Optional
 
-from . import INPUT_LIMIT, OWN_WORDS, REQUESTS_LIMIT
+from . import INPUT_LIMIT, MADE_UP_LASTS, OWN_WORDS, REQUESTS_LIMIT
 
 ID = re.compile(r"[0-9a-f]{16}")
 KINDS = ("permission", "question")
@@ -91,6 +91,9 @@ class Requests:
         self._is_spent = False
         self._plan = False
         self._plans = 0
+        self._may_hold = False
+        self._made_up: Optional[float] = None
+        self._made_up_until: Optional[float] = None
 
     def find(self, name: object) -> Optional[Request]:
         return next((each for each in self.open if each.name == name), None)
@@ -100,21 +103,71 @@ class Requests:
         name, kind, given, of = (message.get(key) for key in ("request", "kind", "input", "of"))
         if not isinstance(name, str) or not ID.fullmatch(name) or kind not in KINDS or self.find(name) is not None:
             return False, []
-        if of is not None or (given is not None and not is_input(kind, given)):
+        if given is not None and not is_input(kind, given):
             return False, []
+        if of is not None:
+            return self._ask_for_helper(name, kind, given, of, now)
         if self._is_idle:
             # A slow hook: the terminal had its answer, and the turn is over, before this came.
             return False, []
         gone = self._end_main()
-        request = Request(name, kind, given, None, now)
+        request = self._add(name, kind, given, None, now)
         request.is_held = True
         request.saw_blocked = self._is_blocked and not self._is_spent
+        return True, gone
+
+    def _add(self, name: str, kind: str, given: Optional[dict], of: Optional[dict], now: float) -> Request:
+        request = Request(name, kind, given, of, now)
         if given is None or size_of(given) > INPUT_LIMIT:
             request.input, request.why = None, "too_long"
         elif kind == "question" and _repeats(given["questions"]):
             request.why = "no_way"
         self.open.append(request)
-        return True, gone
+        return request
+
+    def _ask_for_helper(self, name: str, kind: str, given: Optional[dict], of: dict, now: float
+                        ) -> tuple[bool, list[str]]:
+        """While this is held the terminal shows nothing of it, so only for somebody who sees it elsewhere."""
+        request = self._add(name, kind, given, of, now)
+        request.is_held = self._may_hold
+        if request.is_held:
+            self._made_up = now if self._made_up is None else self._made_up
+        else:
+            self._to_desk([request], now)
+        return request.is_held, []
+
+    def _to_desk(self, asked: list[Request], now: float) -> list[str]:
+        """Let the terminal ask. What was asked stays known until that prompt has come and gone."""
+        held = [each.name for each in asked if each.is_held]
+        for each in asked:
+            each.is_held, each.why = False, "at_desk"
+            each.saw_blocked = self._is_blocked and not self._is_spent
+        if asked:
+            self._made_up_until = now + MADE_UP_LASTS
+        return held
+
+    def may_hold(self, is_followed: bool, is_attended: bool, now: float) -> list[str]:
+        """Whether a helper agent's request may be kept out of the terminal from now on."""
+        self._may_hold = is_followed and not is_attended
+        return [] if self._may_hold else self._to_desk([each for each in self.open if each.of and each.is_held], now)
+
+    def agent_stopped(self, name: str) -> list[str]:
+        return self._remove([each for each in self.open if each.of and each.of["id"] == name])
+
+    def waiting_since(self) -> Optional[float]:
+        """Since when the agent waits without saying so itself: its hook is held, or its prompt is on its way."""
+        return self._made_up
+
+    def deadline(self) -> Optional[float]:
+        return self._made_up_until
+
+    def tick(self, now: float) -> bool:
+        """No prompt has come for what was let go, so it has ended some other way; whether that changed anything."""
+        if self._made_up_until is None or now < self._made_up_until:
+            return False
+        self._made_up_until = None
+        self._remove([each for each in self.open if each.why == "at_desk" and not each.saw_blocked])
+        return True
 
     def tool(self, tool: object, now: float) -> list[str]:
         """The agent is about to use a tool. Only a plan matters here: its question has no answer from outside."""
@@ -130,11 +183,14 @@ class Requests:
         self._is_idle = state == "idle"
         if state == "waiting":
             self._is_blocked, self._is_spent = True, False
-            for each in self._main():
-                each.saw_blocked = True
+            self._made_up_until = None
+            for each in self.open:
+                each.saw_blocked = each.saw_blocked or each.of is None or each.why == "at_desk"
+            self._settle()
             self._show_plan(now)
             return []
         self._is_blocked = self._is_spent = False
+        self._remove([each for each in self.open if each.why == "at_desk" and each.saw_blocked])
         return self._end_main(lambda each: each.saw_blocked or state == "idle", plan=state == "idle")
 
     def new_turn(self) -> list[str]:
@@ -186,7 +242,13 @@ class Requests:
     def _remove(self, ended: list[Request]) -> list[str]:
         self.open = [each for each in self.open if each not in ended]
         self._is_spent = self._is_spent or (self._is_blocked and any(each.saw_blocked for each in ended))
+        self._settle()
         return [each.name for each in ended if each.is_held]
+
+    def _settle(self) -> None:
+        """The made-up waiting is over when nothing is held for a helper agent and no prompt is on its way."""
+        if self._made_up_until is None and not any(each.of and each.is_held for each in self.open):
+            self._made_up = None
 
 
 def _repeats(questions: list[dict]) -> bool:

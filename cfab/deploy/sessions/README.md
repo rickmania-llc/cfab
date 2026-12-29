@@ -204,6 +204,7 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 | `event` | control | from an agent's hook: `event`, `conversation`, `source` |
 | `request` | control | from an agent's hook: the agent asks its user (see "Requests"). The connection stays open and belongs to this request |
 | `work` | control | from an agent's hook: news of the agent's work that asks for no answer, by `event` |
+| `files` | control | answered with `files` |
 | `answer` | control | the user's `answer` to the `request` with this ID; answered with `answered` |
 | `record_changed` | control | somebody wrote the record; the helper writes its own fields |
 | `list_requested` | control | open the list in the window that typed; answered with `list_opened` |
@@ -227,6 +228,7 @@ The first frame must be `hello`, within 2 seconds. The helper answers `welcome` 
 | `ending` | helper | the agent was told to stop |
 | `held` | helper | the helper has the `request`, and its hook may wait |
 | `decision` | helper | the `answer` to the `request`, or null: the agent asks in its terminal |
+| `files` | helper | the `files` that were written since the agent's start, `since`: `path`, `count` and `at` of the latest 500 |
 | `answered` | helper | what became of an answer: its `id`, `is_sent`, and `why` not |
 | `live` | helper | the whole state for a follower: `status` as in the record, `requests`, `agents`, `at` and `last_input_at`. At most every 100 ms, and to nobody who has not sent `follow` |
 
@@ -265,9 +267,19 @@ the request to the helper and waits; whichever comes first, a key in the termina
 **What is held.** A request of the main agent, whether or not anybody follows: its prompt works meanwhile. The hook waits
 only when `features` has `requests` and `held` came within its usual limit.
 
+**A helper agent's request** is another matter: while its hook waits the terminal shows nothing. So it is held only while
+somebody follows and nobody is at the session, and the helper then says `waiting` itself, in `status`, `info`, `live` and
+the record. When the last follower leaves or somebody comes, all of them are let go. What was asked stays in `live` with
+`at_desk` until the agent's prompt has come and gone, and the waiting is told on until that prompt comes, for at most a
+second. Such a request also ends with its helper agent.
+
 **When it is let go.** The agent was reported as blocked and is not any more; a newer request of the main agent; a new
 turn or the end of the turn; the end of the hook. The hook then ends without a word. It also does so when its connection
 closes, on `SIGTERM`, and within 5 seconds after its agent is gone. The first answer wins.
+
+**Helper agents** stand in `agents` of `live`: `{"id", "type", "title", "since"}`. The agent's hooks tell their start and
+stop with `work`, its status reports their titles. The end of a turn drops those that no longer run in the background,
+and all are gone when the session is idle, begins another conversation or ends.
 
 **A plan** cannot be approved from outside. Its hook only tells `work` with the `event` `tool`, and with the report
 `blocked`, in either order, the plan becomes a request with `why` `no_way`.
@@ -275,7 +287,7 @@ closes, on `SIGTERM`, and within 5 seconds after its agent is gone. The first an
 **Sizes.** An input above 256 KiB, as it is encoded, is left out: `input` is null and `why` is `too_long`. The requests of
 one `live` stay below 768 KiB; the later ones then come without input.
 
-**Privacy.** What a request says stays in memory. No record, live file or log has any of it.
+**Privacy.** What a request says, a title and a file's path stay in memory. Of a file's content the hook tells nothing. No record, live file or log has any of it.
 
 ## 5. Questions the agent asks the terminal
 
