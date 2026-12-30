@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cx } from '../components/shared/classNames'
+import { keepFocus } from '../components/shared/keepFocus'
 
 export interface PlainDialogProps {
   title: string
@@ -31,14 +32,15 @@ export function PlainDialog({ title, className, cancelLabel = 'Cancel', isPendin
     if (event.key === 'Escape' && !isPending) onClose()
     if (event.key !== 'Tab') return
     const stops = [...(dialog.current?.querySelectorAll<HTMLElement>(STOPS) ?? [])]
-    const next = stops.indexOf(document.activeElement as HTMLElement) + (event.shiftKey ? -1 : 1)
+    const at = stops.indexOf(document.activeElement as HTMLElement)
+    const next = event.shiftKey ? Math.max(at, 0) - 1 : at + 1
     event.preventDefault()
     stops.at(next % stops.length)?.focus()
   }
 
   return (
-    <div className="cfab-dialog-overlay" data-cfab-modal-active="true" onClick={(event) => event.stopPropagation()}>
-      <div ref={dialog} className={cx('cfab-dialog', className)} role="dialog" aria-modal="true" aria-label={title} onKeyDown={handleKeyDown}>
+    <div className="cfab-dialog-overlay" data-cfab-modal-active="true" onMouseDown={keepFocus} onClick={(event) => event.stopPropagation()}>
+      <div ref={dialog} className={cx('cfab-dialog', className)} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onKeyDown={handleKeyDown}>
         <div className="cfab-dialog__header"><h2 className="cfab-dialog__title">{title}</h2></div>
         <div className="cfab-dialog__body">
           {children}
