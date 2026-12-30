@@ -10,6 +10,7 @@ from ..validation.errors import PreconditionError, ValidationError
 from . import backlog as bl
 from . import backlog_proposal as bp
 from . import problem_filing as pf
+from .backlog_verdicts import evidence_faults, place_faults
 from .hooks import now_utc
 from .transaction import Transaction
 
@@ -19,6 +20,10 @@ LABELS = {
     "dismissed": "Not a problem", "leave_out": "Left out",
 }
 _VERDICT_KEYS = ("decision", "check", "type", "same_as", "reason", "title", "impact", "description", "consequence", "place")
+_TEXT_KEYS = tuple(key for key in _VERDICT_KEYS if key not in ("check", "place"))
+_CHECK_TEXTS = ("commit", "fixed_in", "note")
+# What a fill takes for granted when a check does not say its result.
+_USUAL_RESULT = {"open": "still_there", "fixed": "gone"}
 
 
 def _groups(proposal: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -59,24 +64,32 @@ def _chosen(proposal: dict[str, Any], key: str) -> str | None:
     return (proposal["decisions"].get(key) or {}).get("do") or default
 
 
-def _final_decisions(proposal: dict[str, Any]) -> list[dict[str, Any]]:
-    """One decision for each group; a group goes with the one it is the same as, unless the user chose for it."""
+def _choices(proposal: dict[str, Any]) -> tuple[dict[str, str | None], set[str]]:
+    """The choice for each group, and the groups whose same_as leads to one that is left out: they go with it, unless the user chose for them."""
     groups = _groups(proposal)
+    same_as = {key: (proposal["verdicts"].get(key) or {}).get("same_as") for key in groups}
     chosen = {key: _chosen(proposal, key) for key in groups}
-    final = []
+    alone = set()
     for key in groups:
-        verdict = {k: v for k, v in proposal["verdicts"][key].items() if k in _VERDICT_KEYS}
-        root = verdict.get("same_as")
-        seen = {key}
-        while root in groups and root not in seen and chosen[root] != "leave_out" and proposal["verdicts"][root].get("same_as") in groups:
+        root, seen = same_as[key], {key}
+        while root in groups and root not in seen and chosen[root] != "leave_out" and same_as[root] in groups:
             seen.add(root)
-            root = proposal["verdicts"][root]["same_as"]
+            root = same_as[root]
         if root in groups and chosen[root] == "leave_out":
-            verdict.pop("same_as")
-            if key not in proposal["decisions"]:
+            alone.add(key)
+            if key not in proposal["decisions"] and chosen[key] is not None:
                 chosen[key] = "leave_out"
-        final.append({**verdict, "group": key, "decision": chosen[key]})
-    return final
+    return chosen, alone
+
+
+def _final_decisions(proposal: dict[str, Any]) -> list[dict[str, Any]]:
+    """One decision for each group, as the first fill takes it."""
+    chosen, alone = _choices(proposal)
+    return [
+        {**{k: v for k, v in proposal["verdicts"][key].items() if k in _VERDICT_KEYS and not (k == "same_as" and key in alone)},
+         "group": key, "decision": choice}
+        for key, choice in chosen.items()
+    ]
 
 
 def _row_kind(proposal: dict[str, Any], key: str) -> str:
@@ -84,8 +97,9 @@ def _row_kind(proposal: dict[str, Any], key: str) -> str:
 
 
 def fill_rows(proposal: dict[str, Any]) -> list[dict[str, Any]]:
-    """Each group with what was found out and what is offered; the first offer is the default."""
+    """Each group with what was found out and what is offered; the first offer is the default, unless the group goes with one that is left out."""
     rows = []
+    chosen, alone = _choices(proposal)
     for key, group in _groups(proposal).items():
         verdict, done = proposal["verdicts"].get(key) or {}, proposal["done"].get(key)
         kind, proposed = _row_kind(proposal, key), group.get("proposed") or {}
@@ -100,7 +114,7 @@ def fill_rows(proposal: dict[str, Any]) -> list[dict[str, Any]]:
             "runs": len({member.get("run_id") for member in members}), "problems": len(members),
             "check": verdict.get("check"), "reason": verdict.get("reason"), "same_as": verdict.get("same_as"),
             "needs": [] if verdict or done else ["verdict"], "offers": [] if done else [{"do": do} for do in offers],
-            "default": {"do": offers[0]} if offers and not done else None,
+            "default": {"do": "leave_out" if key in alone and chosen[key] == "leave_out" else offers[0]} if offers and not done else None,
             "decision": None if done else proposal["decisions"].get(key), "done": done,
         })
     return rows
@@ -114,6 +128,33 @@ def runs_of(proposal: dict[str, Any]) -> int:
 def fill_for_bot(proposal: dict[str, Any]) -> list[dict[str, Any]]:
     """The gathered groups that have no verdict yet, as a gathered file holds them."""
     return [group for key, group in _groups(proposal).items() if key not in proposal["verdicts"] and key not in proposal["done"]]
+
+
+def _form_faults(raw: dict[str, Any]) -> list[tuple[str, str]]:
+    """What the test of a fill lets pass, but no reader of the proposal could use."""
+    faults = [(key, f"{key} must be a text") for key in _TEXT_KEYS if raw.get(key) is not None and not isinstance(raw[key], str)]
+    faults += place_faults(raw.get("place"))
+    check = raw.get("check")
+    if check is None:
+        return faults
+    if not isinstance(check, dict):
+        return [*faults, ("check", "check must be a JSON object")]
+    texts = [key for key in ("result", *_CHECK_TEXTS) if check.get(key) is not None and not isinstance(check[key], str)]
+    faults += [(f"check.{key}", f"{key} must be a text") for key in texts]
+    if not check.get("result") and str(raw.get("decision")) not in _USUAL_RESULT:
+        faults.append(("check.result", "a check needs a result"))
+    return faults + [(f"check.{field}", message) for field, message in [*place_faults(check.get("place")), *evidence_faults(check.get("evidence"))]]
+
+
+def _stored(raw: dict[str, Any]) -> dict[str, Any]:
+    """The verdict with every part that a reader expects of a place and a check."""
+    verdict = {key: copy.deepcopy(raw[key]) for key in _VERDICT_KEYS if raw.get(key) is not None}
+    if place := verdict.get("place"):
+        verdict["place"] = {**dict.fromkeys(("path", "line", "symbol", "commit")), **place}
+    if check := verdict.get("check"):
+        result = check.get("result") or _USUAL_RESULT.get(verdict["decision"])
+        verdict["check"] = {**dict.fromkeys(_CHECK_TEXTS), **check, "result": result, "evidence": check.get("evidence") or []}
+    return verdict
 
 
 def _faults(cfab_dir: Path, project_id: str, proposal: dict[str, Any], given: list[Any]) -> list[dict[str, Any]]:
@@ -138,6 +179,9 @@ def _faults(cfab_dir: Path, project_id: str, proposal: dict[str, Any], given: li
             continue
         fresh[key] = raw
         before = len(faults)
+        faults += [{"entry": key, "field": field, "message": message} for field, message in _form_faults(raw)]
+        if len(faults) > before:
+            continue
         test({**others, key: raw}, key)
         check = raw.get("check") if isinstance(raw.get("check"), dict) else {}
         for name in ("commit", "fixed_in"):
@@ -162,7 +206,7 @@ def propose_fill(
         fresh = {raw["group"]: raw for raw in given if raw["group"] not in change.proposal["done"]}
         stamp = now_utc()
         for key, raw in fresh.items():
-            change.proposal["verdicts"][key] = {**{k: copy.deepcopy(raw[k]) for k in _VERDICT_KEYS if raw.get(k) is not None}, "by": by, "at": stamp}
+            change.proposal["verdicts"][key] = {**_stored(raw), "by": by, "at": stamp}
         if fresh:
             change.store()
     return change.proposal, change.items, [raw["group"] for raw in given if raw["group"] not in fresh]

@@ -810,3 +810,66 @@ def test_nothing_gathered_makes_no_proposal(shop):
     code, env = shop.run("backlog", "gather", "cart-web", "--propose")
     assert code != 0 and "left no problem" in env["error"]["message"]
     assert shop.proposal_files("cart-web") == []
+
+
+def _set(verdict: dict, path: str, value) -> dict:
+    """The verdict with one field changed, or taken out by an Ellipsis."""
+    changed = json.loads(json.dumps(verdict))
+    *way, last = path.split(".")
+    holder = changed
+    for key in way:
+        holder = holder.setdefault(key, {})
+    if value is ...:
+        holder.pop(last, None)
+    else:
+        holder[last] = value
+    return changed
+
+
+@pytest.mark.parametrize("path, value", [
+    ("check", "looked at it"), ("check.result", 3), ("check.note", ["x"]), ("check.evidence", [{"ref": 5}]), ("check.evidence", "src/export.py:2"),
+    ("check.place", {"path": "src/export.py", "line": "2"}), ("reason", 5), ("title", 5), ("description", []), ("consequence", {}),
+    ("place", "src/export.py"), ("place", {"path": "../x"}), ("place", {"path": "src/export.py", "line": "2"}),
+])
+@pytest.mark.parametrize("number", [0, 2])
+def test_a_verdict_of_a_wrong_form_is_refused(shop, number, path, value):
+    made = _fill(shop)
+    good = _group_verdicts(shop)[number]
+    if number == 2:
+        good = {**good, "check": _group_check(shop, "unclear")}
+    assert set(_refused_verdicts(shop, made, _set(good, path, value))) == {good["group"]}
+
+
+def test_a_check_without_a_result_on_a_group_that_is_no_problem_is_refused(shop):
+    good = {**_group_verdicts(shop)[2], "check": _group_check(shop, "unclear")}
+    assert _refused_verdicts(shop, _fill(shop), _set(good, "check.result", ...)) == ["G-3"]
+
+
+def test_what_a_verdict_leaves_out_is_filled_in(shop):
+    made = _fill(shop)
+    verdicts = _group_verdicts(shop)
+    verdicts[0] = _set(_set(verdicts[0], "check.result", ...), "place", {"path": "src/export.py"})
+    verdicts[1] = _set(verdicts[1], "check.result", ...)
+    shop.propose(made, *verdicts)
+    first, second = shop.shown(made)["groups"][:2]
+    assert first["place"] == {"path": "src/export.py", "line": None, "symbol": None, "commit": None}
+    assert (first["check"]["result"], second["check"]["result"]) == ("still_there", "gone")
+
+
+def test_a_follower_is_shown_as_what_an_accept_makes_of_it(shop):
+    made = _fill(shop)
+    verdicts = _group_verdicts(shop)
+    verdicts[3] = {**verdicts[3], "check": _group_check(shop, "still_there"), "same_as": "G-1"}
+    shop.propose(made, *verdicts)
+
+    def follower() -> dict:
+        return shop.shown(made)["groups"][3]
+
+    assert follower()["default"] == {"do": "open"}
+    shop.decide(made, {"group": "G-1", "do": "leave_out"})
+    assert follower()["default"] == {"do": "leave_out"} and {"do": "open"} in follower()["offers"]
+    done = {each["group"]: each["did"] for each in shop.accept(made, "--preview")["done"]}
+    assert done["G-4"] == "leave_out"
+    shop.decide(made, {"group": "G-4", "do": "open"})
+    shop.accept(made)
+    assert _item_with(shop, "F-4")["state"] == "open"
