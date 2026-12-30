@@ -44,7 +44,7 @@ def standing(project_id: str, items: dict[int, dict[str, Any]], name: Any) -> in
 def words_of(proposal: dict[str, Any], entry: dict[str, Any]) -> tuple[str, reader.Words]:
     """The sender's own words, always cut out of the stored text."""
     text = reader.entry_text(proposal["source"]["text"].split("\n"), entry["from"], entry["to"])
-    return text, reader.read_words(text, proposal["source"]["form"])
+    return text, reader.read_words(text, proposal["source"]["form"], reader.named_projects(proposal["source"]["text"]))
 
 
 def new_item_of(entry: dict[str, Any], words: reader.Words, verdict: dict[str, Any]) -> dict[str, Any]:

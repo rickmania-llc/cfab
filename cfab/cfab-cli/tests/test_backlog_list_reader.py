@@ -233,3 +233,21 @@ def test_R5_T35_number_from_the_title():
 def test_R5_T36_number_from_the_list_or_position():
     numbers = [[e.number for e in reader.read_list(text).entries] for text in (b"4. a\n5. b", b"- a\n- b")]
     assert numbers == [[4, 5], [1, 2]]
+
+
+LOOKALIKES = ("CVE-2024-3094: xz has a backdoor", "UTF-8: names with accents are cut", "SHA-256: the sum is wrong")
+
+
+@pytest.mark.parametrize("form", ["cfab", "without a head", "free"])
+def test_a_title_that_only_looks_like_an_item_name_stays_whole(shop, six, form):
+    text = six if form != "without a head" else "\n".join(line for line in six.split("\n") if not line.startswith("Project `"))
+    text += "".join(f"\n- [ ] **{title}**\n  - Type: bug. Impact: low.\n  - Problem: It is so.\n" for title in LOOKALIKES)
+    rows = shop.shown(shop.compare(text, *(["--as-free"] if form == "free" else []))["id"])["entries"]
+    assert [row["title"] for row in rows[-3:]] == list(LOOKALIKES)
+    assert [(row["their_item"], row["their_number"]) for row in rows[-3:]] == [(None, 7), (None, 8), (None, 9)]
+    if form != "free":
+        assert {row["their_item"] for row in rows[:6]} == {f"shop-api-{n}" for n in range(1, 7)}
+
+
+def test_the_projects_of_a_list_are_found_in_time():
+    assert reader.named_projects(" \n" * 400_000 + "- [ ] " * 40_000) == frozenset()

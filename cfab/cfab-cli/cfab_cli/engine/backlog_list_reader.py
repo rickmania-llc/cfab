@@ -6,6 +6,7 @@ import re
 import textwrap
 import unicodedata
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from ..validation.errors import ValidationError
 from . import backlog as bl
@@ -27,12 +28,29 @@ _RULE_RE = re.compile(r"^\s*([-*_])(?:\s*\1){2,}\s*$")
 _FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 _BLOCK_START_RE = re.compile(r"^\s*(#{1,6}\s|>|<!--|`{3}|~{3})")
 _ITEM_TITLE_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)-(\d+):\s*(.*)$", re.S)
+_PROJECT_LINE_RE = re.compile(r"^Project `([A-Za-z0-9][A-Za-z0-9._-]*)`, \d{4}-\d{2}-\d{2}\b", re.M)
+_WRITTEN_ITEM_RE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[[ xX]\][ \t]+\**([A-Za-z0-9][A-Za-z0-9._-]*)-\d+:.*\n[ \t]*<!--[ \t]*cfab-item[ \t]", re.M)
 _FIELD_RE = re.compile(r"^\s*[-*+]\s+(Type|Place|Problem|If it is not fixed|Note|Here):[ \t]*(.*)$")
 _BULLET_RE = re.compile(r"^\s*[-*+]\s")
 _PATH_RE = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)+[\w.-]+\.\w+)(?::(\d+))?")
 _FIELDS = {"Type": "type", "Place": "place", "Problem": "problem", "If it is not fixed": "consequence", "Note": "note", "Here": "answer"}
 # Characters of the class "format" that are seen when printed.
 _VISIBLE_FORMATS = frozenset("\u0600\u0601\u0602\u0603\u0604\u0605\u06dd\u070f\u0890\u0891\u08e2")
+
+
+@lru_cache(maxsize=8)
+def named_projects(text: str) -> frozenset[str]:
+    """The project that the head of a list names, else those of the items that CFAB wrote; empty when neither is left."""
+    if head := _PROJECT_LINE_RE.search(text):
+        return frozenset({head.group(1)})
+    return frozenset(_WRITTEN_ITEM_RE.findall(text))
+
+
+def _item_title(title: str, projects: frozenset[str], form: str, *, is_written: bool) -> re.Match[str] | None:
+    """The item name before a title. A title such as "UTF-8: ..." only looks like one, so the project has to fit."""
+    name = _ITEM_TITLE_RE.match(title)
+    is_open = not projects and form != FREE
+    return name if name and (is_written or is_open or name.group(1) in projects) else None
 
 
 @dataclass(frozen=True)
@@ -206,10 +224,12 @@ def read_list(data: bytes, *, as_free: bool = False) -> ListText:
     result = ListText(text, form, removed)
     lines = text.split("\n")
     plain = [_QUOTE_RE.sub("", line) for line in lines] if form == FREE else lines
+    projects = named_projects(text)
     for first, last, match in _list_entries(plain, boxes_only=form != FREE):
         position = len(result.entries) + 1
         number = int(match.group(3)) if match.group(3) else position
-        title = _ITEM_TITLE_RE.match(match.group(5).replace("*", "").lstrip()) if form != FREE else None
+        is_written = bool(_ITEM_COMMENT_RE.search("\n".join(plain[first:last + 1])))
+        title = _item_title(match.group(5).replace("*", "").lstrip(), projects, form, is_written=is_written) if form != FREE else None
         result.entries.append(
             Entry(position, first + 1, last + 1, (match.group(4) or " ") in "xX", int(title.group(2)) if title else number)
         )
@@ -283,13 +303,13 @@ def _dedent(lines: list[str]) -> str:
     return "\n".join([*lines[:1], textwrap.dedent("\n".join(lines[1:]))]) if len(lines) > 1 else "".join(lines)
 
 
-def _free_words(text: str) -> Words:
+def _free_words(text: str, projects: frozenset[str]) -> Words:
     lines = [_QUOTE_RE.sub("", line) for line in text.split("\n")]
     match = _MARK_RE.match(lines[0])
     lines[0] = match.group(5) if match else lines[0]
     if _bare_title(lines[0]) != lines[0].strip() and any(map(_FIELD_RE.match, lines[1:])):
         # Somebody used the form of CFAB without its first line. An ID in it says nothing in a free text.
-        words = _field_words("\n".join([f"- {lines[0]}", *lines[1:]]), FREE)
+        words = _field_words("\n".join([f"- {lines[0]}", *lines[1:]]), FREE, projects)
         words.uid, words.item, words.here, words.escaped = None, None, None, False
         return words
     first = next((n for n, line in enumerate(lines) if n and (not line.strip() or _BULLET_RE.match(line))), len(lines))
@@ -300,23 +320,22 @@ def _free_words(text: str) -> Words:
     return Words(title=title, problem=problem, place=place)
 
 
-def read_words(text: str, form: str) -> Words:
-    """Take one entry apart."""
-    return _free_words(text) if form == FREE else _field_words(text, form)
+def read_words(text: str, form: str, projects: frozenset[str] = frozenset()) -> Words:
+    """Take one entry apart; *projects* are those that its list names."""
+    return _free_words(text, projects) if form == FREE else _field_words(text, form, projects)
 
 
-def _field_words(text: str, form: str) -> Words:
+def _field_words(text: str, form: str, projects: frozenset[str]) -> Words:
     """Take an entry in the form of CFAB apart. The comments decide which item it is, never the look or the number."""
     lines = text.split("\n")
     match = _MARK_RE.match(lines[0])
     title = _bare_title(match.group(5) if match else lines[0])
     words = Words(title=title, escaped=True)
-    name = _ITEM_TITLE_RE.match(title)
-    if name:
-        words.item, words.title = f"{name.group(1)}-{name.group(2)}", name.group(3).strip()
     # The comment stands below the title; one inside the title can only be quoted text.
     if uid := _ITEM_COMMENT_RE.search("\n".join(lines[1:])) or _ITEM_COMMENT_RE.search(lines[0]):
         words.uid = uid.group(1)
+    if name := _item_title(title, projects, form, is_written=words.uid is not None):
+        words.item, words.title = f"{name.group(1)}-{name.group(2)}", name.group(3).strip()
     if form == ANSWER and (here := _HERE_COMMENT_RE.search(text)):
         words.here = (here.group(1), here.group(2), here.group(3))
 
