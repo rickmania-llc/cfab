@@ -58,19 +58,30 @@ export async function botForProposal(isNew: boolean, send: () => Promise<boolean
 export interface ProposalStart {
   make: () => Promise<CliResult>
   send: (id: string) => Promise<boolean>
-  discard: (id: string) => Promise<unknown>
+  /** False when it is still there. */
+  discard: (id: string) => Promise<boolean>
   open: (id: string) => void
+  /** Names the proposal while only the launch dialog asks about it. Null as soon as it is one that stays. */
+  hold: (id: string | null) => void
   /** The proposal is there, so the dialog that asked for it has done its work. */
   onMade: () => void
 }
 
 /** Makes the proposal first, because the bot's request names it. Gives the CLI's words when it was refused. */
-export async function startProposal({ make, send, discard, open, onMade }: ProposalStart): Promise<string | null> {
+export async function startProposal({ make, send, discard, open, hold, onMade }: ProposalStart): Promise<string | null> {
   const made = await make()
   const id = made.extra?.id
   if (!made.ok || typeof id !== 'string') return made.message ?? 'It could not be started.'
   onMade()
-  if (made.extra?.needs_bot !== true || (await botForProposal(true, () => send(id), () => discard(id)))) open(id)
+  if (made.extra?.needs_bot !== true) {
+    open(id)
+    return null
+  }
+  hold(id)
+  let isGone = false
+  if (await botForProposal(true, () => send(id), async () => { isGone = await discard(id) })) open(id)
+  // The list still names a discarded one until it is read again.
+  if (!isGone) hold(null)
   return null
 }
 

@@ -15,11 +15,14 @@ export interface ProposalBots {
   start: (kind: ProposalKind, start: Pick<ProposalStart, 'make' | 'onMade'>, client?: AgentClient) => Promise<string | null>
   sendAgain: (kind: ProposalKind, id: string) => void
   discard: (id: string) => Promise<boolean>
+  /** The proposal whose launch the user has not confirmed, or has just called off. */
+  unsent: string | null
 }
 
 export function useProposalBots(project: string, onOpen: (id: string) => void): ProposalBots {
   const launch = useBacklogLaunch()
-  return useMemo(() => {
+  const [unsent, setUnsent] = useState<string | null>(null)
+  const bots = useMemo((): Omit<ProposalBots, 'unsent'> => {
     const discard = async (proposal: string): Promise<boolean> => {
       const result = await callCli('backlogDiscard', { project, proposal })
       if (!result.ok) toastCliError(result)
@@ -29,12 +32,13 @@ export function useProposalBots(project: string, onOpen: (id: string) => void): 
       discard,
       start: (kind, { make, onMade }, client) => startProposal({
         // The launch dialog gives the focus back to whatever has it now, so the one that asked closes and gives it back first.
-        make, onMade: () => flushSync(onMade), open: onOpen, discard,
+        make, onMade: () => flushSync(onMade), open: onOpen, discard, hold: setUnsent,
         send: (proposal) => launch({ kind, project, proposal }, client)
       }),
       sendAgain: (kind, id) => void botForProposal(false, () => launch({ kind, project, proposal: id }), () => discard(id))
     }
   }, [project, launch, onOpen])
+  return { ...bots, unsent }
 }
 
 export interface ProposalWrites {

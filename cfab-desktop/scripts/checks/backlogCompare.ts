@@ -55,16 +55,18 @@ const good = (extra: Record<string, unknown>): CliResult => ({ ok: true, verb: '
 const refusal = (message: string, reason: string): CliResult => ({ ok: false, verb: 'backlog', message, details: { reason } })
 
 /** What starting a comparison does, in order. */
-async function startOf(made: CliResult, isSent = true): Promise<{ steps: string[]; said: string | null }> {
+async function startOf(made: CliResult, isSent = true, isDiscarded = true): Promise<{ steps: string[]; held: (string | null)[]; said: string | null }> {
   const steps: string[] = []
+  const held: (string | null)[] = []
   const note = (step: string): number => steps.push(step)
   const start: ProposalStart = {
     make: async () => { note('compare'); return made },
     send: async (id) => { note(`launch ${id}`); return isSent },
-    discard: async (id) => note(`discard ${id}`), open: (id) => note(`open ${id}`), onMade: () => note('made')
+    discard: async (id) => { note(`discard ${id}`); return isDiscarded },
+    open: (id) => note(`open ${id}`), hold: (id) => held.push(id), onMade: () => note('made')
   }
   const said = await startProposal(start)
-  return { steps, said }
+  return { steps, held, said }
 }
 
 function startChecks(): Definition[] {
@@ -101,6 +103,13 @@ function startChecks(): Definition[] {
       assert.deepEqual((await startOf(good({ id: ID, needs_bot: true }), false)).steps, ['compare', 'made', `launch ${ID}`, `discard ${ID}`])
       const intent = backlogLaunch({ kind: 'compare', project: 'shop-api', proposal: ID })?.intent
       assert.deepEqual(intent, { kind: 'workflow', workflow: 'backlog', taskSuffix: ` compare shop-api proposal ${ID}` })
+    }],
+    ['a proposal is held back until its bot is sent, and for good when it is called off', async () => {
+      const heldOf = async (...given: Parameters<typeof startOf>): Promise<(string | null)[]> => (await startOf(...given)).held
+      const made = good({ id: ID, needs_bot: true })
+      assert.deepEqual([await heldOf(made), await heldOf(made, false), await heldOf(good({ id: ID, needs_bot: false }))], [[ID, null], [ID], []])
+      // One that could not be discarded still waits, so it has to be seen.
+      assert.deepEqual(await heldOf(made, false, false), [ID, null])
     }],
     ['[R15-T7] a second bot that is cancelled leaves the proposal', async () => {
       let discards = 0
