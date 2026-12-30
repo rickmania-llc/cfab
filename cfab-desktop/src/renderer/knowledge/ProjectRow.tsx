@@ -16,6 +16,8 @@ import { statusConfig } from '../components/shared/StatusBadge'
 import { cx } from '../components/shared/classNames'
 import { useProject } from './hooks/useKnowledge'
 import { useStaleness } from './hooks/useKnowledge'
+import type { ProjectCounts } from '../../shared/backlogShapes'
+import { RowBacklog } from '../backlog/BacklogCounts'
 import { StalenessBadge } from './StalenessBadge'
 import { useSendBot } from '../bots/useSendBot'
 import { indexLaunchArgs, isNotIndexed } from '../../shared/projectIndexState'
@@ -39,10 +41,12 @@ export interface ProjectRowProps {
   project: ProjectSummary
   integrations: readonly Integration[]
   capabilities: VerbCapabilityMap | null
+  /** Read once for all rows. */
+  backlog: ProjectCounts | undefined
   onOpenEntity: (ref: EntityRef) => void
 }
 
-export function ProjectRow({ project, integrations, capabilities, onOpenEntity }: ProjectRowProps) {
+export function ProjectRow({ project, integrations, capabilities, backlog, onOpenEntity }: ProjectRowProps) {
   const [expanded, setExpanded] = useState(false)
   const [menu, setMenu] = useState<ContextMenuState | null>(null)
   const [archiveTarget, setArchiveTarget] = useState<string | null>(null)
@@ -132,6 +136,7 @@ export function ProjectRow({ project, integrations, capabilities, onOpenEntity }
           <span className="cfab-project-row__name">{project.display_name}</span>
           {isReindexing && <span className="cfab-project-row__reindexing" title="Re-index in progress">●</span>}
           <StalenessBadge staleness={staleness} isLoading={stalenessLoading} className="cfab-project-row__staleness" />
+          <RowBacklog counts={backlog} />
         </button>
         <BotFaces bots={bots} work={{ kind: 'project', project: project.id }} />
       </div>

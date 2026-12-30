@@ -10,6 +10,7 @@ import { cx } from '../components/shared/classNames'
 import { useIntegrations, useProjects } from './hooks/useKnowledge'
 import { useSessions } from '../bots/botsStore'
 import { useSendBot } from '../bots/useSendBot'
+import { useBacklogCounts } from '../backlog/useBacklog'
 import { ProjectCard } from './ProjectCard'
 import { IntegrationListCard } from './IntegrationListCard'
 import { KnowledgeGraph } from './KnowledgeGraph'
@@ -40,6 +41,7 @@ export function KnowledgeBoard({ panelApi, onOpenEntity }: KnowledgeBoardProps) 
   const [view, setView] = useState<BoardView>(loadStoredView)
   const { data: projectsResponse, isLoading } = useProjects()
   const { data: integrationsResponse } = useIntegrations()
+  const { data: backlogs } = useBacklogCounts()
   const sessions = useSessions()
   const sendBot = useSendBot()
 
@@ -123,6 +125,7 @@ export function KnowledgeBoard({ panelApi, onOpenEntity }: KnowledgeBoardProps) 
                     key={project.id}
                     project={project}
                     isUpdating={isBeingUpdated(sessions, project.id)}
+                    backlog={backlogs?.find((counts) => counts.project_id === project.id)}
                     onUpdate={() => handleUpdateProject(project.id)}
                     onOpenEntity={onOpenEntity}
                   />

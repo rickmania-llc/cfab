@@ -29,9 +29,18 @@ export interface BacklogView {
 
 export const FIRST_VIEW: BacklogView = { filter: { state: 'open', type: null, impact: null }, sort: null, widths: { panel: null } }
 
-export const viewKey = (project: string): string => `cfab.backlog.view.${project}`
-
 const oneOf = <T>(values: readonly T[], value: unknown): T | null => values.find((each) => each === value) ?? null
+
+const PROJECT_TABS = ['overview', 'tech-stack', 'code-map', 'systems', 'test-config', 'backlog'] as const
+export type ProjectTab = (typeof PROJECT_TABS)[number]
+
+/** What a saved project page opens at; one from before the backlog has none of its keys. */
+export function savedPage(params: { tab?: unknown; backlogItem?: unknown; backlogProposal?: unknown }): { tab: ProjectTab; item: string | null; proposal: string | null } {
+  const nameOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
+  return { tab: oneOf(PROJECT_TABS, params.tab) ?? 'overview', item: nameOf(params.backlogItem), proposal: nameOf(params.backlogProposal) }
+}
+
+export const viewKey = (project: string): string => `cfab.backlog.view.${project}`
 
 export function viewFrom(text: string | null): BacklogView {
   try {

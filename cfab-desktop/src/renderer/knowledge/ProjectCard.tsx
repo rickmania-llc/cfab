@@ -8,6 +8,9 @@ import { isNotIndexed, offersUpdate, projectStatusDisplay, type ProjectStatusTon
 import { BotFaces } from '../bots/BotFaces'
 import { useBotsOn } from '../planning/planningSessions'
 import { useStaleness } from './hooks/useKnowledge'
+import type { ProjectCounts } from '../../shared/backlogShapes'
+import { CardBacklog } from '../backlog/BacklogCounts'
+import { openBacklog } from '../workbench/openEntity'
 import { StalenessBadge } from './StalenessBadge'
 import './knowledgeBoard.css'
 
@@ -15,6 +18,8 @@ export interface ProjectCardProps {
   project: ProjectSummary
   /** The board computes it from the list of bots. */
   isUpdating: boolean
+  /** Read once for all cards. */
+  backlog: ProjectCounts | undefined
   onUpdate: () => void
   onOpenEntity: (ref: EntityRef) => void
 }
@@ -26,7 +31,7 @@ const TONE_PILL: Record<ProjectStatusTone, { className: string; icon: LucideIcon
   error: { className: 'cfab-knowledge-project-card__status--error', icon: XCircle }
 }
 
-export function ProjectCard({ project, isUpdating, onUpdate, onOpenEntity }: ProjectCardProps) {
+export function ProjectCard({ project, isUpdating, backlog, onUpdate, onOpenEntity }: ProjectCardProps) {
   const { data: staleness, isLoading: stalenessLoading } = useStaleness(project.id)
 
   const bots = useBotsOn({ kind: 'project', project: project.id })
@@ -91,6 +96,8 @@ export function ProjectCard({ project, isUpdating, onUpdate, onOpenEntity }: Pro
           Indexed: {new Date(project.indexed_at).toLocaleDateString()}
         </div>
       )}
+
+      <CardBacklog counts={backlog} name={project.display_name} onOpen={() => openBacklog(project.id)} />
 
       <div className="cfab-knowledge-project-card__footer">
         {notIndexed && isUpdating ? (

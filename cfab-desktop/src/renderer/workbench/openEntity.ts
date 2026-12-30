@@ -30,11 +30,13 @@ import type { FeatureDetailTab } from '../planning/FeatureDetail'
 import type { EpicDetailTab, EpicFeaturesView } from '../planning/EpicDetail'
 import type { ProjectOverviewTabKey } from '../knowledge/ProjectOverview'
 
-/** `tab` and `systemSlug` are view state: saved for restore, and set through `navigate` by a `system` ref. */
+/** Everything but the project is view state: saved for restore, and set through `navigate` by a `system` ref or by a link to the backlog. */
 export interface ProjectOverviewPanelParams {
   projectId: string
   tab?: ProjectOverviewTabKey
   systemSlug?: string | null
+  backlogItem?: string | null
+  backlogProposal?: string | null
 }
 
 /** `selectedPath` is view state, set through `navigate` by a `code-map-node` ref. */
@@ -359,6 +361,15 @@ export function openBotsPage(view?: BotsView, bot?: string): void {
   const api = useWorkbenchStore.getState().dockviewApi
   if (bot) useCrewStore.getState().want(bot)
   if (api) openDocument(api, botsDocument(view))
+}
+
+/** A project's page at its backlog, and there at an item. */
+export function openBacklog(projectId: string, item: string | null = null): void {
+  const api = useWorkbenchStore.getState().dockviewApi
+  if (!api) return goElsewhere()?.entity({ entityType: 'project', ref: { project: projectId } })
+  const navigate: Partial<ProjectOverviewPanelParams> = { tab: 'backlog', backlogItem: item, backlogProposal: null }
+  const params: ProjectOverviewPanelParams = { projectId, ...navigate }
+  openDocument(api, { id: `project-overview:${projectId}`, component: 'project-overview', params, title: projectId, navigate })
 }
 
 /** The Knowledge overview: project cards and integrations. */

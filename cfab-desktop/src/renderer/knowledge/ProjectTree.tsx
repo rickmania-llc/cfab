@@ -4,6 +4,7 @@ import type { Integration, ProjectSummary } from '../../shared/types/knowledge'
 import type { EntityRef } from '../../shared/entity'
 import type { VerbCapabilityMap } from '../../shared/types/cli'
 import { EmptyState } from '../components/shared'
+import { useBacklogCounts } from '../backlog/useBacklog'
 import { ProjectRow } from './ProjectRow'
 import './knowledge.css'
 
@@ -16,6 +17,7 @@ export interface ProjectTreeProps {
 }
 
 export function ProjectTree({ projects, integrations, capabilities, filter, onOpenEntity }: ProjectTreeProps) {
+  const { data: backlogs } = useBacklogCounts()
   const query = filter.trim().toLowerCase()
   const filtered = query
     ? projects.filter(
@@ -35,6 +37,7 @@ export function ProjectTree({ projects, integrations, capabilities, filter, onOp
           project={project}
           integrations={integrations}
           capabilities={capabilities}
+          backlog={backlogs?.find((counts) => counts.project_id === project.id)}
           onOpenEntity={onOpenEntity}
         />
       ))}
