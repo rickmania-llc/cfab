@@ -207,7 +207,9 @@ export function TerminalView({ sessionId, isVisible }: TerminalViewProps) {
       for (const { cols, rows, bytes, isAnswered } of pieces) {
         terminal.write('', () => {
           isRepeating = isAnswered
-          if (!disposed && cols && rows) terminal.resize(cols, rows)
+          if (disposed || !cols || !rows) return
+          if (movesCursor('app', isShell)) resizeWithCursor(terminal, cols, rows)
+          else terminal.resize(cols, rows)
         })
         writeChunk(bytes)
       }
