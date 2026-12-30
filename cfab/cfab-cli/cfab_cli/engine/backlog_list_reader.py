@@ -11,6 +11,7 @@ from functools import lru_cache
 from ..validation.errors import ValidationError
 from . import backlog as bl
 from .backlog_markdown import _split_inline_code
+from .markdown_blocks import CodeBlocks
 
 MAX_BYTES = 1024 * 1024
 MAX_ENTRIES = 500
@@ -325,6 +326,16 @@ def read_words(text: str, form: str, projects: frozenset[str] = frozenset()) -> 
     return _free_words(text, projects) if form == FREE else _field_words(text, form, projects)
 
 
+def _here_of(lines: list[str]) -> tuple[str, str, str] | None:
+    """What the other side says about its item. Only a comment on a line of its own outside of code can be from CFAB."""
+    mark = _MARK_RE.match(lines[0])
+    blocks = CodeBlocks(_indent(lines[0]) + (len(mark.group(2)) + 1 if mark else 0))
+    for line in lines[1:]:
+        if not blocks.takes(line.expandtabs(4)) and (here := _HERE_COMMENT_RE.fullmatch(line.strip())):
+            return here.group(1), here.group(2), here.group(3)
+    return None
+
+
 def _field_words(text: str, form: str, projects: frozenset[str]) -> Words:
     """Take an entry in the form of CFAB apart. The comments decide which item it is, never the look or the number."""
     lines = text.split("\n")
@@ -336,8 +347,8 @@ def _field_words(text: str, form: str, projects: frozenset[str]) -> Words:
         words.uid = uid.group(1)
     if name := _item_title(title, projects, form, is_written=words.uid is not None):
         words.item, words.title = f"{name.group(1)}-{name.group(2)}", name.group(3).strip()
-    if form == ANSWER and (here := _HERE_COMMENT_RE.search(text)):
-        words.here = (here.group(1), here.group(2), here.group(3))
+    if form == ANSWER:
+        words.here = _here_of(lines)
 
     level = next((_indent(line) for line in lines[1:] if _FIELD_RE.match(line)), None)
     parts: dict[str, list[str]] = {}

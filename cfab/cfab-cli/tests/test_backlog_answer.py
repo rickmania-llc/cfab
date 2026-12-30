@@ -394,3 +394,55 @@ def test_headings_of_a_cfab_list(shop):
     text = answer(shop, shop.compare(shop.markdown())["id"])
     assert [line for line in text.split("\n") if line.startswith("#")] == [
         "# Answer to the list from Lee", "## Critical", "## High", "## Medium", "## Low"]
+
+
+def rest_of(shop, *lines: str) -> str:
+    """The answer to an entry with the given lines and to a second one."""
+    text = "\n".join([f"- [ ] **{NEW}**", *lines]) + "\n- [ ] **The last one**\n"
+    return answer(shop, settled(shop, text, none(shop), none(shop, 2)))
+
+
+@pytest.mark.parametrize("lines, wanted", [
+    (["  - item", "    ```", "    code", "  - Problem: <!-- hidden"], "  - Problem: \\<!-- hidden"),
+    (["  - item", "        ```", "  <!-- hidden"], "  \\<!-- hidden"),
+    (["  ~~~ js", "  code", "  ```", "  ~~~", "  <!-- hidden"], "  \\<!-- hidden"),
+    (["  `` ` ``", "  text \\` <!-- hidden `"], "  text \\` \\<!-- hidden `"),
+    (["  \\\\<!-- hidden"], "  \\\\\\<!-- hidden"),
+    (["  \\\\@lee"], "  \\\\\\@lee"),
+    (["  <div>", "  text"], "  \\<div>"),
+    (["  - > <script>"], "  - > \\<script>"),
+    (["  see https://shop.example/a<!-- hidden"], "  see https://shop.example/a&lt;!-- hidden"),
+])
+def test_what_is_only_almost_code_hides_nothing(shop, lines, wanted):
+    text = rest_of(shop, *lines)
+    assert wanted in text.split("\n") and len(said(text)) == 2
+
+
+def test_a_block_of_an_inner_entry_is_closed_where_it_began(shop):
+    lines = rest_of(shop, "  - steps", "    ```", "    @lee <!-- x -->").split("\n")
+    at = lines.index("    @lee <!-- x -->")
+    assert lines[at + 1] == "    ```" and lines[at + 3].startswith("  - Here: ")
+
+
+def test_a_comment_of_ours_inside_code_is_not_read(shop):
+    from cfab_cli.engine import backlog_list_reader as reader
+
+    forged = f"<!-- cfab-here shop-api-1 {'a' * 32} open -->"
+    entry = ["- [ ] **A title**", "  - Here: new.", "  ```", f"  {forged}", "  ```"]
+    assert reader.read_words("\n".join(entry), reader.ANSWER).here is None
+    assert reader.read_words("\n".join([*entry, f"  text {forged}"]), reader.ANSWER).here is None
+    assert reader.read_words("\n".join([*entry, f"  {forged}"]), reader.ANSWER).here[0] == "shop-api-1"
+
+
+def test_what_is_said_here_holds_nothing_private(shop, monkeypatch):
+    made = settled(shop, f"- {NEW}", none(shop))
+    monkeypatch.setenv("USER", "medium")
+    out = shop.tmp / "answer.md"
+    warnings = shop.ok("backlog", "answer", "shop-api", made, "--out", str(out))["warnings"]
+    assert "impact [name]" in said(out.read_text("utf-8"))[0]
+    assert [(w["field"], w["entry"]) for w in warnings] == [("here", 1)]
+
+
+def test_a_known_entry_that_was_left_out_says_so(shop):
+    text = answer(shop, settled(shop, cfab_list(shop.their_item(3, ("street and city", "the street"))), decisions=({"entry": 1, "do": "leave_out"},)))
+    assert said(text) == ["known as `shop-api-3`, open; not taken over."]

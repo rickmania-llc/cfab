@@ -14,74 +14,107 @@ from . import backlog_proposal as bp
 from . import private_text as pt
 from .backlog_rows import row_of, standing
 from .hooks import now_utc
+from .markdown_blocks import CodeBlocks
 from .private_context import private_context
 
 HEAD = "<!-- cfab-backlog-answer 1 -->"
 UNDECIDED, LEFT_OUT, NOT_IN_CODE, NO_PROBLEM = "not decided yet", "not taken over", "not in the code", "no problem of this project"
 _COUNTED = ("fixed", "open", "planned", "dismissed", LEFT_OUT, NOT_IN_CODE, NO_PROBLEM, UNDECIDED)
-_COMMENT_START_RE = re.compile(r"(?<!\\)<!--")
+_LIVE_RE = re.compile(r"(?<!\\)(\\*)(<(?=[!?])|@(?=[A-Za-z0-9]))")
+_BARE_LINK_RE = re.compile(r"(?:https?://|www\.)\S*$", re.I)
+_TAG_RE = re.compile(r"<(?!!--)[A-Za-z/?!]")
+_STARTS = r"((?:[ ]|[-*+](?= )|\d{1,9}[.)](?= ))*)"
+_BLOCK_TAG_RE = re.compile(rf"^{_STARTS.replace('[ ]', '[ >]')}<(?=/?[A-Za-z][A-Za-z0-9-]*(?:[\s/>]|$))")
+_BLOCK_FENCE_RE = re.compile(rf"^{_STARTS}(`{{3,}}|~{{3,}})")
 _ANY_HERE_RE = re.compile(r"<!--\s*cfab-here\b.*?(?:-->|$)")
 _ITEM_LINE_RE = re.compile(r"^\s*<!--\s*cfab-item\s+[0-9a-f]{32}\s*-->\s*$")
 _HERE_FIELD_RE = re.compile(r"^\s*[-*+]\s+Here:")
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+\S")
 
 
-def _safe_prose(line: str) -> str:
-    """Escape what would hide text or call somebody; code stays as it is."""
-    parts = []
-    for is_code, part in bmd._split_inline_code(line):
-        if not is_code:
-            part = _COMMENT_START_RE.sub(r"\\<!--", _ANY_HERE_RE.sub("", part))
-            part = bmd._AT_MENTION_RE.sub(r"\\@", part)
-        parts.append(part)
-    return "".join(parts)
+class _Prose:
+    """Escapes what would hide text, call somebody or open a block in the sender's lines; inline code stays as it is."""
+
+    def __init__(self) -> None:
+        # A backtick or a tag that is still open can swallow the backticks of the next lines.
+        self._is_loose = False
+
+    def _parts(self, line: str) -> list[tuple[bool, str]]:
+        """Split a line into code and prose, and call it all prose when Markdown may pair its backticks in another way."""
+        parts = bmd._split_inline_code(line)
+        prose = "".join(part for is_code, part in parts if not is_code)
+        is_doubtful = "\\`" in line or _TAG_RE.search(prose) or any(is_code and "|" in part for is_code, part in parts)
+        return [(False, line)] if self._is_loose or is_doubtful else parts
+
+    def without_here(self, line: str) -> str:
+        """Take out what looks like our own hidden comment."""
+        return "".join(part if is_code else _ANY_HERE_RE.sub("", part) for is_code, part in self._parts(line))
+
+    def inline(self, line: str) -> str:
+        parts = self._parts(line)
+        prose = "".join(part for is_code, part in parts if not is_code)
+        self._is_loose = bool(line.strip()) and (self._is_loose or "`" in prose or _TAG_RE.search(prose) is not None)
+        return "".join(part if is_code else _LIVE_RE.sub(_escaped, part) for is_code, part in parts)
+
+    def line(self, line: str) -> str:
+        """A line below the title, which could also open a block."""
+        safe = _BLOCK_TAG_RE.sub(r"\1\\<", self.inline(line))
+        start = _BLOCK_FENCE_RE.match(safe)
+        if start and bmd._match_fence_open(safe[start.start(2):]):
+            return start.group(1) + "".join(f"\\{char}" for char in start.group(2)) + safe[start.end():]
+        return safe
 
 
-def _safe_words(lines: list[str], form: str) -> list[str]:
-    """The sender's lines without anything that would change the form of the answer."""
-    out: list[str] = []
-    fence: tuple[str, int] | None = None
-    indent = ""
+def _escaped(live: re.Match[str]) -> str:
+    """An even number of backslashes leaves the sign behind them alive; an address such as lee@example calls nobody."""
+    slashes, sign = live.groups()
+    # A bare address takes the backslash into itself, and what follows would be alive again.
+    if sign == "<" and _BARE_LINK_RE.search(live.string, 0, live.start()):
+        return f"{slashes}&lt;"
+    before = live.string[live.start() - 1:live.start()]
+    is_address = sign == "@" and not slashes and re.match(r"\w", before) is not None
+    return live.group(0) if is_address or len(slashes) % 2 else f"{slashes}\\{sign}"
+
+
+def _safe_words(title: str, lines: list[str], form: str, width: int = 0) -> list[str]:
+    """The sender's title and lines without anything that would change the form of the answer."""
+    prose, blocks = _Prose(), CodeBlocks(width)
+    out = [prose.inline(prose.without_here(title)).rstrip()]
     item_kept = form == reader.FREE
-    level = next((reader._indent(line) for line in lines[1:] if reader._FIELD_RE.match(line)), None)
+    level = next((reader._indent(line) for line in lines if reader._FIELD_RE.match(line)), None)
     in_our_line = False
     for line in lines:
-        bare = line.lstrip()
-        if fence is not None:
+        if not blocks.holds(line):
+            if form == reader.ANSWER and line.strip():
+                # What an earlier answer said gives way to what is said now.
+                if _HERE_FIELD_RE.match(line) and reader._indent(line) == level:
+                    in_our_line = True
+                elif in_our_line and reader._indent(line) <= (level or 0):
+                    in_our_line = False
+            if in_our_line:
+                continue
+            cleaned = prose.without_here(line).rstrip()
+            if line.strip() and not cleaned:
+                continue
+            line = cleaned if cleaned != line.rstrip() else line
+        if blocks.takes(line):
             out.append(line)
-            if bmd._is_fence_close(bare, *fence):
-                fence = None
-            continue
-        if form == reader.ANSWER and bare:
-            # What an earlier answer said gives way to what is said now.
-            if _HERE_FIELD_RE.match(line) and reader._indent(line) == level:
-                in_our_line = True
-            elif in_our_line and reader._indent(line) <= (level or 0):
-                in_our_line = False
-        if in_our_line:
-            continue
-        if (fence := bmd._match_fence_open(bare)) is not None:
-            indent = line[: len(line) - len(bare)]
-            out.append(line)
-        elif not item_kept and out and _ITEM_LINE_RE.match(line):
+        elif not item_kept and _ITEM_LINE_RE.match(line):
             item_kept = True
             out.append(line)
         else:
-            safe = _safe_prose(line)
-            if safe.strip() or not bare:
-                out.append(safe.rstrip() if safe != line else line)
-    while out and not out[-1].strip():
+            out.append(prose.line(line))
+    while len(out) > 1 and not out[-1].strip():
         out.pop()
-    if fence is not None:
-        out.append(indent + fence[0] * fence[1])
-    return out or [""]
+    return out + ([closing] if (closing := blocks.closing()) else [])
 
 
 class _Answer:
     """Works out what is said about each entry, from the proposal and the items of now."""
 
-    def __init__(self, proposal: dict[str, Any], items: dict[int, dict[str, Any]]) -> None:
-        self.proposal, self.items = proposal, items
+    def __init__(self, proposal: dict[str, Any], items: dict[int, dict[str, Any]], ctx: pt.PrivateTextContext | None = None) -> None:
+        self.proposal, self.items, self.ctx = proposal, items, ctx
+        self.warnings: list[dict[str, Any]] = []
         self.entries = {str(entry["n"]): entry for entry in proposal["entries"]}
         self.counts = dict.fromkeys(_COUNTED, 0)
 
@@ -98,7 +131,7 @@ class _Answer:
         shown = f"fixed in `{short}`" if short else state
         text = f"new, filed as `{name}`, impact {item.get('impact')}, {shown}." if did == "file" else f"known as `{name}`, {shown}."
         if did == "leave_out":
-            text += " Your words were not taken over."
+            text = f"{text[:-1]}; {LEFT_OUT}."
         elif entry.get("ticked") and state != "fixed":
             fix = verdict.get("fix") or {}
             text += f" The fix was not found here at `{fix['commit'][:12]}`." if fix.get("result") in ("not_found", "unclear") else " It is not marked as fixed here."
@@ -132,13 +165,16 @@ class _Answer:
         """One entry with its own mark and words, a box that tells the truth, and our line."""
         kind, said, comment = self.say(str(entry["n"]))
         self.counts[kind] += 1
+        said, found = pt.scrub_text(said, self.ctx)
+        if found:
+            self.warnings.append({"field": "here", "entry": entry["n"], "found": found})
         match = reader._MARK_RE.match(lines[0])
         mark, title = (match.group(2), match.group(5)) if match else ("-", lines[0].strip())
         width = len(mark) + 1
         below = [line.expandtabs(4) for line in lines[1:]]
         least = min((reader._indent(line) for line in below if line.strip()), default=width)
         shift = " " * max(0, width - least)
-        words = _safe_words([title, *(shift + line if line.strip() else "" for line in below)], self.proposal["source"]["form"])
+        words = _safe_words(title, [shift + line if line.strip() else "" for line in below], self.proposal["source"]["form"], width)
         pad = " " * width
         out = [f"{mark} [{'x' if kind == 'fixed' else ' '}] {words[0]}".rstrip(), *words[1:]]
         if comment:
@@ -166,13 +202,13 @@ def write_answer(
     proposal: dict[str, Any], items: dict[int, dict[str, Any]], *, commit: str | None, today: str, ctx: pt.PrivateTextContext | None
 ) -> tuple[str, dict[str, int], list[dict[str, Any]]]:
     """The whole answer, how many entries became what, and the private texts that were taken out of our words."""
-    answer = _Answer(proposal, items)
+    answer = _Answer(proposal, items, ctx)
     form = proposal["source"]["form"]
     lines = proposal["source"]["text"].split("\n")
     if form == reader.FREE:
         lines = [reader._QUOTE_RE.sub("", line) for line in lines]
     parts: dict[int, tuple[int, list[str]]] = {
-        n: (n, _safe_words([text], reader.FREE)) for n, text in _headings(proposal, lines).items()
+        n: (n, _safe_words(text, [], reader.FREE)) for n, text in _headings(proposal, lines).items()
     }
     for entry in proposal["entries"]:
         parts[entry["from"]] = (entry["to"], answer.entry_lines(entry, lines[entry["from"] - 1:entry["to"]]))
@@ -197,7 +233,7 @@ def write_answer(
         "", 'A ticked box means: fixed here. The line "Here:" says what became of an entry.', "",
     ]
     warnings = [{"field": "head", "found": found}] if found else []
-    return "\n".join([*head, *body]) + "\n", counts, warnings
+    return "\n".join([*head, *body]) + "\n", counts, warnings + answer.warnings
 
 
 def answer(cfab_dir: Path, project_id: str, proposal_id: str) -> tuple[str, dict[str, int], list[dict[str, Any]]]:
