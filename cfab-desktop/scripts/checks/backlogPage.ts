@@ -17,7 +17,7 @@ export const daysAgo = (days: number): string => new Date(2026, 0, 20 - days, 9)
 
 export function aRow(number: number, given: Partial<BacklogRow> = {}): BacklogRow {
   return {
-    item: `shop-api-${number}`, project_id: 'shop-api', number, type: 'bug', type_sure: true, impact: 'medium', title: `Problem ${number}`, description: '', state: 'open',
+    item: `shop-api-${number}`, project_id: 'shop-api', number, type: 'bug', type_sure: true, impact: 'medium', title: `Problem ${number}`, description: '', senders: [], state: 'open',
     place: null, plan: null, reopened: false, feature_missing: false, maybe_same_as: [], merged_into: null, last_check: null, sighting_count: 1, run_count: 0,
     created_at: daysAgo(3), updated_at: daysAgo(3), ...given
   }

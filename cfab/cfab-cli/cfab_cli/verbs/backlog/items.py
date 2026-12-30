@@ -323,6 +323,12 @@ def filter_backlog_views(
     return views
 
 
+def _texts_of(view: dict[str, Any]) -> dict[str, Any]:
+    sources = [sighting.get("source") or {} for sighting in view.get("sightings") or []]
+    senders = dict.fromkeys(source["name"] for source in sources if source.get("kind") == "person" and source.get("name"))
+    return {"description": view.get("description") or "", "senders": list(senders)}
+
+
 @backlog_group.command("list")
 @click.argument("project_id", required=False)
 @click.option("--all-projects", "all_projects", is_flag=True, default=False)
@@ -335,7 +341,7 @@ def filter_backlog_views(
 @click.option("--unchecked", is_flag=True, default=False)
 @click.option("--maybe", "maybe_only", is_flag=True, default=False)
 @click.option("--merged", "merged_only", is_flag=True, default=False)
-@click.option("--with-text", "with_text", is_flag=True, default=False, help="Also give each item's description.")
+@click.option("--with-text", "with_text", is_flag=True, default=False, help="Also give each item's description and the people whose lists named it.")
 @click.pass_context
 def list_cmd(
     ctx: click.Context,
@@ -396,7 +402,7 @@ def list_cmd(
             maybe_only=maybe_only,
             merged_only=merged_only,
         )
-        rows = [{**list_row_from_view(v), **({"description": v.get("description") or ""} if with_text else {})} for v in views]
+        rows = [{**list_row_from_view(v), **(_texts_of(v) if with_text else {})} for v in views]
     except Exception as exc:
         error_mapping.emit_mapped_error(verb, exc)
 

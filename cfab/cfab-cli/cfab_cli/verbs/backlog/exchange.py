@@ -107,6 +107,7 @@ def proposal_cmd(ctx: click.Context, project_id: str, proposal_id: str, for_bot:
         items = bl.load_backlog(cfab_dir, project_id).items
         answer = {**bp.summary_of(proposal, items), "project_id": project_id, "commit": proposal.get("commit")}
         if proposal["kind"] == bp.FILL:
+            answer["past_runs"] = bf.runs_of(proposal)
             answer["groups"] = bf.fill_for_bot(proposal) if for_bot else bf.fill_rows(proposal)
         elif for_bot:
             answer["entries"] = bp.for_bot(proposal, items)

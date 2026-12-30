@@ -106,6 +106,11 @@ def fill_rows(proposal: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def runs_of(proposal: dict[str, Any]) -> int:
+    """How many past runs the groups come from; a run can stand in several of them."""
+    return len({member.get("run_id") for group in _groups(proposal).values() for member in group.get("members") or []})
+
+
 def fill_for_bot(proposal: dict[str, Any]) -> list[dict[str, Any]]:
     """The gathered groups that have no verdict yet, as a gathered file holds them."""
     return [group for key, group in _groups(proposal).items() if key not in proposal["verdicts"] and key not in proposal["done"]]

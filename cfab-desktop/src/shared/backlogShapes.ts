@@ -52,7 +52,8 @@ const evidence = orElse(listOf(shape({ ref: optionalText, note: optionalText }))
 const checkShape = shape({ result: text, commit: optionalText, at: optionalText, by: optionalText, note: optionalText, fixed_in: optionalText, evidence })
 const featureShape = shape({ epic: text, feature: text })
 
-const waitingShape = shape({ id: text, kind: text, sender: orNull(text), state: text, read_by: listOf(text) })
+// One that cannot be read has no kind.
+const waitingShape = shape({ id: text, kind: orNull(text), sender: orNull(text), state: text, read_by: listOf(text) })
 const goodCounts = shape({
   project_id: text, open: count, planned: count, fixed: count, dismissed: count, all: count,
   open_by_impact: shape({ critical: count, high: count, medium: count, low: count }),
@@ -62,7 +63,7 @@ const brokenCounts = shape({ project_id: text, problem: text })
 
 const rowShape = shape({
   item: text, project_id: text, number: count, type: text, type_sure: flag, impact: text, title: text, state: text,
-  description: orElse(text, ''), place: orNull(placeShape), plan: orNull(featureShape), reopened: flag, feature_missing: flag,
+  description: orElse(text, ''), senders: orElse(listOf(text), []), place: orNull(placeShape), plan: orNull(featureShape), reopened: flag, feature_missing: flag,
   maybe_same_as: listOf(count), merged_into: orNull(count), last_check: orNull(checkShape),
   sighting_count: count, run_count: count, created_at: orNull(text), updated_at: orNull(text)
 })
@@ -104,9 +105,10 @@ const trailShape = shape({
 
 const summary = {
   id: text, kind: text, sender: orNull(text), state: text, read_by: listOf(text), by: text, revision: count,
-  rows: count, done: count, created_at: text, updated_at: text
+  rows: count, done: count, to_decide: count, created_at: text, updated_at: text
 }
-const proposalsShape = shape({ project_id: text, proposals: listOf(shape(summary)) })
+const damagedShape = shape({ id: text, state: text, problem: text })
+const proposalsShape = shape({ project_id: text, proposals: listOf(either(shape(summary), damagedShape)) })
 
 const offerShape = shape({ do: text, impact: optionalText, item: optionalText, reason: optionalText })
 const doneShape = shape({ did: text, item: orNull(text), commit: orNull(text) })
@@ -134,7 +136,7 @@ const comparisonShape = shape({
   ...summary, project_id: text, commit: orNull(text), source: shape({ name: orNull(text), form: text, removed_characters: count }),
   entries: listOf(entryShape), other_lines: listOf(shape({ text }))
 })
-const fillShape = shape({ ...summary, project_id: text, groups: listOf(groupShape) })
+const fillShape = shape({ ...summary, project_id: text, past_runs: count, groups: listOf(groupShape) })
 
 const pastRunsShape = shape({ project_id: text, runs: count, problems: count, groups: count })
 
@@ -151,6 +153,7 @@ export type BacklogHistory = Taken<typeof historyShape>
 export type BacklogChanges = Taken<typeof changesShape>
 export type TrailRow = Taken<typeof trailRow>
 export type BacklogTrail = Taken<typeof trailShape>
+export type DamagedProposal = Taken<typeof damagedShape>
 export type ProposalSummary = Taken<typeof proposalsShape>['proposals'][number]
 export type Offer = Taken<typeof offerShape>
 export type CompareEntry = Taken<typeof entryShape>
@@ -184,6 +187,10 @@ export function isFill(proposal: BacklogProposal): proposal is FirstFill {
 
 export function hasProblem(counts: ProjectCounts): counts is Extract<ProjectCounts, { problem: string }> {
   return 'problem' in counts
+}
+
+export function isDamaged(proposal: ProposalSummary): proposal is DamagedProposal {
+  return 'problem' in proposal
 }
 
 /** What a read of the backlog came to. */

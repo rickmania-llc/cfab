@@ -376,6 +376,8 @@ export interface CliApi {
   pickDirectory(opts?: PickDirectoryOptions): Promise<string | null>
   pickSaveFile(opts?: PickFileOptions): Promise<string | null>
   pickOpenFile(opts?: PickFileOptions): Promise<string | null>
+  /** In bytes; null when it cannot be read. */
+  fileSize(path: string): Promise<number | null>
   configShow(): Promise<ConfigShowResult>
   configSetRoots(roots: string[]): Promise<CliResult>
   configSetOverride(projectId: string, path: string): Promise<CliResult>

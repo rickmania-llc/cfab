@@ -7,10 +7,11 @@ import { useAsked } from './useAsked'
 export interface DismissDialogProps {
   items: readonly { item: string; number: number; title: string }[]
   dismiss: BacklogActs['dismiss']
+  note?: string
   onClose: () => void
 }
 
-export function DismissDialog({ items, dismiss, onClose }: DismissDialogProps) {
+export function DismissDialog({ items, dismiss, note, onClose }: DismissDialogProps) {
   const [chosen, setChosen] = useState<string>(DISMISS_REASONS[0])
   const [text, setText] = useState('')
   const { isPending, refused, ask } = useAsked(onClose)
@@ -53,6 +54,7 @@ export function DismissDialog({ items, dismiss, onClose }: DismissDialogProps) {
           Why
           <textarea rows={3} value={text} onChange={(event) => setText(event.target.value)} />
         </label>
+        {note && <p className="cfab-backlog-muted">{note}</p>}
         {refused && <div className="cfab-dialog__error" role="alert">{refused}</div>}
       </div>
     </PlainDialog>

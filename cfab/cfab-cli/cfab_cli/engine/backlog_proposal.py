@@ -139,6 +139,14 @@ def state_of(proposal: dict[str, Any], items: dict[int, dict[str, Any]]) -> str:
     return WAITING if any(needs_of(proposal, items)) else READY
 
 
+def to_decide(proposal: dict[str, Any], items: dict[int, dict[str, Any]]) -> int:
+    """How many rows are not done and leave the user a choice."""
+    if proposal["kind"] == FILL:
+        return len(row_keys(proposal)) - len(proposal["done"])
+    waiting = (entry for entry in proposal["entries"] if str(entry["n"]) not in proposal["done"])
+    return sum(not row_of(proposal, entry, items).offers_only_nothing for entry in waiting)
+
+
 def summary_of(proposal: dict[str, Any], items: dict[int, dict[str, Any]]) -> dict[str, Any]:
     """A proposal without any text of the list, so that it can be shown to every session."""
     return {
@@ -151,6 +159,7 @@ def summary_of(proposal: dict[str, Any], items: dict[int, dict[str, Any]]) -> di
         "revision": proposal.get("revision"),
         "rows": len(row_keys(proposal)),
         "done": len(proposal["done"]),
+        "to_decide": to_decide(proposal, items),
         "created_at": proposal.get("created_at"),
         "updated_at": proposal.get("updated_at"),
     }

@@ -88,6 +88,10 @@ class Row:
     def key(self) -> str:
         return str(self.entry["n"])
 
+    @property
+    def offers_only_nothing(self) -> bool:
+        return all(offer["do"] == "nothing" for offer in self.offers)
+
     def offers_it(self, do: Any) -> bool:
         return any(offer["do"] == do for offer in self.offers)
 

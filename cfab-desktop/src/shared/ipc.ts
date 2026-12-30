@@ -1198,6 +1198,7 @@ export const IPC_CHANNELS = {
   cliPickDirectory: 'cli.pickDirectory',
   cliPickSaveFile: 'cli.pickSaveFile',
   cliPickOpenFile: 'cli.pickOpenFile',
+  cliFileSize: 'cli.fileSize',
   cliConfigShow: 'cli.configShow',
   cliConfigSetRoots: 'cli.configSetRoots',
   cliConfigSetOverride: 'cli.configSetOverride',

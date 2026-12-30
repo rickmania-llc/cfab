@@ -242,6 +242,7 @@ const bridge: CfabBridge = {
       ipcRenderer.invoke(IPC_CHANNELS.cliPickSaveFile, opts),
     pickOpenFile: (opts?: PickFileOptions): Promise<string | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.cliPickOpenFile, opts),
+    fileSize: (path: string): Promise<number | null> => ipcRenderer.invoke(IPC_CHANNELS.cliFileSize, path),
     configShow: (): Promise<ConfigShowResult> => ipcRenderer.invoke(IPC_CHANNELS.cliConfigShow),
     configSetRoots: (roots: string[]): Promise<CliResult> => ipcRenderer.invoke(IPC_CHANNELS.cliConfigSetRoots, roots),
     configSetOverride: (projectId: string, path: string): Promise<CliResult> =>

@@ -301,7 +301,29 @@ def test_the_list_gives_descriptions_only_when_asked(shop):
     full = shop.ok("backlog", "list", "shop-api", "--with-text")["items"]
     assert all("description" not in row for row in plain)
     assert next(row for row in full if row["item"] == "shop-api-1")["description"] == "export_orders cuts the list with a fixed limit of 1000."
-    assert [{k: v for k, v in row.items() if k != "description"} for row in full] == plain
+    assert [{k: v for k, v in row.items() if k not in ("description", "senders")} for row in full] == plain
+
+
+def test_the_list_names_each_person_whose_list_an_item_was_in_once(shop):
+    shop.add_six()
+    for sender, words in (("Lee", "First words"), ("Kim", "Other words"), ("Lee", "Later words")):
+        made = shop.compare(f"- {words}", sender=sender)["id"]
+        shop.decide(made, {"entry": 1, "do": "same_as", "item": "shop-api-3"})
+        shop.accept(made)
+    senders = {row["number"]: row["senders"] for row in shop.ok("backlog", "list", "shop-api", "--with-text")["items"]}
+    assert senders[3] == ["Lee", "Kim"] and senders[1] == []
+
+
+def test_a_summary_counts_the_rows_that_leave_a_choice(shop):
+    shop.add_six()
+    text = shop.markdown()
+    made = shop.compare(text, sender="Lee")["id"]
+    [summary] = shop.ok("backlog", "proposals", "shop-api")["proposals"]
+    assert summary["rows"] > 0 and summary["to_decide"] == 0
+    shop.ok("backlog", "discard", "shop-api", made)
+    shop.compare("- a new thing\n- another thing", sender="Lee")
+    [summary] = shop.ok("backlog", "proposals", "shop-api")["proposals"]
+    assert (summary["rows"], summary["to_decide"]) == (2, 2)
 
 
 def test_a_refusal_of_several_names_the_item_and_writes_nothing(shop):
