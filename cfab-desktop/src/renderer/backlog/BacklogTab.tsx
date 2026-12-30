@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ListChecks, Plus } from 'lucide-react'
+import { FileDown, ListChecks, Plus } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import { emptyResult, shownRows, sortAfter, standing, stillOnTheWay, withOnTheWay, without } from '../../shared/backlog/backlogRows'
 import { NEEDS_NEWER, pairText, tabNotice } from '../../shared/backlog/backlogText'
 import type { BacklogFilter } from '../../shared/backlog/backlogView'
 import { marksLeft } from '../../shared/backlog/marks'
+import { selectionText } from '../../shared/backlog/several'
 import { pairsOf, type Pair } from '../../shared/backlog/sameProblem'
 import { CardSkeleton, EmptyState } from '../components/shared'
 import { cx } from '../components/shared/classNames'
@@ -15,6 +16,9 @@ import { BacklogToolbar } from './BacklogToolbar'
 import { CloseItemDialog } from './CloseItemDialog'
 import { DismissDialog } from './DismissDialog'
 import { EmptyBacklog } from './EmptyBacklog'
+import { PlanItemsDialog } from './PlanItemsDialog'
+import { SelectionBar } from './SelectionBar'
+import { WriteMarkdownDialog } from './WriteMarkdownDialog'
 import { ItemPanel } from './ItemPanel'
 import { SameProblemDialog } from './SameProblemDialog'
 import { holdBacklog, useHeldBacklog } from './backlogStore'
@@ -41,6 +45,8 @@ type Dialog =
   | { kind: 'dismiss'; items: readonly Named[] }
   | { kind: 'close'; item: Named }
   | { kind: 'same'; pair: Pair }
+  | { kind: 'plan'; items: readonly string[] }
+  | { kind: 'write' }
 
 /** Ages are counted in days, so that a page that stays open only has to look at the clock now and then. */
 function useNow(): Date {
@@ -80,8 +86,8 @@ export function BacklogTab({ project, root, item, onItemChange, onOpenEntity }: 
   if (!data && !isNone) return <div className="cfab-backlog">{notice ? <EmptyState icon={ListChecks} message="The backlog cannot be read" hint={notice} /> : <CardSkeleton count={3} />}</div>
 
   const setFilter = (filter: BacklogFilter): void => setView({ ...view, filter })
-  const plan = (items: string[]): void => void launch({ kind: 'plan', project, items, epic: null, as: 'one' })
-  const check = (items: string[]): void => void launch({ kind: 'check', project, items })
+  const plan = (items: readonly string[]): void => setDialog({ kind: 'plan', items })
+  const check = (items: readonly string[]): void => void launch({ kind: 'check', project, items })
 
   function closeItem(): void {
     const from = item
@@ -95,6 +101,12 @@ export function BacklogTab({ project, root, item, onItemChange, onOpenEntity }: 
     key: `${pair[0].item} ${pair[1].item}`, text: pairText(pair),
     acts: <button type="button" className="cfab-backlog-btn" onClick={() => setDialog({ kind: 'same', pair })}>Compare the two</button>
   }))
+  const selection = selectionText(marks, shown)
+  const writeButton = (
+    <button type="button" className="cfab-backlog-icon" aria-label="Write as Markdown" title="Write as Markdown" onClick={() => setDialog({ kind: 'write' })}>
+      <FileDown size={14} aria-hidden="true" />
+    </button>
+  )
   const isEmpty = standing(rows).length === 0
   const empty = shown.length === 0 ? emptyResult(rows, view.filter, words) : null
 
@@ -111,7 +123,15 @@ export function BacklogTab({ project, root, item, onItemChange, onOpenEntity }: 
               onWordsChange={(next) => holdBacklog(project, { words: next })}
             >
               {addButton}
+              {writeButton}
             </BacklogToolbar>
+            {selection && (
+              <SelectionBar
+                text={selection} onPlan={() => plan(marks)} onCheck={() => check(marks)} onWrite={() => setDialog({ kind: 'write' })}
+                onDismiss={() => setDialog({ kind: 'dismiss', items: rows.filter((row) => marks.includes(row.item)) })}
+                onClear={() => holdBacklog(project, { marks: [] })}
+              />
+            )}
             <BacklogDecisions decisions={decisions} />
             {empty ? (
               <EmptyState
@@ -155,6 +175,10 @@ export function BacklogTab({ project, root, item, onItemChange, onOpenEntity }: 
       {dialog?.kind === 'add' && <AddItemDialog project={project} onOpen={onItemChange} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'dismiss' && <DismissDialog items={dialog.items} dismiss={acts.dismiss} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'close' && <CloseItemDialog item={dialog.item} close={acts.close} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'plan' && (
+        <PlanItemsDialog project={project} rows={rows} items={dialog.items} send={(action, client) => void launch(action, client)} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'write' && <WriteMarkdownDialog project={project} rows={rows} shown={shown} marks={marks} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'same' && <SameProblemDialog pair={dialog.pair} now={now} acts={acts} onClose={() => setDialog(null)} />}
     </div>
   )

@@ -117,7 +117,7 @@ const EXAMPLES: { [Verb in Extract<CliMutateVerb, `backlog${string}`>]: [CliMuta
 }
 
 /** An invoker that starts nothing and notes what it would start. */
-function invokerLab(answer: Partial<SpawnResult> = {}): { invoker: CliInvoker; started: { argv: string[]; options?: SpawnCliOptions }[] } {
+export function invokerLab(answer: Partial<SpawnResult> = {}): { invoker: CliInvoker; started: { argv: string[]; options?: SpawnCliOptions }[] } {
   const started: { argv: string[]; options?: SpawnCliOptions }[] = []
   const invoker = new CliInvoker({
     getCfabDir: async () => '/made-up/store',

@@ -19,7 +19,12 @@ export function CloseItemDialog({ item, close, onClose }: CloseItemDialogProps) 
       isPending={isPending}
       onClose={onClose}
       actions={
-        <button type="button" className="cfab-dialog__btn cfab-dialog__btn--primary" disabled={isPending} onClick={() => void ask(() => close([item.item], commit, note))}>
+        <button
+          type="button"
+          className="cfab-dialog__btn cfab-dialog__btn--primary"
+          disabled={isPending || !(commit.trim() || note.trim())}
+          onClick={() => void ask(() => close([item.item], commit, note))}
+        >
           Close as fixed
         </button>
       }
@@ -31,7 +36,7 @@ export function CloseItemDialog({ item, close, onClose }: CloseItemDialogProps) 
           <input className="cfab-backlog-mono" value={commit} onChange={(event) => setCommit(event.target.value)} />
         </label>
         <label className="cfab-backlog-form__field">
-          Note
+          Note, needed when you do not know the commit
           <textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
         </label>
         {refused && <div className="cfab-dialog__error" role="alert">{refused}</div>}

@@ -302,3 +302,20 @@ def test_the_list_gives_descriptions_only_when_asked(shop):
     assert all("description" not in row for row in plain)
     assert next(row for row in full if row["item"] == "shop-api-1")["description"] == "export_orders cuts the list with a fixed limit of 1000."
     assert [{k: v for k, v in row.items() if k != "description"} for row in full] == plain
+
+
+def test_a_refusal_of_several_names_the_item_and_writes_nothing(shop):
+    shop.add_six()
+    shop.ok("backlog", "close", "shop-api-5", "--note", "Gone with the old page")
+    before = shop.ok("backlog", "show", "shop-api-4")
+    error = shop.refused("backlog", "dismiss", "shop-api-4", "shop-api-5", "--reason", "Meant", reason="wrong_state")
+    assert "shop-api-5" in error["message"] and error["details"]["item"] == "shop-api-5"
+    assert shop.ok("backlog", "show", "shop-api-4") == before
+
+
+def test_an_item_can_be_closed_with_a_note_alone(shop):
+    shop.add_six()
+    shop.refused("backlog", "close", "shop-api-4", "--note", " ")
+    shop.ok("backlog", "close", "shop-api-4", "--note", "Gone with the old page")
+    [item] = shop.ok("backlog", "show", "shop-api-4")["items"]
+    assert (item["state"], item["resolution"]["commit"], item["resolution"]["note"]) == ("fixed", None, "Gone with the old page")

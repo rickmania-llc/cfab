@@ -11,8 +11,9 @@ import { guardHarness, makeThrowawayAccount } from './throwawayAccount'
 import { backlogBotChecks } from './checks/backlogBots'
 import { backlogCallChecks } from './checks/backlogCalls'
 import { backlogPageChecks } from './checks/backlogPage'
+import { backlogSeveralChecks } from './checks/backlogSeveral'
 
 const account = makeThrowawayAccount()
 guardHarness(account)
 
-void runHarness('backlog', [...backlogBotChecks(account), ...backlogCallChecks(account), ...backlogPageChecks()], async () => account.remove())
+void runHarness('backlog', [...backlogBotChecks(account), ...backlogCallChecks(account), ...backlogPageChecks(), ...backlogSeveralChecks(account)], async () => account.remove())

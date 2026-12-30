@@ -771,7 +771,15 @@ def _run_multi_item_mutation(
                     details={"reason": "unknown_item", "items": [bl.item_name(pid, num)]},
                 )
             item = loaded.items[num]
-            changed, label = mutate_fn(pid, num, loaded, item)
+            try:
+                changed, label = mutate_fn(pid, num, loaded, item)
+            except PreconditionError as exc:
+                # Of several items the refusal has to say which one it means.
+                if len(resolved) == 1 or bl.item_name(pid, num) in exc.message:
+                    raise
+                raise PreconditionError(
+                    f"{bl.item_name(pid, num)}: {exc.message}", details={**exc.details, "item": bl.item_name(pid, num)}
+                ) from exc
             statuses[bl.item_name(pid, num)] = label if changed else "unchanged"
             if changed:
                 dirty_by_proj[pid][num] = item
@@ -937,14 +945,14 @@ def close_cmd(
     note_file: str | None,
     by: str,
 ) -> None:
-    """Close one or more items as fixed with a commit or feature reference."""
+    """Close one or more items as fixed with a commit, a feature or a note that says how."""
     verb = "backlog close"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     commit_checked = True
     try:
         note = text_option(note, note_file, "note")
-        if commit is None and feature is None:
-            raise ValidationError("close requires --commit or --feature")
+        if commit is None and feature is None and not (note or "").strip():
+            raise ValidationError("close requires --commit, --feature or --note")
         feature_obj = parse_feature_ref(cfab_dir, feature) if feature is not None else None
         resolved, _ = resolve_item_refs(cfab_dir, item_refs)
 

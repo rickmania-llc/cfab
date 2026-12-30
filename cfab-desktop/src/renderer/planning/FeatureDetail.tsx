@@ -1,5 +1,9 @@
 // The Reports tab reads a run's mirrored files, from its recorded paths and the mirror listing.
 import { Compass, Copy, FileQuestion, FileSearch, FileText, Lightbulb, ListChecks, Scale } from 'lucide-react'
+import { counted } from '../../shared/backlog/backlogText'
+import { featureTab, type FeatureTab } from '../../shared/backlog/trailText'
+import { FeatureItemsTab } from '../backlog/FeatureItemsTab'
+import { useBacklogTrail } from '../backlog/useBacklog'
 import type { EntityRef } from '../../shared/entity'
 import { artifactLabel, mirrorArtifactsOf, orderArtifacts } from '../../shared/runArtifacts'
 import type { FactoryRunRef, SizeDetails } from '../../shared/types/planning'
@@ -44,7 +48,7 @@ import { LinkedRunsStrip } from './LinkedRunsStrip'
 import './planning.css'
 import './featureDetail.css'
 
-export type FeatureDetailTab = 'frd' | 'rds' | 'plans' | 'quests' | 'reports'
+export type FeatureDetailTab = FeatureTab
 
 export interface FeatureDetailProps {
   epicSlug: string
@@ -282,6 +286,8 @@ export function FeatureDetail({
   const epicHasRoadmaps = roadmaps.read?.state === 'ok' && roadmaps.read.data.some((entry) => entry.epic === epicSlug)
   const roadmapItems = useFeatureRoadmapItems(epicSlug, featureSlug, { enabled: epicHasRoadmaps })
 
+  const { read: itemsRead, data: trail } = useBacklogTrail({ epic: epicSlug, feature: featureSlug })
+
   if (isLoading && !feature) return <MarkdownSkeleton />
 
   if (!feature) {
@@ -306,11 +312,10 @@ export function FeatureDetail({
   const sizeParts = feature.size_details ? sizeScopeParts(feature.size_details) : []
   const questsComplete = feature.quest_refs.filter((ref) => ref.status === 'complete').length
 
-  // A saved tab that is now hidden falls back to the default, not to a blank body.
-  const fallbackTab: FeatureDetailTab = feature.plans.length > 0 ? 'plans' : 'frd'
-  let activeTab: FeatureDetailTab = tab ?? fallbackTab
-  if (activeTab === 'quests' && feature.quest_refs.length === 0) activeTab = fallbackTab
-  if (activeTab === 'reports' && feature.factory_runs.length === 0) activeTab = fallbackTab
+  const items = trail?.planned ?? []
+  const activeTab = featureTab(tab, {
+    plans: feature.plans.length, quests: feature.quest_refs.length, reports: feature.factory_runs.length, items: itemsRead ? items.length : undefined
+  })
 
   // The CLI decides; its refusal arrives with the blocking runs in its details.
   function handleMarkExecuted(): void {
@@ -461,6 +466,7 @@ export function FeatureDetail({
           <Tab value="plans">Plans ({feature.plans.length})</Tab>
           {feature.quest_refs.length > 0 && <Tab value="quests">Quests ({feature.quest_refs.length})</Tab>}
           {feature.factory_runs.length > 0 && <Tab value="reports">Quality Reports ({feature.factory_runs.length})</Tab>}
+          {items.length > 0 && <Tab value="backlog" label={`Backlog items, ${counted(items.length, 'item')}`}>Backlog items ({items.length})</Tab>}
         </TabsList>
 
         <TabPanel value="frd" className="cfab-feature-detail__panel">
@@ -538,6 +544,10 @@ export function FeatureDetail({
               )}
             </div>
           </div>
+        </TabPanel>
+
+        <TabPanel value="backlog" className="cfab-feature-detail__panel">
+          {itemsRead ? <FeatureItemsTab rows={items} feature={feature.name} /> : <MarkdownSkeleton />}
         </TabPanel>
       </Tabs>
     </div>
