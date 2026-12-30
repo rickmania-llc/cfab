@@ -25,6 +25,7 @@ from ...engine.transaction import Transaction
 from ...io.json_ops import read_json_optional
 from ...validation.errors import PreconditionError
 from ... import envelope as env
+from .arguments import safe_id
 
 # Global integrations index — not per-project [+P10]
 _INTEGRATIONS_INDEX = "integrations/index.json"
@@ -105,7 +106,7 @@ def integration_group() -> None:
 
 
 @integration_group.command("add")
-@click.argument("integration_id")
+@click.argument("integration_id", callback=safe_id)
 @click.option("--name", default="", help="Integration display name")
 @click.option("--body-file", "body_file", default="-", help="Path to integration markdown content.")
 @click.option(
@@ -283,7 +284,7 @@ def integration_add(
 
 
 @integration_group.command("refine")
-@click.argument("integration_id")
+@click.argument("integration_id", callback=safe_id)
 @click.option("--body-file", "body_file", default="-", help="Path to updated integration markdown content.")
 @click.pass_context
 def integration_refine(
@@ -332,7 +333,7 @@ def integration_refine(
 
 
 @integration_group.command("sync")
-@click.argument("integration_id")
+@click.argument("integration_id", callback=safe_id)
 @click.option("--name", "name", default=None, help="New integration display name.")
 @click.option("--description", "description", default=None, help="New short description.")
 @click.option(
@@ -504,7 +505,7 @@ def integration_sync(
 
 
 @integration_group.command("delete")
-@click.argument("integration_id")
+@click.argument("integration_id", callback=safe_id)
 @click.pass_context
 def integration_delete(
     ctx: click.Context,

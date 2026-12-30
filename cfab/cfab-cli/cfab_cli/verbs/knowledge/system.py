@@ -24,6 +24,7 @@ from ...io.json_ops import read_json_optional
 from ...io.markdown_ops import read_markdown_optional
 from ...validation.errors import PreconditionError
 from ... import envelope as env
+from .arguments import safe_id
 
 
 def _hook_reindex(cfab_dir: "Path | None" = None) -> None:
@@ -95,8 +96,8 @@ def _read_body(verb: str, body_file: str) -> str:
 
 
 @system_group.command("add")
-@click.argument("project_id")
-@click.argument("system_slug")
+@click.argument("project_id", callback=safe_id)
+@click.argument("system_slug", callback=safe_id)
 @click.option("--body-file", "body_file", default="-", help="Path to system markdown content.")
 @click.option("--name", default="", help="System display name")
 @click.option(
@@ -224,8 +225,8 @@ def system_add(
 
 
 @system_group.command("refine")
-@click.argument("project_id")
-@click.argument("system_slug")
+@click.argument("project_id", callback=safe_id)
+@click.argument("system_slug", callback=safe_id)
 @click.option("--body-file", "body_file", default="-", help="Path to updated system markdown content.")
 @click.pass_context
 def system_refine(
@@ -276,8 +277,8 @@ def system_refine(
 
 
 @system_group.command("sync")
-@click.argument("project_id")
-@click.argument("system_slug")
+@click.argument("project_id", callback=safe_id)
+@click.argument("system_slug", callback=safe_id)
 @click.option(
     "--body-file",
     "body_file",
@@ -463,8 +464,8 @@ def system_sync(
 
 
 @system_group.command("delete")
-@click.argument("project_id")
-@click.argument("system_slug")
+@click.argument("project_id", callback=safe_id)
+@click.argument("system_slug", callback=safe_id)
 @click.pass_context
 def system_delete(
     ctx: click.Context,

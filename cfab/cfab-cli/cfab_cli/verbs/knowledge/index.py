@@ -36,6 +36,7 @@ from ...index_engine.plan import ROOT, node_path, normalize_source_path
 from ...io.markdown_ops import read_markdown_optional
 from ...validation.errors import PreconditionError, ValidationError
 from ... import envelope as env
+from .arguments import safe_id
 
 
 def _normalized_or_refuse(verb: str, source_path: str) -> str:
@@ -89,7 +90,7 @@ def _refuse_not_indexed(registry: Optional[dict], project_id: str) -> None:
 
 
 @index_group.command("update-codemap")
-@click.argument("project_id")
+@click.argument("project_id", callback=safe_id)
 @click.argument("source_path")
 @click.option("--index-md-file", "index_md_file", default="-", help="Path to new index.md content, or '-' for stdin.")
 @click.option(
@@ -238,7 +239,7 @@ def update_codemap(
 
 
 @index_group.command("refine-codemap")
-@click.argument("project_id")
+@click.argument("project_id", callback=safe_id)
 @click.argument("source_path")
 @click.option("--index-md-file", "index_md_file", default="-", help="Path to refined index.md content, or '-' for stdin.")
 @click.pass_context
@@ -331,7 +332,7 @@ def prune_contents_rows(content: str, child_name: str) -> str:
 
 
 @index_group.command("prune-codemap")
-@click.argument("project_id")
+@click.argument("project_id", callback=safe_id)
 @click.argument("source_path")
 @click.pass_context
 def prune_codemap(

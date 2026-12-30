@@ -23,6 +23,7 @@ from ...engine.transaction import Transaction, LockTimeoutError
 from ...validation.errors import PreconditionError
 from ...views.test_config import CHECK_KEYS, current_token, token_for_bytes
 from ... import envelope as env
+from .arguments import safe_id
 
 _VALUE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -129,7 +130,7 @@ def testconfig_group() -> None:
 
 
 @testconfig_group.command("set")
-@click.argument("project_id")
+@click.argument("project_id", callback=safe_id)
 @click.option(
     "--config-file",
     "config_file",

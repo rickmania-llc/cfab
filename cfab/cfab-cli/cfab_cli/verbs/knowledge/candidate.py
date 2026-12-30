@@ -22,6 +22,7 @@ from ...engine.transaction import Transaction
 from ...io.json_ops import read_json_optional
 from ...validation.errors import PreconditionError
 from ... import envelope as env
+from .arguments import safe_id
 
 
 def _candidates_path(cfab_dir: Path, project_id: str) -> Path:
@@ -34,7 +35,7 @@ def candidate_group() -> None:
 
 
 @candidate_group.command("explore")
-@click.argument("project_id")
+@click.argument("project_id", callback=safe_id)
 @click.option(
     "--candidates-file",
     "candidates_file",
@@ -99,7 +100,7 @@ def candidate_explore(
 
 
 @candidate_group.command("remove")
-@click.argument("project_id")
+@click.argument("project_id", callback=safe_id)
 @click.argument("candidate_slug")
 @click.pass_context
 def candidate_remove(
