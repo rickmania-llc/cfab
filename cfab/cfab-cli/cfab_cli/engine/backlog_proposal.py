@@ -6,10 +6,10 @@ import hashlib
 import json
 import re
 import secrets
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
-from typing import Any
+from typing import Any, TypeVar
 
 from ..validation.errors import PreconditionError, ValidationError
 from . import backlog as bl
@@ -23,7 +23,7 @@ from .hooks import now_utc
 from .private_context import private_context
 from .private_text import PrivateTextContext
 from .problem_place import registered_projects
-from .transaction import Transaction
+from .transaction import Transaction, shared_advisory_lock
 
 SCHEMA_VERSION = 1
 COMPARE, FILL = "compare", "fill"
@@ -32,6 +32,7 @@ DESKTOP = "desktop"
 MAX_UNSETTLED = 20
 KEEP_SETTLED = 20
 _ID_RE = re.compile(r"^p-[0-9a-f]{8}$")
+_Found = TypeVar("_Found")
 
 
 def proposals_dir(cfab_dir: Path, project_id: str) -> Path:
@@ -79,11 +80,22 @@ def _read_file(path: Path) -> tuple[dict[str, Any] | None, str]:
     return (None, fault) if fault else (data, "")
 
 
+def _read_locked(cfab_dir: Path, project_id: str, read: Callable[[], _Found]) -> _Found:
+    """Read while nobody writes: a commit takes a file away for a moment before the new one is there."""
+    meta = bl.backlog_meta_path(cfab_dir, project_id)
+    while True:
+        with shared_advisory_lock(meta) as is_locked:
+            found = read()
+        # Without a lock file nobody has written yet; when one came up meanwhile, read again under it.
+        if is_locked or not meta.with_name(f"{meta.name}.lock").exists():
+            return found
+
+
 def read_proposal(cfab_dir: Path, project_id: str, proposal_id: str) -> dict[str, Any]:
     path = proposal_path(cfab_dir, project_id, proposal_id)
-    if not path.is_file():
+    data, fault = _read_locked(cfab_dir, project_id, lambda: _read_file(path) if path.is_file() else (None, ""))
+    if data is None and not fault:
         raise _unknown(project_id, proposal_id)
-    data, fault = _read_file(path)
     if data is None:
         raise _unknown(project_id, proposal_id, f"{fault}; 'cfab backlog discard {project_id} {proposal_id}' removes it")
     return data
@@ -91,9 +103,12 @@ def read_proposal(cfab_dir: Path, project_id: str, proposal_id: str) -> dict[str
 
 def read_proposals(cfab_dir: Path, project_id: str) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Every proposal of a project, oldest first, and the fault of each that cannot be used."""
+    return _read_locked(cfab_dir, project_id, lambda: _read_folder(proposals_dir(cfab_dir, project_id)))
+
+
+def _read_folder(folder: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
     good: list[dict[str, Any]] = []
     faults: dict[str, str] = {}
-    folder = proposals_dir(cfab_dir, project_id)
     for path in sorted(folder.glob("p-*.json")) if folder.is_dir() else []:
         if not _ID_RE.fullmatch(path.stem):
             continue
@@ -490,12 +505,14 @@ def discard(cfab_dir: Path, project_id: str, proposal_id: str, *, session: str |
     require_project(cfab_dir, project_id)
     path = proposal_path(cfab_dir, project_id, proposal_id)
     require_no_open_list(cfab_dir, session, (project_id, proposal_id))
-    if not path.exists():
+    if not _read_locked(cfab_dir, project_id, path.exists):
         return None
-    proposal, _fault = _read_file(path)
-    require_own_decision(proposal or {}, session)
     with Transaction(cfab_dir, lock_files=[bl.backlog_meta_path(cfab_dir, project_id)]):
-        path.unlink(missing_ok=True)
+        if not path.exists():
+            return None
+        proposal, _fault = _read_file(path)
+        require_own_decision(proposal or {}, session)
+        path.unlink()
     return path
 
 
