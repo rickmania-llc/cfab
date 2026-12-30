@@ -9,6 +9,7 @@ from . import backlog as bl
 from . import private_text as pt
 
 FORMAT_VERSION = 1
+NOT_DESCRIBED = "not described"
 
 _GROUP_HEADINGS: tuple[tuple[str, str], ...] = (
     ("critical", "Critical"),
@@ -172,7 +173,7 @@ def _render_multiline_field(
     """Render a multi-line description or consequence, returning (lines, starts_with_fence)."""
     text = str(raw or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     if not text:
-        return ["not described"], False
+        return [NOT_DESCRIBED], False
     raw_lines = text.split("\n")
     out_lines: list[str] = []
     fence_char: str | None = None

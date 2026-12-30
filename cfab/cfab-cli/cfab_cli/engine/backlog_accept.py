@@ -123,21 +123,28 @@ class _Worker:
             "impact": words.impact or (row.verdict.get("draft") or {}).get("impact"), "place": words.place, "evidence": [],
         }
 
+    @staticmethod
+    def _more_words(row: Row) -> dict[str, Any]:
+        """What else the sender said about the problem, so that a later list can be held against it."""
+        return {"type": row.words.type, "consequence": row.words.plain(row.words.consequence)}
+
     def _keep_words(self, row: Row, number: int) -> None:
         """Add their words to an item, once for the same words of the same sender."""
-        item, problem = self.items[number], self._sighting(row)
+        item, problem, more = self.items[number], self._sighting(row), self._more_words(row)
         problem["impact"] = problem["impact"] or item.get("impact")
         for old in item.get("sightings") or []:
             source = old.get("source") if isinstance(old, dict) else None
             if not isinstance(source, dict) or source.get("name") != problem["source"]["name"]:
                 continue
             same = all(reader.flat(old.get(key)) == reader.flat(problem[key]) for key in ("title", "description"))
+            same = same and row.words.impact in (None, old.get("impact")) and all(old.get(key, value) == value for key, value in more.items())
             if same and source.get("their_uid") == (problem["source"].get("their_uid") or source.get("their_uid")):
                 return
-        bl.record_sighting_on_item(
+        kept = bl.record_sighting_on_item(
             self.project_id, item, problem, how="known", source=problem["source"],
             by=self.by, now=self.stamp, allow_reopen=False,
         )
+        kept.update(more)
         self._changed(number)
 
     def _changed(self, number: int) -> None:
@@ -168,7 +175,7 @@ class _Worker:
             sightings=[{
                 "at": self.stamp, "source": problem["source"], "how": "filed", "check": None, "title": problem["title"],
                 "description": problem["description"], "impact": problem["impact"] or impact or new["impact"],
-                "place": dict(new["place"]), "evidence": [],
+                "place": dict(new["place"]), "evidence": [], **self._more_words(row),
             }],
             by=self.by, now=self.stamp, note=f"list from {self.proposal['sender']}",
         )

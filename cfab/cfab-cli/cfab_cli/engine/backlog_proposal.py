@@ -207,11 +207,28 @@ def _differences(theirs: reader.Words, item: dict[str, Any], project_id: str, ct
     """The parts of an entry that differ from the list that CFAB would write now."""
     ours = reader.read_words("\n".join(bmd.render_item(project_id, item, ctx, [])), reader.CFAB)
     ours.impact = item.get("impact")
-    parts = [
-        part for part in ("title", "type", "impact", "problem", "consequence")
-        if getattr(theirs, part) and reader.flat(getattr(theirs, part)) != reader.flat(getattr(ours, part))
-    ]
+    parts = []
+    for part in ("title", "type", "impact", "problem", "consequence"):
+        said, stored = reader.flat(getattr(theirs, part)), reader.flat(getattr(ours, part))
+        # The list does not say the impact, and says "not described" where a text is empty; leaving either out is no change.
+        is_silent = not said and (part == "impact" or stored == bmd.NOT_DESCRIBED)
+        if said != stored and not is_silent:
+            parts.append(part)
     return parts + (["note"] if theirs.note else [])
+
+
+def _differences_from(sighting: dict[str, Any], words: reader.Words) -> list[str]:
+    """The parts of an entry that differ from what the same sender wrote before; older sightings do not hold all of them."""
+    title, impact = reader.flat(words.plain(words.title)), words.impact or sighting.get("impact")
+    parts = ["title"] if reader.flat(sighting.get("title")) != title else []
+    parts += ["type"] if "type" in sighting and sighting["type"] != words.type else []
+    parts += ["impact"] if impact != sighting.get("impact") else []
+    before, problem = reader.flat(sighting.get("description")), reader.flat(own_words(words, with_note=False))
+    if before != reader.flat(own_words(words)):
+        parts.append("note" if before == problem or problem and before.startswith(f"{problem} ") else "problem")
+    if "consequence" in sighting and reader.flat(sighting["consequence"]) != reader.flat(words.plain(words.consequence)):
+        parts.append("consequence")
+    return parts
 
 
 def _known_sighting(items: dict[int, dict[str, Any]], uid: str) -> tuple[int, dict[str, Any]] | None:
@@ -269,10 +286,7 @@ class Matcher:
         if their_uid and (known := _known_sighting(self.items, their_uid)):
             number, sighting = known
             found["here"] = {"item": self._named(number), "by": "their_uid"}
-            if reader.flat(sighting.get("title")) != reader.flat(words.plain(words.title)):
-                found["differs"].append("title")
-            if reader.flat(sighting.get("description")) != reader.flat(own_words(words)):
-                found["differs"].append("problem")
+            found["differs"] = _differences_from(sighting, words)
             return found
         if words.uid and (elsewhere := self._elsewhere(words.uid)):
             found["elsewhere"] = elsewhere
@@ -302,9 +316,10 @@ def own_words(words: reader.Words, *, with_note: bool = True) -> str:
 def _make_entries(listed: reader.ListText, matcher: Matcher) -> list[dict[str, Any]]:
     lines = listed.text.split("\n")
     entries = []
+    projects = reader.named_projects(listed.text)
     for entry in listed.entries:
         text = reader.entry_text(lines, entry.first, entry.last)
-        words = reader.read_words(text, listed.form)
+        words = reader.read_words(text, listed.form, projects)
         their_item, their_uid = (words.here[0], words.here[1]) if words.here else (words.item, words.uid)
         number = int(their_item.rsplit("-", 1)[1]) if words.here else entry.number
         entries.append({
@@ -529,8 +544,10 @@ def _choice_view(proposal: dict[str, Any], row: Row, items: dict[int, dict[str, 
     done = proposal["done"].get(row.key)
     choice, gone = choice_of(proposal, row, items)
     skipped = (proposal.get("skipped") or {}).get(row.key, {}).get("why")
+    elsewhere = row.entry.get("elsewhere")
+    label = f"Item of {elsewhere.rsplit('-', 1)[0]}" if elsewhere else LABELS[row.kind]
     return {
-        "row": row.kind, "label": LABELS[row.kind], "offers": [] if done else row.offers,
+        "row": row.kind, "label": label, "offers": [] if done else row.offers,
         "default": None if done else row.default, "decision": None if done else choice,
         "remark": None if done else CHANGED if gone else SKIPPED.get(skipped), "done": done,
     }

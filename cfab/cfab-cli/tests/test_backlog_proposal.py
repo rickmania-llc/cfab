@@ -365,3 +365,41 @@ def test_R5_T81_each_signature_once(shop, monkeypatch):
 def test_a_project_that_is_only_registered_can_be_compared(shop):
     register_project_entry(shop.dir, "stock-api")
     assert shop.compare("- a", project="stock-api")["needs_bot"] is True
+
+
+@pytest.mark.parametrize("is_removed", [False, True])
+def test_a_part_that_was_emptied_is_a_difference(shop, is_removed):
+    text = shop.their_item(1)
+    lines = {"problem": "Problem", "consequence": "If it is not fixed", "type": "Type"}
+    copies = [re.sub(rf"  - {label}:.*\n", "" if is_removed else f"  - {label}:\n", text) for label in lines.values()]
+    assert [row["differs"] for row in rows(shop, cfab_list(*copies))] == [[part] for part in lines]
+
+
+def test_a_text_that_was_never_there_is_no_difference(shop):
+    shop.edit_item(1, consequence="")
+    text = shop.their_item(1)
+    assert "not described" in text
+    assert [row["differs"] for row in rows(shop, cfab_list(text, text.replace("  - If it is not fixed: not described\n", "")))] == [[], []]
+
+
+def test_what_the_same_sender_changed_in_a_repeated_list(shop):
+    def theirs(**changed) -> str:
+        parts = {"type": "bug", "impact": "low", "problem": "It takes long.", "consequence": "People leave.", "note": "", "title": NEW, **changed}
+        return cfab_list(entry(f"cart-web-4: {parts['title']}", UNKNOWN, f"Type: {parts['type']}. Impact: {parts['impact']}.",
+                               f"Problem: {parts['problem']}", f"If it is not fixed: {parts['consequence']}", f"Note: {parts['note']}"))
+
+    made = shop.compare(theirs())["id"]
+    shop.propose(made, {"entry": 1, "match": {"is": "same", "item": "shop-api-3", "why": "The same."}})
+    shop.accept(made)
+    changes = {"title": "Another title", "type": "fix", "impact": "high", "problem": "It never ends.", "consequence": "They complain.", "note": "Since May."}
+    assert rows(shop, theirs())[0]["differs"] == []
+    for part, value in changes.items():
+        assert rows(shop, theirs(**{part: value}))[0]["differs"] == [part]
+    shop.accept(shop.compare(theirs(type="fix", impact="high"))["id"])
+    assert rows(shop, theirs(type="fix", impact="high"))[0]["differs"] == []
+
+
+def test_an_item_of_another_project_is_named_as_one(shop):
+    shop.second_project()
+    row = rows(shop, cfab_list(entry("cart-web-1: The basket is empty", shop.item("cart-web-1")["uid"])))[0]
+    assert (row["row"], row["label"]) == ("no_entry", "Item of cart-web")
