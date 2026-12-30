@@ -191,6 +191,8 @@ Before completing, verify:
 4. **Trust the cascade** — `create-plan`/`refine-plan` own every metadata sync; you never hand-edit `feature.json` or `epic.json`
 5. **Track completion** — Feature is complete only when ALL RDs have plans
 
+6. **Keep the names of backlog items** — a backlog item that the FRD or RD names (`shop-api-1`) keeps its name at the requirement that fixes it, and the tests and end-to-end cases that show the fix name the item too. The factory later uses those names to tell which case shows which fix.
+
 ---
 
 *plan-writer subagent specification*

@@ -86,6 +86,13 @@ apply, and a replay's output goes only to its private log. `playwright-cli` and 
 instructions specify. Listed files are placed and removed only by bookkeeping's
 `test_files`; no worker prints or copies one.
 
+After the finalize and before the last step, the workflow's step 13C confirms the
+feature's backlog items. Run the `backlog-checker` role in confirm mode through `invoke_subagent`, at
+most 6 items for each agent and at most 4 at once; they return records and write
+nothing. Then call `cfab backlog confirm {run_id} --checks-file -` once with all
+records. Without planned items the step starts no agent. A failure there is shown
+and never stops the run.
+
 Keep `source=cli`, the existing report headings/verdicts, and all bookkeeping
 contracts. Final planning-store publication is still `cfab record-factory-run`.
 On resume, load the recorded run and continue its phase; do not create another

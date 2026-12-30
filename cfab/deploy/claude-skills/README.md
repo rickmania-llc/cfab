@@ -16,7 +16,7 @@ renames the command. Treat these directory names as load-bearing.
 | Directory | Command | Purpose |
 |-----------|---------|---------|
 | `cfab/` | *(none — model-invocable)* | The `cfab` CLI gateway: every write verb, read view, search, and path-resolution call over the `~/.cfab/` store. Preloaded by all 21 sub-agents. |
-| `cfab-planner/` | `/cfab-planner` | Planning layer — epics, quests, features, RDs, plans |
+| `cfab-planner/` | `/cfab-planner` | Planning layer — epics, quests, features (also made of backlog items), RDs, plans |
 | `cfab-knowledge/` | `/cfab-knowledge` | Knowledge layer — code-maps, systems, integrations, candidates |
 | `cfab-factory/` | `/cfab-factory` | CLI factory orchestrator — Init → Execute → QC → Triage against an implementation plan, with artifacts byte-compatible to the UI-launched factory |
 | `cfab-review/` | `/cfab-review` | Review layer — the closing partner for a factory run; reads the three quality reports and walks the developer through manual testing and sign-off |

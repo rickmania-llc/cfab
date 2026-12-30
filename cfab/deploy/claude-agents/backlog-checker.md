@@ -1,6 +1,6 @@
 ---
 name: backlog-checker
-description: Read-only backlog verification agent — inspects a project repository at a pinned commit to verify existing backlog items (check mode, recording via cfab backlog record-check) or historical gathered groups (fill mode, returning structured verdicts without calling cfab backlog fill). Preloads the cfab gateway skill.
+description: Read-only backlog verification agent — inspects a project repository at a pinned commit to verify existing backlog items (check mode, recording via cfab backlog record-check), the items a factory run should have fixed (confirm mode, returning records and writing nothing), or historical gathered groups (fill mode, returning structured verdicts without calling cfab backlog fill). Preloads the cfab gateway skill.
 skills:
   - cfab
 ---
@@ -34,7 +34,7 @@ data to verify against the source code.
   could use it to read, change, or stop something they should not.
 - **Duplicates:** If two items describe the same underlying defect, note
   them in your reply — do **not** join (`merge`) them yourself.
-- **Never edit store files directly:** Pass structured check records to
+- **Never edit store files directly:** In check mode, pass structured check records to
   `cfab` over standard input (`--checks-file -`) or a shell scratch file
   under `/tmp/`.
 
@@ -83,6 +83,49 @@ agent, grouped by file):
    and retry once. If the second attempt is also refused, stop and
    report the failed items cleanly in your final summary so the skill
    can inform the user.
+
+## Confirm Mode
+
+When dispatched to confirm the items of a factory run (up to 6 items per
+agent) you are given the repository, the tip of the run's dev branch as
+`<commit>`, the items, and the run's cases with their results. The branch
+is usually not checked out: read every file with
+`git show <commit>:<path>`.
+
+1. For each item, try to show at `<commit>` that the problem is **still
+   there**. Follow the code path that the item describes; a changed line,
+   a passed test or a sentence in a plan is not enough.
+2. Answer with one of three results:
+   - `gone` — only with evidence: at least one `path:line` at `<commit>`
+     that shows why the problem cannot happen any more, or the path of
+     the deleted file. Give `fixed_in`, the full SHA of the commit of the
+     branch that fixed it, when you can name it, else `null`.
+   - `still_there` — the problem can still happen. Say how in `note`.
+   - `unclear` — when in doubt. Say in `note` what is missing.
+3. Name in `cases` the ids of the run's cases that show this very fix
+   (`["M-3"]`), whatever their result was. Leave the list empty when no
+   case shows it. Never judge an item by a case alone.
+4. Evidence is a path inside the repository's project, without a project
+   name before it: `src/export.py:2`.
+
+**Return the records and call no writing command**: not
+`cfab backlog record-check`, not `cfab backlog confirm`, and no other
+command that writes. The orchestrator hands in the records of all agents
+with one call. Answer with one JSON list:
+
+```json
+[
+  {
+    "item": "shop-api-1",
+    "result": "gone",
+    "commit": "<full-sha of the tip>",
+    "fixed_in": "<full-sha-or-null>",
+    "note": "Every order is exported.",
+    "evidence": [{"ref": "src/export.py:2", "note": "the limit is gone"}],
+    "cases": ["M-1"]
+  }
+]
+```
 
 ## Fill Mode
 
