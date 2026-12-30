@@ -157,8 +157,10 @@ says so.
    `backlog-checker` agents in **compare mode**, **at most 6 entries per
    agent and at most 4 agents at once**. Give each one the repository,
    the commit of `HEAD`, the project, its entries as `--for-bot` printed
-   them, wrapped as data, and the names of the open items. Never give an
-   agent the sender's file.
+   them, wrapped as data, and the names, titles and states of all items
+   from `cfab backlog list <project> --state all`: a fixed or dismissed
+   item can be the same problem too. Never give an agent the sender's
+   file.
 6. After each round, hand in the verdicts of all its agents with one call
    of `cfab backlog propose <project> <id> --input -`. The JSON goes
    through the standard input, or through a file in the new folder of
@@ -171,10 +173,11 @@ says so.
    ask the user what to do.
 8. **Only after the user's words**, store choices that differ from the
    defaults with `cfab backlog decide <project> <id> --input -`
-   (`{"decisions": [{"entry": 2, "do": "file"}]}`), and call
-   `cfab backlog accept <project> <id> --by user`. Rows without a choice
-   wait. Report what was filed, closed and noted, and what was skipped
-   and why.
+   (`{"decisions": [{"entry": 2, "do": "file"}]}`). Then show once more
+   how many are filed, closed, noted and left out, and how many wait.
+   Call `cfab backlog accept <project> <id> --by user` only after the
+   user's yes to these counts. Rows without a choice wait. Report what
+   was filed, closed and noted, and what was skipped and why.
 9. Offer the answer for the sender:
    `cfab backlog answer <project> <id> --out <path>`. It can be written
    right after the accept and also later, as long as the proposal exists;
