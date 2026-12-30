@@ -341,3 +341,16 @@ def test_an_item_can_be_closed_with_a_note_alone(shop):
     shop.ok("backlog", "close", "shop-api-4", "--note", "Gone with the old page")
     [item] = shop.ok("backlog", "show", "shop-api-4")["items"]
     assert (item["state"], item["resolution"]["commit"], item["resolution"]["note"]) == ("fixed", None, "Gone with the old page")
+
+
+def test_a_pair_with_a_joined_item_is_listed_as_it_is_counted_and_can_be_decided(pairs):
+    pairs.ok("backlog", "merge", "shop-api-3", "--into", "shop-api-4")
+    assert pairs.point(n7=[3, 4]) == 1
+
+    def listed() -> list[int]:
+        items = pairs.ok("backlog", "list", "shop-api", "--state", "all")["items"]
+        return next(i for i in items if i["number"] == 7)["maybe_same_as"]
+
+    assert listed() == pairs.ok("backlog", "show", "shop-api-7")["items"][0]["maybe_same_as"] == [4]
+    pairs.ok("backlog", "change", "shop-api-7", "--not-same-as", "shop-api-4")
+    assert listed() == [] and pairs.point() == 0

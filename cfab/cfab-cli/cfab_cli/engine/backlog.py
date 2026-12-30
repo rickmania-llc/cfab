@@ -449,6 +449,12 @@ def _feature_missing(cfab_dir: Path, plan: Any) -> bool:
     return not (cfab_dir / "planning" / "epics" / epic / "features" / feature / "feature.json").is_file()
 
 
+def _standing_maybes(items: dict[int, dict[str, Any]], item: dict[str, Any], hidden: set[int]) -> list[int]:
+    """The items that this one may be the same as; a joined one is named by the item that now stands for it."""
+    found = dict.fromkeys(standing_number(items, m) for m in item.get("maybe_same_as") or [])
+    return [number for number in found if number not in hidden]
+
+
 def resolved_item_view(
     cfab_dir: Path,
     project_id: str,
@@ -468,7 +474,7 @@ def resolved_item_view(
         standing = standing_number(items, number)
         view["merged_into_item"] = item_name(project_id, standing)
         hidden = {standing, *joined_numbers(items, standing)}
-        view["maybe_same_as"] = [m for m in view.get("maybe_same_as", []) if m not in hidden]
+        view["maybe_same_as"] = _standing_maybes(items, item, hidden)
         view["merged_from"] = []
     else:
         children = joined_numbers(items, number)
@@ -478,7 +484,7 @@ def resolved_item_view(
         view["sightings"] = combined
         view["merged_from"] = [item_name(project_id, c) for c in children]
         hidden = set(children) | {number}
-        view["maybe_same_as"] = [m for m in view.get("maybe_same_as", []) if m not in hidden]
+        view["maybe_same_as"] = _standing_maybes(items, item, hidden)
 
     return view
 

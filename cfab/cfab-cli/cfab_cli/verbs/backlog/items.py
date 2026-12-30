@@ -882,6 +882,8 @@ def change_cmd(
                 place_updates["symbol"] = symbol
             if pid in resolved_commits:
                 place_updates["commit"] = resolved_commits[pid]
+            given = not_same_nums_by_proj.get(pid) or []
+            joined = [m for m in item.get("maybe_same_as") or [] if bl.standing_number(loaded.items, m) in given]
             changed = bl.change_item(
                 item,
                 title=title,
@@ -890,7 +892,7 @@ def change_cmd(
                 description=desc_val,
                 consequence=consequence,
                 place_updates=place_updates or None,
-                not_same_as=not_same_nums_by_proj.get(pid),
+                not_same_as=[*given, *joined],
                 by=by,
                 now=stamp,
             )
