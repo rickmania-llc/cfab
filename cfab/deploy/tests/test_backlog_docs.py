@@ -56,7 +56,7 @@ class Requirement13AgentAndSkillGuards(unittest.TestCase):
         self.assertIn("cfab backlog fill", body)
         self.assertRegex(body.lower(), r"(never|do not|don't).{0,60}cfab backlog fill")
 
-    def test_R13_T2_cfab_backlog_skill_frontmatter_and_five_jobs(self) -> None:
+    def test_R13_T2_cfab_backlog_skill_frontmatter_and_six_jobs(self) -> None:
         path = SKILLS / "cfab-backlog" / "SKILL.md"
         self.assertTrue(path.is_file(), f"missing {path}")
         text = path.read_text(encoding="utf-8")
@@ -76,6 +76,7 @@ class Requirement13AgentAndSkillGuards(unittest.TestCase):
             "--items-file",
             "cfab backlog list",
             "cfab backlog markdown",
+            "cfab backlog compare",
             "vulnerabilities_left_out",
             "unsure_type_left_out",
         ):
@@ -238,6 +239,26 @@ class Requirement14DocumentsAndConsistencyGuards(unittest.TestCase):
                             self.assertIn(opt, skill, f"flag {opt} of backlog {sub_name} missing from cfab/SKILL.md")
         finally:
             sys.path.remove(str(cli_root))
+
+    def test_R10_T18_the_cfab_skill_names_every_verb_and_option_of_a_row(self) -> None:
+        import sys
+
+        cli_root = REPO_ROOT / "cfab" / "cfab-cli"
+        sys.path.insert(0, str(cli_root))
+        try:
+            from cfab_cli.cli import cli
+
+            commands = cli.commands["backlog"].commands
+        finally:
+            sys.path.remove(str(cli_root))
+        skill = (SKILLS / "cfab" / "SKILL.md").read_text(encoding="utf-8")
+        for name in ("counts", "trail", "confirm", "compare", "proposals", "proposal", "propose", "decide", "accept", "discard", "answer"):
+            row = re.search(rf"(?m)^\| `backlog {name}[ `].*$", skill)
+            self.assertIsNotNone(row, name)
+            for param in commands[name].params:
+                for opt in param.opts:
+                    if opt.startswith("--") and opt != "--help":
+                        self.assertRegex(row.group(0), rf"{opt}(?![\w-])", name)
 
     def test_R14_T3_store_part_lists_agree_on_backlogs_across_components(self) -> None:
         import sys

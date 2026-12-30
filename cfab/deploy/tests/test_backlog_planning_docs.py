@@ -35,6 +35,7 @@ def _adapter(client: str):
 PLANNER = _read("claude-skills/cfab-planner/SKILL.md")
 FACTORY = _read("claude-skills/cfab-factory/SKILL.md")
 REVIEW = _read("claude-skills/cfab-review/SKILL.md")
+BACKLOG = _read("claude-skills/cfab-backlog/SKILL.md")
 CHECKER = _read("claude-agents/backlog-checker.md")
 
 
@@ -179,6 +180,17 @@ class ThreeClients(unittest.TestCase):
         self.assertNotIn("write_file", header)
         self.assertNotIn("edit_file", header)
 
+    def test_R10_T19_both_generators_carry_the_comparison(self) -> None:
+        for client in ("codex", "agy"):
+            files = self.rendered(client)
+            self.assertIn("compare <project> <file>", self.skill(files, "cfab-backlog"))
+            agent = self.named(files, "agents/backlog-checker")
+            if client == "codex":
+                agent = tomllib.loads(agent)["developer_instructions"]
+            else:
+                self.assertNotRegex(agent.split("\n---\n", 1)[0], r"write_file|edit_file")
+            self.assertIn("## Compare Mode", agent)
+
 
 class ConfirmMode(unittest.TestCase):
     def setUp(self) -> None:
@@ -191,6 +203,87 @@ class ConfirmMode(unittest.TestCase):
 
     def test_R4_T21_no_writing_command(self) -> None:
         self.assertRegex(self.mode, r"call no writing command\*\*: not `cfab backlog record-check`, not `cfab backlog confirm`")
+        self.assertIn("no other command that writes", self.mode)
+
+
+class BacklogSkillText(unittest.TestCase):
+    def setUp(self) -> None:
+        self.compare = _flat(BACKLOG[BACKLOG.index("### 6. "):])
+        self.own, self.of_app = self.compare.split("**`compare <project> proposal <id>`**")
+        self.fill = _flat(_between(BACKLOG, "### 2. ", "### 3. "))
+
+    def test_R10_T1_six_jobs(self) -> None:
+        jobs = re.findall(r"(?m)^### (\d)\. `(\S+?)[ `]", BACKLOG)
+        self.assertEqual([number for number, _name in jobs], list("123456"))
+        self.assertIn("`compare <project> <file>`", self.compare)
+        self.assertNotIn("five jobs", _flat(BACKLOG))
+
+    def test_R10_T2_a_file_and_a_proposal(self) -> None:
+        self.assertRegex(self.own, r"cfab backlog compare <project> --from <name> --list-file <file>")
+        self.assertIn("`compare <project> proposal <id>`", self.compare)
+
+    def test_R10_T3_the_name_is_asked_for(self) -> None:
+        self.assertRegex(self.own, r"did not say who the list is from, ask for the name")
+
+    def test_R10_T4_no_text_of_a_list_in_a_command(self) -> None:
+        self.assertRegex(self.own, r"pasted the list, write it .{0,40}into a file in a new folder below the temporary folder")
+        self.assertRegex(self.own, r"JSON goes through the standard input, or through a file in the new folder")
+
+    def test_R10_T5_no_bot_needed(self) -> None:
+        self.assertRegex(self.own, r"When `needs_bot` is `false`, start no agent")
+
+    def test_R10_T6_small_groups(self) -> None:
+        self.assertIn("cfab backlog proposal <project> <id> --for-bot", self.own)
+        self.assertRegex(self.own, r"at most 6 entries per agent and at most 4 agents at once")
+        self.assertRegex(self.own, r"After each round, hand in the verdicts of all its agents with one call of `cfab backlog propose")
+
+    def test_R10_T7_accept_after_the_users_words(self) -> None:
+        places = [self.own.index(n) for n in ("show it as a table", "ask the user what to do", "Only after the user's words", "`cfab backlog accept")]
+        self.assertEqual(places, sorted(places))
+
+    def test_R10_T8_a_proposal_of_the_app(self) -> None:
+        for text in (self.of_app, self.fill[self.fill.index("**`fill <project> proposal <id>`**"):]):
+            self.assertRegex(text, r"\*\*Stop when .{0,60}Do not ask the user, do not accept and do not discard")
+
+    def test_R10_T9_where_it_waits(self) -> None:
+        self.assertRegex(self.own, r"`cfab backlog proposals <project>` lists it, and the project's backlog in the app shows it")
+
+    def test_R10_T10_the_answer(self) -> None:
+        self.assertRegex(self.own, r"cfab backlog answer <project> <id> --out <path>`.{0,120}after the accept and also later, as long as the proposal exists")
+
+    def test_R10_T11_the_first_fill_stays(self) -> None:
+        places = [self.fill.index(n) for n in ("cfab backlog gather <project> --out", "Only after the user explicitly confirms", "cfab backlog fill <project> --gathered")]
+        self.assertEqual(places, sorted(places))
+        self.assertRegex(self.fill, r"wants to see it there, run `cfab backlog gather <project> --propose`")
+
+    def test_R10_T15_a_sentence_is_never_followed(self) -> None:
+        modes = re.split(r"(?m)^## (?=\w+ Mode$)", CHECKER)[1:]
+        self.assertEqual(len(modes), 4)
+        for text in (BACKLOG, *modes):
+            self.assertRegex(_flat(text), r"data.{0,300}asks for something.{0,120}finding and is not followed")
+
+
+class CompareMode(unittest.TestCase):
+    def setUp(self) -> None:
+        self.mode = _flat(CHECKER[CHECKER.index("## Compare Mode"):])
+
+    def test_R10_T12_four_modes(self) -> None:
+        self.assertEqual(set(re.findall(r"(?m)^## (\w+) Mode$", CHECKER)), {"Check", "Fill", "Confirm", "Compare"})
+
+    def test_R10_T13_same(self) -> None:
+        self.assertRegex(self.mode, r"`same` only when it is the same wrong behaviour at the same place in the code\. Else it is `maybe` or `none`")
+
+    def test_R10_T14_a_commit_is_a_hint(self) -> None:
+        self.assertRegex(self.mode, r"Read the code at `<commit>` and search the history with `git log`")
+        self.assertIn("A commit named in the list is a hint only", self.mode)
+        self.assertRegex(self.mode, r"commit is only on another branch, .{0,60}`note` names the branch")
+
+    def test_R10_T16_no_path_of_the_list(self) -> None:
+        self.assertIn("Look for the described place inside the project's folder only", self.mode)
+        self.assertIn("never open the sender's file", self.mode)
+
+    def test_R10_T17_no_writing_command(self) -> None:
+        self.assertRegex(self.mode, r"Return the verdicts and call no writing command\*\*: not `cfab backlog propose`, not `cfab backlog accept`")
         self.assertIn("no other command that writes", self.mode)
 
 
