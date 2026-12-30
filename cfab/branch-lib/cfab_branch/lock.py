@@ -2,15 +2,17 @@
 
 Provides a file-based lock that prevents concurrent branch operations.
 The lockfile contains JSON with the owning PID, operation name, and
-acquisition timestamp. Stale locks from dead processes are automatically
-detected and removed.
+acquisition timestamp. The kernel's lock on that file decides who holds it, so
+two processes that start together cannot both get it, and a dead one lets go.
 """
 
+import fcntl
 import json
 import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 from .config import LOCK_FILE
 
@@ -19,8 +21,8 @@ class BranchLock:
     """File-based lock for serializing branch operations.
 
     Uses a JSON lockfile that records the owning PID, operation name,
-    and acquisition time. Stale locks (from crashed processes) are
-    detected by checking if the owning PID is alive.
+    and acquisition time. A file that names a live process counts as held even
+    without the kernel's lock: an older version only writes the file.
 
     Usage as a context manager:
         lock = BranchLock()
@@ -37,70 +39,82 @@ class BranchLock:
         self.lock_path = lock_path
         self.timeout = timeout
         self.operation = "unknown"
+        self._fd: Optional[int] = None
+
+    def _open_locked(self, flags: int) -> Optional[int]:
+        """The lockfile, open and locked, or None while another holds it or has just removed it."""
+        fd = os.open(self.lock_path, flags | os.O_RDWR | os.O_CLOEXEC, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if self._is_current(fd):
+                return fd
+        except BlockingIOError:
+            pass
+        except BaseException:
+            os.close(fd)
+            raise
+        os.close(fd)
+        return None
+
+    def _is_current(self, fd: int) -> bool:
+        # A file that its holder removed can still be locked, but no longer keeps anybody out.
+        try:
+            return os.path.samestat(os.fstat(fd), os.stat(self.lock_path))
+        except FileNotFoundError:
+            return False
+
+    @staticmethod
+    def _names_live_process(fd: int) -> bool:
+        try:
+            pid = json.loads(os.pread(fd, 65536, 0)).get("pid")
+            os.kill(pid, 0)
+        except PermissionError:
+            return True
+        except (ValueError, TypeError, AttributeError, OverflowError, ProcessLookupError):
+            return False
+        return True
 
     def is_locked(self) -> bool:
-        """Check if the lock is currently held by a live process.
-
-        If the lockfile exists but the owning PID is dead, removes the
-        stale lockfile and returns False.
-
-        Returns:
-            True if the lock is held by a live process, False otherwise.
-        """
-        if not self.lock_path.exists():
-            return False
-
+        """Whether a live process holds the lock; what a dead one left behind is removed."""
         try:
-            with open(self.lock_path, "r") as f:
-                data = json.load(f)
-
-            pid = data.get("pid")
-            if pid is None:
-                # Malformed lockfile — remove it
-                self._remove_lock()
-                return False
-
-            # Check if the process is alive
-            os.kill(pid, 0)
-            return True
-
-        except ProcessLookupError:
-            # PID is dead — stale lock
-            self._remove_lock()
-            return False
-        except PermissionError:
-            # Process exists but we can't signal it (different user)
-            # Treat as locked — the process is alive
-            return True
-        except (json.JSONDecodeError, OSError):
-            # Corrupted or unreadable lockfile — remove it
-            self._remove_lock()
-            return False
-
-    def _acquire(self) -> None:
-        """Write the lockfile with current process info.
-
-        Creates the lockfile containing the current PID, operation name,
-        and acquisition timestamp as JSON.
-        """
-        data = {
-            "pid": os.getpid(),
-            "operation": self.operation,
-            "acquired_at": datetime.now(timezone.utc).isoformat(),
-        }
-        # Ensure parent directory exists
-        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(self.lock_path, "w") as f:
-            json.dump(data, f, indent=2)
-            f.write("\n")
-
-    def _remove_lock(self) -> None:
-        """Remove the lockfile, ignoring if already removed."""
-        try:
-            self.lock_path.unlink()
+            fd = self._open_locked(0)
         except FileNotFoundError:
-            pass
+            return False
+        if fd is None:
+            return self.lock_path.exists()
+        try:
+            if self._names_live_process(fd):
+                return True
+            self.lock_path.unlink()
+            return False
+        finally:
+            os.close(fd)
+
+    def _acquire(self) -> bool:
+        """Take the lock if nobody has it, and write who holds it."""
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = self._open_locked(os.O_CREAT)
+        except FileNotFoundError:
+            return False
+        if fd is None:
+            return False
+        try:
+            if self._names_live_process(fd):
+                os.close(fd)
+                return False
+            data = {
+                "pid": os.getpid(),
+                "operation": self.operation,
+                "acquired_at": datetime.now(timezone.utc).isoformat(),
+            }
+            os.ftruncate(fd, 0)
+            os.pwrite(fd, (json.dumps(data, indent=2) + "\n").encode("utf-8"), 0)
+        except OSError:
+            os.close(fd)
+            raise
+        self._fd = fd
+        return True
 
     def __enter__(self) -> "BranchLock":
         """Acquire the lock, waiting up to timeout seconds.
@@ -116,7 +130,7 @@ class BranchLock:
         """
         deadline = time.monotonic() + self.timeout
 
-        while self.is_locked():
+        while not self._acquire():
             if time.monotonic() >= deadline:
                 # Read lock info for error message
                 holder_info = ""
@@ -136,13 +150,15 @@ class BranchLock:
                 )
             time.sleep(0.5)
 
-        self._acquire()
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
-        """Release the lock by removing the lockfile.
-
-        Always removes the lockfile, even if an exception occurred.
-        Does not suppress exceptions.
-        """
-        self._remove_lock()
+        """Release the lock and remove its file, unless another's file stands there now."""
+        fd, self._fd = self._fd, None
+        if fd is None:
+            return
+        try:
+            if self._is_current(fd):
+                self.lock_path.unlink()
+        finally:
+            os.close(fd)

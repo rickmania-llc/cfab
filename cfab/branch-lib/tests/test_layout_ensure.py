@@ -339,7 +339,7 @@ def test_R3_T22_uses_its_own_layout_paths(tmp_path, monkeypatch):
 
     def record(self):
         seen.append(self.lock_path)
-        original(self)
+        return original(self)
 
     monkeypatch.setattr(lock_mod.BranchLock, "_acquire", record)
     lay.ensure_layout(lay.resolve_layout(b / "store"))
