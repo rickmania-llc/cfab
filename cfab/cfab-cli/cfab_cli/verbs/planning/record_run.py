@@ -446,7 +446,6 @@ def record_factory_run(
         statuses={feature_slug: feature_data["status"], run_id: entry["status"]},
         files_touched=files_touched,
         extra={
-            "backlog": backlog_summary,
             "extra": {
                 "test_status": entry.get("test_status"),
                 "executed_withheld": executed_withheld,

@@ -151,7 +151,8 @@ def test_R5_T1_record_factory_run_files_all_stages_and_sets_project_id(cfab_dir:
         ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"],
     )
     assert code == 0, env
-    bl_res = env["post_cascade"]["backlog"]
+    bl_res = env["post_cascade"]["extra"]["backlog"]
+    assert "backlog" not in env["post_cascade"]
     assert len(bl_res["filed"]) == 3
     assert bl_res["left_in_report"] == 1
     assert bl_res["unchecked"] == 1
@@ -277,7 +278,7 @@ def test_R5_T5_rerecording_same_run_is_idempotent_and_preserves_edits_and_projec
     run_dir = _make_run_dir(cfab_dir, run_id, repo, [_finding("B-1", "M-1", impact="medium", title="Idem bug")])
 
     c1, e1 = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
-    assert c1 == 0 and e1["post_cascade"]["backlog"]["filed"] == ["inventory-service-1"]
+    assert c1 == 0 and e1["post_cascade"]["extra"]["backlog"]["filed"] == ["inventory-service-1"]
 
     # Human changes impact to high, then run-state.json is removed
     assert invoke(cfab_dir, ["backlog", "change", "inventory-service-1", "--impact", "high"])[0] == 0
@@ -285,8 +286,8 @@ def test_R5_T5_rerecording_same_run_is_idempotent_and_preserves_edits_and_projec
 
     c2, e2 = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
     assert c2 == 0, e2
-    assert e2["post_cascade"]["backlog"]["filed"] == []
-    assert e2["post_cascade"]["backlog"]["already_there"] == 1
+    assert e2["post_cascade"]["extra"]["backlog"]["filed"] == []
+    assert e2["post_cascade"]["extra"]["backlog"]["already_there"] == 1
 
     raw = json.loads((cfab_dir / "backlogs" / "inventory-service" / "items" / "1.json").read_text(encoding="utf-8"))
     assert raw["impact"] == "high" and len(raw["sightings"]) == 1
@@ -307,8 +308,8 @@ def test_R5_T6_low_or_new_only_creates_no_backlog_folder_or_lock(cfab_dir: Path,
     )
     c, e = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
     assert c == 0, e
-    assert e["post_cascade"]["backlog"]["left_in_report"] == 1
-    assert e["post_cascade"]["backlog"]["filed"] == []
+    assert e["post_cascade"]["extra"]["backlog"]["left_in_report"] == 1
+    assert e["post_cascade"]["extra"]["backlog"]["filed"] == []
     assert not (cfab_dir / "backlogs" / "inventory-service").exists()
 
 
@@ -318,14 +319,14 @@ def test_R5_T7_recording_without_findings_or_without_project_root_succeeds(cfab_
     d1 = _make_run_dir(cfab_dir, run1, repo, [], include_findings=False)
     c1, e1 = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run1, "--reports", str(d1), "--source", "cli"])
     assert c1 == 0, e1
-    assert e1["post_cascade"]["backlog"]["filed"] == []
+    assert e1["post_cascade"]["extra"]["backlog"]["filed"] == []
 
     run2 = "22222222-2222-4222-8222-222222222222"
     d2 = _make_run_dir(cfab_dir, run2, None, [_finding("B-1", "M-1", impact="medium")], project_name=None)
     c2, e2 = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run2, "--reports", str(d2), "--source", "cli"])
     assert c2 == 0, e2
-    assert e2["post_cascade"]["backlog"]["filed"] == []
-    assert any(s.get("reason") == "no_project" for s in e2["post_cascade"]["backlog"]["skipped"])
+    assert e2["post_cascade"]["extra"]["backlog"]["filed"] == []
+    assert any(s.get("reason") == "no_project" for s in e2["post_cascade"]["extra"]["backlog"]["skipped"])
 
 
 def test_R5_T9_missing_checker_type_defaults_by_kind(cfab_dir: Path, tmp_path: Path) -> None:
@@ -356,8 +357,8 @@ def test_R5_T10_filing_ignores_v1_minor_route_for_medium_preexisting(cfab_dir: P
     )
     c, e = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
     assert c == 0, e
-    assert e["post_cascade"]["backlog"]["filed"] == ["inventory-service-1"]
-    assert e["post_cascade"]["backlog"]["left_in_report"] == 0
+    assert e["post_cascade"]["extra"]["backlog"]["filed"] == ["inventory-service-1"]
+    assert e["post_cascade"]["extra"]["backlog"]["left_in_report"] == 0
 
 
 def test_R5_T11_unreadable_or_newer_backlog_never_blocks_record_factory_run(cfab_dir: Path, tmp_path: Path) -> None:
@@ -370,7 +371,7 @@ def test_R5_T11_unreadable_or_newer_backlog_never_blocks_record_factory_run(cfab
     run_dir = _make_run_dir(cfab_dir, run_id, repo, [_finding("B-1", "M-1", impact="medium")])
     c, e = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
     assert c == 0, e
-    assert e["post_cascade"]["backlog"]["problem"]
+    assert e["post_cascade"]["extra"]["backlog"]["problem"]
     assert meta.read_text(encoding="utf-8") == "{corrupt"
 
     feat = json.loads((cfab_dir / "planning" / "epics" / "store-ops" / "features" / "stock-alerts" / "feature.json").read_text(encoding="utf-8"))
@@ -383,7 +384,7 @@ def test_R5_T11_unreadable_or_newer_backlog_never_blocks_record_factory_run(cfab
     run_dir2 = _make_run_dir(cfab_dir, run_id2, repo, [_finding("B-1", "M-1", impact="medium")])
     c2, e2 = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id2, "--reports", str(run_dir2), "--source", "cli"])
     assert c2 == 0, e2
-    assert e2["post_cascade"]["backlog"]["problem"]
+    assert e2["post_cascade"]["extra"]["backlog"]["problem"]
     assert meta.read_text(encoding="utf-8") == newer
 
 
@@ -461,7 +462,7 @@ def test_R5_T15_ineligible_findings_never_filed_automatically(cfab_dir: Path, tm
     c1, e1 = invoke(cfab_dir, ["backlog", "file-run", run_id])
     assert c1 == 0 and e1["post_cascade"]["backlog"]["filed"] == []
     c2, e2 = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
-    assert c2 == 0 and e2["post_cascade"]["backlog"]["filed"] == []
+    assert c2 == 0 and e2["post_cascade"]["extra"]["backlog"]["filed"] == []
     assert not (cfab_dir / "backlogs" / "inventory-service").exists()
 
 
@@ -499,7 +500,7 @@ def test_R7_T12_filing_unknown_findings_schema_version_degrades_to_problem(cfab_
     run_dir = _make_run_dir(cfab_dir, run_id, repo, [_finding("B-1", "M-1", impact="high")], schema_version=99)
     c, e = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
     assert c == 0, e
-    assert e["post_cascade"]["backlog"]["problem"]
-    assert "99" in e["post_cascade"]["backlog"]["problem"]
+    assert e["post_cascade"]["extra"]["backlog"]["problem"]
+    assert "99" in e["post_cascade"]["extra"]["backlog"]["problem"]
     feat = json.loads((cfab_dir / "planning" / "epics" / "store-ops" / "features" / "stock-alerts" / "feature.json").read_text(encoding="utf-8"))
     assert len(feat["factory_runs"]) == 1

@@ -224,8 +224,8 @@ def test_R8_T4_filing_records_known_sightings_and_honours_compared(cfab_dir: Pat
     run_dir = _make_run_dir(cfab_dir, run_id, repo, [m1_known, m2_comp], schema_version=2)
     c, e = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
     assert c == 0, e
-    assert "inventory-service-1" in e["post_cascade"]["backlog"]["seen_again"]
-    assert e["post_cascade"]["backlog"]["filed"] == ["inventory-service-3"]
+    assert "inventory-service-1" in e["post_cascade"]["extra"]["backlog"]["seen_again"]
+    assert e["post_cascade"]["extra"]["backlog"]["filed"] == ["inventory-service-3"]
 
     it1 = json.loads((cfab_dir / "backlogs" / "inventory-service" / "items" / "1.json").read_text(encoding="utf-8"))
     assert it1["sightings"][-1]["how"] == "known"
@@ -319,8 +319,8 @@ def test_R8_T7_filing_handles_deleted_or_merged_known_item(cfab_dir: Path, tmp_p
     run_dir = _make_run_dir(cfab_dir, run_id, repo, [m1, m2], schema_version=2)
     c, e = invoke(cfab_dir, ["record-factory-run", "store-ops", "stock-alerts", "1-stock-alerts", "--run-id", run_id, "--reports", str(run_dir), "--source", "cli"])
     assert c == 0, e
-    assert "inventory-service-3" in e["post_cascade"]["backlog"]["filed"]
-    assert "inventory-service-1" in e["post_cascade"]["backlog"]["seen_again"]
+    assert "inventory-service-3" in e["post_cascade"]["extra"]["backlog"]["filed"]
+    assert "inventory-service-1" in e["post_cascade"]["extra"]["backlog"]["seen_again"]
 
 
 def test_R8_T9_known_returns_exit_0_with_problem_on_errors(cfab_dir: Path, tmp_path: Path) -> None:
