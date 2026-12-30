@@ -3,12 +3,12 @@ import {
   actsOf, changeAtOnce, drawnRows, emptyResult, neighbours, rowAfter, shownRows, sortAfter, stateChoices, statesAfter, withOnTheWay, type OnTheWay
 } from '../../src/shared/backlog/backlogRows'
 import {
-  addOutcome, cardWords, decisionDot, decisionLine, dismissReason, featureSection, historyLines, NEEDS_NEWER, pairText, rowNumber, rowWords, sourceWords, tabNotice,
+  addOutcome, backlogTabLabel, cardWords, decisionDot, decisionLine, dismissReason, featureSection, historyLines, NEEDS_NEWER, newDecisionsText, pairText, rowNumber, rowWords, sourceWords, tabNotice,
   whereSection
 } from '../../src/shared/backlog/backlogText'
 import { BACKLOG_COLUMNS, FIRST_VIEW, savedPage, type BacklogFilter } from '../../src/shared/backlog/backlogView'
 import { differentChanges, joinOf, pairsOf, partnersOf, whyNotOne } from '../../src/shared/backlog/sameProblem'
-import type { BacklogItem, BacklogRow, BacklogSighting, GoodCounts } from '../../src/shared/backlogShapes'
+import type { BacklogItem, BacklogRow, BacklogSighting, GoodCounts, ProjectCounts } from '../../src/shared/backlogShapes'
 import { tabAfter } from '../../src/shared/tabKeys'
 import type { Definition } from './runner'
 
@@ -193,6 +193,14 @@ function itemChecks(): Definition[] {
     ['[R13-T25] something else needs a text', () => {
       assert.deepEqual(['', '   '].map((text) => dismissReason('Something else', text)), [null, null])
       assert.equal(dismissReason('Something else', 'Twice in the list'), 'Something else. Twice in the list')
+    }],
+    ['a number that is not known is not named', () => {
+      const none = { project_id: 'shop-api', open: 0, open_by_impact: { critical: 0, high: 0, medium: 0, low: 0 } } as unknown as ProjectCounts
+      const bad = { project_id: 'shop-api', problem: 'It is damaged' } as unknown as ProjectCounts
+      assert.deepEqual([undefined, [bad], [], [none]].map((counts) => backlogTabLabel(counts, 'shop-api')), ['Backlog', 'Backlog', 'Backlog, 0 open items', 'Backlog, 0 open items'])
+    }],
+    ['only a higher number of decisions is read aloud', () => {
+      assert.deepEqual([newDecisionsText(null, 2), newDecisionsText(2, 2), newDecisionsText(2, 1), newDecisionsText(1, 2)], [null, null, null, '2 decisions for you'])
     }],
     ['[R13-T26] the planned one of a pair stays', () => {
       const [planned, open] = [aRow(8, { state: 'planned', plan: { epic: 'a', feature: 'x' } }), aRow(3)]

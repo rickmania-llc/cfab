@@ -72,7 +72,7 @@ export function AddItemDialog({ project, onOpen, onClose }: AddItemDialogProps) 
           <label className="cfab-backlog-form__field cfab-backlog-form__field--wide">File<input className="cfab-backlog-mono" value={form.path} onChange={(event) => set({ path: event.target.value })} /></label>
           <label className="cfab-backlog-form__field">Line<input type="number" min={1} step={1} value={form.line} onChange={(event) => set({ line: event.target.value })} /></label>
         </div>
-        {known && <p className="cfab-backlog-notice" role="status">{known.text}</p>}
+        {known && <p className="cfab-backlog-notice" role="alert">{known.text}</p>}
         {refused && <div className="cfab-dialog__error" role="alert">{refused}</div>}
       </div>
     </PlainDialog>

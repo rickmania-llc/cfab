@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileDown, GitCompareArrows, History, ListChecks, Plus } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import { emptyResult, shownRows, sortAfter, standing, stillOnTheWay, withOnTheWay, without } from '../../shared/backlog/backlogRows'
-import { dayText, NEEDS_NEWER, pairText, tabNotice } from '../../shared/backlog/backlogText'
+import { dayText, NEEDS_NEWER, newDecisionsText, pairText, tabNotice } from '../../shared/backlog/backlogText'
 import type { BacklogFilter } from '../../shared/backlog/backlogView'
 import { proposalLine, sendersOf } from '../../shared/backlog/compareRows'
 import { fillOffer, type FillOffer } from '../../shared/backlog/firstFill'
@@ -14,6 +14,7 @@ import { useSessions } from '../bots/botsStore'
 import { openBot } from '../bots/openBot'
 import { CardSkeleton, ConfirmDialog, EmptyState, type ContextMenuItem } from '../components/shared'
 import { cx } from '../components/shared/classNames'
+import { useCliCapabilities } from '../hooks/useCliCapabilities'
 import { AddItemDialog } from './AddItemDialog'
 import { BacklogDecisions, type DecisionToShow } from './BacklogDecisions'
 import { BacklogTable } from './BacklogTable'
@@ -77,9 +78,10 @@ export function BacklogTab({ project, root, item, onItemChange, proposal, onProp
   const { words, marks, onTheWay, said } = useHeldBacklog(project)
   const acts = useBacklogActs(project)
   const launch = useBacklogLaunch()
-  const { data: proposals = [] } = useProposals(project)
+  const { read: proposalsRead, data: proposals = [] } = useProposals(project)
   const { data: past } = usePastRuns(project)
   const sessions = useSessions()
+  const { capabilities } = useCliCapabilities()
   const { start, sendAgain, discard } = useProposalBots(project, onProposalChange)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const page = useRef<HTMLDivElement>(null)
@@ -98,7 +100,17 @@ export function BacklogTab({ project, root, item, onItemChange, proposal, onProp
   const shown = useMemo(() => shownRows(rows, view, words), [rows, view, words])
   const pairs = useMemo(() => pairsOf(rows), [rows])
 
-  const notice = isNone ? null : tabNotice(read)
+  // A bot at work leaves nothing to decide yet.
+  const toDecide = data && proposalsRead ? pairs.length + proposals.filter((each) => proposalLine(each, sessions)?.reader === null).length : null
+  const decided = useRef<number | null>(null)
+  useEffect(() => {
+    const text = toDecide === null ? null : newDecisionsText(decided.current, toDecide)
+    decided.current = toDecide
+    if (text) holdBacklog(project, { said: text })
+  }, [project, toDecide])
+
+  const isOlder = capabilities?.['backlog counts']?.available === false
+  const notice = isOlder ? NEEDS_NEWER : isNone ? null : tabNotice(read)
   if (notice === NEEDS_NEWER) return <div className="cfab-backlog"><EmptyState icon={ListChecks} message={NEEDS_NEWER} hint="The installed cfab has no backlog for the app yet." /></div>
   if (!data && !isNone) return <div className="cfab-backlog">{notice ? <EmptyState icon={ListChecks} message="The backlog cannot be read" hint={notice} /> : <CardSkeleton count={3} />}</div>
 
@@ -223,7 +235,7 @@ export function BacklogTab({ project, root, item, onItemChange, proposal, onProp
               <BacklogTable
                 rows={shown} pairs={pairs} sort={view.sort} marks={marks} openItem={item} isNarrow={item !== null} now={now}
                 onSort={(column) => setView({ ...view, sort: sortAfter(view.sort, column) })}
-                onMark={(next) => holdBacklog(project, { marks: next })}
+                onMark={(next) => holdBacklog(project, { marks: next, said: selectionText(next, shown) ?? 'Nothing is selected' })}
                 onOpen={onItemChange}
               />
             )}

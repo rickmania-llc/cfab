@@ -41,7 +41,7 @@ export function ProposalFrame({ project, title, text, refused, discardText, isDi
       {refused && <p className="cfab-backlog-notice" role="alert">{refused}</p>}
       <div className="cfab-backlog-proposal__body">{children}</div>
       <footer>
-        <p role="status">{foot}</p>
+        <p>{foot}</p>
         {!isDiscardInMenu && <button type="button" className="cfab-backlog-btn cfab-backlog-btn--last" onClick={() => setIsAsked(true)}>Discard</button>}
         {acts}
       </footer>

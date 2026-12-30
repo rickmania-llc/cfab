@@ -6,8 +6,7 @@ import { canTick, FIRST_SWITCHES, fillCheck, fillFoot, fillHead, fillSwitches, i
 import { headBox } from '../../shared/backlog/marks'
 import type { FirstFill as Fill } from '../../shared/backlogShapes'
 import { useSessions } from '../bots/botsStore'
-import { MarkdownViewer } from '../components/shared'
-import { cx } from '../components/shared/classNames'
+import { JoinedButtons, MarkdownViewer } from '../components/shared'
 import { isOnRow } from './isOnRow'
 import { ImpactPill, TypeWord } from './BacklogPills'
 import { ProposalFrame } from './ProposalFrame'
@@ -55,13 +54,10 @@ export function FirstFill({ project, proposal, readAgain, onBack, discard }: Fir
         </button>
       }
     >
-      <div className="cfab-segmented" role="group" aria-label="What is shown">
-        {fillSwitches(groups).map(({ kind, label, count }) => (
-          <button key={kind} type="button" aria-pressed={on.includes(kind)} className={cx('cfab-segmented__btn', on.includes(kind) && 'cfab-segmented__btn--active')} onClick={() => setOn(switched(on, kind))}>
-            {label} <span className="cfab-backlog-count">{count}</span>
-          </button>
-        ))}
-      </div>
+      <JoinedButtons
+        label="What is shown" onChoose={(kind) => setOn(switched(on, kind))}
+        buttons={fillSwitches(groups).map(({ kind, label, count }) => ({ value: kind, label, count, isOn: on.includes(kind) }))}
+      />
       <table className="cfab-backlog-plain">
         <thead>
           <tr>

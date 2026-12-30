@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
-import { SearchField } from '../components/shared'
+import { JoinedButtons, SearchField } from '../components/shared'
 import { cx } from '../components/shared/classNames'
 import { capital, stateChoices } from '../../shared/backlog/backlogRows'
 import { IMPACTS, TYPES, type BacklogFilter } from '../../shared/backlog/backlogView'
@@ -39,19 +39,10 @@ export function BacklogToolbar({ rows, filter, words, isNarrow, onFilterChange, 
   )
   return (
     <div className="cfab-backlog-bar">
-      <div className="cfab-segmented" role="group" aria-label="State">
-        {stateChoices(rows).map(({ state, label, count }) => (
-          <button
-            key={state}
-            type="button"
-            aria-pressed={filter.state === state}
-            className={cx('cfab-segmented__btn', filter.state === state && 'cfab-segmented__btn--active')}
-            onClick={() => onFilterChange({ ...filter, state })}
-          >
-            {label} <span className="cfab-backlog-count">{count}</span>
-          </button>
-        ))}
-      </div>
+      <JoinedButtons
+        label="State" onChoose={(state) => onFilterChange({ ...filter, state })}
+        buttons={stateChoices(rows).map(({ state, label, count }) => ({ value: state, label, count, isOn: filter.state === state }))}
+      />
       <SearchField value={words} onChange={onWordsChange} placeholder="Search items" className="cfab-backlog-bar__search" />
       {isNarrow ? (
         <button

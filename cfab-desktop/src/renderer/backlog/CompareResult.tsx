@@ -6,7 +6,7 @@ import {
 } from '../../shared/backlog/compareRows'
 import type { BacklogRow, Comparison } from '../../shared/backlogShapes'
 import { useSessions } from '../bots/botsStore'
-import { ConfirmDialog, toast, toastCliError } from '../components/shared'
+import { ConfirmDialog, JoinedButtons, toast, toastCliError } from '../components/shared'
 import { cx } from '../components/shared/classNames'
 import { openSourceCitation } from '../workbench/openEntity'
 import { DismissDialog } from './DismissDialog'
@@ -102,13 +102,10 @@ export function CompareResult({ project, root, proposal, rows: items, now, readA
         </>
       }
     >
-      <div className="cfab-segmented" role="group" aria-label="Entries">
-        {compareFilters(rows).map(({ filter: each, label, count }) => (
-          <button key={each} type="button" aria-pressed={filter === each} className={cx('cfab-segmented__btn', filter === each && 'cfab-segmented__btn--active')} onClick={() => setFilter(each)}>
-            {label} <span className="cfab-backlog-count">{count}</span>
-          </button>
-        ))}
-      </div>
+      <JoinedButtons
+        label="Entries" onChoose={setFilter}
+        buttons={compareFilters(rows).map(({ filter: each, label, count }) => ({ value: each, label, count, isOn: filter === each }))}
+      />
       <table className="cfab-backlog-plain">
         <thead><tr><th>Their list</th><th className="cfab-backlog-plain__what">What it is</th><th>Your backlog</th><th className="cfab-backlog-plain__choice">What to do</th></tr></thead>
         <tbody>

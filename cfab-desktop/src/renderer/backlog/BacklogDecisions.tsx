@@ -14,7 +14,7 @@ export function BacklogDecisions({ decisions }: { decisions: readonly DecisionTo
   const line = decisionLine(decisions.map(({ text }) => text), at)
   if (!line) return null
   return (
-    <div className="cfab-backlog-decision" role="status">
+    <div className="cfab-backlog-decision">
       <Copy size={14} aria-hidden="true" />
       <span className="cfab-backlog-decision__text"><strong>{line.lead}</strong> {line.text}</span>
       {decisions[at % decisions.length].acts}

@@ -100,6 +100,11 @@ export function decisionLine(texts: readonly string[], at = 0): { lead: string; 
   return { lead: `${counted(texts.length, 'decision')} for you.`, text: texts[at % texts.length] }
 }
 
+/** What is read aloud when more waits for the user than before; *before* is null while the page opens. */
+export function newDecisionsText(before: number | null, now: number): string | null {
+  return before !== null && now > before ? `${counted(now, 'decision')} for you` : null
+}
+
 /** Where a sighting comes from; a run is named apart, so that it can be a link. */
 export interface SourceWords {
   run: { id: string; label: string } | null
