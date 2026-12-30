@@ -630,3 +630,64 @@ def test_words_of_a_free_text_in_the_form_of_cfab(shop):
     item = shop.item(7)
     assert item["description"] == "It loads every picture." and re.search("basket", item["title"])
     assert len(SIX) == 6
+
+
+def test_a_decision_that_cannot_be_taken_changes_nothing(shop):
+    made = compared(shop, new_text() + new_text("Another problem of the basket"), none(shop, 1), none(shop, 2))
+    bad_decision(shop, made, {"entry": 1, "do": "file", "impact": "huge"}, reason="bad_impact")
+    bad_decision(shop, made, {"entry": 9, "do": "file"}, reason="unknown_entry")
+    bad_decision(shop, made, "file", reason="unknown_entry")
+    shop.accept(made, "--entries", "1")
+    bad_decision(shop, made, {"entry": 1, "do": "leave_out"}, reason="not_offered")
+
+
+def test_a_decision_can_be_taken_back(shop):
+    made = compared(shop, new_text(), none(shop), decisions=({"entry": 1, "do": "leave_out"},))
+    assert shop.stored(made)["decisions"]
+    shop.decide(made, {"entry": 1, "do": None})
+    assert shop.stored(made)["decisions"] == {}
+
+
+@pytest.mark.parametrize(("entries", "reason"), [("one", "bad_input"), (",", "bad_input"), ("1,7", "unknown_entry")])
+def test_accept_refuses_entries_it_does_not_know(shop, entries, reason):
+    made = compared(shop, new_text(), none(shop))
+    before = items_bytes(shop)
+    shop.refused("backlog", "accept", "shop-api", made, "--entries", entries, reason=reason)
+    assert items_bytes(shop) == before
+
+
+@pytest.mark.parametrize(("verdict", "field"), [
+    ({}, ""),
+    ({"match": "none"}, "match"),
+    ({"match": {"is": "perhaps"}}, "match"),
+    ({"check": {"result": "good"}}, "check"),
+    ({"check": "still_there"}, "check"),
+    ({"draft": "a text"}, "draft"),
+])
+def test_a_verdict_of_a_wrong_shape_is_refused_by_name(shop, verdict, field):
+    made = shop.compare(new_text())["id"]
+    sent = json.dumps({"verdicts": [{**none(shop), **verdict} if verdict else {"entry": 1}]})
+    error = shop.refused("backlog", "propose", "shop-api", made, "--input", "-", stdin=sent)
+    assert (1, field) in {(fault["entry"], fault["field"]) for fault in error["details"]["faults"]}
+    assert shop.stored(made)["verdicts"] == {}
+
+
+@pytest.mark.parametrize("sent", ["[]", "{}", '{"verdicts": 1}'])
+def test_input_without_its_list_is_refused(shop, sent):
+    made = shop.compare(new_text())["id"]
+    shop.refused("backlog", "propose", "shop-api", made, "--input", "-", stdin=sent, reason="bad_input")
+
+
+@pytest.mark.parametrize(("changes", "why"), [
+    ({"schema_version": None}, "has no schema_version"),
+    ({"schema_version": 99}, "written by a newer CFAB"),
+    ({"kind": "guess"}, "is damaged"),
+    ({"verdicts": []}, "is damaged"),
+])
+def test_a_proposal_that_cannot_be_used_says_why_and_can_be_discarded(shop, changes, why):
+    made = shop.compare(new_text())["id"]
+    shop.settle(made, **changes)
+    error = shop.refused("backlog", "proposal", "shop-api", made)
+    assert why in error["message"] and "backlog discard" in error["message"]
+    shop.ok("backlog", "discard", "shop-api", made)
+    assert shop.proposal_files() == []

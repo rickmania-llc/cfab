@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -285,6 +286,53 @@ class CompareMode(unittest.TestCase):
     def test_R10_T17_no_writing_command(self) -> None:
         self.assertRegex(self.mode, r"Return the verdicts and call no writing command\*\*: not `cfab backlog propose`, not `cfab backlog accept`")
         self.assertIn("no other command that writes", self.mode)
+
+
+class DocumentsOfTheWhole(unittest.TestCase):
+    def setUp(self) -> None:
+        self.skill = _read("claude-skills/cfab/SKILL.md")
+
+    def _row(self, verb: str) -> str:
+        found = re.search(rf"(?m)^\| `{re.escape(verb)}[ `].*$", self.skill)
+        self.assertIsNotNone(found, verb)
+        return found.group(0)
+
+    def test_R16_T1_the_record_of_a_run_is_described(self) -> None:
+        schemas = _read("cfab/templates/planning/schemas.md")
+        part = _between(schemas, "(`backlog-items.json`)", "### Feature Status Values")
+        for field in ("item", "result", "commit", "fixed_in", "evidence", "cases"):
+            self.assertRegex(part, rf"(?m)^\| (`\w+`, )*`{field}`", field)
+        self.assertIn("backlog-items.json", _read("cfab/guides/factory-cli-usage.md"))
+
+    def test_R16_T2_an_export_leaves_proposals_out(self) -> None:
+        part = _flat(_between(self.skill, "### Operator commands: `cfab export`", "$CFAB_DIR/.import-staging/"))
+        self.assertIn("No bundle holds a proposal", part)
+        self.assertIn("`proposals_left_out`", part)
+
+    def test_R16_T3_the_changed_verbs(self) -> None:
+        self.assertIn("--backlog-items", self._row("create-feature"))
+        self.assertIn("reopened_items", self._row("delete-feature"))
+        self.assertRegex(self._row("record-sign-off"), r"approved sign-off also closes the feature's backlog items")
+        self.assertIn("backlog_still_planned", self._row("mark-executed"))
+
+    def test_R16_T4_the_review_lists_the_file(self) -> None:
+        self.assertRegex(_between(REVIEW, "## Layer Structure", "### A \"completed run\""), r"(?m)^├── backlog-items\.json ")
+
+    def test_R16_T5_no_text_says_the_old_numbers(self) -> None:
+        for path in ("README.md", "claude-skills/README.md", "claude-skills/cfab-backlog/SKILL.md", "claude-agents/backlog-checker.md"):
+            self.assertNotRegex(_flat(_read(path)), r"(?i)\b(five|5) jobs\b|\b(two|2) modes\b", path)
+
+    def test_R16_T7_every_verb_and_option_is_in_the_skill(self) -> None:
+        cli_root = DEPLOY.parent / "cfab-cli"
+        sys.path.insert(0, str(cli_root))
+        try:
+            from cfab_cli.cli import cli
+        finally:
+            sys.path.remove(str(cli_root))
+        for name, command in cli.commands["backlog"].commands.items():
+            row = self._row(f"backlog {name}")
+            for option in (o for param in command.params for o in param.opts if o.startswith("--") and o != "--help"):
+                self.assertRegex(row, rf"{option}(?![\w-])", name)
 
 
 if __name__ == "__main__":

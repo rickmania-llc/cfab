@@ -27,6 +27,7 @@ npm run dev
 | `npm run harness:roadmap` | Logic checks of the roadmap views |
 | `npm run harness:sessions` | Logic checks of the sessions: reading the records, views, starting, ending |
 | `npm run harness:bots` | Logic checks of what the app shows of the bots: words, faces, groups, requests and answers, the next step, runs, the desk, the Floor, notifications, the question before quitting, Settings |
+| `npm run harness:backlog` | Logic checks of the backlog: its bots, reads, table, comparisons and the first fill. Some run the `cfab` of this repository on a store made for them |
 | `npm run build:linux` | A `.deb` and an AppImage without the bundled `cfab` command |
 | `npm run build:win` | A Windows installer; run it on Windows |
 
@@ -81,6 +82,12 @@ changes are never included and a running `npm run dev` isn't disturbed. See
   The right bar has a face for each bot that has not ended, and for an ended one the app held itself, which can be
   restarted there. Those that need you are on top, and the order holds while you point at it. A full frame marks the open
   one, a dashed frame one that is open in another window.
+- **The backlog.** A project's page has a tab **Backlog** with its open bugs, fixes and vulnerabilities. Items can be added,
+  sorted, dismissed, joined, written as Markdown, checked by a bot in the code of today, and planned as a feature. A run
+  and a feature have a tab with the items they fix or found. A list from somebody else is compared with the backlog, and
+  past runs can fill an empty one: both are shown first, and nothing changes until you accept.
+  The backlog is read through the CLI, never from the store's files, and every change goes through it too. With a `cfab`
+  that has no `backlog counts` the tab says so, and nothing else of it appears. The app keeps only how you last looked at it.
 - **Sessions and quitting.** Claude Code and Antigravity agents that the app starts are held by the session helper, as
   those of a terminal are. Closing a view or quitting the app leaves them running, and they are in the list when the
   app is opened again, also after a crash. When something would end with the app, it asks first. **Settings >

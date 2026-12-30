@@ -6,7 +6,12 @@
   display: flex;
   height: 100%;
   min-height: 0;
+  color: var(--cfab-text-strong);
   font-size: 0.8125rem;
+}
+
+.cfab-backlog .cfab-segmented__btn {
+  color: var(--cfab-text-strong);
 }
 
 .cfab-backlog__list {
@@ -34,7 +39,7 @@
 }
 
 .cfab-backlog-muted {
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
 }
 
 .cfab-backlog-text {
@@ -43,7 +48,7 @@
 }
 
 .cfab-backlog-count {
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
 }
 
 .cfab-backlog-bar {
@@ -71,7 +76,7 @@
   border: 1px solid var(--cfab-border);
   border-radius: 6px;
   background: var(--cfab-background);
-  color: var(--cfab-foreground);
+  color: var(--cfab-text-strong);
   font: inherit;
 }
 
@@ -85,7 +90,7 @@
   border: 1px solid var(--cfab-border);
   border-radius: 6px;
   background: transparent;
-  color: var(--cfab-foreground);
+  color: var(--cfab-text-strong);
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
@@ -96,17 +101,17 @@
   height: 28px;
   padding: 0;
   border-color: transparent;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
 }
 
 .cfab-backlog-icon--on {
-  color: var(--cfab-primary);
+  color: var(--cfab-text-link);
 }
 
 .cfab-backlog-btn:hover:not(:disabled),
 .cfab-backlog-icon:hover:not(:disabled) {
   background: var(--cfab-muted);
-  color: var(--cfab-foreground);
+  color: var(--cfab-text-strong);
 }
 
 .cfab-backlog-btn:disabled,
@@ -119,13 +124,13 @@
 .cfab-backlog-btn--main:hover:not(:disabled) {
   border-color: transparent;
   background: var(--cfab-primary);
-  color: var(--cfab-background);
+  color: var(--cfab-on-primary);
 }
 
 .cfab-backlog-btn--last {
   margin-left: auto;
   border-color: transparent;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
 }
 
 .cfab-backlog-link {
@@ -135,7 +140,7 @@
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--cfab-primary);
+  color: var(--cfab-text-link);
   font: inherit;
   text-align: left;
   overflow-wrap: anywhere;
@@ -175,7 +180,7 @@
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--cfab-status-neutral-bg);
-  color: var(--cfab-status-neutral);
+  color: var(--cfab-text-strong);
   font-size: 0.75rem;
   font-weight: 500;
   white-space: nowrap;
@@ -183,19 +188,16 @@
 
 .cfab-backlog-pill--critical {
   background: var(--cfab-status-error-bg);
-  color: var(--cfab-status-error);
   box-shadow: inset 0 0 0 1px var(--cfab-status-error);
 }
 
 .cfab-backlog-pill--high {
   background: var(--cfab-status-warning-bg);
-  color: var(--cfab-status-warning);
 }
 
 .cfab-backlog-pill--medium,
 .cfab-backlog-pill--maybe {
   background: var(--cfab-status-waiting-bg);
-  color: var(--cfab-status-waiting);
 }
 
 .cfab-backlog-pill--open,
@@ -203,7 +205,6 @@
 .cfab-backlog-pill--new-gone,
 .cfab-backlog-pill--new-unsure {
   background: var(--cfab-status-active-bg);
-  color: var(--cfab-status-active);
 }
 
 .cfab-backlog-pill--planned,
@@ -211,13 +212,11 @@
 .cfab-backlog-pill--fix-not-found,
 .cfab-backlog-pill--fix-unchecked {
   background: var(--cfab-status-planning-bg);
-  color: var(--cfab-status-planning);
 }
 
 .cfab-backlog-pill--fixed,
 .cfab-backlog-pill--known-fixed {
   background: var(--cfab-status-success-bg);
-  color: var(--cfab-status-success);
 }
 
 .cfab-backlog-type {
@@ -258,7 +257,9 @@
 
 .cfab-backlog-notice {
   margin: 0;
-  color: var(--cfab-status-warning);
+  padding-left: 8px;
+  border-left: 2px solid var(--cfab-status-warning);
+  color: var(--cfab-text-strong);
 }
 
 .cfab-backlog-frame {
@@ -281,7 +282,7 @@
   padding: 8px 10px;
   border-bottom: 1px solid var(--cfab-border);
   background: var(--cfab-background);
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
   font-size: 0.75rem;
   font-weight: 500;
   text-align: left;
@@ -302,7 +303,7 @@
 
 .cfab-backlog-table__sort:hover,
 .cfab-backlog-table th:not([aria-sort='none']) {
-  color: var(--cfab-foreground);
+  color: var(--cfab-text-strong);
 }
 
 .cfab-backlog-table__box {
@@ -362,7 +363,7 @@
 .cfab-backlog-table__under {
   display: flex;
   gap: 10px;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
   font-size: 0.75rem;
 }
 
@@ -373,7 +374,7 @@
 
 .cfab-backlog-table__maybe {
   flex-shrink: 0;
-  color: var(--cfab-status-warning);
+  color: var(--cfab-text-strong);
 }
 
 .cfab-backlog-panel {
@@ -417,7 +418,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
 }
 
 .cfab-backlog-panel__bar > :first-child {
@@ -434,7 +435,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
   font-size: 0.75rem;
 }
 
@@ -464,7 +465,7 @@
 
 .cfab-backlog-panel__title h4 {
   margin: 0;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -483,7 +484,7 @@
   border: 1px solid var(--cfab-border);
   border-radius: 6px;
   background: var(--cfab-surface-inset);
-  color: var(--cfab-foreground);
+  color: var(--cfab-text-strong);
   font-family: var(--cfab-font-mono);
   font-size: 0.75rem;
   overflow-x: auto;
@@ -496,7 +497,7 @@
 .cfab-backlog-code span {
   display: inline-block;
   min-width: 32px;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
 }
 
 .cfab-backlog-code__line {
@@ -529,6 +530,7 @@
   margin: 0;
   padding: 0;
   border: none;
+  color: var(--cfab-text-strong);
   font-size: 0.8125rem;
 }
 
@@ -551,7 +553,7 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
   font-size: 0.75rem;
 }
 
@@ -566,7 +568,7 @@
   border: 1px solid var(--cfab-border);
   border-radius: 6px;
   background: var(--cfab-background);
-  color: var(--cfab-foreground);
+  color: var(--cfab-text-strong);
   font-size: 0.8125rem;
   resize: vertical;
 }
@@ -634,24 +636,24 @@
   padding: 2px 0;
   border: none;
   background: transparent;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
   font: inherit;
   font-size: 0.75rem;
   cursor: pointer;
 }
 
 .cfab-backlog-card:is(button):hover {
-  color: var(--cfab-foreground);
+  color: var(--cfab-text-strong);
 }
 
 .cfab-backlog-number {
   flex-shrink: 0;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
   font-variant-numeric: tabular-nums;
 }
 
 .cfab-backlog-number--bad {
-  color: var(--cfab-status-error);
+  color: var(--cfab-text-error);
 }
 
 .cfab-backlog-dot {
@@ -704,11 +706,11 @@
 .cfab-backlog-form__choices small {
   display: block;
   margin-left: 22px;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
 }
 
 .cfab-backlog-form__value {
-  color: var(--cfab-foreground);
+  color: var(--cfab-text-strong);
   font-size: 0.8125rem;
 }
 
@@ -716,6 +718,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  color: var(--cfab-text-strong);
   font-size: 0.8125rem;
 }
 
@@ -741,7 +744,7 @@
 .cfab-backlog-plain th {
   padding: 6px 10px;
   border-bottom: 1px solid var(--cfab-border);
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
   font-size: 0.75rem;
   font-weight: 500;
   text-align: left;
@@ -769,14 +772,14 @@
   padding: 16px;
   border: 1px dashed var(--cfab-border);
   border-radius: 8px;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
 }
 
 .cfab-backlog-drop p {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--cfab-foreground);
+  color: var(--cfab-text-strong);
 }
 
 .cfab-backlog-drop--over {
@@ -788,7 +791,7 @@
   border: 1px solid var(--cfab-border);
   border-radius: 6px;
   background: var(--cfab-background);
-  color: var(--cfab-foreground);
+  color: var(--cfab-text-strong);
   font: inherit;
   resize: vertical;
 }
@@ -825,7 +828,7 @@
 
 .cfab-backlog-proposal > header small {
   margin-left: 6px;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
   font-size: 0.8125rem;
   font-weight: 400;
 }
@@ -875,7 +878,7 @@
 }
 
 .cfab-backlog-link--plain {
-  color: var(--cfab-foreground);
+  color: var(--cfab-text-strong);
 }
 
 .cfab-backlog-theirs {
@@ -886,7 +889,7 @@
 .cfab-backlog-theirs > svg {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--cfab-muted-foreground);
+  color: var(--cfab-text-quiet);
 }
 
 .cfab-backlog-theirs > .cfab-backlog-theirs__ticked {

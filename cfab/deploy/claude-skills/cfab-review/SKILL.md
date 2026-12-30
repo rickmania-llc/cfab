@@ -46,6 +46,7 @@ A factory run lives in two mirrored locations:
 ├── evidence/                 # Optional — screenshots and observations per case, listed in evidence/index.json
 ├── test-contract.md          # Optional — the run's locked test contract (read-only to you)
 ├── run-metrics.json          # Optional — measurement record: disputes, exit gate, cost, outcomes
+├── backlog-items.json        # Optional — which of the feature's backlog items the run fixed; `cfab backlog confirm` writes it, the sign-off acts on it
 ├── review-checklist.md       # OWNED BY THIS AGENT — persistent review state
 ├── review-reruns.json        # Written by bookkeeping when the reviewer reruns cases
 └── backlog-handoff.md        # OWNED BY THIS AGENT — written at finish for the planner
@@ -71,7 +72,7 @@ A run qualifies as **review-ready** when its directory contains all three:
 3. `triage-report.md`
 4. `e2e.md` (the manual test suite — produced by Triage)
 
-`DIFF.md` / `diff.html` are nice-to-have, not required, and so are `test-contract.md`, `run-metrics.json`, `findings.json`, `e2e-results.json`, `test-report.md` and `evidence/` — older runs, RDs without a Unit Test Plan, runs without a test track and runs whose measurement failed simply lack them. Runs missing any of (2)(3)(4) are **incomplete** and excluded from the selection table (mention them only as a count, e.g. "2 runs in progress, hidden").
+`DIFF.md` / `diff.html` are nice-to-have, not required, and so are `test-contract.md`, `run-metrics.json`, `findings.json`, `e2e-results.json`, `test-report.md`, `backlog-items.json` and `evidence/` — older runs, RDs without a Unit Test Plan, runs without a test track and runs whose measurement failed simply lack them. Runs missing any of (2)(3)(4) are **incomplete** and excluded from the selection table (mention them only as a count, e.g. "2 runs in progress, hidden").
 
 ### The review path
 

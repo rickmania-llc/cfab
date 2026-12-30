@@ -147,3 +147,27 @@ def test_R12_T8_private_text_runs_before_escaping_and_replaces_in_code_and_place
     assert "`[path]`" in md
     assert "- Place: `[path]`, line 4, `run`" in md
     assert len(warnings) >= 3
+
+
+def test_private_context_knows_the_runs_and_plans_of_the_store(tmp_path, monkeypatch) -> None:
+    from cfab_cli.engine import private_context as pc
+
+    feature = tmp_path / "planning" / "epics" / "shop-upkeep" / "features" / "export-fixes"
+    (feature / "factory-runs" / "run-b").mkdir(parents=True)
+    (tmp_path / "planning" / "epics" / "empty-epic").mkdir()
+    (tmp_path / "planning" / "epics" / "index.json").write_text("{}")
+    (feature.parent / "a-note.md").write_text("x")
+    (tmp_path / "factory" / "runs" / "run-a").mkdir(parents=True)
+
+    def nobody() -> str:
+        raise OSError("no name")
+
+    for name in ("USER", "LOGNAME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(pc.getpass, "getuser", nobody)
+    monkeypatch.setattr(pc.socket, "gethostname", lambda: "till.shop.example")
+    context = pc.private_context(tmp_path, "shop-api")
+    assert context.run_ids == {"run-a", "run-b"} and context.epic_features == {"shop-upkeep/export-fixes"}
+    assert context.login_name is None and list(context.hostnames) == ["till.shop.example", "till"]
+    monkeypatch.setattr(pc.socket, "gethostname", nobody)
+    assert list(pc.private_context(tmp_path, "shop-api").hostnames) == []

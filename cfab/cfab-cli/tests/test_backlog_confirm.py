@@ -211,3 +211,14 @@ def test_a_broken_file_is_replaced(shop):
     (shop.run_dir() / "backlog-items.json").write_text("{ broken")
     shop.confirm(gone(1, shop.tip))
     assert set(by_item(shop)) == {"shop-api-1"}
+
+
+@pytest.mark.parametrize("change", [{"commit": "main"}, {"commit": None}, {"uid": "x"}, {"result": "good"}, {"evidence": "a line"}])
+def test_a_stored_record_that_was_damaged_confirms_nothing(shop, change):
+    shop.confirm(gone(1, shop.tip))
+    data = stored(shop)
+    write_json(shop.run_dir() / "backlog-items.json", {**data, "items": [{**data["items"][0], **change}]})
+    shop.record_run()
+    shop.git("merge", "-q", "--no-edit", "dev-a")
+    shop.sign()
+    assert shop.item(1)["state"] == "open" and shop.note(1).startswith("Not confirmed")

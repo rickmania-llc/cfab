@@ -64,8 +64,10 @@ The orchestrator:
 4. After Triage completes, generates `DIFF.md` + `diff.html`, captures
    and prices the run's usage, advances `phase=complete`, writes
    terminal `run-state.json` (status=completed) and `run-metrics.json`,
+   checks which of the feature's backlog items the run fixed
+   (`backlog-items.json`, only when the feature has planned ones),
    then mirrors `triage-report.md`, `e2e.md`, `qc-report.md`,
-   `DIFF.md`, `test-contract.md` and `run-metrics.json` (those that
+   `DIFF.md`, `test-contract.md`, `run-metrics.json` and `backlog-items.json` (those that
    exist) from the run-dir (`~/.cfab/factory/runs/{run_id}/`) to
    `{feature}/factory-runs/{run_id}/` through `cfab
    record-factory-run`, which also appends a `factory_runs[]` entry to
@@ -140,6 +142,7 @@ After a CLI run completes, artifacts live in two places:
 ├── e2e.md                  # written directly by Triage sub-agent
 ├── DIFF.md                 # Markdown wrapper of `git diff base...dev`
 ├── diff.html               # diff2html-rendered version
+├── backlog-items.json      # which of the feature's backlog items are fixed (when it has any)
 └── run-metrics.json        # measurement record: contract, gate, disputes, usage, cost
 
 {feature}/factory-runs/{run_id}/
@@ -148,6 +151,7 @@ After a CLI run completes, artifacts live in two places:
 ├── e2e.md                  # mirrored for the UI Reports tab
 ├── DIFF.md                 # mirrored
 ├── test-contract.md        # mirrored durable copy (when the run had a contract)
+├── backlog-items.json      # mirrored durable copy; the sign-off closes what is `gone` in it
 └── run-metrics.json        # mirrored durable copy
 ```
 

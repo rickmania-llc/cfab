@@ -408,6 +408,9 @@ read from `CFAB_BUNDLE_PASSWORD`, never from argv. An epic bundle is applied wit
 `--replace-all` only; it overwrites the bundled features and quests and creates
 the epic when it is missing.
 
+- No bundle holds a proposal, a full backup included: a comparison or a first fill
+  that waits belongs to this computer. The answer counts them in
+  `proposals_left_out`.
 - Both are **operator** commands, like `rebuild`: an agent runs either one only
   when the user asks for it, never as a step of its own workflow.
 - Backing up or sharing the store goes through `cfab export`, never by copying

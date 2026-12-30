@@ -786,3 +786,27 @@ def test_a_group_goes_with_the_one_it_is_the_same_as(shop):
     shop.decide(made, {"group": "G-1", "do": "leave_out"})
     shop.accept(made)
     assert _item_with(shop, "F-1") is None and _item_with(shop, "F-4") is None
+
+
+def test_a_decision_about_a_group_that_cannot_be_taken_changes_nothing(shop):
+    made = _ready_fill(shop)
+    before = shop.stored(made)
+    for sent, reason in (({"group": "G-9", "do": "leave_out"}, "unknown_entry"), ({"group": "G-1", "do": "same_as"}, "not_offered")):
+        shop.refused("backlog", "decide", "shop-api", made, "--input", "-", stdin=json.dumps({"decisions": [sent]}), reason=reason)
+    assert shop.stored(made) == before
+    shop.decide(made, {"group": "G-1", "do": "leave_out"})
+    shop.decide(made, {"group": "G-1", "do": None})
+    assert shop.stored(made)["decisions"] == before["decisions"]
+
+
+def test_a_first_fill_is_not_accepted_in_parts(shop):
+    made = _ready_fill(shop)
+    shop.refused("backlog", "accept", "shop-api", made, "--entries", "1", reason="bad_input")
+    assert _items(shop) == []
+
+
+def test_nothing_gathered_makes_no_proposal(shop):
+    shop.second_project()
+    code, env = shop.run("backlog", "gather", "cart-web", "--propose")
+    assert code != 0 and "left no problem" in env["error"]["message"]
+    assert shop.proposal_files("cart-web") == []

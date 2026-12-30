@@ -20,7 +20,7 @@ renames the command. Treat these directory names as load-bearing.
 | `cfab-knowledge/` | `/cfab-knowledge` | Knowledge layer — code-maps, systems, integrations, candidates |
 | `cfab-factory/` | `/cfab-factory` | CLI factory orchestrator — Init → Execute → QC → Triage against an implementation plan, with artifacts byte-compatible to the UI-launched factory |
 | `cfab-review/` | `/cfab-review` | Review layer — the closing partner for a factory run; reads the three quality reports and walks the developer through manual testing and sign-off |
-| `cfab-backlog/` | `/cfab-backlog` | Backlog layer — check, fill, add, list, and export per-project backlogs of bugs, fixes, and vulnerabilities |
+| `cfab-backlog/` | `/cfab-backlog` | Backlog layer — six jobs: check, fill, add, list, and export per-project backlogs of bugs, fixes, and vulnerabilities, and compare a list from another person |
 | `cfab-index/` | `/cfab-index` | The initial index of a project — registers the repository, shows the plan, maps every directory with parallel workers and finalizes the code-map |
 | `cfab-sessions/` | `/cfab-sessions` | The list of running sessions — answered by the CFAB hook before the agent sees it; the skill's text is only read when that hook did not run |
 

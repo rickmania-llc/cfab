@@ -90,11 +90,6 @@ export function filedText(row: BacklogRow, now: Date): string {
   return `${when}, seen ${times(row.sighting_count)}`
 }
 
-export interface Decision {
-  text: string
-  button: string
-}
-
 export function pairText([one, other]: Pair): string {
   return `Items ${one.number} and ${other.number} may be the same problem.`
 }

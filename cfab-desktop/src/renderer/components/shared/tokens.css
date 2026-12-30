@@ -17,6 +17,11 @@
   --cfab-accent-foreground: #fafafa;
   --cfab-destructive: #ef4444;
   --cfab-border: rgba(255, 255, 255, 0.1);
+  --cfab-text-strong: #fafafa;
+  --cfab-text-quiet: #a1a1aa;
+  --cfab-text-link: #7aaefc;
+  --cfab-text-error: #f87171;
+  --cfab-on-primary: #ffffff;
   --cfab-ring: #1c69e3;
   --cfab-sidebar: #0f0f14;
   --cfab-sidebar-foreground: #fafafa;
