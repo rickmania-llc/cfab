@@ -1066,8 +1066,16 @@ class Helper:
                     self._push_lines(window, finished - max(0, window.size[1] - old_rows))
                 self._check_fit(window, drawn=True)
 
+    def _note_growth(self, window: Window, old_rows: int) -> None:
+        """A terminal with its cursor on its last row takes earlier lines back into the picture when it grows."""
+        page, spare = self.scanner.page, old_rows - self.size[1]
+        if window.size[1] <= old_rows or spare < 0 or self.scanner.modes.second or page.y != page.rows - 1:
+            return
+        if page.finished - window.told >= spare:
+            window.told = min(window.told, max(0, page.finished - (window.size[1] - self.size[1])))
+
     def _push_lines(self, window: Window, since: int) -> None:
-        """Give a terminal that stays open the lines that the redraw for the new size would cost it."""
+        """Give a terminal that stays open the lines that a redraw would cost it."""
         if window.role != "drive" or not window.is_terminal or window.any_size or not window.shows or window.slow:
             return
         if self.scanner.modes.second or not window.fits(self.size):
@@ -1098,7 +1106,12 @@ class Helper:
         modes = self.scanner.modes
         picture = screen.undo_shape(window.queued_shape()) + screen.RESET + b"\x1b[r" + modes.restore()
         window.show(picture, modes.shape(), counted=False)
-        if not drawn and self.exit is None and self.nudge_at is None:
+        if drawn or self.exit is not None:
+            return
+        # Every window gets the redraw, and it covers what a terminal higher than the session still shows above it.
+        for each in [window] if self.nudge_at is not None else self.windows:
+            self._push_lines(each, self.scanner.page.finished - max(0, each.size[1] - self.size[1]))
+        if self.nudge_at is None:
             # The agents redraw only when the size changes, so it changes for a moment.
             cols, rows = self.size
             self.status.redraw_asked(time.time())
@@ -1128,6 +1141,7 @@ class Helper:
         if size is None:
             return
         changed = size != window.size
+        rows = window.size[1]
         window.size, window.pixels = size, wire.pixels_of(message)
         if self._fit(changed=window if changed else None) or window.paused:
             return
@@ -1135,6 +1149,7 @@ class Helper:
             self._check_fit(window)
         elif changed and not window.any_size:
             # The terminal has moved what it showed, and nobody told the agent.
+            self._note_growth(window, rows)
             self._refresh(window)
 
     def _window_facts(self, window: Window, message: dict) -> None:

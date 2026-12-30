@@ -463,6 +463,31 @@ def test_F1_T76_R1_T76_no_line_twice_to_an_open_terminal(lab):
     expect_all(tall, 1, 60)
 
 
+def test_a_redraw_without_a_new_size_costs_a_higher_terminal_no_line(lab):
+    tall, live = begin(lab, cols=100, rows=60, pixels=(1000, 1200))
+    low = join(lab, live, tall, cols=100, rows=20)
+    numbered(lab, tall, live, 1, 60)
+    settled_value(lambda: len(tall.output))
+    join(lab, live, tall, cols=100, rows=20)
+    expect_once(tall, 1, 60)
+    numbered(lab, tall, live, 61, 70)
+    settled_value(lambda: len(tall.output) + len(low.output))
+    join(lab, live, tall, cols=100, rows=20)
+    expect_once(tall, 1, 70)
+
+
+@pytest.mark.parametrize("heights", [(50,), (70,), (64, 70, 45)])
+def test_a_higher_terminal_changes_its_own_height(lab, heights):
+    tall, live = begin(lab, cols=100, rows=60, pixels=(1000, 1200))
+    low = join(lab, live, tall, cols=100, rows=20)
+    numbered(lab, tall, live, 1, 90)
+    settled_value(lambda: len(tall.output) + len(low.output))
+    for rows in heights:
+        resized(lab, live, tall, rows, low)
+        assert drawn(lab, live)[-1] == (100, 20)
+    expect_once(tall, 1, 90)
+
+
 def test_F1_T84_R1_T84_one_of_several_leaves(lab):
     a, live = begin(lab)
     numbered(lab, a, live, 1, 60)
