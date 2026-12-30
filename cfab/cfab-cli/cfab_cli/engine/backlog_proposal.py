@@ -283,7 +283,7 @@ def _make_entries(listed: reader.ListText, matcher: Matcher) -> list[dict[str, A
         number = int(their_item.rsplit("-", 1)[1]) if words.here else entry.number
         entries.append({
             "n": entry.n, "from": entry.first, "to": entry.last, "ticked": entry.ticked,
-            "their_number": number, "their_item": their_item, "their_uid": their_uid,
+            "their_number": number, "their_item": their_item, "their_uid": their_uid, "own_uid": words.uid,
             **matcher.match(words, text),
         })
     return entries
@@ -319,6 +319,18 @@ def store_new(cfab_dir: Path, project_id: str, content: dict[str, Any], *, by: s
     return proposal
 
 
+def _require_our_answer(project_id: str, entries: list[dict[str, Any]]) -> None:
+    """An answer names the items of the backlog whose list it answers; when none is here, it is not for this one."""
+    named = [entry for entry in entries if entry["own_uid"]]
+    if named and not any(entry["here"] and entry["here"]["by"] != "like" for entry in named):
+        raise reader.refuse(
+            "no_entries",
+            f"This answer is meant for another backlog: '{project_id}' has none of the items of its {len(entries)} entries. "
+            "With --as-free it is read as an ordinary text",
+            count=len(entries),
+        )
+
+
 def require_project(cfab_dir: Path, project_id: str) -> None:
     if not bl.project_exists_for_read(cfab_dir, project_id):
         raise PreconditionError(
@@ -340,6 +352,9 @@ def compare(
     sender = _check_sender(sender)
     listed = reader.read_list(data, as_free=as_free)
     items = bl.load_backlog(cfab_dir, project_id).items
+    entries = _make_entries(listed, Matcher(cfab_dir, project_id, items, listed.form))
+    if listed.form == reader.ANSWER:
+        _require_our_answer(project_id, entries)
     content = {
         "kind": COMPARE,
         "sender": sender,
@@ -347,7 +362,7 @@ def compare(
             "name": _file_name(name), "form": listed.form, "text": listed.text,
             "sha256": hashlib.sha256(data).hexdigest(), "removed_characters": listed.removed,
         },
-        "entries": _make_entries(listed, Matcher(cfab_dir, project_id, items, listed.form)),
+        "entries": entries,
         "other_lines": [list(part) for part in listed.other_lines],
         # Numbers above this one were filed after the comparison.
         "last_number": max(items, default=0),

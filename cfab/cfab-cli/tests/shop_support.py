@@ -63,7 +63,7 @@ class Shop:
         self.ok("create-epic", EPIC, "Shop upkeep")
 
     def run(self, *args: str, stdin: str | bytes | None = None, session: str | None = None) -> tuple[int, Any]:
-        return invoke(self.dir, list(args), stdin, {"CFAB_SESSION_ID": session})
+        return invoke(self.dir, list(args), stdin, {"CFAB_SESSION_ID": session, "XDG_CONFIG_HOME": str(self.tmp / "xdg")})
 
     def ok(self, *args: str, stdin: str | bytes | None = None, session: str | None = None) -> dict[str, Any]:
         code, env = self.run(*args, stdin=stdin, session=session)

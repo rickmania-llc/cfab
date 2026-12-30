@@ -11,6 +11,7 @@ from ... import error_mapping
 from ...config import CFAB_DIR
 from ...engine import backlog as bl
 from ...engine import backlog_accept as ba
+from ...engine import backlog_answer as banswer
 from ...engine import backlog_list_reader as reader
 from ...engine import backlog_proposal as bp
 from ...engine import backlog_verdicts as bv
@@ -18,6 +19,7 @@ from ...validation.errors import ValidationError
 from ..session_guard import session_id
 from . import backlog_group
 from .items import read_json_source
+from .markdown import _atomic_write_text, _check_out_path
 
 
 def _read_bytes(path_arg: str) -> bytes:
@@ -209,3 +211,23 @@ def accept_cmd(
             "skipped": outcome.skipped, "undecided": outcome.undecided, "items": changed,
         },
     )
+
+
+@backlog_group.command("answer")
+@click.argument("project_id")
+@click.argument("proposal_id")
+@click.option("--out", "out_path", required=True, help="Destination Markdown file outside the store.")
+@click.option("--force", is_flag=True, help="Overwrite an existing --out file.")
+@click.pass_context
+def answer_cmd(ctx: click.Context, project_id: str, proposal_id: str, out_path: str, force: bool) -> None:
+    """Write a list again with what became of each entry; the store stays as it is."""
+    verb = "backlog answer"
+    cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    try:
+        out = _check_out_path(cfab_dir, out_path, force=force)
+        text, counts, warnings = banswer.answer(cfab_dir, project_id, proposal_id)
+        _atomic_write_text(out, text)
+    except Exception as exc:
+        error_mapping.emit_mapped_error(verb, exc)
+
+    env.data(verb, {"path": str(out), "entries": sum(counts.values()), "counts": counts, "warnings": warnings})

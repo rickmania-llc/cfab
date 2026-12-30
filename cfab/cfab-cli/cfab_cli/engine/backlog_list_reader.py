@@ -77,8 +77,8 @@ class Words:
         return unescape(text or "") if self.escaped else text or ""
 
 
-def refuse(reason: str, message: str) -> ValidationError:
-    return ValidationError(message, details={"reason": reason})
+def refuse(reason: str, message: str, **more: int) -> ValidationError:
+    return ValidationError(message, details={"reason": reason, **more})
 
 
 def _is_hidden(char: str) -> bool:
