@@ -222,7 +222,7 @@ class Requirement14DocumentsAndConsistencyGuards(unittest.TestCase):
             expected_subs = {
                 "list", "show", "add", "change", "dismiss", "close", "reopen", "plan",
                 "merge", "unmerge", "changes", "record-check", "known", "file-run",
-                "file-review", "gather", "fill", "markdown",
+                "file-review", "gather", "fill", "markdown", "confirm",
             }
             actual_subs = set(backlog_cmd.commands.keys())
             self.assertEqual(actual_subs, expected_subs)

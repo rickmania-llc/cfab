@@ -588,6 +588,7 @@ def close_item(
     by: str = "user",
     note: str | None = None,
     now: str | None = None,
+    run_id: str | None = None,
 ) -> bool:
     """Transition an open or planned item to fixed, preserving any prior plan in resolution and history."""
     state = item.get("state")
@@ -625,8 +626,13 @@ def close_item(
         "at": stamp,
         "note": note,
     }
-    extra = {"plan": prior_plan} if prior_plan is not None else None
-    _append_history(item, action="closed", by=by, from_state=state, to_state="fixed", note=note, now=stamp, extra=extra)
+    extra = {"plan": prior_plan} if prior_plan is not None else {}
+    if run_id is not None:
+        item["resolution"]["run_id"] = run_id
+        extra["run_id"] = run_id
+    _append_history(
+        item, action="closed", by=by, from_state=state, to_state="fixed", note=note, now=stamp, extra=extra or None
+    )
     return True
 
 
@@ -676,6 +682,7 @@ def reopen_item(
     note: str | None = None,
     now: str | None = None,
     found_again: bool = False,
+    run_id: str | None = None,
 ) -> bool:
     """Transition fixed, dismissed, or planned back to open, keeping prior resolution in history."""
     state = item.get("state")
@@ -703,6 +710,8 @@ def reopen_item(
         extra["prior_resolution"] = prior_resolution
     if prior_plan is not None:
         extra["prior_plan"] = prior_plan
+    if run_id is not None:
+        extra["run_id"] = run_id
     _append_history(
         item,
         action="reopened",

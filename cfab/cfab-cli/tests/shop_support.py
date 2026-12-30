@@ -121,7 +121,10 @@ class Shop:
         return self.ok(*args, stdin=frd if frd is not None else frd_naming(*items))
 
     def plan(self, feature: str = FEATURE, *rds: str) -> None:
+        # The CLI writes one document for each feature; older stores hold features with several.
+        path = self.feature_dir(feature) / "feature.json"
         for rd in rds or ("1-export-fixes",):
+            path.write_text(json.dumps({**json.loads(path.read_text("utf-8")), "status": "ready"}), "utf-8")
             self.ok("create-rd", EPIC, feature, rd, "Export fixes", "--body-file", "-", stdin="# RD\n")
         for rd in rds or ("1-export-fixes",):
             self.ok("create-plan", EPIC, feature, rd, "Export fixes", "--body-file", "-", stdin="# Plan\n")
@@ -136,6 +139,64 @@ class Shop:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
         return commit_changes(self.repo, message)
+
+    def commit_on(self, branch: str, path: str, text: str) -> str:
+        """Commit one file on *branch*, made from main when it is new, and go back to main."""
+        exists = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "-q", "--verify", f"refs/heads/{branch}"],
+                                capture_output=True).returncode == 0
+        self.git("checkout", "-q", *([] if exists else ["-b"]), branch)
+        sha = self.commit(path, text)
+        self.git("checkout", "-q", "main")
+        return sha
+
+    def run_dir(self, run_id: str = RUN_A) -> Path:
+        return self.dir / "factory" / "runs" / run_id
+
+    def start_run(self, run_id: str = RUN_A, branch: str | None = "dev-a", rd: str = "1-export-fixes",
+                  cases: dict[str, str] | None = None) -> Path:
+        folder = self.run_dir(run_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        state = {"run_id": run_id, "status": "completed", "project_name": "shop-api", "project_root": str(self.repo),
+                 "base_branch": "main", "epic_slug": EPIC, "feature_slug": FEATURE, "rd_slug": rd}
+        if branch is not None:
+            state["dev_branch"] = branch
+        write_json(folder / "run-state.json", state)
+        if cases:
+            write_json(folder / "e2e-results.json", {"schema_version": 1, "cases": [
+                {"id": case, "result": result} for case, result in cases.items()]})
+        return folder
+
+    def record_run(self, run_id: str = RUN_A, rd: str = "1-export-fixes", *extra: str) -> None:
+        self.ok("record-factory-run", EPIC, FEATURE, rd, "--run-id", run_id, "--reports", str(self.run_dir(run_id)),
+                "--source", "cli", *extra)
+
+    def confirm_args(self, run_id: str = RUN_A) -> list[str]:
+        return ["backlog", "confirm", run_id, "--checks-file", "-"]
+
+    def confirm(self, *records: dict[str, Any], run_id: str = RUN_A) -> dict[str, Any]:
+        return self.ok(*self.confirm_args(run_id), stdin=json.dumps(list(records)))
+
+    def sign_args(self, outcome: str = "approved", *extra: str, run_id: str = RUN_A, rd: str = "1-export-fixes",
+                  reports: bool = True) -> list[str]:
+        args = ["record-sign-off", EPIC, FEATURE, rd, "--run-id", run_id, "--outcome", outcome, *extra]
+        return [*args, "--reports", str(self.run_dir(run_id))] if reports and "--reports" not in extra else args
+
+    def sign(self, outcome: str = "approved", *extra: str, stdin: str | None = None, **where: Any) -> dict[str, Any]:
+        return self.ok(*self.sign_args(outcome, *extra, **where), stdin=stdin)["extra"]["backlog"]
+
+    def feature(self) -> dict[str, Any]:
+        return json.loads((self.feature_dir() / "feature.json").read_text("utf-8"))
+
+
+def write_json(path: Path, data: Any) -> None:
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def gone(item: str | int, commit: str, ref: str = "src/export.py:2", **more: Any) -> dict[str, Any]:
+    """A check record that says the problem is gone."""
+    name = item if isinstance(item, str) else f"shop-api-{item}"
+    return {"item": name, "result": "gone", "commit": commit, "evidence": [{"ref": ref, "note": "the new line"}],
+            "note": "It is repaired.", **more}
 
 
 def frd_naming(*names: str, requirements: list[str] | None = None, criteria: list[str] | None = None) -> str:

@@ -9,10 +9,18 @@ and commit the Transaction.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 TEST_STATUS_VALUES = ("pass", "fixed", "failing", "not_run", "n/a")
 GATING_TEST_STATUSES = ("failing", "not_run")
+_CASE_ID_RE = re.compile(r"^\s*M-(\d+)\s*$", re.IGNORECASE)
+
+
+def canonical_case_id(value: Any) -> str | None:
+    """``M-{int}`` for any spelling of a case id (``M-004`` → ``M-4``), else None."""
+    match = _CASE_ID_RE.match(value) if isinstance(value, str) else None
+    return f"M-{int(match.group(1))}" if match else None
 
 
 def apply_mark_executed(
