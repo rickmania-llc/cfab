@@ -226,7 +226,6 @@ export interface BacklogChangeArgs {
   item: string
   type?: string
   impact?: string
-  title?: string
   description?: string
   /** Items that this one points to as maybe the same and that are different. */
   notSameAs?: string[]

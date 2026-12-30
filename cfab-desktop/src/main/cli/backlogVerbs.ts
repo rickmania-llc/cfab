@@ -29,9 +29,9 @@ const CALLS: { [Verb in BacklogVerb]: (args: BacklogVerbs[Verb]) => Call } = {
   backlogAdd: ({ project, item, asNew }) => ({
     words: ['add', '--items-file', '-', ...flags([asNew, '--as-new']), '--', project], stdin: JSON.stringify([item])
   }),
-  backlogChange: ({ item, type, impact, title, description, notSameAs }) => ({
+  backlogChange: ({ item, type, impact, description, notSameAs }) => ({
     words: [
-      'change', ...valued('type', type), ...valued('impact', impact), ...valued('title', title), ...textOption('description', description),
+      'change', ...valued('type', type), ...valued('impact', impact), ...textOption('description', description),
       ...(notSameAs ?? []).flatMap((name) => valued('not-same-as', name)), '--', item
     ],
     stdin: description

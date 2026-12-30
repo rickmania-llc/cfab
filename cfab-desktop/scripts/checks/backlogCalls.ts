@@ -379,6 +379,7 @@ function writeChecks(account: ThrowawayAccount): Definition[] {
     ['[R12-T24] texts go to the standard input only', () => {
       const calls: { [Verb in CliMutateVerb]?: CliMutateArgsMap[Verb] } = {
         backlogAdd: { project: 'shop-api', item: { title: MARK, type: 'bug', impact: 'high', description: MARK } },
+        backlogChange: { item: 'shop-api-1', description: MARK },
         backlogDismiss: { items: ['shop-api-1'], reason: MARK },
         backlogClose: { items: ['shop-api-1'], note: MARK },
         backlogReopen: { items: ['shop-api-1'], note: MARK },
@@ -388,6 +389,10 @@ function writeChecks(account: ThrowawayAccount): Definition[] {
         assert.ok(!buildMutateArgv(verb, args).join(' ').includes(MARK), verb)
         assert.ok(String(buildMutateStdin(verb, args)).includes(MARK), verb)
       }
+    }],
+    ['a changed title is never an argument', () => {
+      const args = { item: 'shop-api-1', impact: 'low', title: MARK } as CliMutateArgsMap['backlogChange']
+      assert.ok(!buildMutateArgv('backlogChange', args).join(' ').includes(MARK))
     }],
     ['[R12-T25] a comparison of the app says that it is one', () => {
       const argv = buildMutateArgv('backlogCompare', compare('Lee')).join(' ')
