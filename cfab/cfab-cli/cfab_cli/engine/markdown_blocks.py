@@ -8,6 +8,8 @@ from .backlog_markdown import _is_fence_close, _match_fence_open
 
 _RULE_RE = re.compile(r"([-*_])(?: *\1){2,} *$")
 _ITEM_RE = re.compile(r"(?:[-*+]|(\d{1,9})[.)])( +|$)")
+# Each level reads the rest of the line again, and nobody begins so many list entries on one line.
+_MOST_AT_ONCE = 20
 
 
 class CodeBlocks:
@@ -49,6 +51,9 @@ class CodeBlocks:
         is_outer, begins = len(self._levels) < depth, False
         self._is_sure = self._is_sure and column >= self._levels[0]
         while column - self._levels[-1] <= 3:
+            if len(self._levels) - depth > _MOST_AT_ONCE:
+                self._is_sure = False
+                return False
             if opened := _match_fence_open(bare):
                 # Parsers disagree about a backslash at the end of the opening line.
                 self._is_sure = self._is_sure and not bare.rstrip().endswith("\\")

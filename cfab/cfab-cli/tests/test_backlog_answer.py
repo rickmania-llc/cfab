@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 
 import pytest
 
@@ -446,3 +447,30 @@ def test_what_is_said_here_holds_nothing_private(shop, monkeypatch):
 def test_a_known_entry_that_was_left_out_says_so(shop):
     text = answer(shop, settled(shop, cfab_list(shop.their_item(3, ("street and city", "the street"))), decisions=({"entry": 1, "do": "leave_out"},)))
     assert said(text) == ["known as `shop-api-3`, open; not taken over."]
+
+
+@pytest.mark.parametrize("text, wanted", [
+    ("é@bob", "é\\@bob"), ("担当@all", "担当\\@all"), ("_@bob_", "_\\@bob_"), ("__@bob__", "__\\@bob__"),
+    ("lee@example.com", "lee@example.com"), ("lee_@example.com", "lee_@example.com"),
+])
+def test_only_an_address_keeps_its_sign(shop, text, wanted):
+    assert f"  {wanted} says so" in rest_of(shop, f"  {text} says so").split("\n")
+
+
+@pytest.mark.parametrize("words", [
+    "The Map<string, User> of `@Input` is lost", "A <div> is lost\nand `<!-- x -->` with `@Input` too", "Array<T> breaks `@Input`",
+])
+def test_code_beside_a_tag_comes_back_unchanged(shop, words):
+    shop.edit_item(1, title=words.split("\n")[0], description=words, consequence=words)
+    text = answer(shop, settled(shop, shop.markdown()))
+    assert "\\@" not in text
+    assert [row["differs"] for row in shop.shown(shop.compare(text, sender="Kim")["id"])["entries"]] == [[]] * 6
+
+
+@pytest.mark.parametrize("line", ["www." * 2400 + " " + "<!" * 4800, "<!" * 9500, "- " * 9500 + "x", "\\" * 19000, "_" * 9000 + "@a" * 4500])
+def test_a_long_line_of_signs_is_answered_in_time(line):
+    from cfab_cli.engine import backlog_answer
+
+    began = time.monotonic()
+    backlog_answer._safe_words("A title", [f"  {line}"], "free", 2)
+    assert time.monotonic() - began < 1

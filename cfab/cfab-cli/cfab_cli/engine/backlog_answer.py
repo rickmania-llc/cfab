@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from pathlib import Path
 from typing import Any
 
@@ -21,8 +22,8 @@ HEAD = "<!-- cfab-backlog-answer 1 -->"
 UNDECIDED, LEFT_OUT, NOT_IN_CODE, NO_PROBLEM = "not decided yet", "not taken over", "not in the code", "no problem of this project"
 _COUNTED = ("fixed", "open", "planned", "dismissed", LEFT_OUT, NOT_IN_CODE, NO_PROBLEM, UNDECIDED)
 _LIVE_RE = re.compile(r"(?<!\\)(\\*)(<(?=[!?])|@(?=[A-Za-z0-9]))")
-_BARE_LINK_RE = re.compile(r"(?:https?://|www\.)\S*$", re.I)
-_TAG_RE = re.compile(r"<(?!!--)[A-Za-z/?!]")
+_BARE_LINK_RE = re.compile(r"(?:https?://|www\.)\S*", re.I)
+_TAG_RE = re.compile(r"(?<!\\)(?:\\\\)*<(?!!--)[A-Za-z/?!]")
 _STARTS = r"((?:[ ]|[-*+](?= )|\d{1,9}[.)](?= ))*)"
 _BLOCK_TAG_RE = re.compile(rf"^{_STARTS.replace('[ ]', '[ >]')}<(?=/?[A-Za-z][A-Za-z0-9-]*(?:[\s/>]|$))")
 _BLOCK_FENCE_RE = re.compile(rf"^{_STARTS}(`{{3,}}|~{{3,}})")
@@ -54,7 +55,7 @@ class _Prose:
         parts = self._parts(line)
         prose = "".join(part for is_code, part in parts if not is_code)
         self._is_loose = bool(line.strip()) and (self._is_loose or "`" in prose or _TAG_RE.search(prose) is not None)
-        return "".join(part if is_code else _LIVE_RE.sub(_escaped, part) for is_code, part in parts)
+        return "".join(part if is_code else _without_life(part) for is_code, part in parts)
 
     def line(self, line: str) -> str:
         """A line below the title, which could also open a block."""
@@ -65,15 +66,30 @@ class _Prose:
         return safe
 
 
-def _escaped(live: re.Match[str]) -> str:
-    """An even number of backslashes leaves the sign behind them alive; an address such as lee@example calls nobody."""
-    slashes, sign = live.groups()
-    # A bare address takes the backslash into itself, and what follows would be alive again.
-    if sign == "<" and _BARE_LINK_RE.search(live.string, 0, live.start()):
-        return f"{slashes}&lt;"
-    before = live.string[live.start() - 1:live.start()]
-    is_address = sign == "@" and not slashes and re.match(r"\w", before) is not None
-    return live.group(0) if is_address or len(slashes) % 2 else f"{slashes}\\{sign}"
+def _is_address(text: str, at: int) -> bool:
+    """True for the sign of an address such as lee@example, which calls nobody. The hosts look at ASCII letters only, and _@lee_ is emphasis."""
+    while at > 0 and text[at - 1] == "_":
+        at -= 1
+    return re.match(r"[A-Za-z0-9]", text[at - 1:at]) is not None
+
+
+def _without_life(text: str) -> str:
+    """Escape every comment, declaration and name; an even number of backslashes leaves the sign behind them alive."""
+    links = [link.span() for link in _BARE_LINK_RE.finditer(text)]
+    starts = [start for start, _end in links]
+
+    def escaped(live: re.Match[str]) -> str:
+        slashes, sign = live.groups()
+        if sign == "<":
+            # A bare address takes the backslash into itself, and what follows would be alive again.
+            at = bisect_right(starts, live.start()) - 1
+            if at >= 0 and live.start() < links[at][1]:
+                return f"{slashes}&lt;"
+        elif not slashes and _is_address(text, live.start()):
+            return sign
+        return live.group(0) if len(slashes) % 2 else f"{slashes}\\{sign}"
+
+    return _LIVE_RE.sub(escaped, text)
 
 
 def _safe_words(title: str, lines: list[str], form: str, width: int = 0) -> list[str]:
