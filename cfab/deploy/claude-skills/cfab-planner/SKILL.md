@@ -368,6 +368,23 @@ You:
 3. Report what was changed
 ```
 
+**Backlog Items of an Existing Feature**
+```
+User: "Add shop-api-12 to feature X" / "Take shop-api-12 out of feature X"
+
+You, to add one:
+1. Read it (cfab backlog show {item}) and let the feature-creator name it in the FRD's
+   requirements and acceptance criteria with cfab refine-frd, as above
+2. Then run: cfab backlog plan {item} --feature {epic}/{feature}
+   refine-frd itself plans no item
+
+You, to take one out:
+1. Run: cfab backlog reopen {item} --note-file -
+   with the note "Taken out of {feature name}" on the standard input
+2. It changes no document of the feature. When the feature has an RD already, say so: the RD and
+   the plan still ask for the fix until they are refined
+```
+
 **Delete Feature**
 ```
 User: "Delete feature X" / "Feature X was created by mistake"
@@ -673,6 +690,9 @@ You:
    This is the one write this orchestrator performs directly (no subagent) — it atomically flips
    feature.json and epic.json to "executed" with an executed_at timestamp. There is nothing left
    to hand-sync afterward.
+   It closes no backlog item. When its answer names items in `backlog_still_planned`, tell the user
+   which are still planned and offer a check of them (backlog-checker in check mode, as in Plan
+   Backlog Items): a check closes the ones that are fixed.
    If the verb refuses and names a run (that plan's latest factory run is failing or not_run with no approved sign-off), tell the user this means: finish `/cfab-review` with an approved sign-off for that run, which marks the plan itself. Never work around the refusal.
 3. Report the update using the post_cascade result:
 
@@ -892,6 +912,8 @@ Recognize user intent and route appropriately:
 | "the grail for X is wrong" | Grail revision | Delegate to grail-synthesizer → `cfab refine-grail` |
 | "redo shard X" | Shard redo | Quest not complete → shard-researcher (complete-shard re-run); complete → refine-grail |
 | "delete quest X" | Quest deletion | `cfab delete-quest` (refused while features reference it) |
+| "add shop-api-12 to feature X" | Backlog planning | feature-creator → `cfab refine-frd`, then `cfab backlog plan {item} --feature {epic}/{feature}` |
+| "take shop-api-12 out of feature X" | Backlog planning | `cfab backlog reopen {item} --note-file -` directly |
 | "delete feature X" | Feature deletion | `cfab delete-feature` (clears quest back-refs; delete-feature unlinks roadmap items into idea stubs) |
 | "delete epic X" | Epic deletion | `cfab delete-epic` (must be empty; otherwise `archive-epic`) |
 | "mark X as executed" | Mark executed | `cfab mark-executed` directly |
@@ -931,7 +953,8 @@ The write verbs own synchronization:
 - `cfab delete-quest`/`delete-feature`/`delete-epic` enforce their preconditions, then remove the entity and mirror epic.json/epics.json in the same cascade (delete-feature also clears quest back-refs, and delete-feature unlinks roadmap items into idea stubs with a log entry)
 
 **You handle directly (no subagent, but still via a write verb):**
-- `mark-executed` — when the user confirms implementation is complete, call `cfab mark-executed {epic} {feature}` directly
+- `mark-executed` — when the user confirms implementation is complete, call `cfab mark-executed {epic} {feature}` directly; offer a check of the items in `backlog_still_planned`
+- `backlog plan` / `backlog reopen` — add an item to a feature that exists, or take it out
 - `refine-epic` / `refine-quest` / `refine-feature` — flag-level metadata edits (names, descriptions, size/size_details, related-* lists, pre-completion shard-map tweaks)
 - `delete-quest` / `delete-feature` / `delete-epic` — cleanup of throwaway/mistaken entities (narrative rewrites — FRDs, grails — stay delegated to the authoring subagents)
 - `create-roadmap`, `refine-roadmap`, `write-roadmap-doc`, `delete-roadmap-doc`, `append-roadmap-log` — Roadmap Mode's writes; `refine-roadmap` always with the base token from the latest `show roadmap`

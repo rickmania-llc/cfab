@@ -156,7 +156,6 @@ Write it to a temp file (or pipe via stdin) and make one call:
 
 ```bash
 cfab create-feature {epic} {feature-slug} "{Feature Name}" --dev-frd \
-  [--backlog-items {item},{item}] \
   [--roadmap-item {roadmap}/{item}] \
   --frd-file {temp-path-or -} \
   --description "{description.md body}" \
@@ -504,7 +503,7 @@ check (size XL, or 3+ codebases) depends on `--size` being set.
 **Backlog items.** When backlog items were given:
 - Write each item's name into at least one numbered requirement under `## Requirements` **and** at least one criterion under `## Acceptance Criteria`, for example "The order export returns every order (`shop-api-1`)". One requirement may name several items.
 - Say what has to be true afterwards, in your own words and after reading the place in the code. Mark an item whose last check is `unclear` as "not confirmed in the code yet" where the FRD names it.
-- Pass `--backlog-items {item},{item}` with all of them, in Standard Mode and in Dev FRD Mode. The call plans the items for the new feature in the same write; with `--roadmap-item` both links are written or none.
+- Pass `--backlog-items {item},{item}` with all of them, in Standard Mode only: the call refuses the option together with `--dev-frd`. When a dev FRD was asked for, say so and ask whether to make a standard feature instead. The call plans the items for the new feature in the same write; with `--roadmap-item` both links are written or none.
 
 ## Error Handling
 
@@ -515,7 +514,8 @@ check (size XL, or 3+ codebases) depends on `--size` being set.
 - **`VALIDATION_ERROR` about the Research Dependencies heading**: your `--frd-file` body is missing the `## Research Dependencies` heading while `--quest-refs` is non-empty — add the heading (placeholder content under it is fine) and retry
 - **`item_already_linked`** (with `--roadmap-item`): the item already links another feature — report `details.feature` and stop. Never retry without the flag.
 - **`item_not_named`** (with `--backlog-items`): `details.missing` lists the items and the section that does not name them. Correct the FRD text once and call again. When it is refused a second time, report it and stop. Never drop an item from `--backlog-items` to get past it.
-- **`wrong_state`** (with `--backlog-items`): an item is planned, fixed, dismissed or joined meanwhile — report which and stop. Nothing was written.
+- **`wrong_state`** (with `--backlog-items`): an item is planned, fixed or dismissed meanwhile — report which and stop. Nothing was written.
+- **`item_is_merged`** (with `--backlog-items`): an item was joined into another one, which the message names — report both and stop. Nothing was written; never put the other item in its place yourself.
 
 ## Final Checklist
 

@@ -82,6 +82,38 @@ class PlannerText(unittest.TestCase):
         self.assertRegex(self.part, r"`checkable: false`: tell the user.{0,80}ask whether to go on without a check")
 
 
+class PlannerTextForExistingFeatures(unittest.TestCase):
+    def setUp(self) -> None:
+        self.part = _flat(_between(PLANNER, "**Backlog Items of an Existing Feature**", "**Delete Feature**"))
+
+    def test_an_item_is_added_after_the_text_names_it(self) -> None:
+        self.assertLess(self.part.index("cfab refine-frd"), self.part.index("cfab backlog plan {item} --feature {epic}/{feature}"))
+
+    def test_an_item_is_taken_out_with_a_note_and_a_word_about_the_rd(self) -> None:
+        self.assertRegex(self.part, r"cfab backlog reopen \{item\} --note-file -.*Taken out of \{feature name\}.*has an RD already, say so")
+
+    def test_a_check_is_offered_for_what_stays_planned(self) -> None:
+        self.assertRegex(_flat(PLANNER), r"cfab mark-executed \{epic\} \{feature\}.{0,500}`backlog_still_planned`.{0,80}offer a check")
+
+    def test_the_writer_knows_the_reason_for_a_joined_item(self) -> None:
+        self.assertIn("**`item_is_merged`**", _read("claude-agents/feature-creator.md"))
+
+
+class CompareTexts(unittest.TestCase):
+    def test_closed_items_are_looked_at_too(self) -> None:
+        for text in (BACKLOG, CHECKER):
+            part = text[text.index("compare"):]
+            self.assertIn("cfab backlog list <project> --state all", _flat(part))
+
+    def test_the_counts_are_shown_again_before_the_accept(self) -> None:
+        text = _flat(BACKLOG)
+        places = [text.index(n) for n in ("cfab backlog decide <project> <id>", "show once more how many", "cfab backlog accept <project> <id> --by user` only after the user's yes")]
+        self.assertEqual(places, sorted(places))
+
+    def test_the_command_reference_names_the_file_of_a_run(self) -> None:
+        self.assertGreaterEqual(_read("claude-skills/cfab/SKILL.md").count("`backlog-items.json`"), 3)
+
+
 class AgentTexts(unittest.TestCase):
     def test_R4_T9_backlog_items_are_data(self) -> None:
         inputs = _flat(_between(_read("claude-agents/feature-creator.md"), "## Context You Will Receive", "## First Steps"))
@@ -92,7 +124,9 @@ class AgentTexts(unittest.TestCase):
         calls = re.findall(r"^cfab create-feature .*?[^\\]$", text, re.M | re.S)
         self.assertGreaterEqual(len(calls), 2)
         for call in calls:
-            self.assertIn("--backlog-items", call)
+            # The CLI refuses the option in a call for a dev FRD.
+            (self.assertNotIn if "--dev-frd" in call else self.assertIn)("--backlog-items", call)
+        self.assertTrue([call for call in calls if "--dev-frd" not in call])
         self.assertRegex(_flat(text), r"`item_not_named`.{0,200}Correct the FRD text once and call again")
 
     def test_R4_T11_the_writers_keep_the_names(self) -> None:
