@@ -462,10 +462,10 @@ def test_R1_T50_only_the_six_sub_commands_are_started(ie, tmp_path, spawn_spy):
     allowed = {
         ("rev-parse", "--is-inside-work-tree"),
         ("rev-parse", "--verify", "--quiet", "HEAD^{commit}"),
-        ("rev-parse", "--verify", "--quiet", f"{c1}^{{commit}}"),
+        ("rev-parse", "--verify", "--quiet", "--end-of-options", f"{c1}^{{commit}}"),
         ("rev-parse", "--abbrev-ref", "HEAD"),
-        ("merge-base", "--is-ancestor", c1, head),
-        ("ls-tree", "-r", "-z", head),
+        ("merge-base", "--is-ancestor", "--end-of-options", c1, head),
+        ("ls-tree", "-r", "-z", "--end-of-options", head),
     }
     for argv, _ in spawn_spy:
         sub = tuple(argv[3:])
