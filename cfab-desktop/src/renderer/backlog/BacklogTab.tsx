@@ -35,6 +35,7 @@ import { holdBacklog, useHeldBacklog } from './backlogStore'
 import { usePastRuns, useBacklogList, useBacklogView, useProposals } from './useBacklog'
 import { useBacklogActs } from './useBacklogActs'
 import { useBacklogLaunch } from './useBacklogLaunch'
+import { useKeptFocus } from './useKeptFocus'
 import { useProposalBots } from './useProposals'
 import './backlog.css'
 
@@ -84,7 +85,7 @@ export function BacklogTab({ project, root, item, onItemChange, proposal, onProp
   const { capabilities } = useCliCapabilities()
   const { start, sendAgain, discard } = useProposalBots(project, onProposalChange)
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const page = useRef<HTMLDivElement>(null)
+  const kept = useKeptFocus<HTMLDivElement>()
   const now = useNow()
 
   useEffect(() => {
@@ -116,7 +117,7 @@ export function BacklogTab({ project, root, item, onItemChange, proposal, onProp
 
   if (proposal !== null) {
     return (
-      <div className="cfab-backlog">
+      <div {...kept} className="cfab-backlog" tabIndex={-1}>
         <ProposalPage
           key={proposal} project={project} root={root} id={proposal} rows={rows} now={now} discard={discard} onBack={() => onProposalChange(null)}
           onOpenItem={(name) => { onProposalChange(null); onItemChange(name) }}
@@ -134,7 +135,7 @@ export function BacklogTab({ project, root, item, onItemChange, proposal, onProp
     const from = item
     onItemChange(null)
     // The row is wide again only after this, and then it can take the focus.
-    window.requestAnimationFrame(() => page.current?.querySelector<HTMLElement>(`tr[data-item="${CSS.escape(from ?? '')}"]`)?.focus())
+    window.requestAnimationFrame(() => kept.ref.current?.querySelector<HTMLElement>(`tr[data-item="${CSS.escape(from ?? '')}"]`)?.focus())
   }
 
   const addButton = (label: string) => <button type="button" className="cfab-backlog-btn" onClick={() => setDialog({ kind: 'add' })}><Plus size={13} aria-hidden="true" /> {label}</button>
@@ -182,7 +183,7 @@ export function BacklogTab({ project, root, item, onItemChange, proposal, onProp
   const empty = shown.length === 0 ? emptyResult(rows, view.filter, words) : null
 
   return (
-    <div ref={page} className={cx('cfab-backlog', item !== null && 'cfab-backlog--open')}>
+    <div {...kept} className={cx('cfab-backlog', item !== null && 'cfab-backlog--open')} tabIndex={-1}>
       <div className="cfab-backlog__list">
         {notice && <p className="cfab-backlog-notice" role="alert">{notice}</p>}
         {isEmpty ? (
