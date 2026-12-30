@@ -815,7 +815,7 @@ def locate_run_reports(cfab_dir: Path, run_id: str) -> tuple[Path | None, str | 
     if mirrored is not None:
         return mirrored, epic_slug, feature_slug, recorded_project
 
-    return None, None, None, None
+    return None, epic_slug, feature_slug, recorded_project
 
 
 def execute_standalone_filing(

@@ -9,11 +9,11 @@ import click
 from ... import envelope as env
 from ... import error_mapping
 from ...config import CFAB_DIR
-from ...engine import backlog_confirm
+from ...engine import backlog_confirm, backlog_trail
 from ...validation.errors import ValidationError
 from ..planning.record_run import check_run_id
 from . import backlog_group
-from .items import read_json_source, resolve_item_refs
+from .items import parse_feature_ref, read_json_source, resolve_item_refs
 
 
 @backlog_group.command("confirm")
@@ -40,3 +40,41 @@ def confirm_cmd(ctx: click.Context, run_id: str, checks_file: str, by: str) -> N
         error_mapping.emit_mapped_error(verb, exc)
 
     env.success(verb, statuses=results, files_touched=[str(path)] if results else [], extra={"missing": missing})
+
+
+@backlog_group.command("trail")
+@click.option("--run", "run_id", default=None, help="Run ID.")
+@click.option("--feature", default=None, help="Feature in format <epic>/<feature>.")
+@click.pass_context
+def trail_cmd(ctx: click.Context, run_id: str | None, feature: str | None) -> None:
+    """Show what a run or a feature did to backlog items."""
+    verb = "backlog trail"
+    cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    try:
+        if (run_id is None) == (feature is None):
+            raise ValidationError("Pass exactly one of --run and --feature", details={"reason": "bad_input"})
+        if feature is not None:
+            ref = parse_feature_ref(cfab_dir, feature)
+            answer = backlog_trail.trail_of_feature(cfab_dir, ref["epic"], ref["feature"])
+        else:
+            check_run_id(run_id, verb)
+            answer = backlog_confirm.trail_of_run(cfab_dir, run_id)
+    except Exception as exc:
+        error_mapping.emit_mapped_error(verb, exc)
+
+    env.data(verb, answer)
+
+
+@backlog_group.command("counts")
+@click.argument("project_ids", nargs=-1)
+@click.pass_context
+def counts_cmd(ctx: click.Context, project_ids: tuple[str, ...]) -> None:
+    """Count the items of the named projects, or of all."""
+    verb = "backlog counts"
+    cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    try:
+        projects = backlog_trail.counts(cfab_dir, list(project_ids))
+    except Exception as exc:
+        error_mapping.emit_mapped_error(verb, exc)
+
+    env.data(verb, {"projects": projects})

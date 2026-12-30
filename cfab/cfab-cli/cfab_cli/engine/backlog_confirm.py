@@ -14,6 +14,7 @@ from . import backlog_trail
 from . import problem_filing as pf
 from . import problem_place as pp
 from .backlog_repo import RepoFacts
+from .backlog_trail import NOT_CONFIRMED
 from .executed import canonical_case_id
 from .hooks import now_utc
 from .transaction import Transaction
@@ -21,7 +22,6 @@ from .transaction import Transaction
 FILE_NAME = "backlog-items.json"
 SCHEMA_VERSION = 1
 RESULTS = ("gone", "still_there", "unclear")
-NOT_CONFIRMED = "Not confirmed by the approved run"
 NOT_CHECKED = "this run did not check it"
 _FAILED_RESULTS = ("fail", "blocked")
 
@@ -192,6 +192,24 @@ def verdict(
         return "the commit of its check is not in the repository any more"
     paths = {bl._parse_evidence_ref(entry.get("ref"))[0] for entry in record["evidence"] if isinstance(entry, dict)}
     return "the code changed after the check" if paths & changed else None
+
+
+def trail_of_run(cfab_dir: Path, run_id: str) -> dict[str, Any]:
+    """The trail of a run, with the check records it left."""
+    reports, epic, feature, _project = pf.locate_run_reports(cfab_dir, run_id)
+    if reports is None and epic is None:
+        raise PreconditionError(f"Unknown run '{run_id}'", details={"reason": "unknown_run", "run_id": run_id})
+    records: dict[str, dict[str, Any]] = {}
+    approved = False
+    if epic and feature:
+        folder = cfab_dir / "planning" / "epics" / epic / "features" / feature
+        data = pf._read_json_optional_dict(folder / "feature.json") or {}
+        entry = next((r for r in data.get("factory_runs") or [] if isinstance(r, dict) and r.get("run_id") == run_id), {})
+        approved = (entry.get("sign_off") or {}).get("outcome") == "approved"
+        records = read_records(folder / "factory-runs" / run_id / FILE_NAME, run_id) or {}
+    if reports is not None:
+        records = read_records(reports / FILE_NAME, run_id) or records
+    return backlog_trail.trail_of_run(cfab_dir, run_id, epic, feature, records, approved)
 
 
 @dataclass
