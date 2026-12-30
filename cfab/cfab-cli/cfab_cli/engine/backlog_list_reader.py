@@ -287,6 +287,11 @@ def _free_words(text: str) -> Words:
     lines = [_QUOTE_RE.sub("", line) for line in text.split("\n")]
     match = _MARK_RE.match(lines[0])
     lines[0] = match.group(5) if match else lines[0]
+    if _bare_title(lines[0]) != lines[0].strip() and any(map(_FIELD_RE.match, lines[1:])):
+        # Somebody used the form of CFAB without its first line. An ID in it says nothing in a free text.
+        words = _field_words("\n".join([f"- {lines[0]}", *lines[1:]]), FREE)
+        words.uid, words.item, words.here, words.escaped = None, None, None, False
+        return words
     first = next((n for n, line in enumerate(lines) if n and (not line.strip() or _BULLET_RE.match(line))), len(lines))
     title = _bare_title(flat("\n".join(lines[:first])))
     named = _PATH_RE.search(text)
@@ -296,9 +301,12 @@ def _free_words(text: str) -> Words:
 
 
 def read_words(text: str, form: str) -> Words:
-    """Take one entry apart. The comments decide which item it is, never the look or the number."""
-    if form == FREE:
-        return _free_words(text)
+    """Take one entry apart."""
+    return _free_words(text) if form == FREE else _field_words(text, form)
+
+
+def _field_words(text: str, form: str) -> Words:
+    """Take an entry in the form of CFAB apart. The comments decide which item it is, never the look or the number."""
     lines = text.split("\n")
     match = _MARK_RE.match(lines[0])
     title = _bare_title(match.group(5) if match else lines[0])

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -203,6 +204,25 @@ class Shop:
     def shown(self, proposal_id: str, *extra: str, session: str | None = None) -> dict[str, Any]:
         return self.ok("backlog", "proposal", "shop-api", proposal_id, *extra, session=session)
 
+    def propose(self, proposal_id: str, *verdicts: dict[str, Any], session: str | None = None) -> dict[str, Any]:
+        return self.ok("backlog", "propose", "shop-api", proposal_id, "--input", "-",
+                       stdin=json.dumps({"verdicts": list(verdicts)}), session=session)
+
+    def decide(self, proposal_id: str, *decisions: dict[str, Any], session: str | None = None) -> dict[str, Any]:
+        return self.ok("backlog", "decide", "shop-api", proposal_id, "--input", "-",
+                       stdin=json.dumps({"decisions": list(decisions)}), session=session)
+
+    def accept(self, proposal_id: str, *extra: str, session: str | None = None) -> dict[str, Any]:
+        return self.ok("backlog", "accept", "shop-api", proposal_id, *extra, session=session)
+
+    def their_item(self, number: int, *changes: tuple[str, str], ticked: bool = False) -> str:
+        """The entry of one item in the list that CFAB writes, after somebody changed it."""
+        text = re.search(rf"- \[ \] \*\*shop-api-{number}:.*?- Note:\n", self.markdown(), re.S).group(0)
+        for old, new in changes:
+            assert old in text, old
+            text = text.replace(old, new)
+        return text.replace("- [ ]", "- [x]", 1) if ticked else text
+
     def settle(self, proposal_id: str, **changes: Any) -> None:
         """Write a comparison as if an accept had carried out every row of it."""
         data = self.stored(proposal_id)
@@ -213,6 +233,10 @@ class Shop:
         out = self.tmp / f"{project}-list.md"
         self.ok("backlog", "markdown", project, "--state", "all", "--with-vulnerabilities", "--out", str(out), "--force")
         return out.read_text("utf-8")
+
+
+def cfab_list(*entries: str, head: str = "<!-- cfab-backlog 1 -->") -> str:
+    return "\n".join([head, "", *entries])
 
 
 def tree_bytes(folder: Path) -> dict[str, bytes]:

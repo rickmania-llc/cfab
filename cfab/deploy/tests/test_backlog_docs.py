@@ -223,7 +223,7 @@ class Requirement14DocumentsAndConsistencyGuards(unittest.TestCase):
                 "list", "show", "add", "change", "dismiss", "close", "reopen", "plan",
                 "merge", "unmerge", "changes", "record-check", "known", "file-run",
                 "file-review", "gather", "fill", "markdown", "confirm", "trail", "counts",
-            "compare", "proposals", "proposal", "discard",
+            "compare", "proposals", "proposal", "discard", "propose", "decide", "accept",
             }
             actual_subs = set(backlog_cmd.commands.keys())
             self.assertEqual(actual_subs, expected_subs)

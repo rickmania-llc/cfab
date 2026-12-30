@@ -11,10 +11,13 @@ from ... import envelope as env
 from ... import error_mapping
 from ...config import CFAB_DIR
 from ...engine import backlog as bl
+from ...engine import backlog_accept as ba
 from ...engine import backlog_list_reader as reader
 from ...engine import backlog_proposal as bp
+from ...engine import backlog_verdicts as bv
 from ...validation.errors import ValidationError
 from . import backlog_group
+from .items import read_json_source
 
 
 def session_id() -> str | None:
@@ -56,7 +59,7 @@ def compare_cmd(
         )
         entries = proposal["entries"]
         state = bp.state_of(proposal, items)
-        needs = [bp.needs_of(proposal, entry, items) for entry in entries]
+        needs = bp.needs_of(proposal, items)
     except Exception as exc:
         error_mapping.emit_mapped_error(verb, exc)
 
@@ -131,4 +134,81 @@ def discard_cmd(ctx: click.Context, project_id: str, proposal_id: str) -> None:
 
     env.success(
         verb, statuses={proposal_id: "discarded" if path else "already_gone"}, files_touched=[str(path)] if path else []
+    )
+
+
+@backlog_group.command("propose")
+@click.argument("project_id")
+@click.argument("proposal_id")
+@click.option("--input", "input_file", required=True, help="JSON file (or '-') with the verdicts of a bot.")
+@click.option("--by", default="backlog-checker")
+@click.pass_context
+def propose_cmd(ctx: click.Context, project_id: str, proposal_id: str, input_file: str, by: str) -> None:
+    """Hand in what a bot found out about the entries of a proposal; no item changes."""
+    verb = "backlog propose"
+    cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    try:
+        proposal, items, kept = bv.propose(cfab_dir, project_id, proposal_id, read_json_source(input_file), by=by)
+        state = bp.state_of(proposal, items)
+    except Exception as exc:
+        error_mapping.emit_mapped_error(verb, exc)
+
+    env.success(
+        verb, statuses={proposal_id: state}, files_touched=[str(bp.proposal_path(cfab_dir, project_id, proposal_id))],
+        extra={"id": proposal_id, "state": state, "revision": proposal["revision"], "done_already": kept},
+    )
+
+
+@backlog_group.command("decide")
+@click.argument("project_id")
+@click.argument("proposal_id")
+@click.option("--input", "input_file", required=True, help="JSON file (or '-') with the user's decisions.")
+@click.option("--revision", type=int, default=None, help="Refuse when the proposal has another revision.")
+@click.option("--by", default="user")
+@click.pass_context
+def decide_cmd(ctx: click.Context, project_id: str, proposal_id: str, input_file: str, revision: int | None, by: str) -> None:
+    """Store what the user chose for rows of a proposal; no item changes."""
+    verb = "backlog decide"
+    cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    try:
+        proposal, items = ba.decide(cfab_dir, project_id, proposal_id, read_json_source(input_file), revision=revision, by=by)
+        state = bp.state_of(proposal, items)
+    except Exception as exc:
+        error_mapping.emit_mapped_error(verb, exc)
+
+    env.success(
+        verb, statuses={proposal_id: state}, files_touched=[str(bp.proposal_path(cfab_dir, project_id, proposal_id))],
+        extra={"id": proposal_id, "state": state, "revision": proposal["revision"]},
+    )
+
+
+@backlog_group.command("accept")
+@click.argument("project_id")
+@click.argument("proposal_id")
+@click.option("--entries", "entries", default=None, help="Only these rows, such as 1,3.")
+@click.option("--revision", type=int, default=None, help="Refuse when the proposal has another revision.")
+@click.option("--preview", is_flag=True, default=False, help="Say what would be done and write nothing.")
+@click.option("--by", default="user")
+@click.pass_context
+def accept_cmd(
+    ctx: click.Context, project_id: str, proposal_id: str, entries: str | None, revision: int | None, preview: bool, by: str
+) -> None:
+    """Carry out the decided rows of a proposal, and those with a default."""
+    verb = "backlog accept"
+    cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    try:
+        proposal, items, outcome, touched = ba.accept(
+            cfab_dir, project_id, proposal_id, numbers=ba.parse_entries(entries), revision=revision, preview=preview, by=by
+        )
+        state = bp.state_of(proposal, items)
+        changed = {bl.item_name(project_id, number): item["state"] for number, item in sorted(outcome.dirty.items())}
+    except Exception as exc:
+        error_mapping.emit_mapped_error(verb, exc)
+
+    env.success(
+        verb, statuses={} if preview else changed, files_touched=touched,
+        extra={
+            "id": proposal_id, "preview": preview, "state": state, "revision": proposal["revision"], "done": outcome.done,
+            "skipped": outcome.skipped, "undecided": outcome.undecided, "items": changed,
+        },
     )

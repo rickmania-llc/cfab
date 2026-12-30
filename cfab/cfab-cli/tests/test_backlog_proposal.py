@@ -13,9 +13,8 @@ import pytest
 from tests.backlog_support import register_project_entry
 from tests.bundle_support import set_lock_timeout
 from tests.index_engine_support import Held
-from tests.shop_support import SIX, Shop, tree_bytes
+from tests.shop_support import SIX, Shop, cfab_list, tree_bytes
 
-HEAD = "<!-- cfab-backlog 1 -->"
 UNKNOWN = "f" * 32
 NEW = "The basket page needs ten seconds to open"
 
@@ -30,15 +29,6 @@ def shop(cfab_dir, tmp_path):
 def entry(title: str, uid: str = UNKNOWN, *fields: str, box: str = " ") -> str:
     lines = [f"- [{box}] **{title}**", f"  <!-- cfab-item {uid} -->", *(f"  - {line}" for line in fields)]
     return "\n".join(lines) + "\n"
-
-
-def cfab_list(*entries: str) -> str:
-    return "\n".join([HEAD, "", *entries])
-
-
-def item_text(shop, number: int, title: str | None = None) -> str:
-    """The entry of one item, cut out of the list that CFAB writes."""
-    return re.search(rf"- \[ \] \*\*shop-api-{number}:.*?- Note:\n", shop.markdown(), re.S).group(0)
 
 
 def rows(shop, text, *extra: str) -> list[dict]:
@@ -131,7 +121,7 @@ def test_R5_T45_what_moves_here_by_itself(shop):
 
 
 def test_R5_T46_each_changed_part_alone(shop):
-    text = item_text(shop, 1)
+    text = shop.their_item(1)
     changes = {
         "title": ("The order export stops after 1000 orders", "The order export stops too early"),
         "type": ("Type: bug.", "Type: fix."),
@@ -148,7 +138,7 @@ def test_R5_T46_each_changed_part_alone(shop):
 
 
 def test_R5_T47_spaces_alone(shop):
-    text = item_text(shop, 1).replace("cuts the list with a", "cuts  the\n    list  with a")
+    text = shop.their_item(1).replace("cuts the list with a", "cuts  the\n    list  with a")
     assert rows(shop, cfab_list(text))[0]["differs"] == []
 
 
@@ -160,18 +150,18 @@ def test_R5_T48_replaced_private_text(shop):
 
 
 def test_R5_T49_changed_text_without_a_tick(shop):
-    row = rows(shop, cfab_list(item_text(shop, 1).replace("cuts the list", "shortens the list")))[0]
+    row = rows(shop, cfab_list(shop.their_item(1).replace("cuts the list", "shortens the list")))[0]
     assert row["needs"] == [] and row["differs"] == ["problem"]
 
 
 def test_R5_T50_tick_on_an_open_item(shop):
     shop.make_feature("shop-api-2")
-    ticked = [item_text(shop, n).replace("[ ]", "[x]") for n in (1, 2)]
+    ticked = [shop.their_item(n).replace("[ ]", "[x]") for n in (1, 2)]
     assert [row["needs"] for row in rows(shop, cfab_list(*ticked), "--for-bot")] == [["fix"], ["fix"]]
 
 
 def test_R5_T51_tick_on_a_fixed_item(shop):
-    text = cfab_list(item_text(shop, 1).replace("[ ]", "[x]"))
+    text = cfab_list(shop.their_item(1).replace("[ ]", "[x]"))
     shop.ok("backlog", "close", "shop-api-1", "--commit", shop.start)
     assert rows(shop, text)[0]["needs"] == [] and shop.compare(text)["needs_bot"] is False
 

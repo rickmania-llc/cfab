@@ -6,6 +6,8 @@ import hashlib
 import json
 import re
 import secrets
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
@@ -15,6 +17,7 @@ from . import backlog_list_reader as reader
 from . import backlog_markdown as bmd
 from . import likeness as lk
 from .backlog_repo import RepoFacts
+from .backlog_rows import CHANGED, LABELS, SKIPPED, Row, choice_of, row_of, standing
 from .backlog_trail import read_all_backlogs
 from .hooks import now_utc
 from .private_context import private_context
@@ -28,7 +31,6 @@ WAITING, READY, SETTLED = "waiting", "ready", "settled"
 MAX_UNSETTLED = 20
 KEEP_SETTLED = 20
 _ID_RE = re.compile(r"^p-[0-9a-f]{8}$")
-_LIVE = ("open", "planned")
 
 
 def proposals_dir(cfab_dir: Path, project_id: str) -> Path:
@@ -122,37 +124,16 @@ def is_settled(proposal: dict[str, Any]) -> bool:
     return all(key in proposal["done"] for key in row_keys(proposal))
 
 
-def _standing(project_id: str, items: dict[int, dict[str, Any]], name: Any) -> int | None:
-    """The item that a stored name means now, or None when there is none."""
-    ref = bl.parse_item_ref(name) if isinstance(name, str) else None
-    if ref is None or ref[0] != project_id or ref[1] not in items:
-        return None
-    return bl.standing_number(items, ref[1])
-
-
-def _here(proposal: dict[str, Any], entry: dict[str, Any], items: dict[int, dict[str, Any]]) -> int | None:
-    """The item that an entry is by its ID; likeness alone is only a guess."""
-    here = entry.get("here")
-    if not isinstance(here, dict) or here.get("by") == "like":
-        return None
-    return _standing(proposal["project_id"], items, here.get("item"))
-
-
-def needs_of(proposal: dict[str, Any], entry: dict[str, Any], items: dict[int, dict[str, Any]]) -> list[str]:
-    """What a bot still has to find out about an entry."""
-    if str(entry["n"]) in proposal["done"] or entry.get("elsewhere"):
-        return []
-    number = _here(proposal, entry, items)
-    if number is None:
-        return ["match"]
-    return ["fix"] if entry.get("ticked") and items[number].get("state") in _LIVE else []
+def needs_of(proposal: dict[str, Any], items: dict[int, dict[str, Any]]) -> list[list[str]]:
+    """What a bot still has to find out, for each entry that is not done."""
+    return [row_of(proposal, entry, items).needs for entry in proposal["entries"] if str(entry["n"]) not in proposal["done"]]
 
 
 def state_of(proposal: dict[str, Any], items: dict[int, dict[str, Any]]) -> str:
     """Worked out from the rows of now and never stored."""
     if is_settled(proposal):
         return SETTLED
-    return WAITING if any(needs_of(proposal, entry, items) for entry in proposal["entries"]) else READY
+    return WAITING if any(needs_of(proposal, items)) else READY
 
 
 def summary_of(proposal: dict[str, Any], items: dict[int, dict[str, Any]]) -> dict[str, Any]:
@@ -276,7 +257,7 @@ class Matcher:
         if self.form == reader.FREE:
             # Their number may only look like one of ours, so a name alone never decides.
             for ref in re.findall(rf"(?<![\w.-]){re.escape(self.project_id)}-\d+(?!\w)", text):
-                number = _standing(self.project_id, self.items, ref)
+                number = standing(self.project_id, self.items, ref)
                 if number is not None:
                     named.append(self._named(number))
         maybe = [*named, *(self._named(n) for n in decision.maybe_numbers)]
@@ -328,7 +309,7 @@ def store_new(cfab_dir: Path, project_id: str, content: dict[str, Any], *, by: s
         proposal = {
             "schema_version": SCHEMA_VERSION, "id": _new_id(folder), "project_id": project_id, "kind": content["kind"],
             "revision": 1, "created_at": stamp, "updated_at": stamp, "by": by, "read_by": [session] if session else [],
-            **content, "verdicts": {}, "decisions": {}, "done": {},
+            **content, "verdicts": {}, "decisions": {}, "done": {}, "skipped": {},
         }
         txn.write_json(folder / f"{proposal['id']}.json", proposal)
         settled.sort(key=lambda p: (str(p.get("updated_at")), str(p.get("created_at")), p["id"]))
@@ -367,9 +348,51 @@ def compare(
         },
         "entries": _make_entries(listed, Matcher(cfab_dir, project_id, items, listed.form)),
         "other_lines": [list(part) for part in listed.other_lines],
+        # Numbers above this one were filed after the comparison.
+        "last_number": max(items, default=0),
         "commit": head_facts(cfab_dir, project_id).tip,
     }
     return store_new(cfab_dir, project_id, content, by=by, session=session), items
+
+
+def require_revision(proposal: dict[str, Any], revision: int | None) -> None:
+    """Refuse a choice that was made on an older look at the proposal."""
+    if revision is not None and proposal.get("revision") != revision:
+        raise PreconditionError(
+            f"The proposal '{proposal['id']}' changed since revision {revision}. Read it again",
+            details={"reason": "stale_proposal", "revision": proposal.get("revision")},
+        )
+
+
+class Change:
+    """A proposal and its backlog under the lock."""
+
+    def __init__(self, cfab_dir: Path, txn: Transaction, loaded: bl.LoadedBacklog, proposal: dict[str, Any]) -> None:
+        self._cfab_dir, self._txn, self.loaded, self.proposal = cfab_dir, txn, loaded, proposal
+        self.items = loaded.items
+
+    def store(self) -> str:
+        """Stage the proposal with the next revision."""
+        self.proposal["revision"] = int(self.proposal.get("revision") or 0) + 1
+        self.proposal["updated_at"] = now_utc()
+        path = proposal_path(self._cfab_dir, self.proposal["project_id"], self.proposal["id"])
+        self._txn.write_json(path, self.proposal)
+        return str(path)
+
+    def write_items(self, dirty: dict[int, dict[str, Any]]) -> list[str]:
+        project_id = self.proposal["project_id"]
+        return bl.stage_backlog_writes(self._txn, self._cfab_dir, project_id, self.loaded.meta, dirty, all_numbers=set(self.items))
+
+
+@contextmanager
+def changing(cfab_dir: Path, project_id: str, proposal_id: str, revision: int | None = None) -> Iterator[Change]:
+    """Read a proposal and its backlog under the lock, so that what is tested is what is written."""
+    require_project(cfab_dir, project_id)
+    read_proposal(cfab_dir, project_id, proposal_id)
+    with Transaction(cfab_dir, lock_files=[bl.backlog_meta_path(cfab_dir, project_id)]) as txn:
+        proposal = read_proposal(cfab_dir, project_id, proposal_id)
+        require_revision(proposal, revision)
+        yield Change(cfab_dir, txn, bl.load_backlog(cfab_dir, project_id), proposal)
 
 
 def discard(cfab_dir: Path, project_id: str, proposal_id: str) -> Path | None:
@@ -391,25 +414,46 @@ def _item_brief(project_id: str, items: dict[int, dict[str, Any]], number: int) 
     }
 
 
+def _choice_view(proposal: dict[str, Any], row: Row, items: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    """What the user chose, what is chosen for them, and what they should know about it."""
+    done = proposal["done"].get(row.key)
+    choice, gone = choice_of(proposal, row, items)
+    skipped = (proposal.get("skipped") or {}).get(row.key, {}).get("why")
+    return {
+        "row": row.kind, "label": LABELS[row.kind], "offers": [] if done else row.offers,
+        "default": None if done else row.default, "decision": None if done else choice,
+        "remark": None if done else CHANGED if gone else SKIPPED.get(skipped), "done": done,
+    }
+
+
+def _shown_item(proposal: dict[str, Any], row: Row, items: dict[int, dict[str, Any]]) -> tuple[int | None, str | None]:
+    """The item of a row and who found it; one that is only alike is a guess until a bot has looked."""
+    here, match = row.entry.get("here") or {}, row.verdict.get("match")
+    if row.number is None:
+        guess = here.get("by") == "like" and not match and row.kind == "maybe"
+        return (standing(proposal["project_id"], items, here["item"]), "like") if guess else (None, None)
+    if here.get("by") not in (None, "like"):
+        return row.number, here["by"]
+    return row.number, "bot" if (match or {}).get("is") == "same" else "filed"
+
+
 def compare_rows(proposal: dict[str, Any], items: dict[int, dict[str, Any]]) -> list[dict[str, Any]]:
     """Each entry as it stands against the backlog of now."""
     project_id = proposal["project_id"]
-    lines = proposal["source"]["text"].split("\n")
-    form = proposal["source"]["form"]
     rows = []
     for entry in proposal["entries"]:
-        text = reader.entry_text(lines, entry["from"], entry["to"])
-        words = reader.read_words(text, form)
-        here = _standing(project_id, items, (entry.get("here") or {}).get("item"))
-        maybe = [n for name in entry.get("maybe") or [] if (n := _standing(project_id, items, name)) not in (None, here)]
+        row = row_of(proposal, entry, items)
+        words = row.words
+        number, by = _shown_item(proposal, row, items)
         rows.append({
-            "entry": entry["n"], "lines": [entry["from"], entry["to"]], "text": text,
+            "entry": entry["n"], "lines": [entry["from"], entry["to"]], "text": row.text,
             "title": words.plain(words.title), "note": words.note, "ticked": entry["ticked"],
             "their_number": entry.get("their_number"), "their_item": entry.get("their_item"),
-            "here": {**_item_brief(project_id, items, here), "by": entry["here"]["by"]} if here is not None else None,
-            "maybe": [_item_brief(project_id, items, n) for n in dict.fromkeys(maybe)],
+            "here": {**_item_brief(project_id, items, number), "by": by} if number is not None else None,
+            "maybe": [_item_brief(project_id, items, n) for n in row.maybe if n != number],
             "differs": list(entry.get("differs") or []), "elsewhere": entry.get("elsewhere"),
-            "needs": needs_of(proposal, entry, items),
+            "needs": [] if row.key in proposal["done"] else row.needs,
+            "verdict": row.verdict or None, "new": row.new, **_choice_view(proposal, row, items),
         })
     return rows
 
