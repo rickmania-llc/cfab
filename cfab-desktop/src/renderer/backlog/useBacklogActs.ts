@@ -5,7 +5,7 @@ import { takeOutCall } from '../../shared/backlog/backlogText'
 import { differentChanges, joinOf, type Pair } from '../../shared/backlog/sameProblem'
 import * as planningStore from '../planning/planningStore'
 import type { CliMutateArgsMap, CliMutateVerb, CliResult } from '../../shared/types/cli'
-import { holdBacklog, showOnTheWay } from './backlogStore'
+import { heldBacklog, holdBacklog, showOnTheWay } from './backlogStore'
 
 export async function callCli<Verb extends CliMutateVerb>(verb: Verb, args: CliMutateArgsMap[Verb]): Promise<CliResult> {
   try {
@@ -52,7 +52,12 @@ export function useBacklogActs(project: string): BacklogActs {
       close: async (items, commit, note) => did(
         await callCli('backlogClose', { items, commit: commit.trim() || undefined, note: note.trim() || undefined }), `${items.join(', ')} closed as fixed`
       ),
-      dismiss: async (items, reason) => did(await callCli('backlogDismiss', { items, reason }), `${items.join(', ')} dismissed`),
+      dismiss: async (items, reason) => {
+        const refused = did(await callCli('backlogDismiss', { items, reason }), `${items.join(', ')} dismissed`)
+        // The filter hides them now, so they would be a part of the next act without being seen.
+        if (!refused) holdBacklog(project, { marks: heldBacklog(project).marks.filter((item) => !items.includes(item)) })
+        return refused
+      },
       reopen: (row, note) => atOnce(row, { state: 'open' }, () => callCli('backlogReopen', { items: [row.item], note }), `${row.item} is open again`),
       takeOut: async (item, { epic, feature }) => {
         const found = await planningStore.getFeature(epic, feature).catch(() => null)

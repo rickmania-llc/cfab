@@ -36,6 +36,13 @@ export function planContent(rows: readonly BacklogRow[], marks: readonly string[
   }
 }
 
+/** The CLI refuses all of them when one cannot be dismissed, so that one is left out. */
+export function dismissContent(rows: readonly BacklogRow[], marks: readonly string[]): { toDismiss: BacklogRow[]; leftOut: { row: BacklogRow; why: string }[] } {
+  const marked = rows.filter(({ item }) => marks.includes(item))
+  const canGo = ({ state }: BacklogRow): boolean => state === 'open' || state === 'planned'
+  return { toDismiss: marked.filter(canGo), leftOut: marked.filter((row) => !canGo(row)).map((row) => ({ row, why: WHY_NOT[row.state] ?? 'It is not open' })) }
+}
+
 /** An empty value lets the planner ask. */
 export function epicChoices(epics: readonly Pick<EpicSummary, 'slug' | 'name' | 'status'>[]): { value: string; label: string }[] {
   return [{ value: '', label: 'Let the planner ask' }, ...epics.filter(({ status }) => status !== 'archived').map(({ slug, name }) => ({ value: slug, label: name }))]

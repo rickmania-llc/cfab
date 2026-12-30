@@ -6,12 +6,14 @@ import { useAsked } from './useAsked'
 
 export interface DismissDialogProps {
   items: readonly { item: string; number: number; title: string }[]
+  /** Marked items that cannot be dismissed. */
+  leftOut?: readonly { row: { item: string; number: number; title: string }; why: string }[]
   dismiss: BacklogActs['dismiss']
   note?: string
   onClose: () => void
 }
 
-export function DismissDialog({ items, dismiss, note, onClose }: DismissDialogProps) {
+export function DismissDialog({ items, leftOut = [], dismiss, note, onClose }: DismissDialogProps) {
   const [chosen, setChosen] = useState<string>(DISMISS_REASONS[0])
   const [text, setText] = useState('')
   const { isPending, refused, ask } = useAsked(onClose)
@@ -28,7 +30,7 @@ export function DismissDialog({ items, dismiss, note, onClose }: DismissDialogPr
         <button
           type="button"
           className="cfab-dialog__btn cfab-dialog__btn--primary"
-          disabled={isPending || reason === null}
+          disabled={isPending || reason === null || items.length === 0}
           onClick={() => void (reason && ask(() => dismiss(items.map(({ item }) => item), reason)))}
         >
           Dismiss
@@ -38,12 +40,18 @@ export function DismissDialog({ items, dismiss, note, onClose }: DismissDialogPr
       <div className="cfab-backlog-form">
         {isOne
           ? <p>Item {first.number}, <strong>{first.title}</strong>, leaves the open list. It is not filed again when a run finds it, and you can reopen it.</p>
-          : (
+          : items.length > 0 && (
             <>
               <p>These leave the open list. They are not filed again when a run finds them, and you can reopen them.</p>
               <ul className="cfab-backlog-names">{items.map(({ item, number, title }) => <li key={item}><span className="cfab-backlog-mono">{number}</span> {title}</li>)}</ul>
             </>
           )}
+        {leftOut.length > 0 && (
+          <>
+            <p>These stay as they are:</p>
+            <ul className="cfab-backlog-names">{leftOut.map(({ row, why }) => <li key={row.item}><span className="cfab-backlog-mono">{row.number}</span> {row.title} <span className="cfab-backlog-muted">{why}</span></li>)}</ul>
+          </>
+        )}
         <fieldset className="cfab-backlog-form__choices">
           <legend className="cfab-backlog-hidden">Why</legend>
           {DISMISS_REASONS.map((each) => (

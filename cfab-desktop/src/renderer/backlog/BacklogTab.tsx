@@ -7,7 +7,7 @@ import type { BacklogFilter } from '../../shared/backlog/backlogView'
 import { proposalLine, sendersOf } from '../../shared/backlog/compareRows'
 import { fillOffer, type FillOffer } from '../../shared/backlog/firstFill'
 import { marksLeft } from '../../shared/backlog/marks'
-import { selectionText } from '../../shared/backlog/several'
+import { dismissContent, selectionText } from '../../shared/backlog/several'
 import { pairsOf, type Pair } from '../../shared/backlog/sameProblem'
 import { isDamaged } from '../../shared/backlogShapes'
 import { useSessions } from '../bots/botsStore'
@@ -20,7 +20,7 @@ import { BacklogTable } from './BacklogTable'
 import { BacklogToolbar } from './BacklogToolbar'
 import { CloseItemDialog } from './CloseItemDialog'
 import { CompareDialog } from './CompareDialog'
-import { DismissDialog } from './DismissDialog'
+import { DismissDialog, type DismissDialogProps } from './DismissDialog'
 import { EmptyBacklog } from './EmptyBacklog'
 import { FillDialog } from './FillDialog'
 import { MoreMenu } from './MoreMenu'
@@ -52,7 +52,7 @@ interface Named { item: string; number: number; title: string }
 
 type Dialog =
   | { kind: 'add' }
-  | { kind: 'dismiss'; items: readonly Named[] }
+  | { kind: 'dismiss'; items: readonly Named[]; leftOut?: DismissDialogProps['leftOut'] }
   | { kind: 'close'; item: Named }
   | { kind: 'same'; pair: Pair }
   | { kind: 'plan'; items: readonly string[] }
@@ -195,7 +195,10 @@ export function BacklogTab({ project, root, item, onItemChange, proposal, onProp
             {selection && (
               <SelectionBar
                 text={selection} onPlan={() => plan(marks)} onCheck={() => check(marks)} onWrite={() => setDialog({ kind: 'write' })}
-                onDismiss={() => setDialog({ kind: 'dismiss', items: rows.filter((row) => marks.includes(row.item)) })}
+                onDismiss={() => {
+                  const { toDismiss, leftOut } = dismissContent(rows, marks)
+                  setDialog({ kind: 'dismiss', items: toDismiss, leftOut })
+                }}
                 onClear={() => holdBacklog(project, { marks: [] })}
               />
             )}
@@ -240,7 +243,7 @@ export function BacklogTab({ project, root, item, onItemChange, proposal, onProp
 
       <div className="cfab-backlog-hidden" role="status" aria-live="polite">{said}</div>
       {dialog?.kind === 'add' && <AddItemDialog project={project} onOpen={onItemChange} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'dismiss' && <DismissDialog items={dialog.items} dismiss={acts.dismiss} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'dismiss' && <DismissDialog items={dialog.items} leftOut={dialog.leftOut} dismiss={acts.dismiss} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'close' && <CloseItemDialog item={dialog.item} close={acts.close} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'plan' && (
         <PlanItemsDialog project={project} rows={rows} items={dialog.items} send={(action, client) => void launch(action, client)} onClose={() => setDialog(null)} />

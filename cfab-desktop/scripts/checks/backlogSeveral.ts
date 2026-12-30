@@ -6,7 +6,7 @@ import { rowAfter, shownRows, withOnTheWay } from '../../src/shared/backlog/back
 import { takeOutCall } from '../../src/shared/backlog/backlogText'
 import { FIRST_VIEW } from '../../src/shared/backlog/backlogView'
 import { headBox, marksAfter, marksLeft } from '../../src/shared/backlog/marks'
-import { epicChoices, markdownCall, markdownContent, planAction, planContent, selectionText, writtenText } from '../../src/shared/backlog/several'
+import { dismissContent, epicChoices, markdownCall, markdownContent, planAction, planContent, selectionText, writtenText } from '../../src/shared/backlog/several'
 import { canTakeOut, featureItemsText, featureTab, NOTHING_IN_RUN, trailCount, trailSections } from '../../src/shared/backlog/trailText'
 import type { BacklogChanges, BacklogRow, BacklogTrail, TrailRow } from '../../src/shared/backlogShapes'
 import type { ThrowawayAccount } from '../throwawayAccount'
@@ -53,6 +53,12 @@ function markChecks(account: ThrowawayAccount): Definition[] {
     ['[R14-T5] a marked item that is gone from the backlog is no longer marked', () => {
       assert.deepEqual(marksLeft(named(3, 7), [aRow(2), aRow(3), aRow(7, { merged_into: 2 })]), named(3))
       assert.deepEqual(marksLeft(named(3, 7), rowsOf(2, 3)), named(3))
+    }],
+    ['only open and planned items of a selection are dismissed, and the others are named', () => {
+      const rows = [aRow(1), aRow(2, { state: 'planned', plan: { epic: 'a', feature: 'x' } }), aRow(3, { state: 'fixed' }), aRow(4, { state: 'dismissed' }), aRow(5)]
+      const { toDismiss, leftOut } = dismissContent(rows, named(1, 2, 3, 4))
+      assert.deepEqual(toDismiss.map(({ item }) => item), named(1, 2))
+      assert.deepEqual(leftOut.map(({ row, why }) => [row.item, why]), [['shop-api-3', 'It is fixed'], ['shop-api-4', 'It is dismissed']])
     }],
     ['[R14-T11] several items are dismissed by one call', async () => {
       const { invoker, started } = invokerLab({ stdout: '{"ok": true, "verb": "backlog dismiss", "post_cascade": {"statuses": {}, "files_touched": []}}' })
