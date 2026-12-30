@@ -152,13 +152,13 @@ def test_R1_T19_needs_an_frd_file(shop):
 
 
 def test_R1_T20_not_with_a_dev_frd(shop):
-    refuse(shop, "shop-api-1", frd_naming("shop-api-1"), "--dev-frd", code="VALIDATION_ERROR")
+    refuse(shop, "shop-api-1", frd_naming("shop-api-1"), "--dev-frd", code="VALIDATION_ERROR", reason="bad_input")
     assert not shop.feature_dir().exists() and shop.states(1) == ["open"]
 
 
 @pytest.mark.parametrize("items", ["", " , "])
 def test_R1_T21_empty_list(shop, items):
-    refuse(shop, items, frd_naming(), code="VALIDATION_ERROR")
+    refuse(shop, items, frd_naming(), code="VALIDATION_ERROR", reason="bad_input")
     assert not shop.feature_dir().exists()
 
 

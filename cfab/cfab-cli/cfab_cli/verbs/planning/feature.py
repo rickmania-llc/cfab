@@ -216,10 +216,11 @@ def _check_backlog_items(cfab_dir: Path, csv: str, *, is_dev_frd: bool, frd: str
     """Resolve --backlog-items and refuse whatever cannot be planned; states are read again under the lock."""
     refs = list(dict.fromkeys(r.strip() for r in csv.split(",") if r.strip()))
     if not refs:
-        raise ValidationError("create-feature: --backlog-items names no item", details={"option": "--backlog-items"})
+        raise ValidationError("create-feature: --backlog-items names no item", details={"reason": "bad_input", "option": "--backlog-items"})
     if is_dev_frd:
         raise ValidationError(
-            "create-feature: --backlog-items does not go with --dev-frd", details={"option": "--backlog-items"}
+            "create-feature: --backlog-items does not go with --dev-frd",
+            details={"reason": "bad_input", "option": "--backlog-items"},
         )
     if frd is None:
         raise PreconditionError(
