@@ -1,4 +1,11 @@
 {
   "items": { "shop-api-1": true, "a.b_c-12": true, "shop-api-": false, "shop-api-01": false, "shop-api-0": false, "--all": false, "-1": false, "../x-1": false, "a..b-1": false, "shop-api-1\n": false },
-  "proposals": { "p-4be19c27": true, "p-4be19c2": false, "P-4be19c27": false, "p-4BE19C27": false, "p-4be19c27\n": false }
+  "proposals": { "p-4be19c27": true, "p-4be19c2": false, "P-4be19c27": false, "p-4BE19C27": false, "p-4be19c27\n": false },
+  "requests": {
+    "plan": "/cfab-planner plan backlog items shop-api-12,shop-api-18 epic shop-upkeep as one",
+    "plan groups": "/cfab-planner plan backlog items shop-api-12,shop-api-18 as groups",
+    "check": "/cfab-backlog check shop-api shop-api-12 shop-api-18",
+    "compare": "/cfab-backlog compare shop-api proposal p-4be19c27",
+    "fill": "/cfab-backlog fill shop-api proposal p-91d0a3ce"
+  }
 }

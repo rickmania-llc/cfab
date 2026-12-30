@@ -798,6 +798,16 @@ def test_R11_T25_every_working_job_of_the_skill(lab, shop_store):
         assert (record["type"], named(record["link"])) == ("review", SHOP_API), words
 
 
+@pytest.mark.parametrize("name, expected", [
+    ("plan", ("planner", None)), ("plan groups", ("planner", None)),
+    ("check", ("review", SHOP_API)), ("compare", ("review", SHOP_API)), ("fill", ("review", SHOP_API)),
+])
+def test_the_requests_of_the_app_are_known(lab, shop_store, name, expected):
+    requests = json.loads((Path(__file__).parent / "fixtures/backlog_names_1.json").read_text("utf-8"))["requests"]
+    record = after(lab, requests[name])
+    assert len(requests) == 5 and (record["type"], record["link"] and named(record["link"])) == expected
+
+
 def test_R11_T26_a_job_that_only_looks(lab, shop_store):
     epic = work_in(lab).epic("shop-upkeep")
     for words in ("list shop-api", "markdown shop-api --out x.md", "answer shop-api p-4be19c27"):

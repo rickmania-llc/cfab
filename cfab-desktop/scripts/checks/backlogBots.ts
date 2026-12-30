@@ -32,6 +32,10 @@ function made(action: BacklogAction): BacklogLaunch {
 
 const requestOf = (action: BacklogAction, client: 'claude' | 'codex' | 'agy' = 'claude'): string | undefined => renderInitialPrompt(client, made(action).intent)
 
+/** What both sides agree on; the CLI's tests read the same file. */
+interface Agreed { items: Record<string, boolean>; proposals: Record<string, boolean>; requests: Record<string, string> }
+const agreed = (): Agreed => JSON.parse(readFileSync(join(REPO_ROOT, 'cfab/cfab-cli/tests/fixtures/backlog_names_1.json'), 'utf8')) as Agreed
+
 /** What the launch dialog gets for a source, with the given agents switched on. */
 async function prepared(account: ThrowawayAccount, source: AgentLaunchSource, enabledClients: 'claude' | 'all' = 'all', sessions: SessionInfo[] = []): Promise<AgentLaunchPreparation> {
   const settings = structuredClone(DEFAULT_SETTINGS)
@@ -96,10 +100,13 @@ export function backlogBotChecks(account: ThrowawayAccount): Definition[] {
       for (const action of bad) assert.equal(backlogLaunch(action), null, JSON.stringify(action))
     }],
     ['[R11-T8] names agree with the CLI', () => {
-      const file = join(REPO_ROOT, 'cfab/cfab-cli/tests/fixtures/backlog_names_1.json')
-      const { items, proposals } = JSON.parse(readFileSync(file, 'utf8')) as Record<'items' | 'proposals', Record<string, boolean>>
+      const { items, proposals } = agreed()
       for (const [name, isGood] of Object.entries(items)) assert.equal(isItemName(name), isGood, name)
       for (const [name, isGood] of Object.entries(proposals)) assert.equal(isProposalId(name), isGood, name)
+    }],
+    ['the requests are those that the CLI knows', () => {
+      const sent: Record<string, BacklogAction> = { plan: PLAN, 'plan groups': { ...PLAN, epic: null, as: 'groups' }, check: CHECK, compare: COMPARE, fill: FILL }
+      assert.deepEqual(Object.fromEntries(Object.entries(sent).map(([name, action]) => [name, requestOf(action)])), agreed().requests)
     }],
     ['[R11-T9] no items make no launch', () => {
       assert.deepEqual([backlogLaunch({ ...PLAN, items: [] }), backlogLaunch({ ...CHECK, items: [] })], [null, null])
