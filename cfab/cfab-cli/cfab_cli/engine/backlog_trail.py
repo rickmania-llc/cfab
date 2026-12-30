@@ -79,8 +79,11 @@ def _maybe_pairs(items: dict[int, dict[str, Any]]) -> int:
 
 def project_counts(cfab_dir: Path, project_id: str) -> dict[str, Any]:
     """The numbers of one project, or what is wrong with its backlog."""
+    from .backlog_proposal import summaries
+
     try:
         items = bl.read_backlog_unlocked(cfab_dir, project_id).items
+        proposals = summaries(cfab_dir, project_id, items)
     except PreconditionError as exc:
         return {"project_id": project_id, "problem": exc.message}
     standing = [item for item in items.values() if item.get("merged_into") is None]
@@ -94,7 +97,7 @@ def project_counts(cfab_dir: Path, project_id: str) -> dict[str, Any]:
             for impact in bl.IMPACTS
         },
         "maybe_pairs": _maybe_pairs(items),
-        "proposals": [],
+        "proposals": [{key: p[key] for key in ("id", "kind", "sender", "state", "read_by")} for p in proposals],
     }
 
 

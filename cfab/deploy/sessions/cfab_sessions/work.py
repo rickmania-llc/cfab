@@ -72,4 +72,5 @@ UNLINKED = frozenset(
     "show test-config|"
     "backlog list|backlog show|backlog add|backlog change|backlog dismiss|backlog close|backlog reopen|"
     "backlog plan|backlog merge|backlog unmerge|backlog file-run|backlog file-review|backlog known|"
-    "backlog changes|backlog record-check|backlog gather|backlog fill|backlog markdown|backlog confirm|backlog trail|backlog counts".split("|"))
+    "backlog changes|backlog record-check|backlog gather|backlog fill|backlog markdown|"
+    "backlog confirm|backlog trail|backlog counts|backlog compare|backlog proposals|backlog proposal|backlog discard".split("|"))

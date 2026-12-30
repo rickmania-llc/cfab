@@ -290,6 +290,64 @@ def _item_context(item: Mapping[str, Any], base_ctx: pt.PrivateTextContext | Non
     )
 
 
+def render_item(
+    project_id: str,
+    item: Mapping[str, Any],
+    ctx: pt.PrivateTextContext | None,
+    warnings: list[dict[str, Any]],
+) -> list[str]:
+    """Render one item as a list entry, and tell about every private text that was replaced."""
+    lines: list[str] = []
+    num = int(item.get("number") or 0)
+    name = bl.item_name(project_id, num)
+    uid = str(item.get("uid") or "")
+    box = "x" if item.get("state") == "fixed" else " "
+    item_ctx = _item_context(item, ctx)
+
+    title_found: list[dict[str, str]] = []
+    title_md = _render_title(str(item.get("title") or ""), item_ctx, title_found)
+    if title_found:
+        warnings.append({"item": name, "field": "title", "found": title_found})
+
+    place_found: list[dict[str, str]] = []
+    place_md = _format_place(item.get("place"), item_ctx, place_found)
+    if place_found:
+        warnings.append({"item": name, "field": "place", "found": place_found})
+
+    desc_found: list[dict[str, str]] = []
+    desc_lines, desc_fence = _render_multiline_field(str(item.get("description") or ""), item_ctx, desc_found)
+    if desc_found:
+        warnings.append({"item": name, "field": "description", "found": desc_found})
+
+    cons_found: list[dict[str, str]] = []
+    cons_lines, cons_fence = _render_multiline_field(str(item.get("consequence") or ""), item_ctx, cons_found)
+    if cons_found:
+        warnings.append({"item": name, "field": "consequence", "found": cons_found})
+
+    lines.append(f"- [{box}] **{name}: {title_md}**")
+    lines.append(f"  <!-- cfab-item {uid} -->")
+    lines.append(f"  - Type: {item.get('type')}. State: {_format_state(item)}.")
+    lines.append(f"  - Place: {place_md}")
+    if desc_fence:
+        lines.append("  - Problem:")
+        for extra in desc_lines:
+            lines.append(f"    {extra}" if extra else "")
+    else:
+        lines.append(f"  - Problem: {desc_lines[0]}")
+        for extra in desc_lines[1:]:
+            lines.append(f"    {extra}" if extra else "")
+    if cons_fence:
+        lines.append("  - If it is not fixed:")
+        for extra in cons_lines:
+            lines.append(f"    {extra}" if extra else "")
+    else:
+        lines.append(f"  - If it is not fixed: {cons_lines[0]}")
+        for extra in cons_lines[1:]:
+            lines.append(f"    {extra}" if extra else "")
+    lines.append("  - Note:")
+    return lines
+
+
 def render_backlog_markdown(
     *,
     project_id: str,
@@ -340,53 +398,7 @@ def render_backlog_markdown(
         for idx, item in enumerate(group_items):
             if idx > 0:
                 lines.append("")
-            num = int(item.get("number") or 0)
-            name = bl.item_name(project_id, num)
-            uid = str(item.get("uid") or "")
-            box = "x" if item.get("state") == "fixed" else " "
-            item_ctx = _item_context(item, private_ctx)
-
-            title_found: list[dict[str, str]] = []
-            title_md = _render_title(str(item.get("title") or ""), item_ctx, title_found)
-            if title_found:
-                warnings.append({"item": name, "field": "title", "found": title_found})
-
-            place_found: list[dict[str, str]] = []
-            place_md = _format_place(item.get("place"), item_ctx, place_found)
-            if place_found:
-                warnings.append({"item": name, "field": "place", "found": place_found})
-
-            desc_found: list[dict[str, str]] = []
-            desc_lines, desc_fence = _render_multiline_field(str(item.get("description") or ""), item_ctx, desc_found)
-            if desc_found:
-                warnings.append({"item": name, "field": "description", "found": desc_found})
-
-            cons_found: list[dict[str, str]] = []
-            cons_lines, cons_fence = _render_multiline_field(str(item.get("consequence") or ""), item_ctx, cons_found)
-            if cons_found:
-                warnings.append({"item": name, "field": "consequence", "found": cons_found})
-
-            lines.append(f"- [{box}] **{name}: {title_md}**")
-            lines.append(f"  <!-- cfab-item {uid} -->")
-            lines.append(f"  - Type: {item.get('type')}. State: {_format_state(item)}.")
-            lines.append(f"  - Place: {place_md}")
-            if desc_fence:
-                lines.append("  - Problem:")
-                for extra in desc_lines:
-                    lines.append(f"    {extra}" if extra else "")
-            else:
-                lines.append(f"  - Problem: {desc_lines[0]}")
-                for extra in desc_lines[1:]:
-                    lines.append(f"    {extra}" if extra else "")
-            if cons_fence:
-                lines.append("  - If it is not fixed:")
-                for extra in cons_lines:
-                    lines.append(f"    {extra}" if extra else "")
-            else:
-                lines.append(f"  - If it is not fixed: {cons_lines[0]}")
-                for extra in cons_lines[1:]:
-                    lines.append(f"    {extra}" if extra else "")
-            lines.append("  - Note:")
+            lines.extend(render_item(project_id, item, private_ctx, warnings))
 
     lines.extend([
         "",

@@ -1194,6 +1194,8 @@ def _validate_item_fields(project_id: str, file_num: int, item: dict[str, Any], 
 
 def validate_backlogs(cfab_dir: Path) -> list[str]:
     """Validate every backlog in the store and return human-readable drift lines."""
+    from .backlog_proposal import validate_proposals
+
     root = backlogs_root(cfab_dir)
     if not root.is_dir():
         return []
@@ -1269,6 +1271,8 @@ def validate_backlogs(cfab_dir: Path) -> list[str]:
                             )
                         else:
                             seen_sightings[pair] = num
+
+        issues.extend(validate_proposals(cfab_dir, project_id))
 
         # Check merged_into targets and cycles
         for num, data in sorted(parsed_items.items()):

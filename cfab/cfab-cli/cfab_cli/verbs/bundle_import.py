@@ -163,6 +163,11 @@ def _local_backlogs_counts(store: Path) -> dict[str, int]:
     return {"projects": len(projects_seen), "items": items}
 
 
+def _local_proposals(store: Path) -> int:
+    folder = store / "backlogs"
+    return sum(bundle.count_proposals(folder, p.name) for p in folder.iterdir()) if folder.is_dir() else 0
+
+
 def _classify_backlogs(store: Path, vb: bundle.ValidatedBundle) -> Optional[dict[str, Any]]:
     if vb.manifest.backlogs is None:
         return None
@@ -172,6 +177,7 @@ def _classify_backlogs(store: Path, vb: bundle.ValidatedBundle) -> Optional[dict
             "items": vb.manifest.backlogs.item_count,
         },
         "local": _local_backlogs_counts(store),
+        **({"proposals_dropped": dropped} if (dropped := _local_proposals(store)) else {}),
     }
 
 

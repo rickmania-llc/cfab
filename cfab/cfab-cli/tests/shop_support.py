@@ -61,15 +61,15 @@ class Shop:
         register_project_entry(cfab_dir, "shop-api", self.repo, name="Shop API")
         self.ok("create-epic", EPIC, "Shop upkeep")
 
-    def run(self, *args: str, stdin: str | None = None, session: str | None = None) -> tuple[int, Any]:
-        return invoke(self.dir, list(args), stdin, {"CFAB_SESSION_ID": session} if session else None)
+    def run(self, *args: str, stdin: str | bytes | None = None, session: str | None = None) -> tuple[int, Any]:
+        return invoke(self.dir, list(args), stdin, {"CFAB_SESSION_ID": session})
 
-    def ok(self, *args: str, stdin: str | None = None, session: str | None = None) -> dict[str, Any]:
+    def ok(self, *args: str, stdin: str | bytes | None = None, session: str | None = None) -> dict[str, Any]:
         code, env = self.run(*args, stdin=stdin, session=session)
         assert code == 0 and env["ok"] is True, env
         return env["data"] if "data" in env else env["post_cascade"]
 
-    def refused(self, *args: str, reason: str | None = None, code: str | None = None, stdin: str | None = None,
+    def refused(self, *args: str, reason: str | None = None, code: str | None = None, stdin: str | bytes | None = None,
                 session: str | None = None) -> dict[str, Any]:
         exit_code, env = self.run(*args, stdin=stdin, session=session)
         assert exit_code != 0 and isinstance(env, dict) and env["ok"] is False, env
@@ -186,6 +186,38 @@ class Shop:
 
     def feature(self) -> dict[str, Any]:
         return json.loads((self.feature_dir() / "feature.json").read_text("utf-8"))
+
+
+    def compare(self, text: str | bytes, *extra: str, sender: str = "Lee", project: str = "shop-api",
+                session: str | None = None) -> dict[str, Any]:
+        """Compare a list and give the answer of the command."""
+        return self.ok("backlog", "compare", project, "--from", sender, "--list-file", "-", *extra, stdin=text,
+                       session=session)
+
+    def proposal_files(self, project: str = "shop-api") -> list[Path]:
+        return sorted((self.dir / "backlogs" / project / "proposals").glob("*.json"))
+
+    def stored(self, proposal_id: str, project: str = "shop-api") -> dict[str, Any]:
+        return json.loads((self.dir / "backlogs" / project / "proposals" / f"{proposal_id}.json").read_text("utf-8"))
+
+    def shown(self, proposal_id: str, *extra: str, session: str | None = None) -> dict[str, Any]:
+        return self.ok("backlog", "proposal", "shop-api", proposal_id, *extra, session=session)
+
+    def settle(self, proposal_id: str, **changes: Any) -> None:
+        """Write a comparison as if an accept had carried out every row of it."""
+        data = self.stored(proposal_id)
+        data["done"] = {str(e["n"]): {"at": data["updated_at"], "did": "nothing"} for e in data["entries"]}
+        write_json(self.dir / "backlogs" / "shop-api" / "proposals" / f"{proposal_id}.json", {**data, **changes})
+
+    def markdown(self, project: str = "shop-api") -> str:
+        out = self.tmp / f"{project}-list.md"
+        self.ok("backlog", "markdown", project, "--state", "all", "--with-vulnerabilities", "--out", str(out), "--force")
+        return out.read_text("utf-8")
+
+
+def tree_bytes(folder: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(folder.rglob("*"))
+            if p.is_file() and p.suffix != ".lock"}
 
 
 def write_json(path: Path, data: Any) -> None:

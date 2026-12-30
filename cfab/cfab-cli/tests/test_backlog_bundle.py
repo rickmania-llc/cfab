@@ -462,3 +462,54 @@ def test_R9_T13_non_full_exports_never_include_backlog_data(cfab_dir: Path, tmp_
                 raw = zf.read(name)
                 for needle in needles:
                     assert needle not in raw, f"{needle!r} leaked into {zpath.name}:{name}"
+
+
+def _with_proposals(cfab_dir: Path, tmp_path: Path, count: int) -> Path:
+    _seed_full_source(cfab_dir, tmp_path)
+    for n in range(count):
+        code, env = invoke(cfab_dir, ["backlog", "compare", "inventory-service", "--from", "Lee", "--list-file", "-"], f"- thing {n}")
+        assert code == 0, env
+    return cfab_dir / "backlogs" / "inventory-service" / "proposals"
+
+
+def test_R5_T77_full_bundle_holds_no_proposal(cfab_dir: Path, tmp_path: Path) -> None:
+    _with_proposals(cfab_dir, tmp_path, 1)
+    out = tmp_path / "full.zip"
+    code, env = invoke(cfab_dir, ["export", "--full", "--out", str(out)])
+    assert code == 0, env
+    assert not any("proposals" in name for name in zipfile.ZipFile(out).namelist())
+    assert env["data"]["proposals_left_out"] == 1
+    assert "proposals/" not in json.dumps(env["data"].get("skipped", [])) + json.dumps(zip_manifest(out))
+
+
+def test_R5_T78_other_bundles_hold_no_proposal(tmp_path: Path) -> None:
+    src = tmp_path / "source"
+    src.mkdir()
+    seed_epic_source(src)
+    register_project_entry(src, "inventory-service", tmp_path)
+    (src / "knowledge" / "projects" / "inventory-service").mkdir(parents=True)
+    (src / "knowledge" / "projects" / "inventory-service" / "overview.md").write_text("# Inventory\n", encoding="utf-8")
+    code, env = invoke(src, ["backlog", "compare", "inventory-service", "--from", "Lee", "--list-file", "-"], "- thing")
+    assert code == 0, env
+    outs = [make_epic_bundle(src, tmp_path / "epic.zip")]
+    for name, flags in (("knowledge", ["--all-projects"]), ("planning", ["--include-planning"])):
+        outs.append(tmp_path / f"{name}.zip")
+        code, env = invoke(src, ["export", *flags, "--out", str(outs[-1])])
+        assert code == 0, env
+    for out in outs:
+        assert not any("proposals" in name for name in zipfile.ZipFile(out).namelist())
+
+
+def test_R5_T79_import_drops_the_present_proposals(cfab_dir: Path, tmp_path: Path) -> None:
+    src = tmp_path / "source"
+    src.mkdir()
+    _seed_full_source(src, tmp_path / "a")
+    out = tmp_path / "full.zip"
+    assert invoke(src, ["export", "--full", "--out", str(out)])[0] == 0
+    folder = _with_proposals(cfab_dir, tmp_path / "b", 2)
+    code, env = invoke(cfab_dir, ["import", str(out), "--preview"])
+    assert code == 0, env
+    assert env["data"]["backlogs"]["proposals_dropped"] == 2
+    code, env = invoke(cfab_dir, ["import", str(out), "--replace-all"])
+    assert code == 0, env
+    assert not list(folder.glob("*.json")) if folder.exists() else True

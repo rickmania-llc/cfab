@@ -344,8 +344,12 @@ def match_against_items(
     *,
     renames_by_commit: Mapping[str, Mapping[str, str]] | None = None,
     compared: Mapping[str, Any] | None = None,
+    signatures: dict[tuple[int, int], Signature] | None = None,
 ) -> MatchDecision:
-    """Compare *new_problem* against every sighting in *items*, applying compared overrides first."""
+    """Compare *new_problem* against every sighting in *items*, applying compared overrides first.
+
+    A caller with many new problems and the same items passes *signatures* to keep the old side's work.
+    """
     items_dict = dict(items)
     offered_standing: set[int] = set()
     if isinstance(compared, Mapping):
@@ -369,7 +373,7 @@ def match_against_items(
         standing = bl.standing_number(items_dict, num)
         sightings = item.get("sightings") or []
         candidates = sightings if sightings else [item]
-        for s in candidates:
+        for index, s in enumerate(candidates):
             if not isinstance(s, Mapping):
                 continue
             s_run = _sighting_run_id(s)
@@ -378,7 +382,11 @@ def match_against_items(
             s_place = s.get("place") if isinstance(s.get("place"), Mapping) else {}
             s_commit = s_place.get("commit") if isinstance(s_place, Mapping) else None
             renames = renames_by_commit.get(s_commit) if (renames_by_commit and isinstance(s_commit, str)) else None
-            sig_old = extract_signature(s, renames=renames)
+            sig_old = signatures.get((num, index)) if signatures is not None else None
+            if sig_old is None:
+                sig_old = extract_signature(s, renames=renames)
+                if signatures is not None:
+                    signatures[(num, index)] = sig_old
             res = compare_signatures(sig_new, sig_old)
             rank = VERDICT_RANK[res.verdict]
             if standing in offered_standing and rank == VERDICT_RANK["same"]:
