@@ -6,6 +6,7 @@ import { canTakeOut, featureItemsText } from '../../shared/backlog/trailText'
 import type { TrailRow } from '../../shared/backlogShapes'
 import { ConfirmDialog, toastCliError, toastCliSuccess } from '../components/shared'
 import { openBacklog } from '../workbench/openEntity'
+import { isOnRow } from './isOnRow'
 import { ImpactPill, StatePill, TypeWord } from './BacklogPills'
 import { callCli } from './useBacklogActs'
 import './backlog.css'
@@ -38,7 +39,7 @@ export function FeatureItemsTab({ rows, feature }: { rows: readonly TrailRow[]; 
           {rows.map((row) => {
             const name = itemOf(row.item)
             return (
-              <tr key={row.item}>
+              <tr key={row.item} className="cfab-backlog-plain__row--click" onClick={(event) => { if (name && isOnRow(event)) openBacklog(name.project, row.item) }}>
                 <td className="cfab-backlog-mono">{name?.number ?? row.item}</td>
                 <td>
                   <button type="button" className="cfab-backlog-link" onClick={() => name && openBacklog(name.project, row.item)}>{row.title}</button>

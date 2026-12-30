@@ -873,6 +873,10 @@
   width: 100%;
 }
 
+.cfab-backlog-plain__row--click {
+  cursor: pointer;
+}
+
 .cfab-backlog-plain__row--choose {
   background: color-mix(in oklch, var(--cfab-status-waiting) 8%, transparent);
 }

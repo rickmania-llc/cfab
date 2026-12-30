@@ -3,6 +3,7 @@ import { itemOf } from '../../shared/backlog/backlogIds'
 import { NOTHING_IN_RUN, trailSections } from '../../shared/backlog/trailText'
 import { MarkdownSkeleton } from '../components/shared'
 import { openBacklog } from '../workbench/openEntity'
+import { isOnRow } from './isOnRow'
 import { ImpactPill, StatePill } from './BacklogPills'
 import './backlog.css'
 
@@ -26,7 +27,7 @@ export function RunBacklogTab({ trail, problem }: { trail: BacklogTrail | undefi
             <thead><tr><th className="cfab-backlog-plain__number">No.</th><th>Item</th><th className="cfab-backlog-table__impact">Impact</th><th className="cfab-backlog-table__state">State</th><th>What this run did</th></tr></thead>
             <tbody>
               {lines.map(({ row, number, did }) => (
-                <tr key={row.item}>
+                <tr key={row.item} className="cfab-backlog-plain__row--click" onClick={(event) => { if (isOnRow(event)) open(row.item) }}>
                   <td className="cfab-backlog-mono">{number}</td>
                   <td><button type="button" className="cfab-backlog-link" onClick={() => open(row.item)}>{row.title}</button></td>
                   <td><ImpactPill impact={row.impact} /></td>

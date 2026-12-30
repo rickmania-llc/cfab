@@ -42,7 +42,7 @@ export function RunDetailPane({ runId, cancel, isConnected }: RunDetailPaneProps
 
   const trail = useBacklogTrail({ run: runId })
   const trailProblem = tabNotice(trail.read)
-  const items = trail.data ? trailCount(trail.data) : 0
+  const items = trail.data ? trailCount(trail.data) : null
 
   if (!run && isMissing) {
     return (
@@ -84,7 +84,7 @@ export function RunDetailPane({ runId, cancel, isConnected }: RunDetailPaneProps
           <Tab value="progress">Progress</Tab>
           <Tab value="log">Live Log</Tab>
           <Tab value="summary">Summary</Tab>
-          {trailProblem !== NEEDS_NEWER && <Tab value="backlog" label={`Backlog, ${counted(items, 'item')}`}>Backlog <span className="cfab-backlog-count">{items}</span></Tab>}
+          {trailProblem !== NEEDS_NEWER && <Tab value="backlog" label={items === null ? 'Backlog' : `Backlog, ${counted(items, 'item')}`}>Backlog {items !== null && <span className="cfab-backlog-count">{items}</span>}</Tab>}
         </TabsList>
 
         <div className="cfab-run-detail-pane__tab-body">
