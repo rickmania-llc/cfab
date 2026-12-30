@@ -5,7 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from tests.backlog_support import commit_changes, init_git_repo, invoke, register_project_entry, seed_store, snapshot_tree
+from tests.bundle_support import set_lock_timeout
+from tests.index_engine_support import Held
+from tests.shop_support import Shop, fail_rename, tree_bytes
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -521,3 +526,263 @@ def test_R11_T11_leave_out_and_preview_never_write_backlog_items(cfab_dir: Path,
     dpath.write_text(json.dumps([{"group": "G-1", "decision": "leave_out"}]), encoding="utf-8")
     assert invoke(cfab_dir, ["backlog", "fill", "inventory-service", "--gathered", str(gpath), "--input", str(dpath)])[0] == 0
     assert not (cfab_dir / "backlogs" / "inventory-service" / "items" / "1.json").exists()
+
+
+SHOP_RUNS = ("33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444")
+PROBLEMS = (
+    ("F-1", "export_orders stops after a thousand orders", "src/export.py", 1),
+    ("F-2", "use_coupon takes the same coupon twice", "src/coupon.py", 2),
+    ("F-3", "render_total prints a blank label", "src/total.py", 1),
+    ("F-4", "search ignores upper case letters", "src/search.py", 1),
+)
+
+
+@pytest.fixture
+def shop(cfab_dir, tmp_path):
+    """A shop whose two past runs left five problems, one of them twice."""
+    store = Shop(cfab_dir, tmp_path)
+    found = [_pre_existing_item(fid, title, path=path, line=line) for fid, title, path, line in PROBLEMS]
+    _seed_recorded_run(cfab_dir, epic_slug="shop-upkeep", feature_slug="old-a", run_id=SHOP_RUNS[0], related_projects=["shop-api"],
+                       findings_items=found[:3], recorded_at="2026-01-05T00:00:00Z")
+    _seed_recorded_run(cfab_dir, epic_slug="shop-upkeep", feature_slug="old-b", run_id=SHOP_RUNS[1], related_projects=["shop-api"],
+                       findings_items=[found[0], found[3]], recorded_at="2026-01-06T00:00:00Z")
+    return store
+
+
+def _group_check(shop, result: str, **more) -> dict:
+    return {"result": result, "commit": shop.git("rev-parse", "HEAD"), "note": "Looked at it.",
+            "evidence": [{"ref": "src/export.py:2", "note": "seen"}], **more}
+
+
+def _group_verdicts(shop) -> list[dict]:
+    """Still there, fixed, not a problem, and one that nobody is sure of."""
+    return [
+        {"group": "G-1", "decision": "open", "type": "bug", "check": _group_check(shop, "still_there")},
+        {"group": "G-2", "decision": "fixed", "type": "bug", "check": _group_check(shop, "gone", fixed_in=shop.start)},
+        {"group": "G-3", "decision": "dismissed", "type": "fix", "reason": "The label is blank on purpose"},
+        {"group": "G-4", "decision": "open", "type": "bug", "check": _group_check(shop, "unclear"), "same_as": None},
+    ]
+
+
+def _fill(shop, *extra: str) -> str:
+    return shop.ok("backlog", "gather", "shop-api", "--propose", *extra)["id"]
+
+
+def _ready_fill(shop) -> str:
+    made = _fill(shop)
+    shop.propose(made, *_group_verdicts(shop))
+    return made
+
+
+def _refused_verdicts(shop, made: str, *verdicts: dict) -> list:
+    before = shop.stored(made)
+    error = shop.refused("backlog", "propose", "shop-api", made, "--input", "-", stdin=json.dumps({"verdicts": list(verdicts)}))
+    assert shop.stored(made) == before
+    return [fault["entry"] for fault in error["details"]["faults"]]
+
+
+def _items(shop) -> list[dict]:
+    folder = shop.dir / "backlogs" / "shop-api" / "items"
+    return [json.loads(p.read_text("utf-8")) for p in sorted(folder.glob("*.json"))]
+
+
+def _item_with(shop, fid: str) -> dict | None:
+    return next((i for i in _items(shop) if any(s["source"].get("finding") == fid for s in i["sightings"])), None)
+
+
+def test_R9_T1_gather_needs_one_of_three(shop):
+    shop.refused("backlog", "gather", "shop-api", code="VALIDATION_ERROR")
+
+
+def test_R9_T2_gather_takes_only_one_of_three(shop):
+    out = shop.tmp / "g.json"
+    before = tree_bytes(shop.dir)
+    for args in (["--out", str(out), "--propose"], ["--out", str(out), "--count"], ["--propose", "--count"]):
+        shop.refused("backlog", "gather", "shop-api", *args, code="VALIDATION_ERROR")
+    assert not out.exists() and tree_bytes(shop.dir) == before
+
+
+def test_R9_T3_gather_with_a_file(shop):
+    from cfab_cli.engine import problem_filing as pf
+
+    out = shop.tmp / "g.json"
+    shop.ok("backlog", "gather", "shop-api", "--out", str(out))
+    data = json.loads(out.read_text("utf-8"))
+    assert data == pf.gather_project_runs(shop.dir, "shop-api")
+    assert set(data) == {"schema_version", "project_id", "already_there", "left_out", "groups"}
+    assert [len(g["members"]) for g in data["groups"]] == [2, 1, 1, 1] and shop.proposal_files() == []
+
+
+def test_R9_T4_gather_counts(shop):
+    counts = shop.ok("backlog", "gather", "shop-api", "--count")
+    assert (counts["runs"], counts["problems"], counts["groups"]) == (2, 5, 4)
+
+
+def test_R9_T5_counting_leaves_no_trace_and_waits_for_nobody(shop, monkeypatch):
+    before = tree_bytes(shop.dir)
+    shop.ok("backlog", "gather", "shop-api", "--count")
+    assert not (shop.dir / "backlogs" / "shop-api").exists() and tree_bytes(shop.dir) == before
+    shop.add_six()
+    set_lock_timeout(monkeypatch, 0.2)
+    held = Held(shop.dir / "backlogs" / "shop-api" / "backlog.json")
+    try:
+        before = tree_bytes(shop.dir)
+        assert shop.ok("backlog", "gather", "shop-api", "--count")["groups"] == 4
+    finally:
+        held.release()
+    assert tree_bytes(shop.dir) == before
+
+
+def test_R9_T6_no_past_runs(cfab_dir, tmp_path):
+    counts = Shop(cfab_dir, tmp_path).ok("backlog", "gather", "shop-api", "--count")
+    assert (counts["runs"], counts["problems"], counts["groups"]) == (0, 0, 0)
+
+
+def test_R9_T7_gather_proposes_a_fill(shop):
+    out = shop.tmp / "g.json"
+    shop.ok("backlog", "gather", "shop-api", "--out", str(out))
+    answer = shop.ok("backlog", "gather", "shop-api", "--propose")
+    data = shop.stored(answer["id"])
+    assert (data["kind"], answer["state"]) == ("fill", "waiting") and data["gathered"] == json.loads(out.read_text("utf-8"))
+    assert _items(shop) == []
+
+
+def test_R9_T8_one_fill_at_a_time(shop):
+    made = _fill(shop)
+    before = shop.stored(made)
+    shop.refused("backlog", "gather", "shop-api", "--propose", reason="fill_waiting")
+    assert shop.stored(made) == before and len(shop.proposal_files()) == 1
+
+
+def test_R9_T9_replace(shop):
+    old, new = _fill(shop), _fill(shop, "--replace")
+    assert old != new and [p.stem for p in shop.proposal_files()] == [new]
+
+
+def test_R9_T10_a_comparison_is_not_in_the_way(shop):
+    shop.compare("- a")
+    _fill(shop)
+    assert len(shop.proposal_files()) == 2
+
+
+def test_R9_T11_one_verdict_for_each_group(shop):
+    made = _fill(shop)
+    assert shop.propose(made, *_group_verdicts(shop))["state"] == "ready"
+    rows = {r["group"]: r["label"] for r in shop.shown(made)["groups"]}
+    assert rows == {"G-1": "Still there", "G-2": "Already fixed", "G-3": "Not a problem", "G-4": "Not sure"}
+
+
+def test_R9_T12_a_group_without_a_verdict(shop):
+    made = _fill(shop)
+    shop.propose(made, *_group_verdicts(shop)[:3])
+    assert shop.ok("backlog", "proposals", "shop-api")["proposals"][0]["state"] == "waiting"
+    assert [g["group"] for g in shop.shown(made, "--for-bot")["groups"]] == ["G-4"]
+
+
+def test_R9_T13_an_unknown_group(shop):
+    made = _fill(shop)
+    good, stranger = _group_verdicts(shop)[0], {**_group_verdicts(shop)[0], "group": "G-9"}
+    assert _refused_verdicts(shop, made, good, stranger) == ["G-9"]
+
+
+def test_R9_T14_fixed_needs_evidence(shop):
+    made = _fill(shop)
+    assert _refused_verdicts(shop, made, {"group": "G-2", "decision": "fixed", "check": _group_check(shop, "gone", evidence=[])}) == ["G-2"]
+
+
+def test_R9_T15_not_ready(shop):
+    made = _fill(shop)
+    shop.propose(made, *_group_verdicts(shop)[:3])
+    shop.refused("backlog", "accept", "shop-api", made, reason="not_ready")
+    assert _items(shop) == []
+
+
+def test_R9_T16_accept_keeps_what_the_verdicts_say(shop):
+    shop.accept(_ready_fill(shop))
+    kept = {i["state"]: i for i in _items(shop)}
+    assert len(_items(shop)) == 3 and set(kept) == {"open", "fixed", "dismissed"}
+    assert kept["fixed"]["resolution"]["commit"] == shop.start
+    assert kept["dismissed"]["resolution"]["reason"] == "The label is blank on purpose"
+
+
+def test_R9_T17_not_sure_is_left_out(shop):
+    made = _ready_fill(shop)
+    shop.accept(made)
+    assert _item_with(shop, "F-4") is None and shop.stored(made)["done"]["G-4"]["did"] == "leave_out"
+
+
+def test_R9_T18_the_user_keeps_one_that_is_not_sure(shop):
+    made = _ready_fill(shop)
+    shop.decide(made, {"group": "G-4", "do": "open"})
+    shop.accept(made)
+    item = _item_with(shop, "F-4")
+    assert item["state"] == "open" and item["last_check"]["result"] == "unclear"
+
+
+def test_R9_T19_the_user_leaves_a_group_out(shop):
+    made = _ready_fill(shop)
+    shop.decide(made, {"group": "G-1", "do": "leave_out"})
+    shop.accept(made)
+    assert _item_with(shop, "F-1") is None and len(_items(shop)) == 2
+
+
+def test_R9_T20_items_and_proposal_together(shop, monkeypatch):
+    made = _ready_fill(shop)
+    before = shop.stored(made)
+    fail_rename(monkeypatch, shop.item_file("shop-api-2"))
+    shop.refused("backlog", "accept", "shop-api", made)
+    assert _items(shop) == [] and shop.stored(made) == before
+
+
+def test_R9_T21_accepted_once(shop):
+    made = _ready_fill(shop)
+    assert shop.accept(made)["state"] == "settled"
+    before = tree_bytes(shop.dir / "backlogs")
+    shop.accept(made)
+    assert tree_bytes(shop.dir / "backlogs") == before
+
+
+def test_R9_T22_preview_of_a_fill(shop):
+    made = _ready_fill(shop)
+    before = tree_bytes(shop.dir / "backlogs")
+    answer = shop.accept(made, "--preview")
+    assert {d["group"]: d["did"] for d in answer["done"]} == {"G-1": "open", "G-2": "fixed", "G-3": "dismissed", "G-4": "leave_out"}
+    assert tree_bytes(shop.dir / "backlogs") == before
+
+
+def test_R9_T23_filed_since_the_gathering(shop):
+    from cfab_cli.engine import backlog as bl
+
+    made = _ready_fill(shop)
+    sources = [{"at": "2026-01-07T00:00:00Z", "how": "filed", "title": "x", "description": "", "impact": "medium", "place": None,
+                "source": {"kind": "run", "run_id": run, "finding": "F-1"}} for run in SHOP_RUNS]
+    bl.write_new_items(shop.dir, "shop-api", [{"title": PROBLEMS[0][1], "type": "bug", "impact": "medium", "sightings": sources}])
+    shop.accept(made)
+    holders = [i for i in _items(shop) if any(s["source"].get("finding") == "F-1" for s in i["sightings"])]
+    assert len(holders) == 1 and len(holders[0]["sightings"]) == 2
+    assert shop.stored(made)["done"]["G-1"]["item"] == "shop-api-1"
+
+
+def test_R9_T24_fill_with_a_file(shop):
+    out = shop.tmp / "g.json"
+    shop.ok("backlog", "gather", "shop-api", "--out", str(out))
+    answer = shop.ok("backlog", "fill", "shop-api", "--gathered", str(out), "--input", "-", stdin=json.dumps(_group_verdicts(shop)))
+    assert set(answer) == {"statuses", "files_touched", "backlog", "counts"}
+    assert answer["counts"] == {"open": 2, "fixed": 1, "dismissed": 1, "leave_out": 0}
+    assert [i["state"] for i in _items(shop)] == ["open", "fixed", "dismissed", "open"] and shop.proposal_files() == []
+
+
+def test_all_faults_of_a_fill_come_back_together(shop):
+    made = _fill(shop)
+    bad = [{"group": "G-1", "decision": "perhaps"}, {"group": "G-3", "decision": "open", "check": _group_check(shop, "gone")}]
+    assert _refused_verdicts(shop, made, *bad, _group_verdicts(shop)[1]) == ["G-1", "G-3"]
+
+
+def test_a_group_goes_with_the_one_it_is_the_same_as(shop):
+    made = _fill(shop)
+    verdicts = _group_verdicts(shop)
+    verdicts[3] = {**verdicts[3], "check": _group_check(shop, "still_there"), "same_as": "G-1"}
+    shop.propose(made, *verdicts)
+    shop.decide(made, {"group": "G-1", "do": "leave_out"})
+    shop.accept(made)
+    assert _item_with(shop, "F-1") is None and _item_with(shop, "F-4") is None

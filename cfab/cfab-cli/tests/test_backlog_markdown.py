@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.shop_support import Shop
 from tests.backlog_support import init_git_repo, invoke, register_project_entry, seed_store
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -394,3 +395,72 @@ def test_R12_T11_markdown_never_leaks_excluded_counts_private_text_or_internal_m
         "checked locally", "cfab-review", "Sighting secret", "secret-ev",
     ):
         assert forbidden.lower() not in md.lower(), f"leaked {forbidden!r} into markdown!"
+
+
+@pytest.fixture
+def shop(cfab_dir, tmp_path):
+    store = Shop(cfab_dir, tmp_path)
+    store.add_six()
+    return store
+
+
+def _markdown_of(shop, items: str, *extra: str) -> tuple[dict, str]:
+    out = shop.tmp / "chosen.md"
+    answer = shop.ok("backlog", "markdown", "shop-api", "--items", items, "--out", str(out), *extra)
+    return answer, out.read_text("utf-8")
+
+
+def _named_in(text: str) -> list[str]:
+    return sorted(re.findall(r"^- \[[ x]\] \*\*(shop-api-\d+):", text, re.M))
+
+
+def _refused_items(shop, *args: str, **want) -> None:
+    out = shop.tmp / "chosen.md"
+    shop.refused("backlog", "markdown", "shop-api", "--out", str(out), *args, **want)
+    assert not out.exists()
+
+
+def test_R9_T25_only_the_named_items(shop):
+    _answer, text = _markdown_of(shop, "shop-api-1,shop-api-3")
+    assert _named_in(text) == ["shop-api-1", "shop-api-3"] and "## New problems" in text
+
+
+def test_R9_T26_items_with_a_filter(shop):
+    for given in (["--impact", "high"], ["--state", "all"]):
+        _refused_items(shop, "--items", "shop-api-1", *given, code="VALIDATION_ERROR")
+
+
+def test_R9_T27_an_unknown_item(shop):
+    _refused_items(shop, "--items", "shop-api-1,shop-api-99", reason="unknown_item")
+
+
+def test_R9_T28_an_item_of_another_project(shop):
+    shop.second_project()
+    _refused_items(shop, "--items", "cart-web-1", reason="unknown_item")
+
+
+def _seventh(shop, **fields) -> None:
+    shop.add([{"title": "A key is in the page", "type": "bug", "impact": "high", **fields}])
+
+
+def test_R9_T29_a_named_vulnerability(shop):
+    _seventh(shop, type="vulnerability")
+    answer, text = _markdown_of(shop, "shop-api-1,shop-api-7")
+    assert _named_in(text) == ["shop-api-1"] and answer["vulnerabilities_left_out"] == 1
+
+
+def test_R9_T30_a_named_item_of_an_unsure_type(shop):
+    _seventh(shop)
+    shop.edit_item(7, type_sure=False)
+    answer, text = _markdown_of(shop, "shop-api-1,shop-api-7")
+    assert _named_in(text) == ["shop-api-1"] and answer["unsure_type_left_out"] == 1
+
+
+def test_R9_T31_a_vulnerability_on_request(shop):
+    _seventh(shop, type="vulnerability")
+    assert _named_in(_markdown_of(shop, "shop-api-7", "--with-vulnerabilities")[1]) == ["shop-api-7"]
+
+
+def test_R9_T32_whatever_its_state(shop):
+    shop.ok("backlog", "close", "shop-api-2", "--commit", shop.start)
+    assert "- [x] **shop-api-2:" in _markdown_of(shop, "shop-api-2")[1]

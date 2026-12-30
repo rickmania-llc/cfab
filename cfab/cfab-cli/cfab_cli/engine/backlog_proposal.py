@@ -118,7 +118,7 @@ def validate_proposals(cfab_dir: Path, project_id: str) -> list[str]:
 def row_keys(proposal: dict[str, Any]) -> list[str]:
     if proposal["kind"] == COMPARE:
         return [str(entry["n"]) for entry in proposal["entries"]]
-    return [str(group["key"]) for group in proposal["gathered"].get("groups") or []]
+    return [str(group["group"]) for group in proposal["gathered"].get("groups") or []]
 
 
 def is_settled(proposal: dict[str, Any]) -> bool:
@@ -127,6 +127,8 @@ def is_settled(proposal: dict[str, Any]) -> bool:
 
 def needs_of(proposal: dict[str, Any], items: dict[int, dict[str, Any]]) -> list[list[str]]:
     """What a bot still has to find out, for each entry that is not done."""
+    if proposal["kind"] == FILL:
+        return [[] if key in proposal["verdicts"] else ["verdict"] for key in row_keys(proposal) if key not in proposal["done"]]
     return [row_of(proposal, entry, items).needs for entry in proposal["entries"] if str(entry["n"]) not in proposal["done"]]
 
 
@@ -295,8 +297,10 @@ def _new_id(folder: Path) -> str:
     return new
 
 
-def store_new(cfab_dir: Path, project_id: str, content: dict[str, Any], *, by: str, session: str | None) -> dict[str, Any]:
-    """Store a new comparison under the backlog's lock, within the limits of a project."""
+def store_new(
+    cfab_dir: Path, project_id: str, content: dict[str, Any], *, by: str, session: str | None, replace: bool = False
+) -> dict[str, Any]:
+    """Store a new proposal under the backlog's lock, within the limits of a project."""
     folder = proposals_dir(cfab_dir, project_id)
     with Transaction(cfab_dir, lock_files=[bl.backlog_meta_path(cfab_dir, project_id)]) as txn:
         present, _faults = read_proposals(cfab_dir, project_id)
@@ -305,6 +309,12 @@ def store_new(cfab_dir: Path, project_id: str, content: dict[str, Any], *, by: s
             raise PreconditionError(
                 f"'{project_id}' has {MAX_UNSETTLED} comparisons that wait. Settle or discard one first",
                 details={"reason": "too_many_proposals", "project_id": project_id},
+            )
+        waiting = [p for p in present if p["kind"] == FILL and p not in settled] if content["kind"] == FILL else []
+        if waiting and not replace:
+            raise PreconditionError(
+                f"The first fill {waiting[0]['id']} of '{project_id}' waits. Settle or discard it, or pass --replace",
+                details={"reason": "fill_waiting", "project_id": project_id, "proposal": waiting[0]["id"]},
             )
         stamp = now_utc()
         proposal = {
@@ -316,6 +326,9 @@ def store_new(cfab_dir: Path, project_id: str, content: dict[str, Any], *, by: s
         settled.sort(key=lambda p: (str(p.get("updated_at")), str(p.get("created_at")), p["id"]))
         for old in settled[:-KEEP_SETTLED]:
             (folder / f"{old['id']}.json").unlink(missing_ok=True)
+    # Only now that the new one is there; a fault before this leaves the old one.
+    for old in waiting:
+        discard(cfab_dir, project_id, old["id"])
     return proposal
 
 
@@ -421,6 +434,15 @@ def require_revision(proposal: dict[str, Any], revision: int | None) -> None:
         )
 
 
+def stage_proposal(txn: Transaction, cfab_dir: Path, proposal: dict[str, Any]) -> str:
+    """Stage a changed proposal with its next revision."""
+    proposal["revision"] = int(proposal.get("revision") or 0) + 1
+    proposal["updated_at"] = now_utc()
+    path = proposal_path(cfab_dir, proposal["project_id"], proposal["id"])
+    txn.write_json(path, proposal)
+    return str(path)
+
+
 class Change:
     """A proposal and its backlog under the lock."""
 
@@ -430,11 +452,7 @@ class Change:
 
     def store(self) -> str:
         """Stage the proposal with the next revision."""
-        self.proposal["revision"] = int(self.proposal.get("revision") or 0) + 1
-        self.proposal["updated_at"] = now_utc()
-        path = proposal_path(self._cfab_dir, self.proposal["project_id"], self.proposal["id"])
-        self._txn.write_json(path, self.proposal)
-        return str(path)
+        return stage_proposal(self._txn, self._cfab_dir, self.proposal)
 
     def write_items(self, dirty: dict[int, dict[str, Any]]) -> list[str]:
         project_id = self.proposal["project_id"]

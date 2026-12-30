@@ -12,6 +12,7 @@ from . import backlog as bl
 from . import backlog_list_reader as reader
 from . import backlog_proposal as bp
 from . import likeness as lk
+from .backlog_fill_proposal import accept_fill, decide_group
 from .backlog_rows import LIVE, Row, choice_of, row_of, standing
 from .backlog_verdicts import list_of
 from .hooks import now_utc
@@ -51,6 +52,12 @@ def decide(
     decisions = list_of(raw, "decisions")
     with bp.changing(cfab_dir, project_id, proposal_id, revision, session=session) as change:
         proposal, items = change.proposal, change.items
+        if proposal["kind"] == bp.FILL:
+            for each in decisions:
+                decide_group(proposal, each, by=by)
+            if decisions:
+                change.store()
+            return proposal, items
         entries = {entry["n"]: entry for entry in proposal["entries"]}
         stamp = now_utc()
         for each in decisions:
@@ -289,6 +296,15 @@ def accept(
     contained: dict[str, bool] = {}
     repo = bp.head_facts(cfab_dir, project_id)
     proposal = bp.read_proposal(cfab_dir, project_id, proposal_id)
+    if proposal["kind"] == bp.FILL:
+        if numbers is not None:
+            raise ValidationError("A first fill is accepted as a whole, without --entries", details={"reason": "bad_input"})
+        proposal, done, touched, _counts = accept_fill(
+            cfab_dir, project_id, proposal, revision=revision, preview=preview, by=by, session=session
+        )
+        items = bl.load_backlog(cfab_dir, project_id).items
+        kept = {n: items[n] for each in done if (n := standing(project_id, items, each["item"])) is not None}
+        return proposal, items, Outcome(done=done, dirty=kept), touched
     while True:
         contained.update({commit: repo.contains(commit) for commit in _claimed_commits(proposal) - set(contained)})
         if preview:

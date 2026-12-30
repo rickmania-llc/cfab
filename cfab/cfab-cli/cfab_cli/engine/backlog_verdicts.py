@@ -133,7 +133,14 @@ def propose(
     cfab_dir: Path, project_id: str, proposal_id: str, raw: Any, *, by: str, session: str | None = None
 ) -> tuple[dict[str, Any], dict[int, dict[str, Any]], list[int]]:
     """Store the verdicts of a bot; one fault and none is stored. Rows that are done keep theirs."""
+    from .backlog_fill_proposal import propose_fill
+
     verdicts = list_of(raw, "verdicts")
+    bp.require_project(cfab_dir, project_id)
+    before = bp.read_proposal(cfab_dir, project_id, proposal_id)
+    if before["kind"] == bp.FILL:
+        bp.require_no_open_list(cfab_dir, session, (project_id, proposal_id))
+        return propose_fill(cfab_dir, project_id, before, verdicts, by=by, session=session)
     repo = bp.head_facts(cfab_dir, project_id)
     with bp.changing(cfab_dir, project_id, proposal_id, session=session, decides=False) as change:
         proposal, items = change.proposal, change.items

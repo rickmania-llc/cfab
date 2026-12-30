@@ -12,6 +12,7 @@ from ...config import CFAB_DIR
 from ...engine import backlog as bl
 from ...engine import backlog_accept as ba
 from ...engine import backlog_answer as banswer
+from ...engine import backlog_fill_proposal as bf
 from ...engine import backlog_list_reader as reader
 from ...engine import backlog_proposal as bp
 from ...engine import backlog_verdicts as bv
@@ -105,7 +106,9 @@ def proposal_cmd(ctx: click.Context, project_id: str, proposal_id: str, for_bot:
         proposal = bp.read_proposal(cfab_dir, project_id, proposal_id)
         items = bl.load_backlog(cfab_dir, project_id).items
         answer = {**bp.summary_of(proposal, items), "project_id": project_id, "commit": proposal.get("commit")}
-        if for_bot:
+        if proposal["kind"] == bp.FILL:
+            answer["groups"] = bf.fill_for_bot(proposal) if for_bot else bf.fill_rows(proposal)
+        elif for_bot:
             answer["entries"] = bp.for_bot(proposal, items)
         else:
             answer["source"] = {key: value for key, value in proposal["source"].items() if key != "text"}
