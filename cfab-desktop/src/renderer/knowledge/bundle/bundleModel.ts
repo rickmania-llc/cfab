@@ -18,6 +18,7 @@ export {
   asEpicExportData,
   asEpicImportApplyExtra,
   asEpicImportPreviewData,
+  hasBacklogs,
   isEpicContent,
   previewContent
 } from '../../../shared/bundleShapes'

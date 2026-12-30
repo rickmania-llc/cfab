@@ -15,6 +15,7 @@ import {
   asImportPreviewData,
   asPartialFailure,
   buildImportDecisions,
+  hasBacklogs,
   integrationBlockedBy,
   isEpicContent,
   previewContent,
@@ -48,12 +49,15 @@ export function ImportDialog({ file, onClose }: ImportDialogProps) {
 
   // The kind is checked on the raw payload, because an epic preview fails the knowledge narrowing.
   const epicBundle = bundle.data !== null && isEpicContent(previewContent(bundle.data))
+  // Replace all would overwrite the local backlogs, which this dialog neither shows nor asks about.
+  const backlogBundle = bundle.data !== null && hasBacklogs(previewContent(bundle.data))
+  const refused = epicBundle || backlogBundle
   const preview: KnowledgeImportPreviewData | null = useMemo(
-    () => (epicBundle ? null : asImportPreviewData(bundle.data)),
-    [epicBundle, bundle.data]
+    () => (refused ? null : asImportPreviewData(bundle.data)),
+    [refused, bundle.data]
   )
   const previewError =
-    bundle.error ?? (bundle.phase === 'preview' && !epicBundle && !preview ? 'The bundle could not be previewed' : null)
+    bundle.error ?? (bundle.phase === 'preview' && !refused && !preview ? 'The bundle could not be previewed' : null)
   const phase = applyPhase === 'idle' ? bundle.phase : applyPhase
 
   const projectRows: ChosenRow<ImportProjectRow>[] = useMemo(
@@ -140,6 +144,12 @@ export function ImportDialog({ file, onClose }: ImportDialogProps) {
       {phase === 'preview' && epicBundle && (
         <div className="cfab-bundle-dialog__warning">
           This is an epic bundle. Import it from the planning board's Import…
+        </div>
+      )}
+      {phase === 'preview' && backlogBundle && (
+        <div className="cfab-bundle-dialog__warning">
+          This bundle includes backlogs, which cannot be imported here yet. In a terminal, run cfab import on this file with
+          --preview to see what it holds, then with --replace-all to replace your knowledge, planning and backlogs.
         </div>
       )}
       {phase === 'done' && outcome ? (
