@@ -169,6 +169,9 @@
   outline-offset: 2px;
 }
 
+.cfab-backlog:focus-visible,
+.cfab-backlog-panel__body:focus-visible,
+.cfab-backlog-proposal__body:focus-visible,
 .cfab-backlog-table__row:focus-visible,
 .cfab-backlog-frame:focus-visible {
   outline: 2px solid var(--cfab-primary);

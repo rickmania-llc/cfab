@@ -10,6 +10,7 @@ import { cx } from '../components/shared/classNames'
 import { useCodeFile } from '../code/hooks/useCodeFile'
 import { openSourceCitation } from '../workbench/openEntity'
 import { useBacklogChanges, useBacklogItem } from './useBacklog'
+import { useKeptFocus } from './useKeptFocus'
 import type { BacklogActs } from './useBacklogActs'
 
 export interface ItemPanelProps {
@@ -111,6 +112,7 @@ export function ItemPanel(props: ItemPanelProps) {
   const path = data?.place?.path ?? undefined
   const file = useCodeFile(root ?? undefined, path)
   const [asking, setAsking] = useState<string | null>(null)
+  const kept = useKeptFocus<HTMLElement>()
   const { previous, next } = neighbours(shown, name)
   const item = data && withOnTheWay([data], onTheWay)[0]
 
@@ -142,7 +144,7 @@ export function ItemPanel(props: ItemPanelProps) {
     </div>
   )
   const frame = (content: ReactNode): ReactNode => (
-    <aside className="cfab-backlog-panel" aria-label={`Item ${name}`} style={width === null ? undefined : { width }} onKeyDown={handleKeyDown}>
+    <aside {...kept} className="cfab-backlog-panel" aria-label={`Item ${name}`} style={width === null ? undefined : { width }} onKeyDown={handleKeyDown}>
       <Edge width={width} onWidthChange={onWidthChange} />
       {content}
     </aside>
@@ -150,7 +152,7 @@ export function ItemPanel(props: ItemPanelProps) {
 
   if (!item) {
     const notice = read && read.state !== 'ok' && read.state !== 'unavailable' ? read.message : null
-    return frame(<><div className="cfab-backlog-panel__head">{head}</div><div className="cfab-backlog-panel__body">{notice ? <p role="alert">{notice}</p> : <MarkdownSkeleton />}</div></>)
+    return frame(<><div className="cfab-backlog-panel__head">{head}</div><div className="cfab-backlog-panel__body" tabIndex={-1} data-focus-home>{notice ? <p role="alert">{notice}</p> : <MarkdownSkeleton />}</div></>)
   }
 
   const feature = featureSection(item)
@@ -188,7 +190,7 @@ export function ItemPanel(props: ItemPanelProps) {
         </div>
       </div>
 
-      <div className="cfab-backlog-panel__body">
+      <div className="cfab-backlog-panel__body" tabIndex={-1} data-focus-home>
         <Section title="What is wrong">{item.description ? <MarkdownViewer content={item.description} /> : <p className="cfab-backlog-muted">Nothing was written down.</p>}</Section>
         {item.consequence && <Section title="What it can lead to"><MarkdownViewer content={item.consequence} /></Section>}
         {where.place && (
