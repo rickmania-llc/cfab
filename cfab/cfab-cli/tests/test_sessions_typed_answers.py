@@ -517,6 +517,7 @@ def test_R5_T23_R13_it_stops_when_somebody_types_in_between(asked):
     wait_for(lambda: asked.keys() == b"1")
     asked.held.first.type("x")
     assert result(asked.follower.message("answered")) == (False, "typed")
+    wait_for(lambda: asked.keys() == b"1x")
     stays(lambda: asked.keys() == b"1x", 0.2)
 
 
