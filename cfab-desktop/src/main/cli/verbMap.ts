@@ -2,6 +2,7 @@
 
 import { spawnCfab } from './spawn'
 import { parseCliOutput } from './envelope'
+import { backlogCall, isBacklogVerb, type BacklogVerb } from './backlogVerbs'
 import type {
   BranchCreateArgs,
   BranchInfo,
@@ -30,9 +31,19 @@ interface VerbMapEntry {
   verb: string
   /** The command tokens the probe runs with `--help`; not always the name (`import preview` is `import`). */
   argvBase: readonly string[]
+  /** Probed instead, when having the command itself is not enough. */
+  probe?: readonly string[]
   kind: 'mutate' | 'read'
   /** A note on the CLI work the verb depends on; availability comes from the probe, not from this. */
   d1Dependency: string
+}
+
+/** The older `cfab backlog` lacks what the app needs beside a write, so the newest command stands for the group. */
+function backlogEntry(verb: BacklogVerb, command: string): VerbMapEntry {
+  return {
+    hook: 'the backlog of a project', verb, argvBase: ['backlog', command], probe: ['backlog', 'counts'], kind: 'mutate',
+    d1Dependency: 'planning from a backlog and comparing lists'
+  }
 }
 
 export const VERB_MAP: readonly VerbMapEntry[] = [
@@ -196,7 +207,28 @@ export const VERB_MAP: readonly VerbMapEntry[] = [
     argvBase: ['import'],
     kind: 'mutate',
     d1Dependency: 'knowledge-export-import (import verb)'
-  }
+  },
+  {
+    hook: 'the backlog of a project',
+    verb: 'backlog counts',
+    argvBase: ['backlog', 'counts'],
+    kind: 'read',
+    d1Dependency: 'planning from a backlog and comparing lists'
+  },
+  backlogEntry('backlogAdd', 'add'),
+  backlogEntry('backlogChange', 'change'),
+  backlogEntry('backlogDismiss', 'dismiss'),
+  backlogEntry('backlogClose', 'close'),
+  backlogEntry('backlogReopen', 'reopen'),
+  backlogEntry('backlogMerge', 'merge'),
+  backlogEntry('backlogUnmerge', 'unmerge'),
+  backlogEntry('backlogMarkdown', 'markdown'),
+  backlogEntry('backlogCompare', 'compare'),
+  backlogEntry('backlogGather', 'gather'),
+  backlogEntry('backlogDecide', 'decide'),
+  backlogEntry('backlogAccept', 'accept'),
+  backlogEntry('backlogDiscard', 'discard'),
+  backlogEntry('backlogAnswer', 'answer'),
 ] as const
 
 /**
@@ -208,15 +240,21 @@ export const LONG_RUNNING_VERBS: ReadonlySet<CliMutateVerb> = new Set<CliMutateV
   'branch create',
   'export',
   'import preview',
-  'import apply'
+  'import apply',
+  'backlogGather',
+  'backlogAccept'
 ])
 
 /** Mutate verbs whose success is a `data` envelope rather than `post_cascade`. */
-export const DATA_RESULT_VERBS: ReadonlySet<CliMutateVerb> = new Set<CliMutateVerb>(['export', 'import preview'])
+export const DATA_RESULT_VERBS: ReadonlySet<CliMutateVerb> = new Set<CliMutateVerb>([
+  'export', 'import preview', 'backlogMarkdown', 'backlogAnswer'
+])
 
 /** Builds the argv of a `cli.mutate` call from its typed args: always an array, never a shell string. */
 export function buildMutateArgv<V extends CliMutateVerb>(verb: V, args: CliMutateArgsMap[V]): string[] {
-  switch (verb) {
+  if (isBacklogVerb(verb)) return [...backlogCall(verb, args).words]
+  const other = verb as Exclude<CliMutateVerb, BacklogVerb>
+  switch (other) {
     case 'archive-epic':
     case 'unarchive-epic':
     case 'delete-epic': {
@@ -317,14 +355,15 @@ export function buildMutateArgv<V extends CliMutateVerb>(verb: V, args: CliMutat
     }
     default: {
       // A new `CliMutateVerb` without a case here fails the type check.
-      const exhaustive: never = verb
+      const exhaustive: never = other
       throw new Error(`buildMutateArgv: unhandled verb ${String(exhaustive)}`)
     }
   }
 }
 
-/** Returns the stdin body for verbs that take their payload via stdin (`testconfig set --config-file -`, `import --decisions -`), else `undefined`. */
-export function buildMutateStdin<V extends CliMutateVerb>(verb: V, args: CliMutateArgsMap[V]): string | undefined {
+/** The stdin body of the verbs that take their payload there, else `undefined`. */
+export function buildMutateStdin<V extends CliMutateVerb>(verb: V, args: CliMutateArgsMap[V]): string | Uint8Array | undefined {
+  if (isBacklogVerb(verb)) return backlogCall(verb, args).stdin
   if (verb === 'testconfig set') {
     return JSON.stringify((args as TestConfigSetArgs).config)
   }
@@ -362,12 +401,19 @@ export async function probeVerb(argvTokens: readonly string[], cfabDir?: string)
   return true
 }
 
-/** Probes every mapped verb at once; this backs `cli.capabilities()`. */
+/** Probes every mapped command once and all at the same time; this backs `cli.capabilities()`. */
 export async function probeCapabilities(cfabDir?: string): Promise<VerbCapabilityMap> {
   const map: VerbCapabilityMap = {}
+  const probes = new Map<string, Promise<boolean>>()
+  const probed = (words: readonly string[]): Promise<boolean> => {
+    const key = words.join(' ')
+    const probe = probes.get(key) ?? probeVerb(words, cfabDir)
+    probes.set(key, probe)
+    return probe
+  }
   await Promise.all(
     VERB_MAP.map(async (entry) => {
-      const available = await probeVerb(entry.argvBase, cfabDir)
+      const available = await probed(entry.probe ?? entry.argvBase)
       map[entry.verb] = { hook: entry.hook, verb: entry.verb, d1Dependency: entry.d1Dependency, available }
     })
   )

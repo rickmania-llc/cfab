@@ -293,3 +293,12 @@ def test_a_broken_backlog_is_named_beside_the_rows(ran):
     (ran.dir / "backlogs" / "cart-web" / "backlog.json").write_text("{")
     got = trail(ran)
     assert len(got["planned"]) == 6 and "cart-web" in got["problem"]
+
+
+def test_the_list_gives_descriptions_only_when_asked(shop):
+    shop.add_six()
+    plain = shop.ok("backlog", "list", "shop-api")["items"]
+    full = shop.ok("backlog", "list", "shop-api", "--with-text")["items"]
+    assert all("description" not in row for row in plain)
+    assert next(row for row in full if row["item"] == "shop-api-1")["description"] == "export_orders cuts the list with a fixed limit of 1000."
+    assert [{k: v for k, v in row.items() if k != "description"} for row in full] == plain

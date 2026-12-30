@@ -1,0 +1,301 @@
+{
+  "schema_version": 1,
+  "id": "p-91d0a3ce",
+  "project_id": "helios-gateway",
+  "kind": "fill",
+  "revision": 2,
+  "created_at": "2026-08-06T12:40:00Z",
+  "updated_at": "2026-08-07T16:20:00Z",
+  "by": "desktop",
+  "read_by": [],
+  "gathered": {
+    "schema_version": 1,
+    "project_id": "helios-gateway",
+    "already_there": 0,
+    "left_out": [],
+    "groups": [
+      {
+        "group": "G-1",
+        "proposed": {
+          "title": "A retry waits forever",
+          "description": "A retry waits forever.",
+          "consequence": "",
+          "type": "bug",
+          "impact": "medium",
+          "check": null,
+          "place": {
+            "path": "src/gateway/retry.ts",
+            "line": 5,
+            "symbol": null,
+            "commit": null
+          }
+        },
+        "reviews": {
+          "filed": 2,
+          "dismissed": 0,
+          "notes": []
+        },
+        "suggested_decision": "open",
+        "maybe": [],
+        "backlog_matches": [],
+        "members": [
+          {
+            "run_id": "run-0146",
+            "epic": "checkout-v2",
+            "feature": "cart-tax-rules",
+            "finding": "F-1",
+            "recorded_at": "2026-08-01T11:30:00Z",
+            "title": "A retry waits forever",
+            "description": "A retry waits forever.",
+            "consequence": "",
+            "type": "bug",
+            "impact": "medium",
+            "check": null,
+            "place": {
+              "path": "src/gateway/retry.ts",
+              "line": 5,
+              "symbol": null,
+              "commit": null
+            },
+            "evidence": [],
+            "outcome": null,
+            "review_note": null
+          },
+          {
+            "run_id": "run-0150",
+            "epic": "checkout-v2",
+            "feature": "cart-tax-rules",
+            "finding": "F-1",
+            "recorded_at": "2026-08-01T11:30:00Z",
+            "title": "A retry waits forever",
+            "description": "A retry waits forever.",
+            "consequence": "",
+            "type": "bug",
+            "impact": "medium",
+            "check": null,
+            "place": {
+              "path": "src/gateway/retry.ts",
+              "line": 5,
+              "symbol": null,
+              "commit": null
+            },
+            "evidence": [],
+            "outcome": null,
+            "review_note": null
+          }
+        ]
+      },
+      {
+        "group": "G-2",
+        "proposed": {
+          "title": "The log names a wrong host",
+          "description": "The log names a wrong host.",
+          "consequence": "",
+          "type": "bug",
+          "impact": "medium",
+          "check": null,
+          "place": {
+            "path": "src/gateway/retry.ts",
+            "line": 5,
+            "symbol": null,
+            "commit": null
+          }
+        },
+        "reviews": {
+          "filed": 1,
+          "dismissed": 0,
+          "notes": []
+        },
+        "suggested_decision": "open",
+        "maybe": [],
+        "backlog_matches": [],
+        "members": [
+          {
+            "run_id": "run-0146",
+            "epic": "checkout-v2",
+            "feature": "cart-tax-rules",
+            "finding": "F-2",
+            "recorded_at": "2026-08-01T11:30:00Z",
+            "title": "The log names a wrong host",
+            "description": "The log names a wrong host.",
+            "consequence": "",
+            "type": "bug",
+            "impact": "medium",
+            "check": null,
+            "place": {
+              "path": "src/gateway/retry.ts",
+              "line": 5,
+              "symbol": null,
+              "commit": null
+            },
+            "evidence": [],
+            "outcome": null,
+            "review_note": null
+          }
+        ]
+      },
+      {
+        "group": "G-3",
+        "proposed": {
+          "title": "The gateway answers without a header",
+          "description": "The gateway answers without a header.",
+          "consequence": "",
+          "type": "bug",
+          "impact": "medium",
+          "check": null,
+          "place": {
+            "path": "src/gateway/retry.ts",
+            "line": 5,
+            "symbol": null,
+            "commit": null
+          }
+        },
+        "reviews": {
+          "filed": 1,
+          "dismissed": 0,
+          "notes": []
+        },
+        "suggested_decision": "open",
+        "maybe": [],
+        "backlog_matches": [],
+        "members": [
+          {
+            "run_id": "run-0150",
+            "epic": "checkout-v2",
+            "feature": "cart-tax-rules",
+            "finding": "F-3",
+            "recorded_at": "2026-08-01T11:30:00Z",
+            "title": "The gateway answers without a header",
+            "description": "The gateway answers without a header.",
+            "consequence": "",
+            "type": "bug",
+            "impact": "medium",
+            "check": null,
+            "place": {
+              "path": "src/gateway/retry.ts",
+              "line": 5,
+              "symbol": null,
+              "commit": null
+            },
+            "evidence": [],
+            "outcome": null,
+            "review_note": null
+          }
+        ]
+      },
+      {
+        "group": "G-4",
+        "proposed": {
+          "title": "A second retry may be lost",
+          "description": "A second retry may be lost.",
+          "consequence": "",
+          "type": "bug",
+          "impact": "medium",
+          "check": null,
+          "place": {
+            "path": "src/gateway/retry.ts",
+            "line": 5,
+            "symbol": null,
+            "commit": null
+          }
+        },
+        "reviews": {
+          "filed": 1,
+          "dismissed": 0,
+          "notes": []
+        },
+        "suggested_decision": "open",
+        "maybe": [],
+        "backlog_matches": [],
+        "members": [
+          {
+            "run_id": "run-0150",
+            "epic": "checkout-v2",
+            "feature": "cart-tax-rules",
+            "finding": "F-4",
+            "recorded_at": "2026-08-01T11:30:00Z",
+            "title": "A second retry may be lost",
+            "description": "A second retry may be lost.",
+            "consequence": "",
+            "type": "bug",
+            "impact": "medium",
+            "check": null,
+            "place": {
+              "path": "src/gateway/retry.ts",
+              "line": 5,
+              "symbol": null,
+              "commit": null
+            },
+            "evidence": [],
+            "outcome": null,
+            "review_note": null
+          }
+        ]
+      }
+    ]
+  },
+  "verdicts": {
+    "G-1": {
+      "decision": "open",
+      "check": {
+        "result": "still_there",
+        "commit": "3f9c2ab14d075e6680f1a2b3c4d5e6f708192a3b",
+        "note": "There is still no limit.",
+        "evidence": [
+          {
+            "ref": "src/gateway/retry.ts:5",
+            "note": "seen"
+          }
+        ]
+      },
+      "type": "bug",
+      "by": "backlog-checker",
+      "at": "2026-08-07T16:20:00Z"
+    },
+    "G-2": {
+      "decision": "fixed",
+      "check": {
+        "result": "gone",
+        "commit": "3f9c2ab14d075e6680f1a2b3c4d5e6f708192a3b",
+        "note": "The host is read from the settings now.",
+        "evidence": [
+          {
+            "ref": "src/gateway/retry.ts:5",
+            "note": "seen"
+          }
+        ],
+        "fixed_in": "a81c0de94b17355e6680f1a2b3c4d5e6f7081920"
+      },
+      "type": "bug",
+      "by": "backlog-checker",
+      "at": "2026-08-07T16:20:00Z"
+    },
+    "G-3": {
+      "decision": "dismissed",
+      "reason": "The header is optional",
+      "type": "bug",
+      "by": "backlog-checker",
+      "at": "2026-08-07T16:20:00Z"
+    },
+    "G-4": {
+      "decision": "open",
+      "check": {
+        "result": "unclear",
+        "commit": "3f9c2ab14d075e6680f1a2b3c4d5e6f708192a3b",
+        "note": "It depends on the other side.",
+        "evidence": [
+          {
+            "ref": "src/gateway/retry.ts:5",
+            "note": "seen"
+          }
+        ]
+      },
+      "type": "bug",
+      "by": "backlog-checker",
+      "at": "2026-08-07T16:20:00Z"
+    }
+  },
+  "decisions": {},
+  "done": {},
+  "skipped": {}
+}

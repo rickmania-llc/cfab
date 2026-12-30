@@ -11,6 +11,8 @@ export type TopicName =
   | `planning/${string}/quests/${string}/*`
   | `planning/${string}/features/${string}/*`
   | `planning/${string}/roadmaps/${string}/*`
+  | 'backlogs/*'
+  | `backlogs/${string}/*`
   | 'factory/runs/*'
   | `factory/runs/${string}/*`
   | `file:${string}`
@@ -27,6 +29,7 @@ export type EntityKind =
   | 'feature'
   | 'roadmap'
   | 'run'
+  | 'backlog'
   | 'source-root'
 
 export interface EntityRef {

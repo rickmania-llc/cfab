@@ -43,6 +43,9 @@ export function classifyPath(relPath: string): ClassifiedEvent | null {
   if (root === 'factory') {
     return classifyFactory(rest)
   }
+  if (root === 'backlogs') {
+    return classifyBacklogs(rest)
+  }
   return null
 }
 
@@ -110,4 +113,14 @@ function classifyFactory(rest: readonly string[]): ClassifiedEvent | null {
     }
   }
   return { topics: [FACTORY_ROOT] }
+}
+
+/** What a write of the CLI leaves beside a file for a moment. The rename onto the file itself is the change. */
+const PASSING_FILE = /\.(lock|tmp|bak)$/
+
+function classifyBacklogs(rest: readonly string[]): ClassifiedEvent | null {
+  if (rest.length === 0 || PASSING_FILE.test(rest[rest.length - 1])) return null
+  const BACKLOGS_ROOT: TopicName = 'backlogs/*'
+  if (rest.length === 1) return { topics: [BACKLOGS_ROOT] }
+  return { topics: [`backlogs/${rest[0]}/*`, BACKLOGS_ROOT], entityRef: { kind: 'backlog', id: rest[0] } }
 }

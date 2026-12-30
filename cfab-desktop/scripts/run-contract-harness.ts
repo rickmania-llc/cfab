@@ -1,6 +1,7 @@
 /**
  * Checks that the installed `cfab` still answers the way the desktop depends on, and exits non-zero when it does
- * not. A `cfab` without the roadmap verbs reports checks C15-C21 as [SKIP], which does not fail the run.
+ * not. A `cfab` without the roadmap verbs reports checks C15-C21 as [SKIP], and one without
+ * `backlog counts` those named C22; neither fails the run.
  *
  * Usage:
  *

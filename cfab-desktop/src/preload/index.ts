@@ -47,6 +47,7 @@ import { IPC_CHANNELS } from '../shared/ipc'
 import { appearanceToCssText, decodeAppearanceArg, DEFAULT_APPEARANCE } from '../shared/appearance'
 import type { WatcherStatus } from '../shared/types/topics'
 import type { FeatureRoadmapItems, RoadmapListEntry, RoadmapLog, RoadmapRead, RoadmapView } from '../shared/types/roadmap'
+import type { TrailOf } from '../shared/backlogShapes'
 import type { UsageView } from '../shared/usage'
 import type { RunSetupOptions, RunSetupResult, SystemInfo } from '../shared/types/system'
 import type {
@@ -347,6 +348,16 @@ const bridge: CfabBridge = {
     getInfo: (): Promise<SystemInfo> => ipcRenderer.invoke(IPC_CHANNELS.systemGetInfo),
     recheck: (): Promise<SystemInfo> => ipcRenderer.invoke(IPC_CHANNELS.systemRecheck),
     runSetup: (options?: RunSetupOptions): Promise<RunSetupResult> => ipcRenderer.invoke(IPC_CHANNELS.systemRunSetup, options)
+  },
+  backlog: {
+    counts: () => ipcRenderer.invoke(IPC_CHANNELS.backlogCounts),
+    list: (project: string) => ipcRenderer.invoke(IPC_CHANNELS.backlogList, project),
+    item: (name: string) => ipcRenderer.invoke(IPC_CHANNELS.backlogItem, name),
+    changes: (project: string, items: string[]) => ipcRenderer.invoke(IPC_CHANNELS.backlogChanges, project, items),
+    trail: (of: TrailOf) => ipcRenderer.invoke(IPC_CHANNELS.backlogTrail, of),
+    proposals: (project: string) => ipcRenderer.invoke(IPC_CHANNELS.backlogProposals, project),
+    proposal: (project: string, id: string) => ipcRenderer.invoke(IPC_CHANNELS.backlogProposal, project, id),
+    pastRuns: (project: string) => ipcRenderer.invoke(IPC_CHANNELS.backlogPastRuns, project)
   },
   usage: {
     get: (): Promise<UsageView> => ipcRenderer.invoke(IPC_CHANNELS.usageGet),

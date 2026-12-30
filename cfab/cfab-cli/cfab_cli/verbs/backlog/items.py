@@ -335,6 +335,7 @@ def filter_backlog_views(
 @click.option("--unchecked", is_flag=True, default=False)
 @click.option("--maybe", "maybe_only", is_flag=True, default=False)
 @click.option("--merged", "merged_only", is_flag=True, default=False)
+@click.option("--with-text", "with_text", is_flag=True, default=False, help="Also give each item's description.")
 @click.pass_context
 def list_cmd(
     ctx: click.Context,
@@ -349,6 +350,7 @@ def list_cmd(
     unchecked: bool,
     maybe_only: bool,
     merged_only: bool,
+    with_text: bool,
 ) -> None:
     """List backlog items for one project or across all projects."""
     verb = "backlog list"
@@ -394,7 +396,7 @@ def list_cmd(
             maybe_only=maybe_only,
             merged_only=merged_only,
         )
-        rows = [list_row_from_view(v) for v in views]
+        rows = [{**list_row_from_view(v), **({"description": v.get("description") or ""} if with_text else {})} for v in views]
     except Exception as exc:
         error_mapping.emit_mapped_error(verb, exc)
 

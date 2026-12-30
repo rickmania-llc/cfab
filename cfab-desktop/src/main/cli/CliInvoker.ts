@@ -6,6 +6,7 @@ import { sessionEndAnswers, type SessionEndAnswer } from './sessionAnswers'
 import { spawnCfab } from './spawn'
 import { toCliResult, toQueryResult, toValidateResult, toDataResult, toRoadmapDataResult, diffValidateIssues, type DataResult } from './envelope'
 import { MutationQueue } from './queue'
+import { withChosenFile } from './backlogVerbs'
 import {
   buildMutateArgv,
   buildMutateEnv,
@@ -38,6 +39,9 @@ const WARM_OP_TIMEOUT_MS = 10_000
 
 /** Bounds a hung long-running verb (a branch switch or fork, an export or an import) so it cannot wedge the queue. */
 const LONG_OP_TIMEOUT_MS = 600_000
+
+/** A read of a large backlog, or of every past run, on a slow disk. */
+const BACKLOG_READ_TIMEOUT_MS = 30_000
 
 /** Semantic and hybrid search load the embedding model on every call, which takes seconds, so they get longer. */
 const DEEP_SEARCH_TIMEOUT_MS = 15_000
@@ -157,8 +161,11 @@ export class CliInvoker {
     return this.queue.enqueue(() => this.runMutate(verb, args))
   }
 
-  private async runMutate<V extends CliMutateVerb>(verb: V, args: CliMutateArgsMap[V]): Promise<CliResult> {
+  private async runMutate<V extends CliMutateVerb>(verb: V, given: CliMutateArgsMap[V]): Promise<CliResult> {
     const cfabDir = await this.deps.getCfabDir()
+    const read = verb === 'backlogCompare' ? await withChosenFile(given as CliMutateArgsMap['backlogCompare']) : given
+    if ('ok' in read) return read
+    const args = read as CliMutateArgsMap[V]
     const argv = buildMutateArgv(verb, args)
     const stdin = buildMutateStdin(verb, args)
     const env = buildMutateEnv(verb, args)
@@ -309,9 +316,14 @@ export class CliInvoker {
     return refused ?? this.readView('show feature', ['show', 'feature', epic, feature])
   }
 
-  private async readView(verb: string, argv: string[]): Promise<DataResult<unknown>> {
+  /** One read of `cfab backlog`; the caller has tested the names in *words*. Never queued. */
+  async readBacklog(words: string[]): Promise<DataResult<unknown>> {
+    return this.readView(`backlog ${words[0]}`, ['backlog', ...words], BACKLOG_READ_TIMEOUT_MS)
+  }
+
+  private async readView(verb: string, argv: string[], timeoutMs = WARM_OP_TIMEOUT_MS): Promise<DataResult<unknown>> {
     const cfabDir = await this.deps.getCfabDir()
-    const raw = await this.spawn(argv, { cfabDir, timeoutMs: WARM_OP_TIMEOUT_MS })
+    const raw = await this.spawn(argv, { cfabDir, timeoutMs })
     return toRoadmapDataResult<unknown>(raw, verb)
   }
 

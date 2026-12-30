@@ -138,6 +138,14 @@ export const BINDING_TABLE: readonly BindingRow[] = [
     consumingPanel: 'D11↔D12',
     notes: 'reports live under factory/runs/{run}/; the planning↔factory join'
   },
+  { queryKeyShape: "['backlog', projectId, ...]", topic: 'backlogs/{project}/*', consumingPanel: 'backlog', notes: 'list, items and proposals' },
+  { queryKeyShape: "['backlog-counts']", topic: 'backlogs/*', consumingPanel: 'backlog', notes: 'the numbers of all projects' },
+  {
+    queryKeyShape: "['backlog-trail', ...]",
+    topic: 'backlogs/* ∪ planning/* ∪ factory/runs/{run}/*',
+    consumingPanel: 'backlog',
+    notes: 'what a run or a feature did to items'
+  },
   {
     queryKeyShape: "['factory','runs']",
     topic: 'factory/runs/*',
@@ -243,7 +251,17 @@ export function queryKeysForTopic(topic: string): Invalidation[] {
   }
 
   if (topic === 'planning/*') {
-    return [prefix('epics'), prefix('roadmaps')]
+    return [
+      prefix('epics'),
+      prefix('roadmaps'),
+      prefix('backlog-trail'),
+      {
+        kind: 'predicate',
+        queryKeyShape: "['backlog', projectId, 'list' | 'item', ...]",
+        // An item says whether the feature it is planned for is still there.
+        matches: (key) => key[0] === 'backlog' && (key[2] === 'list' || key[2] === 'item')
+      }
+    ]
   }
   const roadmapMatch = /^planning\/([^/]+)\/roadmaps\/([^/]+)\/\*$/.exec(topic)
   if (roadmapMatch) {
@@ -279,6 +297,14 @@ export function queryKeysForTopic(topic: string): Invalidation[] {
     ]
   }
 
+  const backlogMatch = /^backlogs\/([^/]+)\/\*$/.exec(topic)
+  if (backlogMatch) {
+    return [prefix('backlog', backlogMatch[1])]
+  }
+  if (topic === 'backlogs/*') {
+    return [prefix('backlog-counts'), prefix('backlog-trail')]
+  }
+
   if (topic === 'factory/runs/*') {
     return [prefix('factory', 'runs')]
   }
@@ -287,6 +313,7 @@ export function queryKeysForTopic(topic: string): Invalidation[] {
     const runId = runMatch[1]
     return [
       prefix('factory', 'runs', runId),
+      prefix('backlog-trail', 'run', runId),
       {
         kind: 'predicate',
         queryKeyShape: "['report', epicSlug, featureSlug, runId, reportType]",

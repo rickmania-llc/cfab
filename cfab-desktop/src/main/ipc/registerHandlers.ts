@@ -12,6 +12,8 @@ import { registerCodeIpcHandlers, type DiffLoaderService, type SourceReaderServi
 import { registerGitIpcHandlers } from './gitHandlers'
 import { registerNotificationIpcHandlers, type NotificationService } from './notificationHandlers'
 import { registerAppIpcHandlers, type QuitService } from './appHandlers'
+import type { BacklogApi } from '../../shared/backlogShapes'
+import { registerBacklogIpcHandlers } from './backlogHandlers'
 import { registerUsageIpcHandlers, type UsageService } from './usageHandlers'
 import { registerSystemIpcHandlers, type SystemService } from './systemHandlers'
 
@@ -47,6 +49,7 @@ export interface RegisterIpcHandlersDeps {
   notificationService: NotificationService
   systemService: SystemService
   usage: UsageService
+  backlogReader: BacklogApi
 }
 
 /** Registers every `ipcMain.handle` channel; the schema is `src/shared/ipc.ts`. */
@@ -68,7 +71,8 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
     gitService,
     notificationService,
     systemService,
-    usage
+    usage,
+    backlogReader
   } = deps
 
   ipcMain.handle(IPC_CHANNELS.settingsGet, () => settingsService.get())
@@ -102,4 +106,5 @@ export function registerIpcHandlers(deps: RegisterIpcHandlersDeps): void {
   registerSessionSetupIpcHandlers({ sessionSetup })
   registerSystemIpcHandlers({ systemService })
   registerUsageIpcHandlers({ usage })
+  registerBacklogIpcHandlers(backlogReader)
 }

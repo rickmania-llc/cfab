@@ -7,7 +7,7 @@ export interface SpawnCliOptions {
   /** Milliseconds until the child is killed and the call times out, so a hang cannot block the mutation queue. */
   timeoutMs?: number
   /** Written to the child's stdin, which is then closed. */
-  stdin?: string
+  stdin?: string | Uint8Array
   /** Merged over the inherited environment after `CFAB_DIR`; an `undefined` value removes the key. */
   env?: Record<string, string | undefined>
   /** Another `cfab` to run instead of the app's own; only used to ask a terminal's `cfab` for its version. */
@@ -26,6 +26,8 @@ export function callEnvironment(
     if (value === undefined) delete made[key]
     else made[key] = value
   }
+  // What the user clicks in the app is not said by the session that the app may have been started from.
+  delete made.CFAB_SESSION_ID
   return { ...made, CFAB_SESSIONS_RECORD: 'off' }
 }
 

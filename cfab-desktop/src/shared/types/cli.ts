@@ -215,6 +215,105 @@ export interface TestConfigSetArgs {
   baseToken?: string
 }
 
+export interface BacklogAddArgs {
+  project: string
+  item: { title: string; type: string; impact: string; description?: string; consequence?: string; place?: { path: string; line?: number } }
+  /** File it although the CLI knows the problem already. */
+  asNew?: boolean
+}
+
+export interface BacklogChangeArgs {
+  item: string
+  type?: string
+  impact?: string
+  title?: string
+  description?: string
+  /** Items that this one points to as maybe the same and that are different. */
+  notSameAs?: string[]
+}
+
+export interface BacklogDismissArgs {
+  items: string[]
+  reason: string
+}
+
+export interface BacklogCloseArgs {
+  items: string[]
+  commit?: string
+  note?: string
+}
+
+export interface BacklogReopenArgs {
+  items: string[]
+  note?: string
+}
+
+export interface BacklogMergeArgs {
+  item: string
+  into: string
+}
+
+export interface BacklogUnmergeArgs {
+  item: string
+}
+
+export interface BacklogMarkdownArgs {
+  project: string
+  items: string[]
+  /** The save dialog has asked already before it replaces a file. */
+  out: string
+  withVulnerabilities?: boolean
+}
+
+/** A list is pasted, chosen on this computer, or dropped from somewhere that gives no path. */
+export type BacklogListSource = { text: string } | { path: string } | { bytes: Uint8Array }
+
+export interface BacklogCompareArgs {
+  project: string
+  from: string
+  /** The file's name, only shown. */
+  name?: string
+  list: BacklogListSource
+  asFree?: boolean
+}
+
+export interface BacklogGatherArgs {
+  project: string
+  replace?: boolean
+}
+
+export interface BacklogProposalArgs {
+  project: string
+  proposal: string
+}
+
+export interface BacklogDecision {
+  /** The entry of a comparison or the group of a first fill. */
+  entry?: number
+  group?: string
+  /** Null takes a choice back. */
+  do: string | null
+  impact?: string
+  item?: string
+  reason?: string
+}
+
+export interface BacklogDecideArgs extends BacklogProposalArgs {
+  /** The revision that the user saw. */
+  revision: number
+  decisions: BacklogDecision[]
+}
+
+export interface BacklogAcceptArgs extends BacklogProposalArgs {
+  revision: number
+  entries?: number[]
+  preview?: boolean
+}
+
+export interface BacklogAnswerArgs extends BacklogProposalArgs {
+  out: string
+}
+
 /** The keys are display names; `verbMap.ts` maps each to the real argv, and probes the CLI for availability. */
 export interface CliMutateArgsMap {
   'archive-epic': EpicSlugArgs
@@ -237,6 +336,20 @@ export interface CliMutateArgsMap {
   export: ExportArgs
   'import preview': ImportPreviewArgs
   'import apply': ImportApplyArgs
+  backlogAdd: BacklogAddArgs
+  backlogChange: BacklogChangeArgs
+  backlogDismiss: BacklogDismissArgs
+  backlogClose: BacklogCloseArgs
+  backlogReopen: BacklogReopenArgs
+  backlogMerge: BacklogMergeArgs
+  backlogUnmerge: BacklogUnmergeArgs
+  backlogMarkdown: BacklogMarkdownArgs
+  backlogCompare: BacklogCompareArgs
+  backlogGather: BacklogGatherArgs
+  backlogDecide: BacklogDecideArgs
+  backlogAccept: BacklogAcceptArgs
+  backlogDiscard: BacklogProposalArgs
+  backlogAnswer: BacklogAnswerArgs
 }
 
 export type CliMutateVerb = keyof CliMutateArgsMap

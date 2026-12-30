@@ -62,6 +62,7 @@ import {
   type AgentLaunchSettings,
   type AgentLaunchSettingsPatch
 } from './agentLaunch'
+import type { BacklogApi } from './backlogShapes'
 import { DEFAULT_USAGE_SETTINGS, type UsageSettings, type UsageView } from './usage'
 import { DEFAULT_APPEARANCE, type Appearance, type AppearancePatch, type AppearanceSnapshot } from './appearance'
 
@@ -1114,6 +1115,7 @@ export interface CfabBridge {
   sessionSetup: SessionSetupApi
   system: SystemApi
   usage: UsageApi
+  backlog: BacklogApi
 }
 
 // Backpressure constants from VS Code's terminal. `CHAR_COUNT_ACK_SIZE <= LOW_WATERMARK_CHARS` must hold;
@@ -1246,6 +1248,14 @@ export const IPC_CHANNELS = {
   systemGetInfo: 'system.getInfo',
   systemRecheck: 'system.recheck',
   systemRunSetup: 'system.runSetup',
+  backlogCounts: 'backlog.counts',
+  backlogList: 'backlog.list',
+  backlogItem: 'backlog.item',
+  backlogChanges: 'backlog.changes',
+  backlogTrail: 'backlog.trail',
+  backlogProposals: 'backlog.proposals',
+  backlogProposal: 'backlog.proposal',
+  backlogPastRuns: 'backlog.pastRuns',
   usageGet: 'usage.get',
   usageRefresh: 'usage.refresh'
 } as const
