@@ -42,6 +42,14 @@
   color: var(--cfab-text-quiet);
 }
 
+/* The app's own Markdown colours are too faint on a card in some themes. */
+.cfab-backlog .cfab-markdown {
+  --cfab-foreground: var(--cfab-text-strong);
+  --cfab-muted-foreground: var(--cfab-text-quiet);
+  --cfab-primary: var(--cfab-text-link);
+  color: var(--cfab-text-strong);
+}
+
 .cfab-backlog-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -271,14 +279,21 @@
   overflow: auto;
 }
 
+/* Below this width the frame scrolls sideways, so that the titles stay readable. */
 .cfab-backlog-table {
   width: 100%;
+  min-width: 820px;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
 }
 
+.cfab-backlog-table--narrow {
+  min-width: 0;
+}
+
 .cfab-backlog-table th {
+  box-sizing: border-box;
   position: sticky;
   top: 0;
   z-index: 1;
@@ -314,21 +329,24 @@
 }
 
 .cfab-backlog-table__number {
-  width: 56px;
+  width: 52px;
 }
 
 .cfab-backlog-table__type {
-  width: 128px;
+  width: 136px;
 }
 
-.cfab-backlog-table__impact,
+.cfab-backlog-table__impact {
+  width: 84px;
+}
+
 .cfab-backlog-table__state {
   width: 96px;
 }
 
 .cfab-backlog-table__seen,
 .cfab-backlog-table__age {
-  width: 68px;
+  width: 64px;
 }
 
 .cfab-backlog-table__checked {
@@ -505,6 +523,10 @@
 
 .cfab-backlog-code__line {
   background: var(--cfab-status-error-bg);
+}
+
+.cfab-backlog-code__line span {
+  color: var(--cfab-text-strong);
 }
 
 .cfab-backlog-days {

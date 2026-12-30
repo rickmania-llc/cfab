@@ -82,10 +82,11 @@ export function backlogWholeChecks(account: ThrowawayAccount): Definition[] {
         const plain = ['background', 'card', 'sidebar', 'surface-inset'].map((name) => [name, over(get(name), page)] as const)
         const marked = over([...get('primary').slice(0, 3), 0.18] as Colour, page)
         const tints = ['error', 'warning', 'waiting', 'active', 'planning', 'success', 'neutral'].map((name) => [name, over(get(`status-${name}-bg`), page)] as const)
+        const codeLine = over(get('status-error-bg'), over(get('surface-inset'), page))
         const uses = [
           ...[...plain, ...tints, ['muted', get('muted')] as const].map(([name, back]) => ['text-strong', name, back] as const),
           ...['text-quiet', 'text-link', 'text-error'].flatMap((front) => plain.map(([name, back]) => [front, name, back] as const)),
-          ...['text-strong', 'text-quiet'].map((front) => [front, 'marked', marked] as const), ['on-primary', 'primary', get('primary')] as const
+          ...['text-strong', 'text-quiet'].map((front) => [front, 'marked', marked] as const), ['text-strong', 'marked code line', codeLine] as const, ['on-primary', 'primary', get('primary')] as const
         ]
         assert.deepEqual(uses.filter(([front, , back]) => contrast(get(front), back) < 4.5).map(([front, name, back]) => `${front} on ${name}: ${contrast(get(front), back).toFixed(1)}`), [], slug)
       }
