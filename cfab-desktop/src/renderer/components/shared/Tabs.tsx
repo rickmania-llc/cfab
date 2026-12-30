@@ -1,5 +1,5 @@
 // Tabs inside a document, styled to read apart from Dockview's panel tabs.
-import { createContext, useContext, useId, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useContext, useId, type ComponentPropsWithRef, type KeyboardEvent, type ReactNode } from 'react'
 import { tabAfter } from '../../../shared/tabKeys'
 import { cx } from './classNames'
 
@@ -20,18 +20,16 @@ function useTabs(): TabsContextValue {
   return context
 }
 
-export interface TabsProps {
+export interface TabsProps extends Omit<ComponentPropsWithRef<'div'>, 'onChange'> {
   value: string
   onChange: (value: string) => void
-  children: ReactNode
-  className?: string
 }
 
-export function Tabs({ value, onChange, children, className }: TabsProps) {
+export function Tabs({ value, onChange, children, className, ...rest }: TabsProps) {
   const id = useId()
   return (
     <TabsContext.Provider value={{ value, onChange, id }}>
-      <div className={cx('cfab-tabs', className)}>{children}</div>
+      <div {...rest} className={cx('cfab-tabs', className)}>{children}</div>
     </TabsContext.Provider>
   )
 }

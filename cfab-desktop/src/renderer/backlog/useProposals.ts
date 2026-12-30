@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { AgentClient } from '../../shared/agentLaunch'
 import { accept, botForProposal, decide, startProposal, writeQueue, type ProposalStart, type Written } from '../../shared/backlog/compareRows'
 import type { BacklogDecision } from '../../shared/types/cli'
@@ -27,12 +28,9 @@ export function useProposalBots(project: string, onOpen: (id: string) => void): 
     return {
       discard,
       start: (kind, { make, onMade }, client) => startProposal({
-        make, onMade, open: onOpen, discard,
-        // The launch dialog gives the focus back to whatever has it now, so the one that asked gives it back first.
-        send: async (proposal) => {
-          await new Promise((resolve) => setTimeout(resolve, 0))
-          return launch({ kind, project, proposal }, client)
-        }
+        // The launch dialog gives the focus back to whatever has it now, so the one that asked closes and gives it back first.
+        make, onMade: () => flushSync(onMade), open: onOpen, discard,
+        send: (proposal) => launch({ kind, project, proposal }, client)
       }),
       sendAgain: (kind, id) => void botForProposal(false, () => launch({ kind, project, proposal: id }), () => discard(id))
     }

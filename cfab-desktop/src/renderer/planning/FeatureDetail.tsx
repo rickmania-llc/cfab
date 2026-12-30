@@ -4,6 +4,7 @@ import { counted } from '../../shared/backlog/backlogText'
 import { featureTab, type FeatureTab } from '../../shared/backlog/trailText'
 import { FeatureItemsTab } from '../backlog/FeatureItemsTab'
 import { useBacklogTrail } from '../backlog/useBacklog'
+import { useKeptFocus } from '../backlog/useKeptFocus'
 import type { EntityRef } from '../../shared/entity'
 import { artifactLabel, mirrorArtifactsOf, orderArtifacts } from '../../shared/runArtifacts'
 import type { FactoryRunRef, SizeDetails } from '../../shared/types/planning'
@@ -287,6 +288,8 @@ export function FeatureDetail({
   const roadmapItems = useFeatureRoadmapItems(epicSlug, featureSlug, { enabled: epicHasRoadmaps })
 
   const { read: itemsRead, data: trail } = useBacklogTrail({ epic: epicSlug, feature: featureSlug })
+  // The tab of the backlog items goes away with the last of them.
+  const kept = useKeptFocus<HTMLDivElement>('[role="tab"][aria-selected="true"]')
 
   if (isLoading && !feature) return <MarkdownSkeleton />
 
@@ -456,6 +459,7 @@ export function FeatureDetail({
       <LinkedRunsStrip runs={feature.factory_runs} onOpenEntity={onOpenEntity} />
 
       <Tabs
+        {...kept}
         value={activeTab}
         onChange={(value) => onTabChange(value as FeatureDetailTab)}
         className="cfab-feature-detail__tabs"

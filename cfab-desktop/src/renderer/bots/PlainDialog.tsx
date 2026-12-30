@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cx } from '../components/shared/classNames'
 import { keepFocus } from '../components/shared/keepFocus'
+import { useDialogFocus } from '../components/shared/useDialogFocus'
 
 export interface PlainDialogProps {
   title: string
@@ -21,9 +22,13 @@ export function PlainDialog({ title, className, cancelLabel = 'Cancel', isPendin
   const dialog = useRef<HTMLDivElement>(null)
   // A field with autofocus has the focus before any effect runs.
   const [before] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null))
+  useDialogFocus(dialog)
   useEffect(() => {
+    // The item of a menu is gone by now, and the menu has given the focus back to its button.
+    const active = document.activeElement
+    const back = before?.isConnected || !(active instanceof HTMLElement) ? before : active
     if (!dialog.current?.contains(document.activeElement)) dialog.current?.querySelector<HTMLElement>(STOPS)?.focus()
-    return () => before?.focus()
+    return () => back?.focus()
   }, [before])
 
   function handleKeyDown(event: KeyboardEvent): void {

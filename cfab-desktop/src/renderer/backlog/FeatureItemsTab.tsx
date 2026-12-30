@@ -9,12 +9,14 @@ import { openBacklog } from '../workbench/openEntity'
 import { isOnRow } from './isOnRow'
 import { ImpactPill, StatePill, TypeWord } from './BacklogPills'
 import { callCli } from './useBacklogActs'
+import { useKeptFocus } from './useKeptFocus'
 import './backlog.css'
 
 /** The backlog items that a feature is to fix, or has fixed. */
 export function FeatureItemsTab({ rows, feature }: { rows: readonly TrailRow[]; feature: string }) {
   const [asked, setAsked] = useState<TrailRow | null>(null)
   const [isPending, setIsPending] = useState(false)
+  const kept = useKeptFocus<HTMLDivElement>()
 
   async function takeOut(row: TrailRow): Promise<void> {
     setIsPending(true)
@@ -26,7 +28,7 @@ export function FeatureItemsTab({ rows, feature }: { rows: readonly TrailRow[]; 
   }
 
   return (
-    <div className="cfab-backlog-run">
+    <div {...kept} className="cfab-backlog-run" tabIndex={-1}>
       <p>{featureItemsText(rows)}</p>
       <table className="cfab-backlog-plain">
         <thead>

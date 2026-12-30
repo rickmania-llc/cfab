@@ -178,6 +178,7 @@
 }
 
 .cfab-backlog:focus-visible,
+.cfab-backlog-run:focus-visible,
 .cfab-backlog-panel__body:focus-visible,
 .cfab-backlog-proposal__body:focus-visible,
 .cfab-backlog-table__row:focus-visible,

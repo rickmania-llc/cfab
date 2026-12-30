@@ -14,6 +14,7 @@ import type { LaunchOptions } from '../../shared/bots/sendBot'
 import { shortPath } from '../../shared/bots/botText'
 import { lowWarning } from '../../shared/usage'
 import { HandOverPicture } from '../bots/HandOverPicture'
+import { useDialogFocus } from '../components/shared/useDialogFocus'
 import { useUsage } from '../hooks/useUsage'
 import { agentLaunchDialogKeyAction, canSubmitAgentLaunch, capabilityWords, factorySettingsNote, formatCapabilityAge, type AgentLaunchFormState } from './agentLaunchForm'
 import './agentLaunchDialog.css'
@@ -61,6 +62,7 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
   const canSubmit = Boolean(preparation && form && canSubmitAgentLaunch(form, preparation))
   const modelValues = useMemo(() => form?.capability?.models ?? [], [form?.capability])
 
+  useDialogFocus(dialogRef)
   useEffect(() => {
     dialogRef.current?.focus()
   }, [])
@@ -87,10 +89,10 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
       const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
         'button:not(:disabled), select:not(:disabled), input:not(:disabled), [tabindex="0"]'
       )
-      if (!focusable?.length) return
+      if (!focusable?.length) return event.preventDefault()
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
         event.preventDefault()
         last.focus()
       } else if (!event.shiftKey && document.activeElement === last) {
