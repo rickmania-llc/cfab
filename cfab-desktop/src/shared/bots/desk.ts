@@ -20,10 +20,12 @@ export const NOTHING_YET: Record<DeskTab, string> = {
 
 const FIRST: Record<BotJob, DeskTab> = { planner: 'document', knowledge: 'document', factory: 'run', review: 'tests', index: 'progress' }
 
-type Bot = Pick<SessionInfo, 'job' | 'agentType'>
+type Bot = Pick<SessionInfo, 'job' | 'agentType' | 'link'>
 
 export function firstTab(bot: Bot): DeskTab | null {
-  return isBot(bot) && bot.job ? FIRST[bot.job] : null
+  if (!isBot(bot) || !bot.job) return null
+  // A review of a project's backlog has no run, and so no test results.
+  return bot.job === 'review' && bot.link?.kind === 'project' ? 'document' : FIRST[bot.job]
 }
 
 /** None for a shell and for a bot without a job, which have no side. */

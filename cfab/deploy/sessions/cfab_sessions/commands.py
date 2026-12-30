@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple, Optional
 
-NAMES = ("", "planner", "knowledge", "index", "factory", "review", "sessions")
+NAMES = ("", "planner", "knowledge", "index", "factory", "review", "backlog", "sessions")
 _FORM = re.compile(r"(?:cfab:)?cfab(?:-([a-z]+))?(?=\s|\Z)")
 
 

@@ -13,7 +13,10 @@ _LOOKS = {
     "index": set(),
     "factory": {"status", "cleanup", "list", "show"},
     "review": {"status", "list", "show"},
+    "backlog": {"list", "markdown", "answer"},
 }
+# Commands whose job has another name than they have.
+_JOBS = {"backlog": "review"}
 _AREA_LOOKS = {"status", "diff", "list"}
 
 
@@ -31,7 +34,7 @@ def only_looks(command: Command, has_type: bool) -> bool:
 
 def command_type(command: Command, current: Optional[str]) -> Optional[str]:
     """The type a command gives a session, or None when it only looks."""
-    return None if only_looks(command, current is not None) else command.name
+    return None if only_looks(command, current is not None) else _JOBS.get(command.name, command.name)
 
 
 # Verb: the kind of work it is about, and the type it gives a session that has none.

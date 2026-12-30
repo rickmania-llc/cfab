@@ -18,9 +18,9 @@ import {
   isClientEnabled,
   AGENT_CLIENTS,
   clientsFor,
-  isWorkflowName,
+  isAgentJob,
   whyNotClient,
-  type WorkflowName,
+  type NonShellAgentType,
   LAUNCH_REQUEST_CLOSED,
   legacyInitialIntent,
   validateAgentRoleIntent
@@ -252,13 +252,16 @@ export class AgentLaunchCoordinator {
   private async resolveContext(source: AgentLaunchPrepareArgs['source'], settings: Settings): Promise<ReviewedLaunchContext> {
     if (source.kind === 'new') {
       validateAgentRoleIntent(source.agentType, source.intent)
+      if (source.client !== undefined && !isAgentClient(source.client)) throw new Error('Agent launch client must be claude, codex, or agy')
       const cwd = await prepareReviewedCwd(source.cwd, settings.defaultCwd)
       return {
         agentType: source.agentType,
         intent: structuredClone(source.intent),
         cwd: cwd.path,
         attachment: source.attachment ? { ...source.attachment } : undefined,
-        clients: await this.clientsFor(source.agentType)
+        clients: await this.clientsFor(source.agentType),
+        chosenClient: source.client,
+        givenName: source.name
       }
     }
     const original = (await this.deps.sessionRegistry.list()).find((session) => session.id === source.sessionId)
@@ -267,7 +270,7 @@ export class AgentLaunchCoordinator {
     const metadata = original.launchMetadata
     // The list shows what the record says by now, and the first request fits only the job it was started with.
     const agentType = metadata?.agentType ?? original.agentType
-    if (!isWorkflowName(agentType)) throw new Error('Shell Restart does not use agent launch preparation')
+    if (!isAgentJob(agentType)) throw new Error('Shell Restart does not use agent launch preparation')
     const intent = metadata?.initialIntent ?? legacyInitialIntent(agentType, original.stagedCommand)
     return {
       agentType,
@@ -284,7 +287,7 @@ export class AgentLaunchCoordinator {
     }
   }
 
-  private async clientsFor(agentType: WorkflowName): Promise<AgentClient[] | undefined> {
+  private async clientsFor(agentType: NonShellAgentType): Promise<AgentClient[] | undefined> {
     return clientsFor(agentType, agentType === 'index' && (await this.deps.hasAgyIndexSkill?.() ?? false))
   }
 

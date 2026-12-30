@@ -18,16 +18,27 @@ export interface AgentChoices {
   effort: LaunchChoice
 }
 
-export type WorkflowName = 'planner' | 'knowledge' | 'factory' | 'review' | 'index'
+/** The commands of CFAB that can be a first request. */
+export type WorkflowName = 'planner' | 'knowledge' | 'factory' | 'review' | 'index' | 'backlog'
 
 export type InitialIntent =
   | { kind: 'workflow'; workflow: WorkflowName; taskSuffix: string }
   | { kind: 'literal'; text: string }
   | { kind: 'none' }
 
-export type NonShellAgentType = WorkflowName
+/** The jobs of a bot. */
+export type NonShellAgentType = Exclude<WorkflowName, 'backlog'>
 
-const WORKFLOWS = new Set<WorkflowName>(['planner', 'knowledge', 'factory', 'review', 'index'])
+const WORKFLOWS = new Set<WorkflowName>(['planner', 'knowledge', 'factory', 'review', 'index', 'backlog'])
+
+/** A backlog is checked and compared by the reviewer; every other workflow is a job of its own. */
+export function jobOfWorkflow(workflow: WorkflowName): NonShellAgentType {
+  return workflow === 'backlog' ? 'review' : workflow
+}
+
+export function isAgentJob(value: unknown): value is NonShellAgentType {
+  return isWorkflowName(value) && jobOfWorkflow(value) === value
+}
 
 export function isWorkflowName(value: unknown): value is WorkflowName {
   return typeof value === 'string' && WORKFLOWS.has(value as WorkflowName)
@@ -57,9 +68,9 @@ export function validateInitialIntent(intent: unknown): asserts intent is Initia
 }
 
 export function validateAgentRoleIntent(agentType: unknown, intent: unknown): asserts agentType is NonShellAgentType {
-  if (!isWorkflowName(agentType)) throw new Error('Agent launch requires a non-shell role')
+  if (!isAgentJob(agentType)) throw new Error('Agent launch requires a non-shell role')
   validateInitialIntent(intent)
-  if (intent.kind === 'workflow' && intent.workflow !== agentType) {
+  if (intent.kind === 'workflow' && jobOfWorkflow(intent.workflow) !== agentType) {
     throw new Error(`Workflow ${intent.workflow} does not match agent role ${agentType}`)
   }
 }
@@ -79,13 +90,12 @@ export function renderInitialPrompt(client: AgentClient, intent: InitialIntent):
   return prompt
 }
 
-/** For records with no `initialIntent`: only an exact leading `/cfab-<role>` token counts as the workflow. */
+/** For records with no `initialIntent`: only an exact leading `/cfab-<workflow>` token of the role counts. */
 export function legacyInitialIntent(agentType: NonShellAgentType, stagedCommand?: string): InitialIntent {
   if (!stagedCommand) return { kind: 'workflow', workflow: agentType, taskSuffix: '' }
-  const prefix = `/cfab-${agentType}`
-  return stagedCommand.startsWith(prefix) &&
-    (stagedCommand.length === prefix.length || /\s/.test(stagedCommand[prefix.length]))
-    ? { kind: 'workflow', workflow: agentType, taskSuffix: stagedCommand.slice(prefix.length) }
+  const workflow = /^\/cfab-([a-z]+)(?=\s|$)/.exec(stagedCommand)?.[1]
+  return isWorkflowName(workflow) && jobOfWorkflow(workflow) === agentType
+    ? { kind: 'workflow', workflow, taskSuffix: stagedCommand.slice(`/cfab-${workflow}`.length) }
     : { kind: 'literal', text: stagedCommand }
 }
 
@@ -142,6 +152,10 @@ export type AgentLaunchSource =
       intent: InitialIntent
       cwd?: string
       attachment?: AgentLaunchAttachment
+      /** The agent that was chosen before the dialog. */
+      client?: AgentClient
+      /** A name to begin with, which the user can change. */
+      name?: string
     }
   | { kind: 'restart'; sessionId: string }
 
@@ -162,7 +176,9 @@ export interface ReviewedLaunchContext {
   legacyTaskMissing?: boolean
   /** The agents that can do this job; missing when each of them can. */
   clients?: AgentClient[]
-  /** The name that the user gave the session that is started again. */
+  /** The agent that was chosen before the dialog. */
+  chosenClient?: AgentClient
+  /** The name to begin with: that of the session that is started again, or one for this work. */
   givenName?: string
 }
 

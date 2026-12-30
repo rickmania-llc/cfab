@@ -166,6 +166,8 @@ class Work:
             return self.planned(words[1]) if first == "run" else self.run_like(words[1]) if first == "resume" else None
         if command.name == "review" and words:
             return self.run_like(words[0])
+        if command.name == "backlog" and len(words) > 1:
+            return self.project(words[1])
         return None
 
     def _of_roadmap(self, words: list[str]) -> Optional[dict]:
