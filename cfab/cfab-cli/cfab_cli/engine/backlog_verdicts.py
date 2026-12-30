@@ -24,6 +24,39 @@ def _is_text(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _is_text_or_none(value: Any) -> bool:
+    return value is None or isinstance(value, str)
+
+
+def place_faults(place: Any) -> list[tuple[str, str]]:
+    """What is wrong with a place, whatever the result says: a bad one would be filed and spoil the whole list."""
+    if place is None:
+        return []
+    if not isinstance(place, dict):
+        return [("place", "place must be a JSON object or null")]
+    faults = []
+    try:
+        bl.validate_place_path(place.get("path"))
+    except ValidationError as exc:
+        faults.append(("place.path", str(exc)))
+    line = place.get("line")
+    if line is not None and (isinstance(line, bool) or not isinstance(line, int) or line < 1):
+        faults.append(("place.line", f"line {line!r} is no positive number"))
+    faults += [(f"place.{key}", f"{key} must be a text or null") for key in ("symbol", "commit") if not _is_text_or_none(place.get(key))]
+    return faults
+
+
+def evidence_faults(evidence: Any) -> list[tuple[str, str]]:
+    """What is wrong with the form of the evidence; whether it proves something is tested elsewhere."""
+    if evidence is None:
+        return []
+    if not isinstance(evidence, list) or not all(isinstance(e, dict) for e in evidence):
+        return [("evidence", "evidence must be a list of JSON objects")]
+    if not all(_is_text_or_none(e.get(key)) for e in evidence for key in ("ref", "note")):
+        return [("evidence", "ref and note of an evidence entry must be texts")]
+    return []
+
+
 class _Tester:
     """Tests the verdicts of one call and collects every fault."""
 
@@ -49,7 +82,7 @@ class _Tester:
 
     def _record(self, n: int, name: str, raw: Any, results: dict[str, str]) -> dict[str, Any] | None:
         """Test a fix or a check as record-check does, with the commit in HEAD."""
-        if not isinstance(raw, dict) or raw.get("result") not in results:
+        if not isinstance(raw, dict) or not isinstance(raw.get("result"), str) or raw["result"] not in results:
             self.fault(n, name, f"{name}.result must be one of {', '.join(results)}")
             return None
         entry = self.entries[n]
@@ -63,16 +96,19 @@ class _Tester:
             self.fault(n, f"{name}.commit", f"commit {commit!r} is not contained in HEAD")
         elif fixed_in is not None and not fields & {"commit", "fixed_in"} and not self.repo.contains(fixed_in, commit):
             self.fault(n, f"{name}.fixed_in", f"fixed_in {fixed_in!r} is not contained in {commit!r}")
-        if raw.get("note") is not None and not isinstance(raw["note"], str):
+        if not _is_text_or_none(raw.get("note")):
             self.fault(n, f"{name}.note", "note must be a text")
+        for field, message in [*(place_faults(raw.get("place")) if name == "check" else []), *evidence_faults(raw.get("evidence"))]:
+            if field not in fields:
+                self.fault(n, f"{name}.{field}", message)
         if self.faults:
             return None
-        place = raw.get("place") if name == "check" and isinstance(raw.get("place"), dict) else None
+        place = raw.get("place") if name == "check" else None
         return {
             "result": raw["result"], "commit": self.repo.full_sha(commit),
             **({"fixed_in": self.repo.full_sha(fixed_in)} if fixed_in else {}),
-            **({"place": {key: place.get(key) for key in ("path", "line", "symbol")}} if place else {}),
-            "evidence": [copy.deepcopy(e) for e in raw.get("evidence") or [] if isinstance(e, dict)],
+            **({"place": {"path": bl.validate_place_path(place.get("path")), "line": place.get("line"), "symbol": place.get("symbol")}} if place else {}),
+            "evidence": copy.deepcopy(raw.get("evidence") or []),
             "note": (raw.get("note") or "").strip() or None,
         }
 
@@ -87,8 +123,8 @@ class _Tester:
             if raw.get(field) not in allowed and (raw.get(field) is not None or not theirs):
                 self.fault(n, f"draft.{field}", f"{field} {raw.get(field)!r} is not one of {', '.join(allowed)}")
         for field in ("title", "consequence"):
-            needed = field == "title" and not words.escaped
-            if (raw.get(field) is not None or needed) and not isinstance(raw.get(field), str) or needed and not _is_text(raw.get(field)):
+            value, theirs = raw.get(field), words.escaped and getattr(words, field)
+            if not isinstance(value, str) and (value is not None or not theirs) or field == "title" and not theirs and not _is_text(value):
                 self.fault(n, f"draft.{field}", f"{field} must be a text")
         if self.faults:
             return None
@@ -122,6 +158,16 @@ class _Tester:
         return str(n), {key: testers[key](value) for key, value in given.items()}
 
 
+def _together(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """Keep what an earlier call found out, since a bot may answer one need after the other; another match makes it void."""
+    if {"no_entry", "part_of"} & (old.keys() | new.keys()):
+        return new
+    before, now = old.get("match"), new.get("match")
+    if before and now and (before["is"], before.get("item")) != (now["is"], now.get("item")):
+        return new
+    return {**old, **new}
+
+
 def list_of(raw: Any, key: str) -> list[Any]:
     """The list below *key* of an input file."""
     if not isinstance(raw, dict) or not isinstance(raw.get(key), list):
@@ -152,11 +198,11 @@ def propose(
                 f"{len(tester.faults)} fault(s) in the verdicts, for entry {named}. Nothing was stored",
                 details={"reason": "invalid_verdicts", "faults": tester.faults},
             )
-        fresh = {key: verdict for key, verdict in taken if key not in proposal["done"]}
+        fresh = [(key, verdict) for key, verdict in taken if key not in proposal["done"]]
         stamp = now_utc()
-        for key, verdict in fresh.items():
-            proposal["verdicts"][key] = {**verdict, "by": by, "at": stamp}
+        for key, verdict in fresh:
+            proposal["verdicts"][key] = {**_together(proposal["verdicts"].get(key) or {}, verdict), "by": by, "at": stamp}
             proposal.setdefault("skipped", {}).pop(key, None)
         if fresh:
             change.store()
-    return proposal, items, sorted(int(key) for key, _verdict in taken if key not in fresh)
+    return proposal, items, sorted({int(key) for key, _verdict in taken if key in proposal["done"]})

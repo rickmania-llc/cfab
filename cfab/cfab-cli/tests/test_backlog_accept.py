@@ -691,3 +691,56 @@ def test_a_proposal_that_cannot_be_used_says_why_and_can_be_discarded(shop, chan
     assert why in error["message"] and "backlog discard" in error["message"]
     shop.ok("backlog", "discard", "shop-api", made)
     assert shop.proposal_files() == []
+
+
+@pytest.mark.parametrize("result", ["still_there", "gone", "unclear"])
+@pytest.mark.parametrize("bad", [
+    {"place": {"path": "src/export.py", "line": "2"}},
+    {"place": {"path": "src/export.py", "line": 0}},
+    {"place": {"path": "src/export.py", "line": 2, "symbol": 7}},
+    {"place": {"path": "../../etc/passwd"}},
+    {"place": "src/export.py"},
+    {"evidence": [{"ref": "src/export.py:2"}, {"ref": 5}]},
+    {"evidence": [{"ref": "src/export.py:2"}, {"ref": "src/export.py:2", "note": ["x"]}]},
+    {"evidence": "src/export.py:2"},
+])
+def test_a_place_or_evidence_of_a_wrong_form_is_refused_for_every_result(shop, result, bad):
+    made = shop.compare(f"- {NEW}")["id"]
+    assert bad_verdicts(shop, made, none(shop, check=result, **bad)) == [1]
+
+
+def test_a_good_place_is_filed_for_every_result(shop):
+    made = compared(shop, "- One thing\n- Two of them\n- Three", *(
+        none(shop, n, check=result, place={"path": " src/export.py ", "line": 2}) for n, result in enumerate(("still_there", "gone", "unclear"), 1)))
+    shop.decide(made, *({"entry": n, "do": "file"} for n in (1, 2, 3)))
+    shop.accept(made)
+    assert [(shop.item(n)["place"]["path"], shop.item(n)["place"]["line"]) for n in (7, 8, 9)] == [("src/export.py", 2)] * 3
+
+
+def test_answering_one_need_after_the_other(shop):
+    made = shop.compare(cfab_list(new_text(), new_text("Something else is slow").replace("[ ]", "[x]")))["id"]
+    given = {1: none(shop, 1), 2: {**maybe(2, "shop-api-1", "same"), **fix(shop, 2)}}
+    for _round in range(3):
+        asked = {row["entry"]: row["needs"] for row in shop.shown(made)["entries"] if row["needs"]}
+        if asked:
+            state = shop.propose(made, *({"entry": n, **{need: given[n][need] for need in needs}} for n, needs in asked.items()))["state"]
+    assert asked == {} and state == "ready"
+    assert row(shop, made, 2)["here"]["item"] == "shop-api-1"
+
+
+def test_another_match_makes_what_was_found_before_void(shop):
+    made = compared(shop, f"- {NEW}", none(shop))
+    shop.propose(made, {"entry": 1, "match": {"is": "none"}})
+    assert {"check", "draft"} <= shop.stored(made)["verdicts"]["1"].keys()
+    shop.propose(made, maybe(1, "shop-api-3"))
+    assert not {"check", "draft"} & shop.stored(made)["verdicts"]["1"].keys()
+    shop.propose(made, {"entry": 1, "no_entry": True})
+    assert shop.stored(made)["verdicts"]["1"].keys() == {"no_entry", "by", "at"}
+
+
+def test_a_draft_names_what_the_sender_did_not(shop):
+    made = shop.compare(cfab_list(new_text(NEW, "Type: bug. Impact: low.", "If it is not fixed: People leave.")))["id"]
+    short = {key: value for key, value in draft().items() if key != "consequence"}
+    shop.propose(made, {**none(shop), "draft": short})
+    free = shop.compare(f"- {NEW}")["id"]
+    assert bad_verdicts(shop, free, {**none(shop), "draft": short}) == [1]
