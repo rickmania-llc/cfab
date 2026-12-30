@@ -22,6 +22,7 @@ command-line tool, a set of skills for the agent, and a desktop app that shows i
 | **Planning** | Takes an idea from a feature description, through requirements, to a plan with a list of checkable requirements. Larger topics can be researched first. | `/cfab-planner` |
 | **Factory** | Carries out a plan in a separate git worktree: builds it test by test, inspects the result for bugs, fixes what it finds, and can test the running product. | `/cfab-factory` |
 | **Review** | Walks you through what is left for a person: failing cases, open decisions and the final sign-off. | `/cfab-review` |
+| **Backlogs** | Keeps a per-project list of pre-existing bugs, fixes and vulnerabilities found in runs or reviews, checks them against HEAD and exports clean Markdown. | `/cfab-backlog` |
 
 Everything is kept as plain files in `~/.cfab`. Agents read and write them through one command, `cfab`,
 which keeps the files consistent with each other.
@@ -146,7 +147,7 @@ a lost line, run `loginctl enable-linger` once. `cfab doctor` says what is wrong
   records are in `~/.local/state/cfab/sessions/records`.
 - CFAB downloads the search model once. A run's `diff.html` loads its styling from a public CDN when you
   open it in a browser.
-- `cfab export` writes your knowledge and plans to a file, and `cfab import` reads it back in.
+- `cfab export` writes your knowledge and plans to a file, and `cfab import` reads it back in. Project backlogs live in `~/.cfab/backlogs/` and are left out of knowledge, planning and epic exports; use `cfab export --full` (with `--encrypt` when vulnerabilities are present) to include them in a full backup.
 
 ## Removing it
 

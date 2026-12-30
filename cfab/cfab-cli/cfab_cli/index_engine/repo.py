@@ -66,8 +66,10 @@ def head_commit(project_dir: Path) -> str | None:
 
 
 def commit_exists(project_dir: Path, sha: str) -> bool:
+    if not isinstance(sha, str) or not sha or sha.startswith("-") or "\x00" in sha:
+        return False
     completed = run_git(
-        project_dir, ["rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}"], ok_codes=(0, 1, 128)
+        project_dir, ["rev-parse", "--verify", "--quiet", "--end-of-options", f"{sha}^{{commit}}"], ok_codes=(0, 1, 128)
     )
     return completed.returncode == 0
 
@@ -81,7 +83,14 @@ def branch_name(project_dir: Path) -> str:
 
 
 def is_ancestor(project_dir: Path, older: str, newer: str) -> bool:
-    completed = run_git(project_dir, ["merge-base", "--is-ancestor", older, newer], ok_codes=(0, 1))
+    if (
+        not isinstance(older, str) or not older or older.startswith("-") or "\x00" in older
+        or not isinstance(newer, str) or not newer or newer.startswith("-") or "\x00" in newer
+    ):
+        return False
+    completed = run_git(
+        project_dir, ["merge-base", "--is-ancestor", "--end-of-options", older, newer], ok_codes=(0, 1)
+    )
     return completed.returncode == 0
 
 
@@ -108,7 +117,9 @@ def parse_ls_tree(data: bytes) -> list[tuple[str, str]]:
 
 def ls_tree(project_dir: Path, commit: str) -> list[tuple[str, str]]:
     """Tracked entries of *commit*, relative to *project_dir* when it is a subdirectory."""
-    completed = run_git(project_dir, ["ls-tree", "-r", "-z", commit])
+    if not isinstance(commit, str) or not commit or commit.startswith("-") or "\x00" in commit:
+        return []
+    completed = run_git(project_dir, ["ls-tree", "-r", "-z", "--end-of-options", commit])
     out = completed.stdout
     if isinstance(out, str):
         out = out.encode("utf-8")

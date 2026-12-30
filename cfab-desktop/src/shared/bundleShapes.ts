@@ -16,6 +16,10 @@ export function isEpicContent(content: readonly string[]): boolean {
   return content.length === 1 && content[0] === 'epic'
 }
 
+export function hasBacklogs(content: readonly string[]): boolean {
+  return content.includes('backlogs')
+}
+
 export function asEpicExportData(data: unknown): EpicExportData | null {
   if (!isRecord(data) || !Array.isArray(data.content) || !isEpicContent(data.content)) return null
   if (!Array.isArray(data.features) || !Array.isArray(data.quests)) return null

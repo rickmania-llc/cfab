@@ -343,7 +343,7 @@ def checker_brief_problems(text: str) -> list:
     for rule, route in CHECKER_ROUTES:
         if not re.search(rf"^\| {rule} \|.*\| {route} \|$", text, re.M):
             problems.append(f"routing table lacks {rule}")
-    if not re.search(r"Write `recommendation` exactly when your\s+record routes R4, R6 or R8", text):
+    if not re.search(r"Write `recommendation` exactly when your\s+record routes R6 or R8", text):
         problems.append("no recommendation rule")
     if not re.search(r"Write `if_unfixed`\s+exactly when it routes R2", text) or "Otherwise write neither" not in text:
         problems.append("no if_unfixed rule")

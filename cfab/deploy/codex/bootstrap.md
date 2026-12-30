@@ -1,7 +1,7 @@
 CFAB is installed on this machine and shared with Claude Code. Use the
 `cfab` skill for knowledge/planning access through the `cfab` CLI. The store
-is `$CFAB_DIR`, defaulting to `~/.cfab`; do not hand-edit its knowledge or
-planning records.
+is `$CFAB_DIR`, defaulting to `~/.cfab`; do not hand-edit its `knowledge/`,
+`planning/`, or `backlogs/` records directly.
 
 Knowledge connects indexed projects, directory code-maps, functional systems,
 and cross-project integrations. Planning groups work into epics. Quests contain
@@ -18,10 +18,11 @@ status` for planning status and `cfab context overview` for knowledge status
 when needed, rather than loading the entire store at every startup.
 
 Explicit terminal workflows: `$cfab-knowledge`, `$cfab-planner`,
-`$cfab-factory`, and `$cfab-review`. Their specialized custom agents are
-installed in `@@CODEX_HOME@@/agents/` and include their gateway instructions.
-Load the requested workflow and continue the user's task; preserve authorization
-and information already provided. Skills are installed in `@@SKILLS_DIR@@`.
+`$cfab-factory`, `$cfab-review`, and `$cfab-backlog`. Their specialized custom
+agents are installed in `@@CODEX_HOME@@/agents/` and include their gateway
+instructions. Load the requested workflow and continue the user's task; preserve
+authorization and information already provided. Skills are installed in
+`@@SKILLS_DIR@@`.
 
 Available roles:
 - Knowledge: `knowledge-index`, `knowledge-systems`, `knowledge-integrations`,
@@ -29,7 +30,9 @@ Available roles:
 - Planning: `quest-creator`, `shard-researcher`, `grail-synthesizer`,
   `feature-creator`, `rd-writer`, `plan-writer`.
 - Factory: `factory-init`, `factory-stub-author`, `factory-execute`,
-  `factory-qc`, `factory-triage`.
+  `factory-qc`, `factory-contract-checker`, `factory-triage`,
+  `factory-tester`, `factory-fixer`.
+- Backlog: `backlog-checker`.
 
 For a requested role, select the configured custom agent if the spawn tool
 supports it. Otherwise read its TOML with `tomllib` and include its full

@@ -27,6 +27,7 @@ CALL_VALUES = {
     "contract": _DECIDE,
     "scope": {"remove": "accepted", "keep": "declined"},
     "backlog": {"file": "filed", "dismiss": "dismissed"},
+    "backlog-v2": {"dismiss": "dismissed"},
     "expectation-dispute": {"fix": "accepted", "amend": "declined", "defer": "deferred"},
     "failing-case": {"fix": "accepted", "waive": "declined", "defer": "deferred"},
     "rd-amendment": {"approve": "fixed-by-triage", "revert": "declined"},
@@ -50,13 +51,13 @@ def _refusal(errors: list[dict[str, Any]], **fields: Any) -> dict[str, Any]:
     return {"ok": False, **fields, "errors": errors}
 
 
-def call_category(item: dict[str, Any]) -> str | None:
+def call_category(item: dict[str, Any], *, schema_version: int = 1) -> str | None:
     """Which action set a reviewer's call on this item comes from; None when no call applies."""
     route = item.get("route")
     if route == "decision":
         return item.get("decision_type")
     if route == "backlog":
-        return "backlog"
+        return "backlog-v2" if schema_version >= 2 else "backlog"
     if route == "triage" and "rd-amendment" in (item.get("marks") or []) and (
         (item.get("triage") or {}).get("status") == "fixed"
         or (item.get("testing") or {}).get("status") == "fixed"
@@ -76,21 +77,23 @@ def call_value(category: str | None, call: Any) -> str | None:
     return call if call in values.values() else None
 
 
-def item_call_value(item: dict[str, Any], call: Any) -> str | None:
+def item_call_value(item: dict[str, Any], call: Any, *, schema_version: int = 1) -> str | None:
     """The outcome a call on this finding records; approving an RD amendment keeps who fixed it."""
-    category = call_category(item)
-    if category == "rd-amendment" and call == "fixed-in-testing" and factory_value(item) == call:
+    category = call_category(item, schema_version=schema_version)
+    if category == "rd-amendment" and call == "fixed-in-testing" and factory_value(item, schema_version=schema_version) == call:
         return call
     value = call_value(category, call)
     if category == "rd-amendment" and value == "fixed-by-triage":
-        return factory_value(item) or value
+        return factory_value(item, schema_version=schema_version) or value
     return value
 
 
-def factory_value(item: dict[str, Any]) -> str | None:
-    """The factory's own outcome for a routed item: fixed in testing, else fixed by triage."""
+def factory_value(item: dict[str, Any], *, schema_version: int = 1) -> str | None:
+    """The factory's own outcome for a routed item: fixed in testing, fixed by triage, or filed in v2."""
     if item.get("route") not in ROUTED:
         return None
+    if item.get("route") == "backlog":
+        return "filed" if schema_version >= 2 else None
     if (item.get("testing") or {}).get("status") == "fixed":
         return "fixed-in-testing"
     if (item.get("triage") or {}).get("status") == "fixed":
@@ -99,8 +102,9 @@ def factory_value(item: dict[str, Any]) -> str | None:
 
 
 def _apply_factory_values(document: dict[str, Any], at: str) -> None:
+    version = document.get("schema_version", 1)
     for item in document.get("items") or []:
-        value = factory_value(item)
+        value = factory_value(item, schema_version=version)
         if item.get("outcome") is None and value:
             item["outcome"] = {"value": value, "at": at, "by": FACTORY_BY, "note": None}
 
@@ -331,15 +335,16 @@ def record_outcomes(run_id: str, input_path: Path | str, *, cfab_dir: Path | str
 
         def build(build_errors, prior):
             built = copy.deepcopy(prior)
+            version = built.get("schema_version", 1)
             by_id = {item.get("id"): item for item in built.get("items") or []}
             for item_id, entry in finding_calls.items():
                 item = by_id.get(item_id)
                 if item is None:
                     build_errors.add(item_id, "id", f"no item {item_id} in findings.json")
                     continue
-                value = item_call_value(item, entry.get("value"))
+                value = item_call_value(item, entry.get("value"), schema_version=version)
                 if value is None:
-                    build_errors.add(item_id, "value", _bad_call(item_id, call_category(item), entry))
+                    build_errors.add(item_id, "value", _bad_call(item_id, call_category(item, schema_version=version), entry))
                     continue
                 item["outcome"] = {"value": value, "at": at, "by": by, "note": entry.get("note")}
             _apply_factory_values(built, at)

@@ -29,6 +29,7 @@ RECORD_VERSION = 1
 KIND_PROJECT = "project"
 KIND_PLANNING = "planning"
 KIND_EPIC = "epic"
+KIND_BACKLOGS = "backlogs"
 RUN_STATE_FILE = "index-run.json"
 
 CHECKPOINTS = (
@@ -119,6 +120,15 @@ def _in_tree_lock_files(store: Path, kind: str, target_rel: str) -> list[Path]:
         candidates = [store / "knowledge" / "projects.json", store / target_rel / "index.json"]
     elif kind == KIND_EPIC:
         candidates = [store / "planning" / "epics.json", store / target_rel / "epic.json"]
+    elif kind == KIND_BACKLOGS:
+        backlogs_dir = store / "backlogs"
+        candidates = []
+        if backlogs_dir.is_dir() and not backlogs_dir.is_symlink():
+            candidates = sorted(
+                p / "backlog.json"
+                for p in backlogs_dir.iterdir()
+                if p.is_dir() and not p.is_symlink()
+            )
     else:
         planning = store / "planning"
         candidates = [planning / "epics.json"]
@@ -266,9 +276,9 @@ def replace_tree(
     new_sidecars = [p.with_name(p.name + ".lock") for p in lock_files
                     if not os.path.lexists(p.with_name(p.name + ".lock"))]
     locker = Transaction(store, lock_files=lock_files)
-    locker._acquire_locks()
     record_written = moved = False
     try:
+        locker._acquire_locks()
         try:
             if precheck is not None:
                 precheck()
@@ -367,7 +377,12 @@ def _settle(store: Path, record: dict[str, Any]) -> None:
     target = store / record["target"]
     staged = store / record["staged"]
     old = store / record["old"]
-    absent = _target_is_absent(target)
+    # Once staged has been moved onto target, an intentionally empty backlogs/ import
+    # is the committed target and must not be deleted and rolled back to old.
+    if not staged.exists() and record.get("kind") == KIND_BACKLOGS and target.is_dir() and not target.is_symlink():
+        absent = False
+    else:
+        absent = _target_is_absent(target)
     if staged.exists():
         if absent and old.exists():
             target.parent.mkdir(parents=True, exist_ok=True)

@@ -21,7 +21,7 @@ COMPONENTS = ("store", "claude", "codex", "agy", "sessions")
 
 LEFT_UNDONE = ["the store layout", "the shared assets", "the Claude files", "the Codex adapter",
                "the Antigravity adapter", "the session helper", "the record"]
-BACKUP_HINT = ("to keep a real backup first, run 'cfab export --all-projects --include-planning'")
+BACKUP_HINT = ("to keep a real backup first, run 'cfab export --full'")
 
 
 class SetupRefused(Exception):

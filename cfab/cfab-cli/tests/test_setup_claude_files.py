@@ -57,11 +57,11 @@ def test_R8_T1_first_apply_places_every_agent_and_skill(claude):
     base = claude.roots().claude_dir
     files = list(payload.enumerate_files(REPO_DEPLOY_DIR))
     agents = [f for f in files if f.kind == "agent"]
-    assert len(agents) == 20
+    assert len(agents) == 21
     for f in agents:
         assert _sha(base / "agents" / f.dest) == _sha(f.path)
     skill_dirs = {p.name for p in (base / "skills").iterdir()}
-    assert len(skill_dirs) == 7
+    assert len(skill_dirs) == 8
     for f in files:
         if f.kind == "skill":
             assert _sha(base / "skills" / f.dest) == _sha(f.path)

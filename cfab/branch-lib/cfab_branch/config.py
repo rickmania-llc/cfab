@@ -48,6 +48,7 @@ SHARED_ARTIFACTS = [
 VERSIONED_CONTENT_DIRS = [
     "knowledge",
     "planning",
+    "backlogs",
 ]
 
 # Per-branch derived files (copied during branch create, may become stale)

@@ -248,7 +248,7 @@ class TestRoutesIdsAndEnums:
     @pytest.mark.parametrize(
         "mutation,word",
         [
-            (lambda d: d.update(schema_version=2), "schema_version"),
+            (lambda d: d.update(schema_version=3), "schema_version"),
             (lambda d: d.update(run_id=None), "run_id"),
             (lambda d: d.update(stages={"qc": None}), "stages"),
             (lambda d: d.update(qc=None), "qc"),

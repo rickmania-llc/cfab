@@ -346,6 +346,7 @@ from .verbs.sessions import sessions_group  # noqa: E402
 from .verbs.bundle_import import import_cmd  # noqa: E402
 from .views.store_views import store_group  # noqa: E402
 from .verbs.model import model_group  # noqa: E402
+from .verbs.backlog import backlog_group  # noqa: E402
 
 cli.add_command(create_epic, name="create-epic")
 cli.add_command(archive_epic, name="archive-epic")
@@ -412,6 +413,7 @@ cli.add_command(store_group, name="store")
 cli.add_command(model_group, name="model")
 cli.add_command(setup_cmd, name="setup")
 cli.add_command(sessions_group, name="sessions")
+cli.add_command(backlog_group, name="backlog")
 
 
 # ---------------------------------------------------------------------------

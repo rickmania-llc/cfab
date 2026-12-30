@@ -888,14 +888,17 @@ User: "/cfab-factory run {feature-slug}/{plan-slug}"
     One atomic call: mirrors triage-report.md / e2e.md / qc-report.md /
     DIFF.md / test-contract.md / run-metrics.json (those that exist)
     into `{feature}/factory-runs/{run_id}/`, parses the
-    verdicts + manual-test count from those reports itself, appends the
-    run_id-keyed `factory_runs[]` entry, sets `plans[].executed = true`
-    — and, when this was the feature's last unexecuted plan and the
-    feature is `complete`, promotes it to `executed` (epic.json/
-    epics.json mirrored) in the same transaction. **Always pass
-    `--source cli`.** Read the `post_cascade` result for confirmation;
-    re-running with the same `--run-id` is resume-safe. Unlike
-    bookkeeping, this verb is precondition-enforcing — a non-`ok`
+    verdicts + manual-test count from those reports itself, files
+    eligible pre-existing problems from `findings.json` into the
+    project's backlog in the same transaction, appends the
+    run_id-keyed `factory_runs[]` entry (with `project_id`), sets
+    `plans[].executed = true` — and, when this was the feature's last
+    unexecuted plan and the feature is `complete`, promotes it to
+    `executed` (epic.json/epics.json mirrored) in the same transaction.
+    **Always pass `--source cli`.** Read the `post_cascade` result for
+    confirmation (`post_cascade.extra.backlog` carries the filing
+    summary); re-running with the same `--run-id` is resume-safe.
+    Unlike bookkeeping, this verb is precondition-enforcing — a non-`ok`
     envelope here must be surfaced to the user, not swallowed.
 
 15. **Print summary** with run_id, qc_status, triage_status,
@@ -905,7 +908,11 @@ User: "/cfab-factory run {feature-slug}/{plan-slug}"
     gate's last `result` from step 7d, any contract item whose checker
     failed twice in step 9b, the run-dir path, and — from
     `record-factory-run`'s `post_cascade.statuses` — whether the
-    feature was promoted to `executed`. When `pricing` is not `priced`,
+    feature was promoted to `executed`. Include the backlog line from
+    `post_cascade.extra.backlog`, formatted as:
+    `Backlog: <N> filed (<items>; <maybes>), <M> seen again (<items>; <still_dismissed>), <L> low and <U> unchecked left in the report`
+    (omitting empty parentheticals, and reporting any `problem` in the
+    same line). When `pricing` is not `priced`,
     name every model id in `unpriced_models`: its tokens were recorded
     at zero cost, and adding it to `usage_prices` lets the run be priced
     later. Add the testing results:
@@ -1017,7 +1024,16 @@ status and its sign-off. Bookkeeping has no cleanup command of its own.
 
 1. Confirm with the user first: the run dir, its reports and the
    worktree are deleted; the dev branch is kept.
-2. Run the gated verb:
+2. If `~/.cfab/factory/runs/{run_id}/findings.json` exists, file any
+   pre-existing problems before deleting the run dir:
+
+   ```bash
+   cfab backlog file-run {run_id}
+   ```
+
+   If `file-run` fails, report its error to the user and continue — it
+   never blocks cleanup.
+3. Run the gated verb:
 
    ```bash
    cfab run cleanup {run_id}
@@ -1068,6 +1084,10 @@ python3 -m factory_bookkeeping cancel \
 `cancel` also removes any listed file still placed in the worktree,
 whatever `--phase` says; during the testing phase pass `--phase testing`.
 
+If `~/.cfab/factory/runs/{run_id}/findings.json` exists, run
+`cfab backlog file-run {run_id}` so pre-existing problems already found
+are not lost; if it fails, report the error and continue.
+
 The watcher will reclassify the UI card to `cancelled` immediately.
 
 ---
@@ -1094,6 +1114,10 @@ python3 -m factory_bookkeeping fail \
   --client claude-code \
   --config ~/.cfab/factory/config.json
 ```
+
+If `~/.cfab/factory/runs/{run_id}/findings.json` exists, run
+`cfab backlog file-run {run_id}` so pre-existing problems already found
+are filed; if it fails, report the error and continue.
 
 Print the failure reason and exit. Do NOT advance to the next phase.
 

@@ -393,6 +393,8 @@ Each plan corresponds to exactly one RD (1 RD → 1 Plan).
 
 ### Factory Run Hand-off
 
+`factory_runs[].project_id` records the registered project ID resolved when the run was recorded, carried forward across re-recordings so later backlog commands do not need to re-infer it.
+
 `factory_runs[].hand_off` says whether the run's latest sign-off left a follow-up for the planner. It is written by `cfab record-sign-off` (`open` or `none`), and by `cfab mark-hand-off-handled` and `cfab append-roadmap-log` (`handled`). An entry from before has none.
 
 ```json

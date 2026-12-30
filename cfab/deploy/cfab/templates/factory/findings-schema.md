@@ -18,7 +18,7 @@ when not. The same function backs every write, in every harness.
 
 | Key | Type | Meaning |
 |-----|------|---------|
-| `schema_version` | int | Always `1`. |
+| `schema_version` | int | `2` for new QC writes; `1` for runs written before project backlogs (preserved by later stages). |
 | `run_id` | str | The run id. |
 | `written_at` | str | ISO-8601 time of the latest write. |
 | `stages` | object | `{qc: <iso>, contract: <iso>\|null, triage: <iso>\|null, testing: <iso>\|null}` — when each stage last wrote. `testing` is absent on files written before the testing phase. |
@@ -48,16 +48,18 @@ when not. The same function backs every write, in every harness.
 | `round` | int | Testing-stage items only: the fix round (`1`–`3`) whose self-check raised it. Invalid on every other stage. |
 | `kind` | str | `finding` / `scope` / `contract` / `check_failure` / `requirement_gap`. |
 | `title` | str | One line. Contract items use exactly `Dispute on {stub_id}`, `Uncovered stub {stub_id}` or `Contract changed after lock`. |
-| `location` | object | `{path, line, end_line}`; `line` is null for whole-file or non-code items. |
+| `location` | object | `{path, line, end_line, symbol?}`; `line` is null for whole-file or non-code items, and `symbol` is the optional function/class/method name. |
 | `description` | str | What is wrong and why it matters. |
 | `found_by` | list | The finders that reported it (`lens-A`, `lens-B2`, `sweep`, …); `[]` for non-finding kinds. |
 | `lens_impact_guess` | str \| null | The highest impact any finder guessed; `null` for non-finding kinds. |
-| `check` | object \| null | The checker's record: `{verdict: real\|rejected, origin: new\|pre-existing\|rd-required, impact: critical\|high\|medium\|low, confidence: high\|medium\|low, evidence: [{ref, note} \| {probe, output}], checker}`. Required on findings and on pre-existing check failures, except a finding whose `lens_impact_guess` is `low`, which may go unchecked; `null` on scope, contract, requirement-gap and new check-failure items. A rejected finding still records origin and impact as judged for the claim. |
-| `rule` | str | `R1`–`R8`, `unchecked-low`, `scope-contested`, `scope-accepted`, `contract`, `check-new` or `requirement-gap` (see Routing). |
+| `check` | object \| null | The checker's record: `{verdict: real\|rejected, origin: new\|pre-existing\|rd-required, impact: critical\|high\|medium\|low, confidence: high\|medium\|low, type?: bug\|fix\|vulnerability, consequence?: str, evidence: [{ref, note} \| {probe, output}], checker}`. Required on findings and on pre-existing check failures, except a finding whose `lens_impact_guess` is `low`, which may go unchecked, and a `known` item, whose `check` is `null`; `null` on scope, contract, requirement-gap and new check-failure items. A rejected finding still records origin and impact as judged for the claim. |
+| `known` | object \| absent | Schema version 2, stage `qc` (`finding` or `check_failure`) only: `{item, state: open\|planned\|dismissed, impact, why, evidence, by}`. Identifies an existing backlog item offered for that key in `known-offered.json`. Mutually exclusive with `check` and `compared`. Never stores a backlog `uid`. |
+| `compared` | object \| absent | Schema version 2, stage `qc` (`finding` or `check_failure`) only: `{offered: [str], same_as: str\|null, by}`. Records candidates offered in `known-offered.json` when the finding was not marked `known`. Mutually exclusive with `known`. |
+| `rule` | str | `R1`–`R8`, `unchecked-low`, `scope-contested`, `scope-accepted`, `contract`, `check-new`, `requirement-gap` or `known` (see Routing). |
 | `route` | str | `triage` / `minor` / `backlog` / `decision` / `audit`. |
-| `decision_type` | str \| null | `rd-conflict` / `scope` / `contract` / `unresolved` / `backlog`. An item is **human-routed** exactly when this is non-null. |
+| `decision_type` | str \| null | `rd-conflict` / `scope` / `contract` / `unresolved` / `backlog` (schema version 1 only for `backlog`). An item is **human-routed** exactly when this is non-null. |
 | `routed_from` | str \| null | `triage` once `triage_outcomes` moved an open triage item to an `unresolved` decision; `testing` once `testing_outcomes` did the same to an open testing-stage item (testing-stage items only). |
-| `marks` | list | Any of `pre-existing`, `matches-rd`, `accepted-automatically`, `rd-amendment`, `unchecked`. |
+| `marks` | list | Any of `pre-existing`, `matches-rd`, `accepted-automatically`, `rd-amendment`, `unchecked`, `known`. |
 | `qc_advice` | str | Scope items only: QC's advice, `keep` / `remove` / `track`. |
 | `touched_by` | list | Scope items only: ids of findings whose location falls inside the scope change's files and hunks. |
 | `contract_ref` | object | Contract items only: `{type: dispute\|uncovered\|hash, stub_id}`. |
@@ -65,7 +67,7 @@ when not. The same function backs every write, in every harness.
 | `if_unfixed` | object \| null | Set on every R2 and R8 item: the confirming checker's recommendation should triage leave it open; promoted to `recommendation` by `triage_outcomes`. On an R8 item it is the checker's `rd-conflict` recommendation to fix. |
 | `triage` | object \| null | `null` until `triage_outcomes`; then `{status: fixed\|attempted_unsuccessful\|needs_decision, commits, note}`, plus `rd_departure` (the RD text a fixed item's fix departs from, and how) when triage flagged one. |
 | `testing` | object \| null | The fixer's outcome: `{status: fixed\|attempted_unsuccessful\|needs_decision, commits, note, round}`. `null` on a testing-stage item until `testing_outcomes`; absent on earlier items unless the fixer reported fixing them (`also_fixed`), which never changes their route or decision. |
-| `outcome` | object \| null | `null`, or `{value, at, by, note}` with `value` in `fixed-by-triage`, `accepted`, `declined`, `deferred`, `filed`, `dismissed`, `auto-decided`, `fixed-in-testing`. `finalize` sets `fixed-by-triage` or `fixed-in-testing` on a routed item triage or the fixer fixed; `record_outcomes` records review's calls. Minor and audit items stay `null`. |
+| `outcome` | object \| null | `null`, or `{value, at, by, note}` with `value` in `fixed-by-triage`, `accepted`, `declined`, `deferred`, `filed`, `dismissed`, `auto-decided`, `fixed-in-testing`. `finalize` sets `fixed-by-triage` or `fixed-in-testing` on a routed item triage or the fixer fixed, and in schema version 2 also sets `filed` by `factory` on `route: backlog` items; `record_outcomes` records review's calls. Minor and audit items stay `null`. |
 
 ## Routing
 
@@ -75,16 +77,23 @@ every write and rejects input that claims otherwise.
 **Checker findings** (kind `finding`, and pre-existing `check_failure`
 items that carry a checker record):
 
-| Rule | Verdict | Origin | Impact | `route` | `decision_type` | `marks` |
-|------|---------|--------|--------|---------|-----------------|---------|
+| Rule | Verdict | Origin | Impact (v1 / v2) | `route` | `decision_type` (v1 / v2) | `marks` |
+|------|---------|--------|------------------|---------|---------------------------|---------|
 | R1 | rejected | any | any | audit | — | — |
 | R2 | real | new | critical, high, medium | triage | — | — |
 | R3 | real | new | low | minor | — | — |
-| R4 | real | pre-existing | critical, high | backlog (id `B-n`) | backlog | — |
-| R5 | real | pre-existing | medium, low | minor | — | pre-existing |
+| R4 | real | pre-existing | v1: critical, high · v2: critical, high, medium | backlog (id `B-n`) | v1: backlog · v2: null (no recommendation) | — |
+| R5 | real | pre-existing | v1: medium, low · v2: low | minor | — | pre-existing |
 | R6 | real | rd-required, unless R8 applies | critical, high, medium | decision | rd-conflict | — |
 | R7 | real | rd-required | low | audit | — | matches-rd |
 | R8 | real | rd-required, and the checker recommends `fix` at `high` confidence | critical, high | triage | — | rd-amendment |
+
+In schema version 2, R4 covers medium pre-existing problems as well, sets
+`decision_type` and `recommendation` to `null` (dropping any recommendation
+a checker sent from an older brief), and `finalize` marks them `filed` by
+`factory`. In schema version 1, a missing recommendation on an R4 item in
+`triage` or `testing` is accepted and stored as `null` so runs in flight
+during an upgrade finish cleanly.
 
 R8 sends a severe defect the RD's text asks for to triage when its
 checker is confident of the fix; the user then approves amending the
@@ -98,12 +107,13 @@ is refused as misrouted.
 
 | Item | Condition | `rule` | Route |
 |------|-----------|--------|-------|
+| Known problem (`known` set) | stage `qc`, `finding` or `check_failure` (checked first, before `unchecked-low` and `check-new`); item offered in `known-offered.json`, `check` is `null` | `known` | `audit`, marked `known` |
 | Finding with no checker record | every finder guessed `low` | `unchecked-low` | `minor`, marked `unchecked` |
 | Scope | `qc_advice` is `remove`, or a `real` finding is in `touched_by` | `scope-contested` | `decision`, type `scope` |
 | Scope | otherwise (`keep` or `track`, untouched) | `scope-accepted` | `audit`, marked `accepted-automatically` |
 | Contract | always | `contract` | `decision`, type `contract` |
 | New check failure (`K-n`) | the failure is not on base, or the check crashed without naming a failure and without an identical crash on base (one item, titled `<check>: crashed`) | `check-new` | `triage` |
-| Pre-existing check failure (`P-n`) | the identical failure is on base | R1–R7 by its checker | origin `pre-existing`, so high and critical go to the backlog |
+| Pre-existing check failure (`P-n`) | the identical failure is on base | R1–R7 by its checker | origin `pre-existing`, so v1 sends high and critical, and v2 sends critical, high, and medium to the backlog |
 | Requirement gap (`G-n`) | the traceability row is `partially_met` or `not_addressed`; its description lists the row's `gaps` | `requirement-gap` | `triage` |
 
 **After triage** (`triage_outcomes`): every item routed to triage whose
@@ -129,7 +139,11 @@ recommendation.
 | otherwise | `clean` |
 
 Backlog proposals, minor items (unchecked ones included), audit items
-and contract decisions never raise it. Nothing recomputes it after QC.
+(including `known` items) and contract decisions never raise it. Nothing
+recomputes it after QC. `write_findings --stage qc` keeps the five keys of
+`counts_by_route` unchanged and returns `known` beside it; `outcomes` counts
+`known` items under `not_routed`. `known-offered.json` lives only in the
+run folder and is never mirrored into planning.
 
 **`triage.triage_status`**, over the items routed to triage at any stage
 except `testing` (before re-routing): `clean` when there are none or all
@@ -178,9 +192,10 @@ Every spawned agent ends its answer with exactly one fenced `json` block.
 The writing agent assembles a stage input from those records and hands it
 to bookkeeping by path.
 
-- **Checker record:** `{key, verdict, origin, impact, confidence, evidence, recommendation, if_unfixed}`.
-  `recommendation` is written exactly when the record routes R4, R6 or
-  R8, `if_unfixed` exactly when it routes R2; `by` is the checker's own
+- **Checker record:** `{key, verdict, origin, impact, confidence, type?, consequence?, evidence, recommendation, if_unfixed}`.
+  `recommendation` is written when the record routes R6 or R8 (and R4 in
+  schema version 1; in schema version 2 R4 takes no recommendation),
+  `if_unfixed` exactly when it routes R2; `by` is the checker's own
   description and `by_role` is `checker`. One checker rules on all of a
   run's pre-existing failures and answers `{"records": [...]}`, one
   record per `P-n`.

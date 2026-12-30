@@ -18,16 +18,19 @@ from .locking import acquire_advisory_lock, atomic_write_json
 from .paths import get_run_dir
 
 FINDINGS_FILENAME = "findings.json"
+KNOWN_OFFERED_FILENAME = "known-offered.json"
 
 VERDICTS = ("real", "rejected")
 ORIGINS = ("new", "pre-existing", "rd-required")
+TYPES = ("bug", "fix", "vulnerability")
 IMPACTS = ("critical", "high", "medium", "low")
 CONFIDENCES = ("high", "medium", "low")
+KNOWN_STATES = ("open", "planned", "dismissed")
 ROUTES = ("triage", "minor", "backlog", "decision", "audit")
 DECISION_TYPES = ("rd-conflict", "scope", "contract", "unresolved", "backlog")
 KINDS = ("finding", "scope", "contract", "check_failure", "requirement_gap")
 STAGES = ("qc", "contract", "triage", "testing")
-MARKS = ("pre-existing", "matches-rd", "accepted-automatically", "rd-amendment", "unchecked")
+MARKS = ("pre-existing", "matches-rd", "accepted-automatically", "rd-amendment", "unchecked", "known")
 QC_ADVICE = ("keep", "remove", "track")
 QC_STATUSES = ("clean", "warnings", "blockers")
 TRIAGE_STATUSES = ("clean", "partial", "unresolved")
@@ -35,9 +38,10 @@ TRIAGE_STATUSES = ("clean", "partial", "unresolved")
 SEVERE_IMPACTS = ("critical", "high")
 TRIAGE_IMPACTS = ("critical", "high", "medium")
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+SUPPORTED_SCHEMA_VERSIONS = (1, 2)
 RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "unchecked-low",
-         "scope-contested", "scope-accepted", "contract", "check-new", "requirement-gap")
+         "scope-contested", "scope-accepted", "contract", "check-new", "requirement-gap", "known")
 FIX_RULES = ("R2", "R8")
 TRIAGE_STATES = ("fixed", "attempted_unsuccessful", "needs_decision")
 OUTCOME_VALUES = ("fixed-by-triage", "fixed-in-testing", "accepted", "declined", "deferred", "filed", "dismissed",
@@ -85,11 +89,10 @@ def advice_of(item: Mapping[str, Any]) -> Any:
     return item.get("if_unfixed") or item.get("recommendation")
 
 
-def route_check(check: Mapping[str, Any], advice: Any = None) -> dict[str, Any]:
-    """Route one checker record by verdict, origin and impact (rules R1 to R8).
+def route_check(check: Mapping[str, Any], advice: Any = None, *, schema_version: int = 1) -> dict[str, Any]:
+    """Route one checker record by verdict, origin, impact, and schema version (rules R1 to R8).
 
-    ``advice`` is the checker's recommendation. It matters only for an RD-required finding: a critical or
-    high one the checker advises fixing at high confidence goes to triage (R8) instead of to the user.
+    Defaults to schema version 1 when omitted so direct rule callers keep v1 semantics.
     """
     if check.get("verdict") != "real":
         return _routing("R1", "audit")
@@ -97,6 +100,10 @@ def route_check(check: Mapping[str, Any], advice: Any = None) -> dict[str, Any]:
     if origin == "new":
         return _routing("R2", "triage") if impact in TRIAGE_IMPACTS else _routing("R3", "minor")
     if origin == "pre-existing":
+        if schema_version >= 2:
+            if impact in TRIAGE_IMPACTS:
+                return _routing("R4", "backlog", None)
+            return _routing("R5", "minor", marks=["pre-existing"])
         if impact in SEVERE_IMPACTS:
             return _routing("R4", "backlog", "backlog")
         return _routing("R5", "minor", marks=["pre-existing"])
@@ -107,8 +114,15 @@ def route_check(check: Mapping[str, Any], advice: Any = None) -> dict[str, Any]:
     return _routing("R7", "audit", marks=["matches-rd"])
 
 
+def is_known(item: Mapping[str, Any]) -> bool:
+    """True when a QC finding or check failure was matched against an offered backlog item."""
+    return isinstance(item.get("known"), Mapping)
+
+
 def is_unchecked_low(item: Mapping[str, Any]) -> bool:
     """A finding every finder guessed low, which QC sends to the minor list without a checker."""
+    if is_known(item):
+        return False
     return item.get("kind") == "finding" and item.get("check") is None and item.get("lens_impact_guess") == "low"
 
 
@@ -126,15 +140,17 @@ def departs_from_rd(item: Mapping[str, Any]) -> bool:
     return triage.get("status") == "fixed" and bool(triage.get("rd_departure"))
 
 
-def route_item(item: Mapping[str, Any], verdicts: Mapping[str, str | None]) -> dict[str, Any]:
+def route_item(item: Mapping[str, Any], verdicts: Mapping[str, str | None], *, schema_version: int = 1) -> dict[str, Any]:
     """Route any item kind; ``verdicts`` maps item ids to their checker verdicts, for scope touches."""
-    routing = _route_kind(item, verdicts)
+    routing = _route_kind(item, verdicts, schema_version=schema_version)
     if departs_from_rd(item) and "rd-amendment" not in routing["marks"]:
         routing["marks"].append("rd-amendment")
     return routing
 
 
-def _route_kind(item: Mapping[str, Any], verdicts: Mapping[str, str | None]) -> dict[str, Any]:
+def _route_kind(item: Mapping[str, Any], verdicts: Mapping[str, str | None], *, schema_version: int = 1) -> dict[str, Any]:
+    if is_known(item):
+        return _routing("known", "audit", marks=["known"])
     kind = item.get("kind")
     if kind == "scope":
         return route_scope(item, verdicts)
@@ -146,13 +162,15 @@ def _route_kind(item: Mapping[str, Any], verdicts: Mapping[str, str | None]) -> 
         return _routing("check-new", "triage")
     if is_unchecked_low(item):
         return _routing("unchecked-low", "minor", marks=["unchecked"])
-    return route_check(item.get("check") or {}, advice_of(item))
+    return route_check(item.get("check") or {}, advice_of(item), schema_version=schema_version)
 
 
-def _is_fix_real(item: Mapping[str, Any], impacts: Iterable[str]) -> bool:
+def _is_fix_real(item: Mapping[str, Any], impacts: Iterable[str], *, schema_version: int = 1) -> bool:
     """A confirmed finding at one of ``impacts`` that triage must fix (R2 or R8)."""
+    if is_known(item):
+        return False
     check = item.get("check") or {}
-    return check.get("impact") in impacts and route_check(check, advice_of(item))["rule"] in FIX_RULES
+    return check.get("impact") in impacts and route_check(check, advice_of(item), schema_version=schema_version)["rule"] in FIX_RULES
 
 
 def _check_blocks(check: Mapping[str, Any]) -> bool:
@@ -165,6 +183,8 @@ def derive_qc_status(
     items: Iterable[Mapping[str, Any]],
     checks: Iterable[Mapping[str, Any]],
     traceability: Iterable[Mapping[str, Any]],
+    *,
+    schema_version: int = 1,
 ) -> str:
     """QC's verdict from routed stage-qc items, the configured checks and traceability.
 
@@ -172,12 +192,12 @@ def derive_qc_status(
     """
     items = list(items)
     if (
-        any(_is_fix_real(item, ("critical",)) for item in items)
+        any(_is_fix_real(item, ("critical",), schema_version=schema_version) for item in items)
         or any(entry.get("status") != "met" for entry in traceability)
         or any(_check_blocks(check) for check in checks)
     ):
         return "blockers"
-    if any(_is_fix_real(item, ("high", "medium")) for item in items) or any(
+    if any(_is_fix_real(item, ("high", "medium"), schema_version=schema_version) for item in items) or any(
         item.get("decision_type") in ("rd-conflict", "scope") for item in items
     ):
         return "warnings"
@@ -316,6 +336,10 @@ def _validate_check(errors: _Errors, item_id: str | None, check: Any) -> bool:
     ok = errors.enum(item_id, "check.origin", check.get("origin"), ORIGINS) and ok
     ok = errors.enum(item_id, "check.impact", check.get("impact"), IMPACTS) and ok
     errors.enum(item_id, "check.confidence", check.get("confidence"), CONFIDENCES)
+    if "type" in check and check["type"] is not None:
+        errors.enum(item_id, "check.type", check["type"], TYPES)
+    if "consequence" in check and check["consequence"] is not None and not isinstance(check["consequence"], str):
+        errors.add(item_id, "check.consequence", "must be a string or null")
     if not isinstance(check.get("evidence"), list):
         errors.add(item_id, "check.evidence", "must be a list")
     if not _nonempty_str(check.get("checker")):
@@ -333,9 +357,53 @@ def _validate_location(errors: _Errors, item_id: str | None, location: Any) -> N
         value = location.get(key)
         if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
             errors.add(item_id, f"location.{key}", "must be an integer or null")
+    if "symbol" in location and location["symbol"] is not None and not isinstance(location["symbol"], str):
+        errors.add(item_id, "location.symbol", "must be a string or null")
 
 
-def _validate_item_shape(errors: _Errors, item: dict[str, Any]) -> bool:
+def _validate_known(errors: _Errors, item_id: str | None, known: Any) -> bool:
+    if not isinstance(known, dict):
+        errors.add(item_id, "known", "must be a known-problem object")
+        return False
+    ok = True
+    if not _nonempty_str(known.get("item")):
+        errors.add(item_id, "known.item", "names the offered backlog item")
+        ok = False
+    ok = errors.enum(item_id, "known.state", known.get("state"), KNOWN_STATES) and ok
+    ok = errors.enum(item_id, "known.impact", known.get("impact"), IMPACTS) and ok
+    if not _nonempty_str(known.get("why")):
+        errors.add(item_id, "known.why", "explains why the finding matches the backlog item")
+        ok = False
+    evidence = known.get("evidence")
+    if not isinstance(evidence, list) or not all(isinstance(entry, dict) for entry in evidence):
+        errors.add(item_id, "known.evidence", "must be a list of evidence objects")
+        ok = False
+    if not _nonempty_str(known.get("by")):
+        errors.add(item_id, "known.by", "names the known checker")
+        ok = False
+    return ok
+
+
+def _validate_compared(errors: _Errors, item_id: str | None, compared: Any) -> bool:
+    if not isinstance(compared, dict):
+        errors.add(item_id, "compared", "must be a compared object")
+        return False
+    ok = True
+    offered = compared.get("offered")
+    if not isinstance(offered, list) or not offered or not all(_nonempty_str(entry) for entry in offered):
+        errors.add(item_id, "compared.offered", "must be a non-empty list of offered item names")
+        ok = False
+    same_as = compared.get("same_as")
+    if same_as is not None and not _nonempty_str(same_as):
+        errors.add(item_id, "compared.same_as", "must be an item name or null")
+        ok = False
+    if not _nonempty_str(compared.get("by")):
+        errors.add(item_id, "compared.by", "names the known checker")
+        ok = False
+    return ok
+
+
+def _validate_item_shape(errors: _Errors, item: dict[str, Any], *, schema_version: int = 1) -> bool:
     """Shape and enum checks; returns whether routing can be re-derived for the item."""
     item_id = item.get("id")
     routable = errors.enum(item_id, "stage", item.get("stage"), STAGES)
@@ -359,8 +427,33 @@ def _validate_item_shape(errors: _Errors, item: dict[str, Any]) -> bool:
         errors.add(item_id, "marks", f"must be a list drawn from {', '.join(MARKS)}")
         routable = False
 
+    known = item.get("known")
+    compared = item.get("compared")
+    if known is not None:
+        if schema_version < 2:
+            errors.add(item_id, "known", "known is only allowed in schema_version 2")
+            routable = False
+        if item.get("stage") != "qc" or kind not in ("finding", "check_failure"):
+            errors.add(item_id, "known", "known is only allowed on qc findings and check failures")
+            routable = False
+        if item.get("check") is not None:
+            errors.add(item_id, "check", "a known item carries no checker record")
+            routable = False
+        if compared is not None:
+            errors.add(item_id, "compared", "an item cannot carry both known and compared")
+            routable = False
+        routable = _validate_known(errors, item_id, known) and routable
+    if compared is not None:
+        if schema_version < 2:
+            errors.add(item_id, "compared", "compared is only allowed in schema_version 2")
+        if item.get("stage") != "qc" or kind not in ("finding", "check_failure"):
+            errors.add(item_id, "compared", "compared is only allowed on qc findings and check failures")
+        _validate_compared(errors, item_id, compared)
+
     check = item.get("check")
-    if (kind == "finding" and not is_unchecked_low(item)) or (kind == "check_failure" and check is not None):
+    if is_known(item):
+        pass
+    elif (kind == "finding" and not is_unchecked_low(item)) or (kind == "check_failure" and check is not None):
         routable = _validate_check(errors, item_id, check) and routable
     elif kind in KINDS and check is not None:
         errors.add(item_id, "check", f"a {kind} item carries no checker record")
@@ -431,9 +524,9 @@ def _validate_testing_fields(errors: _Errors, item: dict[str, Any]) -> None:
         errors.add(item_id, "testing", f"must be {{status: {'|'.join(TRIAGE_STATES)}, commits, note, round}}")
 
 
-def _validate_routing(errors: _Errors, item: dict[str, Any], verdicts: Mapping[str, str | None]) -> None:
+def _validate_routing(errors: _Errors, item: dict[str, Any], verdicts: Mapping[str, str | None], *, schema_version: int = 1) -> None:
     item_id = item.get("id")
-    expected = route_item(item, verdicts)
+    expected = route_item(item, verdicts, schema_version=schema_version)
     if item.get("routed_from") in ROUTED_FROM:
         if expected["route"] != "triage":
             errors.add(item_id, "routed_from", "only an item routed to triage can be re-routed from it")
@@ -448,13 +541,15 @@ def _validate_routing(errors: _Errors, item: dict[str, Any], verdicts: Mapping[s
         errors.add(item_id, "id", f"a {expected['rule']} item takes an id of the form {expected_prefix}-n")
 
 
-def _validate_recommendations(errors: _Errors, item: dict[str, Any]) -> None:
+def _validate_recommendations(errors: _Errors, item: dict[str, Any], *, schema_version: int = 1) -> None:
     item_id, kind = item.get("id"), item.get("kind")
     decision_type = item.get("decision_type")
     rec = item.get("recommendation")
     if decision_type in ACTIONS:
         if rec is None:
-            errors.add(item_id, "recommendation", f"a {decision_type} decision needs a recommendation")
+            # In a v1 file whose QC ended before upgrade, triage/testing checkers follow the v2 brief without R4 recs.
+            if not (schema_version == 1 and decision_type == "backlog" and item.get("stage") in ("triage", "testing")):
+                errors.add(item_id, "recommendation", f"a {decision_type} decision needs a recommendation")
         else:
             validate_recommendation(errors, item_id, "recommendation", rec, decision_type, kind)
     elif rec is not None:
@@ -469,7 +564,7 @@ def _validate_recommendations(errors: _Errors, item: dict[str, Any]) -> None:
         errors.add(item_id, "if_unfixed", "only R2 and R8 items carry if_unfixed")
 
 
-def _validate_items(errors: _Errors, items: Any) -> list[dict[str, Any]]:
+def _validate_items(errors: _Errors, items: Any, *, schema_version: int = 1) -> list[dict[str, Any]]:
     if not isinstance(items, list):
         errors.add(None, "items", "must be a list")
         return []
@@ -492,9 +587,9 @@ def _validate_items(errors: _Errors, items: Any) -> list[dict[str, Any]]:
     verdicts = {item.get("id"): (item.get("check") or {}).get("verdict") for item in good
                 if isinstance(item.get("check"), dict)}
     for item in good:
-        if _validate_item_shape(errors, item):
-            _validate_routing(errors, item, verdicts)
-        _validate_recommendations(errors, item)
+        if _validate_item_shape(errors, item, schema_version=schema_version):
+            _validate_routing(errors, item, verdicts, schema_version=schema_version)
+        _validate_recommendations(errors, item, schema_version=schema_version)
     return good
 
 
@@ -552,8 +647,12 @@ def validate(document: Any) -> list[dict[str, Any]]:
     if not isinstance(document, dict):
         errors.add(None, "", "a findings document must be a JSON object")
         return errors.entries
-    if document.get("schema_version") != SCHEMA_VERSION:
-        errors.add(None, "schema_version", f"must be {SCHEMA_VERSION}")
+    raw_version = document.get("schema_version")
+    if isinstance(raw_version, bool) or raw_version not in SUPPORTED_SCHEMA_VERSIONS:
+        errors.add(None, "schema_version", f"must be one of {', '.join(map(str, SUPPORTED_SCHEMA_VERSIONS))}")
+        version = 1
+    else:
+        version = raw_version
     if not _nonempty_str(document.get("run_id")):
         errors.add(None, "run_id", "must name the run")
     if not _nonempty_str(document.get("written_at")):
@@ -565,7 +664,7 @@ def validate(document: Any) -> list[dict[str, Any]]:
         errors.add(None, "stages", "must be {qc: <iso>, contract: <iso>|null, triage: <iso>|null, testing: <iso>|null}")
     qc = document.get("qc")
     qc_ok = _validate_qc(errors, qc)
-    items = _validate_items(errors, document.get("items"))
+    items = _validate_items(errors, document.get("items"), schema_version=version)
     triage = document.get("triage")
     if triage is not None and (
         not isinstance(triage, dict)
@@ -576,7 +675,7 @@ def validate(document: Any) -> list[dict[str, Any]]:
         triage = None
     _validate_testing_record(errors, document.get("testing"))
     if not errors.entries and qc_ok:
-        _validate_verdicts(errors, qc, triage, items)
+        _validate_verdicts(errors, qc, triage, items, schema_version=version)
     return errors.entries
 
 
@@ -603,9 +702,10 @@ def _validate_testing_record(errors: _Errors, testing: Any) -> None:
             return
 
 
-def _validate_verdicts(errors: _Errors, qc: dict[str, Any], triage: dict[str, Any] | None, items: list) -> None:
+def _validate_verdicts(errors: _Errors, qc: dict[str, Any], triage: dict[str, Any] | None, items: list, *, schema_version: int = 1) -> None:
     derived = derive_qc_status(
-        [item for item in items if item.get("stage") == "qc"], qc.get("checks") or [], qc.get("traceability") or []
+        [item for item in items if item.get("stage") == "qc"], qc.get("checks") or [], qc.get("traceability") or [],
+        schema_version=schema_version,
     )
     if qc.get("qc_status") != derived:
         errors.add(None, "qc.qc_status", f"the derived verdict is {derived!r}, not {qc.get('qc_status')!r}")
@@ -638,7 +738,10 @@ _EVIDENCE_LOCATION = re.compile(r"^(.+?)(?::(\d+))?$")
 
 def _location(raw: Any) -> dict[str, Any]:
     raw = raw if isinstance(raw, dict) else {}
-    return {"path": raw.get("path"), "line": raw.get("line"), "end_line": raw.get("end_line", raw.get("line"))}
+    out = {"path": raw.get("path"), "line": raw.get("line"), "end_line": raw.get("end_line", raw.get("line"))}
+    if "symbol" in raw and raw["symbol"] is not None:
+        out["symbol"] = raw["symbol"]
+    return out
 
 
 def _location_from(text: Any, pattern: re.Pattern[str]) -> dict[str, Any]:
@@ -668,14 +771,96 @@ def _new_item(key: str, stage: str, kind: str, **fields: Any) -> dict[str, Any]:
         "routed_from": None,
         "marks": [],
     }
-    for extra in ("qc_advice", "touched_by", "contract_ref"):
-        if extra in fields:
+    for extra in ("qc_advice", "touched_by", "contract_ref", "known", "compared"):
+        if extra in fields and fields[extra] is not None:
             item[extra] = fields[extra]
     item.update(recommendation=fields.get("recommendation"), if_unfixed=fields.get("if_unfixed"), triage=None, outcome=None)
     return item
 
 
-def _checker_record(errors: _Errors, key: str, record: Any, default_checker: str) -> tuple[dict | None, dict | None, dict | None]:
+def _load_known_offered(run_dir: Path | None) -> dict[str, set[str]] | None:
+    if run_dir is None:
+        return None
+    path = run_dir / KNOWN_OFFERED_FILENAME
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict) or not isinstance(raw.get("offered"), dict):
+        return None
+    out: dict[str, set[str]] = {}
+    for key, entries in raw["offered"].items():
+        if isinstance(entries, list):
+            out[str(key)] = {
+                str(e["item"])
+                for e in entries
+                if isinstance(e, dict) and isinstance(e.get("item"), str) and e["item"].strip()
+            }
+    return out
+
+
+def _validate_known_and_compared_input(
+    errors: _Errors,
+    key: str,
+    entry: Mapping[str, Any],
+    *,
+    stage: str,
+    schema_version: int,
+    offered: Mapping[str, set[str]] | None,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    known = entry.get("known")
+    compared = entry.get("compared")
+    if known is None and compared is None:
+        return None, None
+    if schema_version < 2:
+        if known is not None:
+            errors.add(key, "known", "known is only allowed in schema_version 2")
+        if compared is not None:
+            errors.add(key, "compared", "compared is only allowed in schema_version 2")
+        return None, None
+    if stage != "qc":
+        if known is not None:
+            errors.add(key, "known", "known is only allowed in stage qc")
+        if compared is not None:
+            errors.add(key, "compared", "compared is only allowed in stage qc")
+        return None, None
+
+    if known is not None and compared is not None:
+        errors.add(key, "compared", "an item cannot carry both known and compared")
+    if known is not None:
+        if entry.get("check") is not None:
+            errors.add(key, "check", "a known item carries no checker record")
+        if _validate_known(errors, key, known):
+            allowed = offered.get(key, set()) if offered is not None else set()
+            if offered is None:
+                errors.add(key, "known.item", f"{KNOWN_OFFERED_FILENAME} is missing")
+            elif known["item"] not in allowed:
+                errors.add(key, "known.item", f"{known['item']!r} was not offered for {key} in {KNOWN_OFFERED_FILENAME}")
+    if compared is not None:
+        if _validate_compared(errors, key, compared):
+            allowed = offered.get(key, set()) if offered is not None else set()
+            if offered is None:
+                errors.add(key, "compared.offered", f"{KNOWN_OFFERED_FILENAME} is missing")
+            else:
+                for cand in compared["offered"]:
+                    if cand not in allowed:
+                        errors.add(key, "compared.offered", f"{cand!r} was not offered for {key} in {KNOWN_OFFERED_FILENAME}")
+                if compared.get("same_as") is not None and compared["same_as"] not in allowed:
+                    errors.add(key, "compared.same_as", f"{compared['same_as']!r} was not offered for {key} in {KNOWN_OFFERED_FILENAME}")
+    return (dict(known) if isinstance(known, dict) else None), (dict(compared) if isinstance(compared, dict) else None)
+
+
+def _checker_record(
+    errors: _Errors,
+    key: str,
+    record: Any,
+    default_checker: str,
+    *,
+    schema_version: int = 1,
+    stage: str = "qc",
+) -> tuple[dict | None, dict | None, dict | None]:
     """Validate a checker record; return the stored check plus the recommendation and if_unfixed its route needs."""
     if not isinstance(record, dict):
         errors.add(key, "check", "a merged finding needs exactly one checker record")
@@ -684,9 +869,13 @@ def _checker_record(errors: _Errors, key: str, record: Any, default_checker: str
     ok = errors.enum(key, "check.origin", record.get("origin"), ORIGINS) and ok
     ok = errors.enum(key, "check.impact", record.get("impact"), IMPACTS) and ok
     errors.enum(key, "check.confidence", record.get("confidence"), CONFIDENCES)
+    if "type" in record and record["type"] is not None:
+        errors.enum(key, "check.type", record["type"], TYPES)
+    if "consequence" in record and record["consequence"] is not None and not isinstance(record["consequence"], str):
+        errors.add(key, "check.consequence", "must be a string or null")
     if not isinstance(record.get("evidence"), list):
         errors.add(key, "check.evidence", "must be a list")
-    check = {
+    check: dict[str, Any] = {
         "verdict": record.get("verdict"),
         "origin": record.get("origin"),
         "impact": record.get("impact"),
@@ -694,9 +883,13 @@ def _checker_record(errors: _Errors, key: str, record: Any, default_checker: str
         "evidence": record.get("evidence") if isinstance(record.get("evidence"), list) else [],
         "checker": record.get("checker") if _nonempty_str(record.get("checker")) else default_checker,
     }
+    if "type" in record and record["type"] is not None:
+        check["type"] = record["type"]
+    if "consequence" in record and record["consequence"] is not None:
+        check["consequence"] = record["consequence"]
     if not ok:
         return check, None, None
-    rule = route_check(check, record.get("recommendation"))["rule"]
+    rule = route_check(check, record.get("recommendation"), schema_version=schema_version)["rule"]
     recommendation = if_unfixed = None
     if rule == "R2":
         if_unfixed = record.get("if_unfixed")
@@ -704,13 +897,23 @@ def _checker_record(errors: _Errors, key: str, record: Any, default_checker: str
             errors.add(key, "if_unfixed", "a record that routes to triage carries if_unfixed")
         else:
             validate_recommendation(errors, key, "if_unfixed", if_unfixed, "unresolved", "finding")
-    elif rule in ("R4", "R6", "R8"):
-        decision_type = "backlog" if rule == "R4" else "rd-conflict"
+    elif rule == "R4":
+        if schema_version >= 2:
+            # Drop any recommendation before validation so an agent reading an older brief never blocks v2.
+            recommendation = None
+        else:
+            recommendation = record.get("recommendation")
+            if recommendation is None:
+                if stage not in ("triage", "testing"):
+                    errors.add(key, "recommendation", "a record that routes R4 carries a recommendation")
+            else:
+                validate_recommendation(errors, key, "recommendation", recommendation, "backlog", "finding")
+    elif rule in ("R6", "R8"):
         recommendation = record.get("recommendation")
         if recommendation is None:
             errors.add(key, "recommendation", f"a record that routes {rule} carries a recommendation")
         else:
-            validate_recommendation(errors, key, "recommendation", recommendation, decision_type, "finding")
+            validate_recommendation(errors, key, "recommendation", recommendation, "rd-conflict", "finding")
         if rule == "R8":
             # Triage acts on the advice to fix; it reaches the user only if triage leaves the item open.
             recommendation, if_unfixed = None, recommendation
@@ -718,11 +921,11 @@ def _checker_record(errors: _Errors, key: str, record: Any, default_checker: str
 
 
 def _claimed_routing(errors: _Errors, key: str, entry: Mapping[str, Any], check: Mapping[str, Any] | None,
-                     advice: Any) -> None:
+                     advice: Any, *, schema_version: int = 1) -> None:
     if check is None or any(check.get(name) not in allowed for name, allowed in
                             (("verdict", VERDICTS), ("origin", ORIGINS), ("impact", IMPACTS))):
         return
-    derived = route_check(check, advice)
+    derived = route_check(check, advice, schema_version=schema_version)
     for name in ("rule", "route", "decision_type", "marks"):
         if name in entry and entry[name] != derived[name]:
             errors.add(key, name, f"the routing rules give {name} {derived[name]!r}; bookkeeping routes, not the input")
@@ -751,7 +954,15 @@ def _list(errors: _Errors, payload: Mapping[str, Any], field: str) -> list:
     return value
 
 
-def _merged_items(errors: _Errors, payload: Mapping[str, Any], stage: str, seen: set[str]) -> list[dict[str, Any]]:
+def _merged_items(
+    errors: _Errors,
+    payload: Mapping[str, Any],
+    stage: str,
+    seen: set[str],
+    *,
+    schema_version: int = 1,
+    offered: Mapping[str, set[str]] | None = None,
+) -> list[dict[str, Any]]:
     items = []
     prefix = {"triage": "self-check checker", "testing": "fix self-check checker"}.get(stage, "checker")
     for index, entry in enumerate(_list(errors, payload, "merged")):
@@ -765,18 +976,28 @@ def _merged_items(errors: _Errors, payload: Mapping[str, Any], stage: str, seen:
             errors.add(key, "found_by", "must be a list of finder names")
             found_by = []
         errors.enum(key, "lens_impact_guess", entry.get("lens_impact_guess"), IMPACTS, nullable=True)
-        if entry.get("check") is None and entry.get("lens_impact_guess") == "low":
+        loc = _location(entry.get("location"))
+        _validate_location(errors, key, loc)
+        known, compared = _validate_known_and_compared_input(
+            errors, key, entry, stage=stage, schema_version=schema_version, offered=offered
+        )
+        if entry.get("known") is not None:
+            check = recommendation = if_unfixed = None
+        elif entry.get("check") is None and entry.get("lens_impact_guess") == "low":
             check = recommendation = if_unfixed = None
         else:
-            check, recommendation, if_unfixed = _checker_record(errors, key, entry.get("check"), f"{prefix} {key}")
+            check, recommendation, if_unfixed = _checker_record(
+                errors, key, entry.get("check"), f"{prefix} {key}", schema_version=schema_version, stage=stage
+            )
             raw = entry.get("check") if isinstance(entry.get("check"), dict) else {}
-            _claimed_routing(errors, key, entry, check, raw.get("recommendation"))
+            _claimed_routing(errors, key, entry, check, raw.get("recommendation"), schema_version=schema_version)
         items.append(_new_item(
             key, stage, "finding",
-            title=entry.get("title"), location=_location(entry.get("location")),
+            title=entry.get("title"), location=loc,
             description=entry.get("description") or "", found_by=found_by,
             lens_impact_guess=entry.get("lens_impact_guess"), check=check,
             recommendation=recommendation, if_unfixed=if_unfixed,
+            known=known, compared=compared,
         ))
     return items
 
@@ -787,6 +1008,10 @@ def _scope_items(errors: _Errors, payload: Mapping[str, Any], merged_keys: set[s
         key = _keyed(errors, entry, f"scope[{index}]", seen)
         if key is None:
             continue
+        if entry.get("known") is not None:
+            errors.add(key, "known", "known is not allowed on scope items")
+        if entry.get("compared") is not None:
+            errors.add(key, "compared", "compared is not allowed on scope items")
         errors.enum(key, "qc_advice", entry.get("qc_advice"), QC_ADVICE)
         touched = entry.get("touched_by", [])
         if not isinstance(touched, list):
@@ -804,7 +1029,8 @@ def _scope_items(errors: _Errors, payload: Mapping[str, Any], merged_keys: set[s
     return items
 
 
-def _check_entries(errors: _Errors, payload: Mapping[str, Any], stage: str, seen: set[str], numbering: dict[str, int]
+def _check_entries(errors: _Errors, payload: Mapping[str, Any], stage: str, seen: set[str], numbering: dict[str, int],
+                   *, schema_version: int = 1, offered: Mapping[str, set[str]] | None = None
                    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The stored ``checks`` records, a K-n item per new failure and a P-n item per pre-existing one.
 
@@ -854,12 +1080,21 @@ def _check_entries(errors: _Errors, payload: Mapping[str, Any], stage: str, seen
                 continue
             failure = pre.get("failure") if isinstance(pre.get("failure"), str) else ""
             failures.append(failure)
-            check, recommendation, if_unfixed = _checker_record(errors, key, pre.get("check"), f"checker {key}")
+            known, compared = _validate_known_and_compared_input(
+                errors, key, pre, stage=stage, schema_version=schema_version, offered=offered
+            )
+            if pre.get("known") is not None:
+                check = recommendation = if_unfixed = None
+            else:
+                check, recommendation, if_unfixed = _checker_record(
+                    errors, key, pre.get("check"), f"checker {key}", schema_version=schema_version, stage=stage
+                )
             items.append(_new_item(
                 key, stage, "check_failure", title=f"{name}: {failure}",
                 location=_location_from(failure, _FAILURE_LOCATION),
                 description=f"{name} fails identically on base: {failure}",
                 check=check, recommendation=recommendation, if_unfixed=if_unfixed,
+                known=known, compared=compared,
             ))
         records.append({
             "check": name, "status": entry.get("status"), "command": entry.get("command") or "",
@@ -923,11 +1158,12 @@ def _agents(errors: _Errors, payload: Mapping[str, Any], items: list[dict[str, A
     return tallies
 
 
-def _assign(items: list[dict[str, Any]], numbering: dict[str, int], reuse: Mapping[str, str] | None = None) -> None:
+def _assign(items: list[dict[str, Any]], numbering: dict[str, int], reuse: Mapping[str, str] | None = None,
+            *, schema_version: int = 1) -> None:
     """Give each item an id in write order: B-n for backlog proposals, F-n otherwise."""
     reuse = reuse or {}
     for item in items:
-        prefix = "B" if item["check"] and route_check(item["check"])["rule"] == "R4" else "F"
+        prefix = "B" if item["check"] and route_check(item["check"], schema_version=schema_version)["rule"] == "R4" else "F"
         prior = reuse.get(item["key"])
         if prior and prior[0] == prefix:
             item["id"] = prior
@@ -936,9 +1172,9 @@ def _assign(items: list[dict[str, Any]], numbering: dict[str, int], reuse: Mappi
         item["id"] = f"{prefix}-{numbering[prefix]}"
 
 
-def _route(items: list[dict[str, Any]], verdicts: Mapping[str, str | None]) -> None:
+def _route(items: list[dict[str, Any]], verdicts: Mapping[str, str | None], *, schema_version: int = 1) -> None:
     for item in items:
-        item.update(route_item(item, verdicts))
+        item.update(route_item(item, verdicts, schema_version=schema_version))
         if item["kind"] == "scope" and item["decision_type"] is None:
             item["recommendation"] = None
 
@@ -1022,7 +1258,13 @@ def _missing(target: Path, what: str) -> dict[str, Any]:
     return _result(False, [{"id": None, "field": "", "message": f"{what} not found at {target}"}])
 
 
-def _qc_document(errors: _Errors, run_id: str, payload: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+def _qc_document(
+    errors: _Errors,
+    run_id: str,
+    payload: Mapping[str, Any],
+    *,
+    run_dir: Path | None = None,
+) -> tuple[dict[str, Any], dict[str, str]]:
     lens_waves = payload.get("lens_waves", 1)
     if isinstance(lens_waves, bool) or lens_waves not in (1, 2):
         errors.add(None, "lens_waves", "must be 1 or 2")
@@ -1030,32 +1272,34 @@ def _qc_document(errors: _Errors, run_id: str, payload: Mapping[str, Any]) -> tu
     if not isinstance(sweep, dict) or not isinstance(sweep.get("ran"), bool):
         errors.add(None, "sweep", "must be {ran: bool, reason}")
         sweep = {"ran": False, "reason": None}
+    version = SCHEMA_VERSION
+    offered = _load_known_offered(run_dir)
     seen: set[str] = set()
     numbering = {"K": 0, "G": 0}
-    merged = _merged_items(errors, payload, "qc", seen)
+    merged = _merged_items(errors, payload, "qc", seen, schema_version=version, offered=offered)
     merged_keys = {item["key"] for item in merged}
     scope = _scope_items(errors, payload, merged_keys, seen)
-    checks, check_items = _check_entries(errors, payload, "qc", seen, numbering)
+    checks, check_items = _check_entries(errors, payload, "qc", seen, numbering, schema_version=version, offered=offered)
     traceability, gap_items = _traceability(errors, payload, numbering)
     items = merged + scope + check_items + gap_items
     agents = _agents(errors, payload, items)
 
-    _assign(items, {"F": 0, "B": 0})
+    _assign(items, {"F": 0, "B": 0}, schema_version=version)
     ids = {item["key"]: item["id"] for item in items}
     for item in scope:
         item["touched_by"] = [ids[key] for key in item["touched_by"] if key in ids]
     verdicts = {item["id"]: (item["check"] or {}).get("verdict") for item in items if item["check"]}
-    _route(items, verdicts)
+    _route(items, verdicts, schema_version=version)
     _require_scope_recommendations(errors, scope)
 
     now = _now()
     document = {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": version,
         "run_id": run_id,
         "written_at": now,
         "stages": {"qc": now, "contract": None, "triage": None},
         "qc": {
-            "qc_status": derive_qc_status(items, checks, traceability),
+            "qc_status": derive_qc_status(items, checks, traceability, schema_version=version),
             "lens_waves": lens_waves,
             "sweep": {"ran": sweep["ran"], "reason": sweep.get("reason")},
             "agents": agents,
@@ -1084,8 +1328,14 @@ def write_qc(run_id: str, input_path: Path | str, *, cfab_dir: Path | str | None
         return failure
 
     def build(errors: _Errors, _prior: Any) -> tuple[dict[str, Any], dict[str, Any]]:
-        document, ids = _qc_document(errors, run_id, payload)
-        fields = {"qc_status": document["qc"]["qc_status"], "counts_by_route": _counts(document["items"]), "ids": ids}
+        document, ids = _qc_document(errors, run_id, payload, run_dir=target.parent)
+        known_count = sum(1 for item in document["items"] if is_known(item))
+        fields = {
+            "qc_status": document["qc"]["qc_status"],
+            "counts_by_route": _counts(document["items"]),
+            "known": known_count,
+            "ids": ids,
+        }
         return document, fields
 
     return _transact(target, build, needs_prior=False)
@@ -1103,15 +1353,16 @@ def _high_water(items: Iterable[Mapping[str, Any]]) -> dict[str, int]:
 
 def _triage_document(errors: _Errors, prior: dict[str, Any], payload: Mapping[str, Any]
                      ) -> tuple[dict[str, Any], dict[str, Any]]:
+    version = prior.get("schema_version", 1)
     seen: set[str] = set()
-    merged = _merged_items(errors, payload, "triage", seen)
-    _, check_items = _check_entries(errors, payload, "triage", seen, {"K": 0, "G": 0})
+    merged = _merged_items(errors, payload, "triage", seen, schema_version=version)
+    _, check_items = _check_entries(errors, payload, "triage", seen, {"K": 0, "G": 0}, schema_version=version)
     items = merged + check_items
     agents = _agents(errors, payload, items)
     kept = [item for item in prior["items"] if item.get("stage") != "triage"]
     previous = {item.get("key"): item.get("id") for item in prior["items"] if item.get("stage") == "triage"}
-    _assign(items, _high_water(prior["items"]), reuse=previous)
-    _route(items, {})
+    _assign(items, _high_water(prior["items"]), reuse=previous, schema_version=version)
+    _route(items, {}, schema_version=version)
     now = _now()
     document = dict(prior)
     document.update(
@@ -1184,6 +1435,7 @@ NO_OUTCOME = {"status": "needs_decision", "commits": [], "note": "triage reporte
 def _outcomes_document(errors: _Errors, prior: dict[str, Any], payload: Mapping[str, Any]
                        ) -> tuple[dict[str, Any], dict[str, Any]]:
     document = json.loads(json.dumps(prior))
+    version = document.get("schema_version", 1)
     by_id = {item.get("id"): item for item in document["items"]}
     statuses = _outcome_statuses(errors, payload, by_id)
     supplied = _supplied_recommendations(errors, payload)
@@ -1193,7 +1445,7 @@ def _outcomes_document(errors: _Errors, prior: dict[str, Any], payload: Mapping[
             continue
         outcome = statuses.get(item["id"]) or dict(NO_OUTCOME)
         item["triage"] = outcome
-        item.update(route_item(item, {}), routed_from=None)
+        item.update(route_item(item, {}, schema_version=version), routed_from=None)
         if outcome["status"] == "fixed":
             item["recommendation"] = None
             continue
@@ -1279,9 +1531,10 @@ def _with_testing(prior: Mapping[str, Any], testing: dict[str, Any], **fields: A
 
 def _testing_document(errors: _Errors, prior: dict[str, Any], payload: Mapping[str, Any], round_number: int
                       ) -> tuple[dict[str, Any], dict[str, Any]]:
+    version = prior.get("schema_version", 1)
     seen: set[str] = set()
-    merged = _merged_items(errors, payload, "testing", seen)
-    _, check_items = _check_entries(errors, payload, "testing", seen, {"K": 0, "G": 0})
+    merged = _merged_items(errors, payload, "testing", seen, schema_version=version)
+    _, check_items = _check_entries(errors, payload, "testing", seen, {"K": 0, "G": 0}, schema_version=version)
     items = [_in_round(item, round_number) for item in merged + check_items]
     agents = _agents(errors, payload, items)
 
@@ -1290,8 +1543,8 @@ def _testing_document(errors: _Errors, prior: dict[str, Any], payload: Mapping[s
 
     kept = [item for item in prior["items"] if not in_round(item)]
     previous = {item.get("key"): item.get("id") for item in prior["items"] if in_round(item)}
-    _assign(items, _high_water(prior["items"]), reuse=previous)
-    _route(items, {})
+    _assign(items, _high_water(prior["items"]), reuse=previous, schema_version=version)
+    _route(items, {}, schema_version=version)
     testing = _testing_record(prior)
     testing["self_checks"] = _upsert_round(
         testing["self_checks"], {"round": round_number, "ran": True, "reason": None, "agents": agents}
@@ -1398,6 +1651,7 @@ NO_TESTING_OUTCOME = {"status": "needs_decision", "commits": [], "note": "the fi
 def _testing_outcomes_document(errors: _Errors, prior: dict[str, Any], payload: Mapping[str, Any], round_number: int
                                ) -> tuple[dict[str, Any], dict[str, Any]]:
     document = json.loads(json.dumps(prior))
+    version = document.get("schema_version", 1)
     by_id = {item.get("id"): item for item in document["items"]}
     statuses = _round_statuses(errors, payload, by_id, round_number)
     also = _also_fixed(errors, payload, by_id)
@@ -1409,7 +1663,7 @@ def _testing_outcomes_document(errors: _Errors, prior: dict[str, Any], payload: 
             continue
         outcome = statuses.get(item["id"]) or dict(NO_TESTING_OUTCOME)
         item["testing"] = {**outcome, "round": round_number}
-        item.update(route_item(item, {}), routed_from=None)
+        item.update(route_item(item, {}, schema_version=version), routed_from=None)
         if outcome["status"] == "fixed":
             item["recommendation"] = None
             continue
@@ -1502,12 +1756,13 @@ def _contract_document(errors: _Errors, prior: dict[str, Any], record: Mapping[s
         description=record.get("description") or "", contract_ref={"type": contract_type, "stub_id": stub_id},
         recommendation=recommendation,
     )
-    item.update(route_item(item, {}))
+    version = prior.get("schema_version", 1)
+    item.update(route_item(item, {}, schema_version=version))
     items = list(prior["items"])
     existing = next((index for index, entry in enumerate(items)
                      if entry.get("stage") == "contract" and entry.get("key") == key), None)
     if existing is None:
-        _assign([item], _high_water(items))
+        _assign([item], _high_water(items), schema_version=version)
         items.append(item)
     else:
         item["id"] = items[existing].get("id")
@@ -1611,15 +1866,37 @@ def _check_item_line(item: Mapping[str, Any]) -> str:
     return "- " + " — ".join(parts) + _qc_recommendation(item)
 
 
+def _known_line(item: Mapping[str, Any]) -> str:
+    known = item.get("known") or {}
+    return f"- known: {known.get('item')} ({known.get('state')}) — {item.get('title') or ''} — {known.get('why') or ''}"
+
+
 def _render_qc(document: Mapping[str, Any]) -> str:
     qc = document.get("qc") or {}
     sweep = qc.get("sweep") or {}
     sweep_text = "ran" if sweep.get("ran") else (f"skipped — {sweep['reason']}" if sweep.get("reason") else "skipped")
     items = [item for item in document.get("items") or [] if item.get("stage") == "qc"]
     unchecked = sum(1 for item in items if is_unchecked_low(item))
-    checked_text = ("Every merged finding was checked by its own checker." if not unchecked else
-                    f"Every merged finding was checked by its own checker except {unchecked} that every finder "
-                    "guessed low, listed as minor and unchecked.")
+    known_items = [item for item in items if is_known(item)]
+    known_findings = sum(1 for item in known_items if item.get("kind") == "finding")
+    if not unchecked and not known_findings:
+        checked_text = "Every merged finding was checked by its own checker."
+    elif known_findings and unchecked:
+        checked_text = (
+            f"Every merged finding was checked by its own checker except {known_findings} matched as known problems "
+            f"and {unchecked} that every finder guessed low, listed as minor and unchecked."
+        )
+    elif known_findings:
+        checked_text = (
+            f"Every merged finding was checked by its own checker except {known_findings} matched as known problems."
+        )
+    else:
+        checked_text = (
+            f"Every merged finding was checked by its own checker except {unchecked} that every finder "
+            "guessed low, listed as minor and unchecked."
+        )
+    if known_items:
+        checked_text += f" Known problems matched: {len(known_items)}."
     out = [
         f"Finding wave: lenses A–D on the lens tier, {qc.get('lens_waves', 1)} set(s); sweep: {sweep_text}. "
         + checked_text,
@@ -1634,16 +1911,22 @@ def _render_qc(document: Mapping[str, Any]) -> str:
         real = sum(1 for item in found if (item.get("check") or {}).get("verdict") == "real")
         rejected = sum(1 for item in found if (item.get("check") or {}).get("verdict") == "rejected")
         out.append(f"| {agent.get('agent')} | {agent.get('wave')} | {agent.get('reported')} | {len(found)} | {real} | {rejected} |")
-    listed = [item for item in items if item.get("kind") in ("finding", "scope")]
+    listed = [item for item in items if item.get("kind") in ("finding", "scope") and not is_known(item)]
     for route, heading in QC_ROUTE_HEADINGS:
         on_route = sorted((item for item in listed if item.get("route") == route), key=_rank)
         out += ["", heading, "", *_lines_or_none([_qc_line(item) for item in on_route])]
+    if known_items:
+        out += ["", "### Known problems", "", *[_known_line(item) for item in known_items]]
     check_lines = [
         f"- `{check.get('check')}` — {check.get('status')} · base rerun {check.get('base_rerun')}"
         + (f" · command `{check['command']}`" if check.get("command") else "")
         for check in qc.get("checks") or []
     ]
-    check_lines += [_check_item_line(item) for item in items if item.get("kind") in ("check_failure", "requirement_gap")]
+    check_lines += [
+        _check_item_line(item)
+        for item in items
+        if item.get("kind") in ("check_failure", "requirement_gap") and not is_known(item)
+    ]
     out += ["", "### Configured checks and requirements", "", *_lines_or_none(check_lines)]
     return "\n".join(out)
 
@@ -1751,7 +2034,9 @@ def _decision_line(item: Mapping[str, Any]) -> str:
         labels.append(_where(item))
     if _impact(item):
         labels.append(f"impact {_impact(item)}")
-    rec = item.get("recommendation") or {}
+    rec = item.get("recommendation")
+    if not isinstance(rec, dict):
+        return f"- **{item.get('title')}** — {' · '.join(labels)} — No recommendation"
     priority = f" ({rec['priority']})" if rec.get("priority") else ""
     return (f"- **{item.get('title')}** — {' · '.join(labels)} — Recommendation: **{rec.get('action')}**{priority} "
             f"({rec.get('confidence')}): {rec.get('why')}")

@@ -235,8 +235,11 @@ def _plan_tiers(roots, plan: Plan) -> None:
                                content=(json.dumps(completed_tiers({}), indent=2) + "\n").encode("utf-8")))
 
 
+BRANCH_DIRS = ("knowledge", "planning", "backlogs")
+
+
 def _plan_branch_dirs(roots, plan: Plan) -> None:
-    for name in ("knowledge", "planning"):
+    for name in BRANCH_DIRS:
         path = roots.store_path / name
         if not path.is_dir():
             plan.actions.append(Action(MKDIR, "store", "dir", path, MISSING))

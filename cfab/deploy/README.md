@@ -11,8 +11,8 @@ On a machine where CFAB is already deployed, add the Codex terminal adapter:
 ```
 
 Start a new Codex terminal session after installing. Use `$cfab-knowledge`,
-`$cfab-planner`, `$cfab-factory`, or `$cfab-review`; the `cfab` gateway
-skill also applies to ordinary CFAB knowledge/planning requests. All eighteen
+`$cfab-planner`, `$cfab-factory`, `$cfab-review`, or `$cfab-backlog`; the `cfab` gateway
+skill also applies to ordinary CFAB knowledge/planning requests. All nineteen
 specialized roles are available as custom agents. `/cfab-index` and its two
 agents, `index-mapper` and `index-finalizer`, and `/cfab-sessions` are not for
 Codex: the adapter leaves them out and prints a `SKIP` line for each. If the terminal's spawn tool
@@ -26,9 +26,9 @@ copies are not separate workflow sources.
 
 | Artifact | Codex destination |
 |----------|-------------------|
-| Five skills, invocation policies, workflow references | `~/.agents/skills/cfab*/` |
+| Six skills, invocation policies, workflow references | `~/.agents/skills/cfab*/` |
 | Four translated factory phase prompts | `~/.agents/skills/cfab-factory/references/prompts/` |
-| Eighteen custom agents, with gateway instructions included | `$CODEX_HOME/agents/*.toml` (default `~/.codex/agents/`) |
+| Nineteen custom agents, with gateway instructions included | `$CODEX_HOME/agents/*.toml` (default `~/.codex/agents/`) |
 | Small CFAB startup introduction | Managed block in `$CODEX_HOME/AGENTS.md`, or the active `AGENTS.override.md` |
 | Deployment manifest and backups | `$CODEX_HOME/cfab/` |
 
@@ -43,7 +43,7 @@ edit either client's permissions/config, switch store branches, register MCP
 servers, change planning/knowledge data, or modify UI/desktop applications.
 The current client's execution permissions still apply.
 
-The four explicit orchestration skills preserve Claude's explicit-invocation
+The five explicit orchestration skills preserve Claude's explicit-invocation
 policy through Codex's `agents/openai.yaml`. Model settings inherit the active
 Codex session. Optional Codex-specific factory tiers may be placed in
 `$CODEX_HOME/cfab/factory-config.json`:
@@ -167,6 +167,7 @@ Template, agent and skill changes need Stages 2–4 only.
     ├── cfab-knowledge/SKILL.md #   /cfab-knowledge
     ├── cfab-factory/SKILL.md   #   /cfab-factory
     ├── cfab-review/SKILL.md    #   /cfab-review
+    ├── cfab-backlog/SKILL.md   #   /cfab-backlog
     ├── cfab-index/SKILL.md     #   /cfab-index
     ├── cfab-sessions/SKILL.md  #   /cfab-sessions
     └── cfab-hooks/             #   no skill: the plugin whose hooks register sessions
@@ -185,7 +186,7 @@ Template, agent and skill changes need Stages 2–4 only.
 └── backups/<UTC timestamp>/      #   edited files, copied before setup replaced or removed them
 
 ~/.cfab/                        # active branch (via symlink)
-├── knowledge/  planning/         # per-branch, SACROSANCT — never clobbered
+├── knowledge/  planning/  backlogs/  # per-branch, SACROSANCT — never clobbered
 ├── factory/config.json           # missing model tiers filled in; set values kept
 └── knowledge.db                  # set to WAL in Stage 1 and after setup; never clobbered
 
@@ -301,7 +302,7 @@ payload that run came from — a checkout or an installed package. The record ke
 the payload's origin, commit and digest for information only.
 
 **Back up before a migration.** Setup keeps no copy of the store. To take a real
-backup first, run `cfab export --all-projects --include-planning`.
+backup first, run `cfab export --full`.
 
 **Undo a migration by hand.** Remove the link, move the shared entries back into
 `main/`, and rename `main/` back:
@@ -354,7 +355,7 @@ The `cfab-desktop` deb (built by `packaging/build-deb.sh`) carries a frozen
 - **Deregister ≠ uninstall.** Stage 5 removes the MCP *registrations*; the
   `cfab-mcp` *binary* stays installed for non-agent consumers (the cfab-ui
   backend, the `cfab-branch` cache-clear signal).
-- **Per-branch `knowledge/` and `planning/` are never clobbered or removed** —
+- **Per-branch `knowledge/`, `planning/`, and `backlogs/` are never clobbered or removed** —
   not by `cfab setup`, not by `--uninstall`.
 - **`~/.claude/skills` is a shared parent, never ours to delete.** It may
   hold unrelated skills alongside the CFAB ones, so
@@ -372,7 +373,7 @@ The `cfab-desktop` deb (built by `packaging/build-deb.sh`) carries a frozen
 cfab --version                 # installed binary
 claude mcp list                  # cfab-mcp gone from the agent path after Stage 5
 pipx list                        # cfab-mcp binary still present
-ls ~/.claude/skills/             # 7 cfab skill dirs, cfab-hooks + unrelated skills, untouched
+ls ~/.claude/skills/             # 8 cfab skill dirs, cfab-hooks + unrelated skills, untouched
 ls ~/.claude/skills/cfab-planner  # SKILL.md deployed
 ./deploy-cfab-agents.sh --check   # no drift
 cfab setup --check                # "current"

@@ -25,7 +25,18 @@ bookkeeping's `review_worktree` creates, following the workflow's steps
 in order. An environment failure is reported to the user, who retries or
 stops; the review worktree and the placed files are removed either way.
 
+For the backlog, decide by `findings.json` `schema_version`: on version 2,
+pre-existing problems are already filed (no "backlog proposals" decision and no
+`file B-n`), shown via `cfab backlog list --run {run_id}` and adjusted with
+`cfab backlog dismiss` / `cfab backlog change --by cfab-review`; on version 1,
+undecided `B-n` proposals stay decisions.
+
 At `finish`, record the sign-off with `cfab record-sign-off … --reports {factory_dir}`
-after `record_outcomes` and `backlog-handoff.md`, as the workflow lists
-them. Show a refusal, fix what it names and call again. Review never
-calls a planner verb.
+after running `record_outcomes`, checking `cfab backlog list --run {run_id}`
+(calling `cfab backlog file-run {run_id}` first if nothing is filed yet and the
+run has eligible pre-existing problems), calling `cfab backlog file-review {run_id} --input <file>`,
+and writing `backlog-handoff.md` with only approved RD amendments, amended expectations,
+and `not_filed` items (ending with `## Filed in the backlog` listing item numbers
+only when any of those exist, or literally `(none)` otherwise), as the workflow
+lists them. Show a refusal, fix what it names and call again. Review never calls
+a planner verb.

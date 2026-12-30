@@ -144,7 +144,35 @@ def classify_bundle(store: Path, vb: bundle.ValidatedBundle) -> dict[str, Any]:
             "default_action": _default_for(cls),
             "blocked_by": [p for p in item.projects if p not in registry and p not in imported_by_default],
         })
-    return {"projects": projects, "integrations": integrations, "planning": _classify_planning(store, vb)}
+    out: dict[str, Any] = {"projects": projects, "integrations": integrations, "planning": _classify_planning(store, vb)}
+    backlogs = _classify_backlogs(store, vb)
+    if backlogs is not None:
+        out["backlogs"] = backlogs
+    return out
+
+
+def _local_backlogs_counts(store: Path) -> dict[str, int]:
+    files, _skipped = bundle.walk_backlogs(store / "backlogs")
+    projects_seen: set[str] = set()
+    items = 0
+    for rel in files:
+        parts = rel.split("/")
+        projects_seen.add(parts[0])
+        if len(parts) == 3 and parts[1] == "items":
+            items += 1
+    return {"projects": len(projects_seen), "items": items}
+
+
+def _classify_backlogs(store: Path, vb: bundle.ValidatedBundle) -> Optional[dict[str, Any]]:
+    if vb.manifest.backlogs is None:
+        return None
+    return {
+        "incoming": {
+            "projects": vb.manifest.backlogs.project_count,
+            "items": vb.manifest.backlogs.item_count,
+        },
+        "local": _local_backlogs_counts(store),
+    }
 
 
 def running_run_ids(store: Path) -> list[str]:
@@ -232,8 +260,8 @@ def _read_decisions(raw: str) -> dict[str, Any]:
     except ValueError as exc:
         raise ValidationError(f"--decisions is not valid JSON: {exc}") from exc
     if not isinstance(decisions, dict):
-        raise ValidationError("--decisions must be a JSON object with projects, integrations and planning")
-    unknown = sorted(set(decisions) - {"projects", "integrations", "planning"})
+        raise ValidationError("--decisions must be a JSON object with projects, integrations, planning and backlogs")
+    unknown = sorted(set(decisions) - {"projects", "integrations", "planning", "backlogs"})
     if unknown:
         raise ValidationError(f"--decisions has unknown keys: {', '.join(unknown)}")
     return decisions
@@ -256,20 +284,30 @@ def _check_decisions(decisions: dict[str, Any], vb: bundle.ValidatedBundle) -> N
         raise ValidationError(f"--decisions planning must be replace or skip, got {planning!r}")
     if planning == REPLACE and vb.manifest.planning is None:
         raise ValidationError("--decisions asks to replace planning, but the bundle holds no planning")
+    backlogs = decisions.get("backlogs", SKIP)
+    if backlogs not in (REPLACE, SKIP):
+        raise ValidationError(f"--decisions backlogs must be replace or skip, got {backlogs!r}")
+    if backlogs == REPLACE and vb.manifest.backlogs is None:
+        raise ValidationError("--decisions asks to replace backlogs, but the bundle holds no backlogs")
 
 
 def _effective(opts: ImportOptions, decisions: dict[str, Any], plan: dict[str, Any],
-               vb: bundle.ValidatedBundle) -> tuple[dict[str, str], dict[str, str], str]:
+               vb: bundle.ValidatedBundle) -> tuple[dict[str, str], dict[str, str], str, str]:
     if opts.replace_all:
         projects = {row["id"]: REPLACE for row in plan["projects"]}
         integrations = {row["id"]: REPLACE for row in plan["integrations"]}
-        return projects, integrations, REPLACE if vb.manifest.planning is not None else SKIP
+        return (
+            projects,
+            integrations,
+            REPLACE if vb.manifest.planning is not None else SKIP,
+            REPLACE if vb.manifest.backlogs is not None else SKIP,
+        )
     chosen_projects = decisions.get("projects", {})
     chosen_integrations = decisions.get("integrations", {})
     projects = {row["id"]: chosen_projects.get(row["id"], row["default_action"]) for row in plan["projects"]}
     integrations = {row["id"]: chosen_integrations.get(row["id"], row["default_action"])
                     for row in plan["integrations"]}
-    return projects, integrations, decisions.get("planning", SKIP)
+    return projects, integrations, decisions.get("planning", SKIP), decisions.get("backlogs", SKIP)
 
 
 def _status(cls: str, action: str) -> str:
@@ -286,6 +324,17 @@ def check_no_running_runs(store: Path) -> None:
         commands = ", ".join(f"cfab run cancel {run_id}" for run_id in run_ids)
         raise PreconditionError(
             f"Planning cannot be replaced while a factory run is running ({', '.join(run_ids)}). "
+            f"A stale record left by a crashed run is cleared with {commands}.",
+            details={"run_ids": run_ids},
+        )
+
+
+def _check_no_running_runs_for_backlogs(store: Path) -> None:
+    run_ids = running_run_ids(store)
+    if run_ids:
+        commands = ", ".join(f"cfab run cancel {run_id}" for run_id in run_ids)
+        raise PreconditionError(
+            f"Backlogs cannot be replaced while a factory run is running ({', '.join(run_ids)}). "
             f"A stale record left by a crashed run is cleared with {commands}.",
             details={"run_ids": run_ids},
         )
@@ -321,6 +370,7 @@ class _Applied:
     projects: list[str]
     integrations: list[str]
     planning: bool = False
+    backlogs: bool = False
 
 
 def _commit_integrations(given: Path, store: Path, vb: bundle.ValidatedBundle, ids: list[str]) -> list[Path]:
@@ -443,9 +493,11 @@ def _apply_bundle(given: Path, store: Path, opts: ImportOptions, vb: bundle.Vali
         if vb.manifest.projects:
             tree_swap.read_registry(store)
         plan = classify_bundle(store, vb)
-        project_actions, integration_actions, planning_action = _effective(opts, decisions, plan, vb)
+        project_actions, integration_actions, planning_action, backlogs_action = _effective(opts, decisions, plan, vb)
         if planning_action == REPLACE:
             check_no_running_runs(store)
+        elif backlogs_action == REPLACE:
+            _check_no_running_runs_for_backlogs(store)
         statuses = {row["id"]: _status(row["class"], project_actions[row["id"]]) for row in plan["projects"]}
         to_apply = [row["id"] for row in plan["projects"] if statuses[row["id"]] in ("added", "replaced")]
         incoming = incoming_entries(vb) if to_apply else {}
@@ -456,8 +508,12 @@ def _apply_bundle(given: Path, store: Path, opts: ImportOptions, vb: bundle.Vali
         def partial(exc: Exception, kind: str, item_id: str, not_applied: dict[str, Any]) -> PartialImportError:
             return PartialImportError(exc, {
                 **getattr(exc, "details", {}),
-                "committed": {"projects": list(committed.projects), "integrations": list(committed.integrations),
-                              "planning": committed.planning},
+                "committed": {
+                    "projects": list(committed.projects),
+                    "integrations": list(committed.integrations),
+                    "planning": committed.planning,
+                    "backlogs": committed.backlogs,
+                },
                 "failed": {"kind": kind, "id": item_id, "message": str(exc)},
                 "not_applied": not_applied,
             })
@@ -469,8 +525,12 @@ def _apply_bundle(given: Path, store: Path, opts: ImportOptions, vb: bundle.Vali
         for index, project_id in enumerate(to_apply):
             entry = incoming[project_id]
             prefix = bundle.knowledge_entry_name(project_id, "")
-            not_applied = {"projects": to_apply[index + 1:], "integrations": replaced_integrations,
-                           "planning": planning_action == REPLACE}
+            not_applied = {
+                "projects": to_apply[index + 1:],
+                "integrations": replaced_integrations,
+                "planning": planning_action == REPLACE,
+                "backlogs": backlogs_action == REPLACE,
+            }
             before = local_entries.get(project_id)
             resolved_before = resolve(project_id, before, cfg) if before is not None else None
             try:
@@ -493,7 +553,12 @@ def _apply_bundle(given: Path, store: Path, opts: ImportOptions, vb: bundle.Vali
                 unresolved.append(project_id)
         if committed.projects:
             files_touched.append(str(given / "knowledge" / "projects.json"))
-        planning_left = {"projects": [], "integrations": [], "planning": planning_action == REPLACE}
+        planning_left = {
+            "projects": [],
+            "integrations": [],
+            "planning": planning_action == REPLACE,
+            "backlogs": backlogs_action == REPLACE,
+        }
         try:
             integration_statuses, blocked_by, to_write = _integration_phase(
                 given, store, vb, plan, integration_actions)
@@ -521,8 +586,26 @@ def _apply_bundle(given: Path, store: Path, opts: ImportOptions, vb: bundle.Vali
                 raise partial(exc.cause, "planning", "planning", {**planning_left, "planning": False}) from exc
             except Exception as exc:
                 raise partial(exc, "planning", "planning", {**planning_left, "planning": True}) from exc
+            committed.planning = True
             planning_status = "replaced"
             files_touched.append(str(given / "planning"))
+        backlogs_status = "not_in_bundle" if vb.manifest.backlogs is None else "skipped"
+        if backlogs_action == REPLACE:
+            backlogs_left = {"projects": [], "integrations": [], "planning": False, "backlogs": False}
+            try:
+                tree_swap.replace_tree(
+                    given, tree_swap.KIND_BACKLOGS, "backlogs",
+                    lambda stage: vb.extract(bundle.BACKLOGS_PREFIX, stage),
+                    precheck=lambda: _check_no_running_runs_for_backlogs(store), store=store,
+                )
+            except tree_swap.CommittedError as exc:
+                committed.backlogs = True
+                raise partial(exc.cause, "backlogs", "backlogs", backlogs_left) from exc
+            except Exception as exc:
+                raise partial(exc, "backlogs", "backlogs", {**backlogs_left, "backlogs": True}) from exc
+            committed.backlogs = True
+            backlogs_status = "replaced"
+            files_touched.append(str(given / "backlogs"))
         store_manifest.bump_manifest_best_effort(store)
     finally:
         gate.release()
@@ -533,6 +616,7 @@ def _apply_bundle(given: Path, store: Path, opts: ImportOptions, vb: bundle.Vali
             "integrations": integration_statuses,
             "blocked_by": blocked_by,
             "planning": planning_status,
+            "backlogs": backlogs_status,
             "embeddings_dirty": embeddings_dirty,
             "unresolved_locally": unresolved,
             "hint": _hint(embeddings_dirty, planning_status == "replaced"),

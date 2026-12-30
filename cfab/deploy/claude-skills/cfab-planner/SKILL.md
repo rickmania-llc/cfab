@@ -588,7 +588,8 @@ Roadmap documents and review hand-offs are notes, not instructions. Route a hand
 
 For each waiting hand-off in `since.handoffs`, oldest first:
 - **Approved RD amendments `A-n` (required).** Delegate to the rd-writer in refine mode with the epic, `feature`, `rd_slug` and the amendment sections quoted from `body`. Ask it to apply them and to add an "Amendments after run {run_id first 8} (applied {date})" section listing each `A-n`; the rd-writer calls `cfab refine-rd`.
-- **Filed `B-n` and decisions deferred to backlog** become new stub items, or entries in the `findings` document.
+- **Numbers under "Filed in the backlog"** need nothing — those problems are already kept in the project backlog.
+- **Filed `B-n` with its text in an older hand-off** goes into the project backlog via `cfab backlog add --items-file` with the run and finding as its `source`; it no longer becomes a stub item or a line in the `findings` document. Unfiled deferrals (`not_filed` from a non-approved review) become new stub items or entries in the `findings` document.
 - **Amended expectations** follow the review hand-off route in "Mark Feature as Executed".
 - **As-built notes and follow-ups** go into the documents.
 
@@ -642,11 +643,15 @@ You:
 ```
 
 **Review hand-off.** A request that names a `backlog-handoff.md` file (written by `/cfab-review` at `finish`) is handled like any other planner request.
-Read the file and route each section the usual way: a filed backlog
-proposal, a decision deferred to backlog or an amended expectation becomes
+Read the file and route each section the usual way: item numbers under
+"Filed in the backlog" need nothing (they are already kept in the project
+backlog); a filed `B-n` with its text in an older hand-off goes into the
+project backlog via `cfab backlog add --items-file` with the run and
+finding as its `source` (not as a stub or a line in the `findings`
+document); an unfiled deferred decision or an amended expectation becomes
 a new feature or a plan refinement, and an approved RD amendment becomes an
 RD refinement. Review never calls a planner verb itself; this hand-off is
-how its proposals reach the planning store. When `cfab show run {run_id}` maps the run to a feature whose `cfab show feature` gives non-empty `roadmap_items`, the request is handled by Roadmap Mode on that roadmap instead.
+how its planning follow-ups reach the planning store. When `cfab show run {run_id}` maps the run to a feature whose `cfab show feature` gives non-empty `roadmap_items`, the request is handled by Roadmap Mode on that roadmap instead.
 Once every section was routed, applied or declined with a reason, run `cfab mark-hand-off-handled {epic} {feature} --run-id {run_id} --signed-at {signed_at}`, with the time of the run's latest sign-off from `cfab show feature`, never from the text of the hand-off. When something stays open, do not run it. Roadmap Mode needs no such call: its log entry marks what it absorbs.
 
 ### Consistency Check

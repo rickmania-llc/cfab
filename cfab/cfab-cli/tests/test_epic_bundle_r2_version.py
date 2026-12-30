@@ -54,13 +54,13 @@ def test_R1_T21_fr2_manifest_stamped_newer_than_supported_names_both_versions(kn
     bad = tamper(knowledge, tmp_path / "newer.zip", manifest=lambda m: m.update(format_version=newer))
     error = _open_rejected(bad)
     assert error.details["rule"] == "version"
-    assert "3" in error.message and "2" in error.message
+    assert "4" in error.message and "3" in error.message
 
 
 def test_R1_T22_fr2_bad_bundle_format_version_variant_reads_the_reloaded_constant(cfab_dir: Path, tmp_path: Path):
     valid = make_bundle(cfab_dir, tmp_path / "valid.zip")
     bad = bad_bundle_variants()["format_version"](valid, tmp_path / "bad.zip")
-    assert zip_manifest(bad)["format_version"] == _bundle().FORMAT_VERSION + 1 == 3
+    assert zip_manifest(bad)["format_version"] == _bundle().FORMAT_VERSION + 1 == 4
     assert _open_rejected(bad).details["rule"] == "version"
 
 
@@ -102,7 +102,7 @@ def test_R3_T35_fr2_epic_manifest_stamped_1_is_rejected(epic_bundle: Path, tmp_p
 
 def test_R1_T1_fr2_format_constants():
     b = _bundle()
-    assert (b.FORMAT_VERSION, b.EPIC_FORMAT_VERSION, b.BASE_FORMAT_VERSION) == (2, 2, 1)
+    assert (b.FORMAT_VERSION, b.EPIC_FORMAT_VERSION, b.BASE_FORMAT_VERSION) == (3, 2, 1)
 
 
 def test_R1_T18_fr2_knowledge_manifest_is_stamped_1():

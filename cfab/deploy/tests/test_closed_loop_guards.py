@@ -1282,7 +1282,7 @@ V2_BRIEFING_LINES = ("Tests:", "QC:", "Executed:", "Needs you:", "Audit:")
 V2_BRIEFING_LINE = re.compile(r"^\s*(Tests|QC|Executed|Needs you|Audit):")
 V2_CHECKLIST_HEADINGS = (
     "## Failing cases", "## Passed cases", "## Fixed cases", "## Human-only, deferred and flaky cases",
-    "## Decisions ({n} items)", "## RD amendments", "## Backlog proposals", "## Audit", "## Additional Findings",
+    "## Decisions ({n} items)", "## RD amendments", "## Backlog proposals (schema version 1 only)", "## Audit", "## Additional Findings",
     "## Code Changes Made During Review", "## Review Reruns", "## Sign-off",
 )
 REVIEW_DECISION_TYPES = ("rd-conflict", "expectation-dispute", "contract", "scope", "unresolved")
@@ -1588,7 +1588,7 @@ class ReviewSkillModelGuards(unittest.TestCase):
 REVIEW_COMMANDS_HEADING = "## Commands"
 NEW_REVIEW_COMMANDS = (
     "decide all as recommended", "show evidence M-n", "gallery", "rerun M-n", "rerun failing", "findings",
-    "show finding F-n", "backlog", "file B-n", "dismiss B-n",
+    "show finding F-n", "backlog", "dismiss <item> <reason>", "impact <item> <value>", "defer finding <n>",
 )
 MARK_HEADING = "### `mark N <status> [note]`"
 DECIDE_HEADING = "### `decide N <action> [note]`"
@@ -1611,7 +1611,7 @@ RERUN_SEQUENCE = (
 FINISH_ORDER = (
     "Re-read the checklist", "stop any running background tails", "List every undecided item",
     "Ask for the disposition", "missing case waiver", "run waiver", "Append the **Sign-off** entry",
-    "record_outcomes", "backlog-handoff.md", "cfab record-sign-off", "--reports {factory_dir}", "/cfab-planner",
+    "record_outcomes", "cfab backlog file-review", "backlog-handoff.md", "cfab record-sign-off", "--reports {factory_dir}", "/cfab-planner",
 )
 HANDS_OFF_RULES = (
     "Never start a UI test on your own",
@@ -1641,7 +1641,7 @@ def decide_problems(text: str) -> list:
 def decide_all_problems(text: str) -> list:
     return pattern_problems(review_part(text, DECIDE_ALL_HEADING), (
         r"\bone confirmation\b",
-        r"undecided decisions?, RD amendments? and backlog proposals? whose confidence is `high` or `medium`",
+        r"undecided decisions? and RD amendments? \(plus undecided schema version 1 backlog proposals?\) whose confidence is `high` or `medium`",
         r"lists the `low`-confidence items it leaves out",
     ))
 

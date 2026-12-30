@@ -194,7 +194,7 @@ then any other file by name.
 | `backlog-handoff.md` | `backlog_handoff` |
 | `evidence/` | `evidence_dir` |
 | `evidence/index.json` | `evidence_index` |
-| anything else | `other` |
+| anything else (such as `known-offered.json`, written by `cfab backlog known` and never mirrored into planning) | `other` |
 
 The two evidence entries appear only when `evidence/` is a directory, and
 always together, even before the index is written. Files inside

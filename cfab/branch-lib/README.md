@@ -171,7 +171,7 @@ cfab-branch list            # should only show main
 
 ### Rollback
 
-`cfab setup` keeps no copy of the store, so a migration is undone by hand, in the steps the deploy README's "cfab setup" section gives: remove the `~/.cfab` link, move the shared entries from `_shared/` back into `main/`, and rename `main/` back to `~/.cfab`. Take `cfab export --all-projects --include-planning` first if you want a backup.
+`cfab setup` keeps no copy of the store, so a migration is undone by hand, in the steps the deploy README's "cfab setup" section gives: remove the `~/.cfab` link, move the shared entries from `_shared/` back into `main/`, and rename `main/` back to `~/.cfab`. Take `cfab export --full` first if you want a backup.
 
 ## Dependencies
 

@@ -102,6 +102,31 @@ Every roadmap write takes the epic's `epic.json` lock, and roadmap verbs never w
 | `candidate remove <project_id> <candidate_slug>` | | Read-drop-write: removes one entry from `CANDIDATES.json`. Not search-indexed. |
 | `testconfig set <project_id> --config-file PATH\|- [--base-token TOKEN]` | per-project | Writes the project's `test-config.json`, validated whole: all seven check keys are required (`lint`, `type_check`, `unit_tests`, `deploy`, `smoke_test`, `e2e`, `manual`), each an object with a boolean `enabled`; the optional top-level `tracks` (`[{id, label, values}]`, the test environments `{name}` placeholders resolve against) and `files` (`[{source, dest}]`, files placed into the worktree for testing) are validated too, and every refusal is a `PRECONDITION_ERROR` naming `{key, index, field}`. `--base-token` takes the base token from `show test-config`: the write is refused with `stale_base_token` (and `current_token`) when the file changed since that read. Without it the write is as before. `post_cascade.extra.token` is the new file's base token. |
 
+### Backlog verbs
+
+Each project has a backlog under `backlogs/<project>/`. All `cfab backlog` commands are gated and do not change session links. Reading verbs return `data`; writing verbs return `post_cascade` atomically across all items in the call.
+
+| Verb | Args | What it does |
+|------|------|--------------|
+| `backlog list [<project> \| --all-projects]` | `[--type CSV] [--impact CSV] [--state CSV\|all] [--file PATH] [--words TEXT] [--run UUID] [--unchecked] [--maybe] [--merged]` | Lists backlog items sorted by impact then number, with unfiltered `counts` over the whole backlog. Defaults to `open,planned` non-merged items. |
+| `backlog show <item>…` | item names (`<project>-<n>`) or 32-hex `uid`s | Returns full item records including sightings from joined items and `feature_missing`. |
+| `backlog add <project>` | `--title TEXT --type bug\|fix\|vulnerability --impact critical\|high\|medium\|low [--description TEXT \| --description-file PATH\|-] [--consequence TEXT] [--file PATH] [--line N] [--symbol NAME] [--commit SHA] [--as-new] [--by TEXT]` or `--items-file PATH\|-` | Adds one or many items to a registered project's backlog, returning `post_cascade.backlog`. |
+| `backlog change <item>…` | `[--title TEXT] [--type ENUM] [--impact ENUM] [--description TEXT \| --description-file PATH\|-] [--consequence TEXT] [--file PATH] [--line N] [--symbol NAME] [--commit SHA] [--not-same-as ITEM]... [--by TEXT]` | Updates editable fields or clears `maybe_same_as` entries atomically. |
+| `backlog dismiss <item>…` | `--reason TEXT [--by TEXT]` | Marks open or planned items dismissed, recording their current impact. |
+| `backlog close <item>…` | `[--commit SHA] [--feature EPIC/FEATURE] [--note TEXT] [--by TEXT]` | Closes open or planned items as fixed, keeping any prior plan in history. |
+| `backlog reopen <item>…` | `[--note TEXT] [--by TEXT]` | Reopens fixed, dismissed, or planned items back to open. |
+| `backlog plan <item>…` | `--feature EPIC/FEATURE [--by TEXT]` | Marks open items planned against an existing feature. |
+| `backlog merge <item>` | `--into <item> [--by TEXT]` | Joins one item into another item of the same project without deleting its file. |
+| `backlog unmerge <item>` | `[--by TEXT]` | Removes the `merged_into` link on a previously merged item. |
+| `backlog file-run <run_id>` | `[--findings CSV] [--by TEXT]` | Files eligible pre-existing problems from a run's `findings.json` (run dir or mirrored feature copy) without writing planning files; `--findings` files the named IDs regardless of impact. |
+| `backlog file-review <run_id>` | `--input PATH\|- [--by TEXT]` | Files deferred findings (`F-n`, `B-n`, `T-n`) and extra review findings according to the review disposition (`approved` files all; other dispositions file only pre-existing items and return the rest under `not_filed`). |
+| `backlog known` | `--run-id UUID --input PATH\|-` | Returns up to three ranked open/planned/dismissed backlog candidates per QC finding and records offered items in `<run_dir>/known-offered.json`. Exits 0 with `problem` on lookup failure. |
+| `backlog changes <project>` | `[<item>…]` | Classifies code changes (`unchanged`, `changed`, `moved`, `gone`, `unknown`, `no_file`) for open/planned or named items using one `git diff --name-status -M` per distinct base commit, returning `checkable: false` (exit 0) when the local repo is absent. |
+| `backlog record-check` | `--checks-file PATH\|- [--by TEXT]` | Validates all check records against their commit snapshots before locking, then applies `still_there`, `moved`, `gone`, `impact_changed`, or `unclear` atomically. |
+| `backlog gather <project>` | `--out PATH [--also PROJECT]... [--rename OLD=NEW]...` | Scans all active and archived recorded runs for `<project>` without modifying the store and writes PC-5 grouped findings to `--out`. |
+| `backlog fill <project>` | `--gathered PATH --input PATH\|- [--preview] [--by TEXT]` | Validates every gathered group decision (`open`, `fixed`, `dismissed`, `leave_out`) and applies them atomically in one transaction. |
+| `backlog markdown <project>` | `--out PATH [--force] [--with-vulnerabilities] [--type CSV] [--impact CSV] [--state CSV\|all] [--file PATH] [--words TEXT] [--run UUID] [--unchecked] [--maybe] [--merged]` | Writes a clean, privacy-scrubbed Markdown backlog file outside the store, excluding vulnerabilities and unsure-type items by default and reporting left-out counts and private-text warnings. |
+
 **Excluded from the agent path** (calling these returns a structured
 `UNKNOWN_VERB` error, exit code 3 — do not attempt them): `index run`,
 `index remove`, `transaction`, `commit`, `lock`, `reconcile` (no such verb
@@ -342,14 +367,23 @@ envelope.
 writes part of one epic instead. The CLI adds every quest a selected feature needs
 and reports the ones it added in `quests_added`. The bundle holds only that epic's
 selected features and quests: no knowledge, no other epic.
+Planning and epic exports never include `backlogs/`; they carry the text of a
+run's own findings and numbers of items only as they are in the run's files.
+
+`cfab export --full --out <file.zip> [--allow-residue] [--force] [--encrypt]`
+writes a full backup (format version 3) holding all registered projects' knowledge,
+integrations, planning, and the whole `backlogs/` folder (including unregistered
+projects), leaving out factory run folders and this computer's settings. When open
+vulnerabilities are present and `--encrypt` is not passed, the answer recommends
+`--encrypt`.
 
 `cfab import <file.zip>` validates a bundle and takes exactly one of `--preview`
 (alias `--dry-run`; read-only, `data` envelope), `--decisions JSON|-` (per-item
-replace or skip; planning defaults to skip), `--replace-newer` (accept every
-default; planning skipped) or `--replace-all` (replace everything in the bundle,
-planning included; this is the restore). The three apply modes answer with
-`post_cascade`. An encrypted bundle's password is read from
-`CFAB_BUNDLE_PASSWORD`, never from argv. An epic bundle is applied with
+replace or skip; planning and backlogs default to skip), `--replace-newer` (accept
+every default; planning and backlogs skipped) or `--replace-all` (replace
+everything in the bundle, planning and backlogs included; this is the restore). The
+three apply modes answer with `post_cascade`. An encrypted bundle's password is
+read from `CFAB_BUNDLE_PASSWORD`, never from argv. An epic bundle is applied with
 `--replace-all` only; it overwrites the bundled features and quests and creates
 the epic when it is missing.
 
@@ -474,8 +508,9 @@ prompt templates, schema docs, the bookkeeping package itself. Reading them
 directly (not through `cfab`) is sanctioned; they are not part of the
 planning store.
 
-**Every crossing from this workspace into the planning store (`~/.cfab/planning/`)
-goes through the gate**, same as any other write or read:
+**Every crossing from this workspace into the gated store (`~/.cfab/knowledge/`,
+`~/.cfab/planning/`, and `~/.cfab/backlogs/`) goes through the `cfab` CLI gate**,
+same as any other write or read:
 
 - `cfab record-factory-run <epic> <feature> <rd-slug> --run-id UUID --reports {factory_dir} [--source cli|ui] [--plan-slug SLUG] [--status ...] [--qc-status ...] [--triage-status ...] [--test-status ...] [--started-at ISO] [--completed-at ISO] [--manual-test-count N]`
   is the **factory's write crossing**. In one atomic call it mirrors the run's

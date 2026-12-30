@@ -18,6 +18,7 @@ from typing import Any
 import click
 
 from ..config import CFAB_DIR
+from ..engine.backlog import validate_backlogs
 from ..io.json_ops import read_json_optional
 from ..views import roadmap_model as rm
 from .. import envelope as env
@@ -146,6 +147,7 @@ def _store_issues(cfab_dir: Path) -> list[str]:
             _check_epic(epic_dir, epic_slug, issues)
             if rm.safe_epic(epic_slug):
                 _check_roadmaps(epic_dir, epic_slug, issues)
+    issues.extend(validate_backlogs(cfab_dir))
     return issues
 
 

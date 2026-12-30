@@ -73,7 +73,7 @@ class TestQcWrite:
         _write(bookkeeping_modules, capsys, tmp_path, r10_t1_input())
 
         document = _doc(run)
-        assert document["schema_version"] == 1 and document["run_id"] == RUN_ID
+        assert document["schema_version"] == 2 and document["run_id"] == RUN_ID
         assert ISO.match(document["written_at"]) and ISO.match(document["stages"]["qc"])
         assert document["stages"]["contract"] is None and document["stages"]["triage"] is None
         assert document["triage"] is None
@@ -108,7 +108,7 @@ class TestQcWrite:
             **merged("P-1", "real", "pre-existing", "high")["check"],
             "recommendation": rec("backlog", "file", "checker", by="checker P-1", priority="P3")}}
         p2 = {"key": "P-2", "failure": "src/b.py:9: W291 trailing whitespace",
-              "check": merged("P-2", "real", "pre-existing", "medium")["check"]}
+              "check": merged("P-2", "real", "pre-existing", "low")["check"]}
         checks = [{"check": "lint", "status": "fail", "command": "ruff check", "new_failures": [],
                    "base_rerun": "identical", "pre_existing": [p1, p2]}]
 
@@ -240,11 +240,21 @@ class TestQcWriteRejects:
 
         self._assert_rejected(payload, run, "M-1", "if_unfixed")
 
-    def test_R10_T6_fr26_r4_record_without_a_recommendation_is_rejected(self, bookkeeping_modules, run, tmp_path, capsys) -> None:
+    def test_R10_T6_fr26_r4_record_without_a_recommendation_is_accepted_in_v2_and_rejected_in_v1(self, bookkeeping_modules, run, tmp_path, capsys) -> None:
         _, payload = _write(bookkeeping_modules, capsys, tmp_path,
                             qc_input(merged_items=[merged("M-1", "real", "pre-existing", "critical")]))
+        assert payload["ok"] is True
+        doc = _doc(run)
+        assert doc["items"][0]["rule"] == "R4" and doc["items"][0]["recommendation"] is None
 
-        self._assert_rejected(payload, run, "M-1", "recommendation")
+        # v1 documents still reject a QC-stage R4 item lacking a recommendation.
+        from tests.findings_fixtures import well_formed
+        v1 = well_formed()
+        for it in v1["items"]:
+            if it["id"] == "B-1":
+                it["recommendation"] = None
+        errs = bookkeeping_modules.findings.validate(v1)
+        assert any(e["id"] == "B-1" and e["field"] == "recommendation" for e in errs)
 
     def test_R10_T7_fr26_r6_record_without_a_recommendation_is_rejected(self, bookkeeping_modules, run, tmp_path, capsys) -> None:
         _, payload = _write(bookkeeping_modules, capsys, tmp_path,

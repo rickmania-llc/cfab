@@ -693,6 +693,7 @@ def test_R10_T41_three_branches_keep_registry_active_branch_and_contents(env):
     for name in ("dev", "exp"):
         (root / name / "knowledge").mkdir(parents=True)
         (root / name / "planning").mkdir()
+        (root / name / "backlogs").mkdir()
         create_shared_symlinks(root / name)
     for name in ("main", "dev", "exp"):
         (root / name / "knowledge" / f"{name}.json").write_text(name)
@@ -971,7 +972,7 @@ def test_R10_T55_dry_run_of_a_migration_names_the_export_backup(env):
     env.plain()
     planned = env.dry()
     assert planned["statuses"]["store"] == "migrated"
-    assert any("cfab export --all-projects --include-planning" in n for n in planned["notes"])
+    assert any("cfab export --full" in n for n in planned["notes"])
 
 
 def test_R10_T56_in_flight_runs_of_a_store_that_does_not_exist_are_none(edge_env):
@@ -1040,7 +1041,7 @@ def test_R10_T61_a_layout_step_that_fails_is_an_io_error(edge_env, monkeypatch):
 def test_R10_T62_a_blocked_migration_names_the_export_backup(env):
     store = env.plain()
     env.run(store, "abc", status="running", last_heartbeat_at=_ago(minutes=1))
-    assert "cfab export --all-projects --include-planning" in env.dry()["refusal"]["message"]
+    assert "cfab export --full" in env.dry()["refusal"]["message"]
     with pytest.raises(env.engine.SetupRefused) as refused:
         env.apply()
-    assert "cfab export --all-projects --include-planning" in refused.value.message
+    assert "cfab export --full" in refused.value.message

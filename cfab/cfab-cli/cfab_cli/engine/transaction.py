@@ -56,6 +56,7 @@ import fcntl
 import json
 import os
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -80,6 +81,40 @@ class LockTimeoutError(Exception):
 
 _LOCK_TIMEOUT = 30.0  # seconds
 _POLL_INTERVAL = 0.05  # seconds
+_THREAD_LOCKS = threading.local()
+
+
+def _held_ex_locks() -> dict[str, int]:
+    held = getattr(_THREAD_LOCKS, "ex_locks", None)
+    if held is None:
+        held = {}
+        _THREAD_LOCKS.ex_locks = held
+    return held
+
+
+def _lock_key(lock_path: Path) -> str:
+    return os.path.realpath(str(lock_path))
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Write UTF-8 text atomically via a unique sibling temp file, fsync, and os.replace."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_str = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    tmp = Path(tmp_str)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def atomic_write_json(path: Path, payload: Any) -> None:
+    """Write indented JSON atomically via a unique sibling temp file, fsync, and os.replace."""
+    atomic_write_text(path, json.dumps(payload, indent=2, default=str) + "\n")
 
 
 @contextlib.contextmanager
@@ -92,6 +127,7 @@ def advisory_lock(path: Path, timeout: float = _LOCK_TIMEOUT):
     lock_path = path.with_name(path.name + ".lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + timeout
+    key = _lock_key(lock_path)
 
     fh = open(lock_path, "w", encoding="utf-8")  # noqa: WPS515
     try:
@@ -108,8 +144,59 @@ def advisory_lock(path: Path, timeout: float = _LOCK_TIMEOUT):
                         f"Could not acquire lock on {lock_path} within {timeout}s"
                     )
                 time.sleep(_POLL_INTERVAL)
+        held = _held_ex_locks()
+        held[key] = held.get(key, 0) + 1
         try:
             yield
+        finally:
+            remaining = held.get(key, 1) - 1
+            if remaining <= 0:
+                held.pop(key, None)
+            else:
+                held[key] = remaining
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+    finally:
+        try:
+            fh.close()
+        except OSError:
+            pass
+
+
+@contextlib.contextmanager
+def shared_advisory_lock(path: Path, timeout: float = _LOCK_TIMEOUT):
+    """Shared advisory flock on an existing ``{path}.lock`` sidecar without creating files.
+
+    Re-entrant when the current thread already holds the exclusive lock.
+    """
+    lock_path = path.with_name(path.name + ".lock")
+    key = _lock_key(lock_path)
+    if _held_ex_locks().get(key, 0) > 0:
+        yield True
+        return
+    try:
+        fh = open(lock_path, "rb")
+    except FileNotFoundError:
+        yield False
+        return
+    deadline = time.monotonic() + timeout
+    try:
+        while True:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_SH | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if exc.errno not in (errno.EWOULDBLOCK, errno.EAGAIN):
+                    raise
+                if time.monotonic() >= deadline:
+                    raise LockTimeoutError(
+                        f"Could not acquire shared lock on {lock_path} within {timeout}s"
+                    )
+                time.sleep(_POLL_INTERVAL)
+        try:
+            yield True
         finally:
             try:
                 fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
@@ -170,6 +257,7 @@ class Transaction:
         self._md_writes: list[tuple[Path, str]] = []
         self._committed = False
         self._lock_fhs: list = []  # open file handles for acquired locks
+        self._lock_keys: list[str] = []
 
     # ------------------------------------------------------------------
     # Accumulation API
@@ -223,28 +311,52 @@ class Transaction:
     def _acquire_locks(self) -> None:
         """Acquire exclusive advisory locks for all lock_files in order."""
         deadline = time.monotonic() + _LOCK_TIMEOUT
-        for lock_path_target in self._lock_files:
-            lock_path = lock_path_target.with_name(lock_path_target.name + ".lock")
-            lock_path.parent.mkdir(parents=True, exist_ok=True)
-            fh = open(lock_path, "w", encoding="utf-8")
-            while True:
+        held = _held_ex_locks()
+        try:
+            for lock_path_target in self._lock_files:
+                lock_path = lock_path_target.with_name(lock_path_target.name + ".lock")
+                lock_path.parent.mkdir(parents=True, exist_ok=True)
+                key = _lock_key(lock_path)
+                fh = open(lock_path, "w", encoding="utf-8")
+                acquired = False
                 try:
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    while True:
+                        try:
+                            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            acquired = True
+                            break
+                        except OSError as exc:
+                            if exc.errno not in (errno.EWOULDBLOCK, errno.EAGAIN):
+                                raise
+                            if time.monotonic() >= deadline:
+                                raise LockTimeoutError(
+                                    f"Could not acquire lock on {lock_path} within {_LOCK_TIMEOUT}s"
+                                )
+                            time.sleep(_POLL_INTERVAL)
                     self._lock_fhs.append(fh)
-                    break
-                except OSError as exc:
-                    if exc.errno not in (errno.EWOULDBLOCK, errno.EAGAIN):
-                        fh.close()
-                        raise
-                    if time.monotonic() >= deadline:
-                        fh.close()
-                        raise LockTimeoutError(
-                            f"Could not acquire lock on {lock_path} within {_LOCK_TIMEOUT}s"
-                        )
-                    time.sleep(_POLL_INTERVAL)
+                    self._lock_keys.append(key)
+                    held[key] = held.get(key, 0) + 1
+                except BaseException:
+                    if not acquired:
+                        try:
+                            fh.close()
+                        except OSError:
+                            pass
+                    raise
+        except BaseException:
+            self._release_locks()
+            raise
 
     def _release_locks(self) -> None:
         """Release all held advisory locks."""
+        held = _held_ex_locks()
+        for key in reversed(self._lock_keys):
+            remaining = held.get(key, 1) - 1
+            if remaining <= 0:
+                held.pop(key, None)
+            else:
+                held[key] = remaining
+        self._lock_keys.clear()
         for fh in reversed(self._lock_fhs):
             try:
                 fcntl.flock(fh.fileno(), fcntl.LOCK_UN)

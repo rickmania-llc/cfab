@@ -27,7 +27,8 @@ Success — FOUR payload shapes, keyed by verb kind:
 1. ``post_cascade`` (write verbs; indented JSON) — emitted by
    ``envelope.success()``. Every mutating verb (``create-*``, ``archive-*``,
    ``refine-*``, ``status-set``, ``branch switch|create|delete|rename``,
-   ``run resume|cancel|cleanup``, ``testconfig set``, ``import`` apply, ...)
+   ``run resume|cancel|cleanup``, ``testconfig set``, ``import`` apply,
+   ``backlog`` write verbs, ...)
    uses this shape::
 
        {
