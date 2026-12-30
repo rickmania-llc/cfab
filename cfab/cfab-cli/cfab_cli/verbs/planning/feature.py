@@ -53,6 +53,7 @@ from ...validation.errors import PreconditionError, ValidationError
 from ... import envelope as env
 from ... import error_mapping
 from ..backlog.items import resolve_item_refs
+from ..session_guard import refuse_reading_session
 from .roadmap import check_roadmap_item, link_item
 
 # Feature size estimates persisted to feature.json (legacy sizing restored).
@@ -348,6 +349,8 @@ def create_feature(
     feature.json linkage (G17).
     """
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    if backlog_items_csv:
+        refuse_reading_session("create-feature", cfab_dir)
     planning_dir = cfab_dir / "planning"
     epic_dir = planning_dir / "epics" / epic_slug
     epic_file = epic_dir / "epic.json"

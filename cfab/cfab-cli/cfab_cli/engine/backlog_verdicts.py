@@ -129,11 +129,13 @@ def list_of(raw: Any, key: str) -> list[Any]:
     return raw[key]
 
 
-def propose(cfab_dir: Path, project_id: str, proposal_id: str, raw: Any, *, by: str) -> tuple[dict[str, Any], dict[int, dict[str, Any]], list[int]]:
+def propose(
+    cfab_dir: Path, project_id: str, proposal_id: str, raw: Any, *, by: str, session: str | None = None
+) -> tuple[dict[str, Any], dict[int, dict[str, Any]], list[int]]:
     """Store the verdicts of a bot; one fault and none is stored. Rows that are done keep theirs."""
     verdicts = list_of(raw, "verdicts")
     repo = bp.head_facts(cfab_dir, project_id)
-    with bp.changing(cfab_dir, project_id, proposal_id) as change:
+    with bp.changing(cfab_dir, project_id, proposal_id, session=session, decides=False) as change:
         proposal, items = change.proposal, change.items
         tester = _Tester(proposal, items, repo)
         taken = [found for each in verdicts if (found := tester.take(each)) is not None]

@@ -36,6 +36,7 @@ from ...io.json_ops import read_json_optional
 from ...validation.errors import PreconditionError, ValidationError
 from ... import envelope as env
 from ... import error_mapping
+from ..session_guard import refuse_reading_session
 from .hand_off import HAND_OFF_FILE, mark, state_of
 from .record_run import check_run_id, recorded_entry, require_feature, resolve_run_target
 
@@ -197,6 +198,7 @@ def record_sign_off(
     run's ``factory_runs[]`` entry must all exist.
     """
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    refuse_reading_session(VERB, cfab_dir)
     planning_dir = cfab_dir / "planning"
     epic_dir = planning_dir / "epics" / epic_slug
     epic_file = epic_dir / "epic.json"

@@ -45,11 +45,11 @@ def _check_decision(project_id: str, raw: dict[str, Any], row: Row, items: dict[
 
 
 def decide(
-    cfab_dir: Path, project_id: str, proposal_id: str, raw: Any, *, revision: int | None, by: str
+    cfab_dir: Path, project_id: str, proposal_id: str, raw: Any, *, revision: int | None, by: str, session: str | None = None
 ) -> tuple[dict[str, Any], dict[int, dict[str, Any]]]:
     """Store what the user chose; one bad choice and none is stored. A null takes a choice back."""
     decisions = list_of(raw, "decisions")
-    with bp.changing(cfab_dir, project_id, proposal_id, revision) as change:
+    with bp.changing(cfab_dir, project_id, proposal_id, revision, session=session) as change:
         proposal, items = change.proposal, change.items
         entries = {entry["n"]: entry for entry in proposal["entries"]}
         stamp = now_utc()
@@ -281,7 +281,8 @@ def _work(loaded: bl.LoadedBacklog, proposal: dict[str, Any], numbers: list[int]
 
 
 def accept(
-    cfab_dir: Path, project_id: str, proposal_id: str, *, numbers: list[int] | None, revision: int | None, preview: bool, by: str
+    cfab_dir: Path, project_id: str, proposal_id: str, *, numbers: list[int] | None, revision: int | None, preview: bool, by: str,
+    session: str | None = None,
 ) -> tuple[dict[str, Any], dict[int, dict[str, Any]], Outcome, list[str]]:
     """Carry out the decided rows in one transaction; a row that no longer fits is skipped and waits."""
     bp.require_project(cfab_dir, project_id)
@@ -291,10 +292,12 @@ def accept(
     while True:
         contained.update({commit: repo.contains(commit) for commit in _claimed_commits(proposal) - set(contained)})
         if preview:
+            bp.require_no_open_list(cfab_dir, session, (project_id, proposal_id))
+            bp.require_own_decision(proposal, session)
             bp.require_revision(proposal, revision)
             loaded = bl.load_backlog(cfab_dir, project_id)
             return proposal, loaded.items, _work(loaded, proposal, numbers, contained, by), []
-        with bp.changing(cfab_dir, project_id, proposal_id, revision) as change:
+        with bp.changing(cfab_dir, project_id, proposal_id, revision, session=session) as change:
             proposal = change.proposal
             # A verdict that came in between brings commits that Git was not asked about; ask without the lock.
             if _claimed_commits(proposal) - set(contained):

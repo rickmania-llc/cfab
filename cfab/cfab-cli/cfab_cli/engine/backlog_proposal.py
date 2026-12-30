@@ -28,6 +28,7 @@ from .transaction import Transaction
 SCHEMA_VERSION = 1
 COMPARE, FILL = "compare", "fill"
 WAITING, READY, SETTLED = "waiting", "ready", "settled"
+DESKTOP = "desktop"
 MAX_UNSETTLED = 20
 KEEP_SETTLED = 20
 _ID_RE = re.compile(r"^p-[0-9a-f]{8}$")
@@ -355,6 +356,47 @@ def compare(
     return store_new(cfab_dir, project_id, content, by=by, session=session), items
 
 
+def _open_lists_of(cfab_dir: Path, session: str) -> list[dict[str, Any]]:
+    """Every proposal, of any project, that this session has read and that waits; a damaged one binds nobody."""
+    return [
+        proposal
+        for project_id in bl.backlog_project_ids(cfab_dir)
+        for proposal in read_proposals(cfab_dir, project_id)[0]
+        if session in (proposal.get("read_by") or []) and not is_settled(proposal)
+    ]
+
+
+def require_no_open_list(cfab_dir: Path, session: str | None, own: tuple[str, str] | None = None) -> None:
+    """Refuse a session that has read a list, except for a change of that proposal: its text may have led it."""
+    found = _open_lists_of(cfab_dir, session) if session else []
+    if not found or own in [(p.get("project_id"), p["id"]) for p in found]:
+        return
+    names = ", ".join(f"{p['id']} of {p.get('project_id')}" for p in found)
+    raise PreconditionError(
+        f"This session has read the proposal {names}, which is not settled. Settle or discard it first, or use another session",
+        details={"reason": "reading_a_list", "proposals": [p["id"] for p in found]},
+    )
+
+
+def require_own_decision(proposal: dict[str, Any], session: str | None) -> None:
+    """What the app compares is decided by the user's clicks there, not by the bot that has read it."""
+    if session and proposal.get("by") == DESKTOP and session in (proposal.get("read_by") or []):
+        raise PreconditionError(
+            f"The proposal {proposal['id']} was made in the app and is decided there",
+            details={"reason": "decided_in_the_app", "proposal": proposal["id"]},
+        )
+
+
+def note_reader(cfab_dir: Path, project_id: str, proposal_id: str, session: str | None) -> None:
+    """Remember a session before it is shown the text; no revision, because nothing was chosen."""
+    if not session or session in (read_proposal(cfab_dir, project_id, proposal_id).get("read_by") or []):
+        return
+    with Transaction(cfab_dir, lock_files=[bl.backlog_meta_path(cfab_dir, project_id)]) as txn:
+        proposal = read_proposal(cfab_dir, project_id, proposal_id)
+        proposal["read_by"] = list(dict.fromkeys([*(proposal.get("read_by") or []), session]))
+        txn.write_json(proposal_path(cfab_dir, project_id, proposal_id), proposal)
+
+
 def require_revision(proposal: dict[str, Any], revision: int | None) -> None:
     """Refuse a choice that was made on an older look at the proposal."""
     if revision is not None and proposal.get("revision") != revision:
@@ -385,22 +427,31 @@ class Change:
 
 
 @contextmanager
-def changing(cfab_dir: Path, project_id: str, proposal_id: str, revision: int | None = None) -> Iterator[Change]:
+def changing(
+    cfab_dir: Path, project_id: str, proposal_id: str, revision: int | None = None, *, session: str | None = None,
+    decides: bool = True,
+) -> Iterator[Change]:
     """Read a proposal and its backlog under the lock, so that what is tested is what is written."""
     require_project(cfab_dir, project_id)
     read_proposal(cfab_dir, project_id, proposal_id)
+    require_no_open_list(cfab_dir, session, (project_id, proposal_id))
     with Transaction(cfab_dir, lock_files=[bl.backlog_meta_path(cfab_dir, project_id)]) as txn:
         proposal = read_proposal(cfab_dir, project_id, proposal_id)
+        if decides:
+            require_own_decision(proposal, session)
         require_revision(proposal, revision)
         yield Change(cfab_dir, txn, bl.load_backlog(cfab_dir, project_id), proposal)
 
 
-def discard(cfab_dir: Path, project_id: str, proposal_id: str) -> Path | None:
+def discard(cfab_dir: Path, project_id: str, proposal_id: str, *, session: str | None = None) -> Path | None:
     """Delete a proposal; one that is gone already is fine."""
     require_project(cfab_dir, project_id)
     path = proposal_path(cfab_dir, project_id, proposal_id)
+    require_no_open_list(cfab_dir, session, (project_id, proposal_id))
     if not path.exists():
         return None
+    proposal, _fault = _read_file(path)
+    require_own_decision(proposal or {}, session)
     with Transaction(cfab_dir, lock_files=[bl.backlog_meta_path(cfab_dir, project_id)]):
         path.unlink(missing_ok=True)
     return path

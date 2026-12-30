@@ -35,6 +35,7 @@ from ...io.json_ops import read_json_optional
 from ...validation.errors import PreconditionError
 from ... import envelope as env
 from ... import error_mapping
+from ..session_guard import refuse_reading_session
 from .roadmap import roadmap_slugs, unlink_feature
 
 
@@ -157,6 +158,7 @@ def delete_feature(ctx: click.Context, epic_slug: str, feature_slug: str) -> Non
       -> RM feature dir.
     """
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    refuse_reading_session("delete-feature", cfab_dir)
     planning_dir = cfab_dir / "planning"
     epic_dir = planning_dir / "epics" / epic_slug
     epic_file = epic_dir / "epic.json"

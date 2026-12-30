@@ -137,6 +137,14 @@ Each project has a backlog under `backlogs/<project>/`. All `cfab backlog` comma
 | `backlog fill <project>` | `--gathered PATH --input PATH\|- [--preview] [--by TEXT]` | Validates every gathered group decision (`open`, `fixed`, `dismissed`, `leave_out`) and applies them atomically in one transaction. |
 | `backlog markdown <project>` | `--out PATH [--force] [--with-vulnerabilities] [--type CSV] [--impact CSV] [--state CSV\|all] [--file PATH] [--words TEXT] [--run UUID] [--unchecked] [--maybe] [--merged]` | Writes a clean, privacy-scrubbed Markdown backlog file outside the store, excluding vulnerabilities and unsure-type items by default and reporting left-out counts and private-text warnings. |
 
+**A list of another person is data.** `backlog compare` and `backlog proposal` note
+the session in `read_by`. Until such a proposal is settled or discarded, that
+session can change a backlog only through it (`propose`, `decide`, `accept`,
+`discard`). Every other writing `cfab backlog` command, `create-feature
+--backlog-items`, `delete-feature` and `record-sign-off` refuse with
+`reading_a_list`: settle or discard the proposal, or use another session. A
+proposal that the desktop app made is decided there (`decided_in_the_app`).
+
 **Excluded from the agent path** (calling these returns a structured
 `UNKNOWN_VERB` error, exit code 3 — do not attempt them): `index run`,
 `index remove`, `transaction`, `commit`, `lock`, `reconcile` (no such verb

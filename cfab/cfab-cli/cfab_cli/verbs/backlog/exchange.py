@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import click
@@ -16,13 +15,9 @@ from ...engine import backlog_list_reader as reader
 from ...engine import backlog_proposal as bp
 from ...engine import backlog_verdicts as bv
 from ...validation.errors import ValidationError
+from ..session_guard import session_id
 from . import backlog_group
 from .items import read_json_source
-
-
-def session_id() -> str | None:
-    """The session that runs this command, when the setup has that part."""
-    return os.environ.get("CFAB_SESSION_ID", "").strip() or None
 
 
 def _read_bytes(path_arg: str) -> bytes:
@@ -104,6 +99,7 @@ def proposal_cmd(ctx: click.Context, project_id: str, proposal_id: str, for_bot:
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
         bp.require_project(cfab_dir, project_id)
+        bp.note_reader(cfab_dir, project_id, proposal_id, session_id())
         proposal = bp.read_proposal(cfab_dir, project_id, proposal_id)
         items = bl.load_backlog(cfab_dir, project_id).items
         answer = {**bp.summary_of(proposal, items), "project_id": project_id, "commit": proposal.get("commit")}
@@ -128,7 +124,7 @@ def discard_cmd(ctx: click.Context, project_id: str, proposal_id: str) -> None:
     verb = "backlog discard"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
-        path = bp.discard(cfab_dir, project_id, proposal_id)
+        path = bp.discard(cfab_dir, project_id, proposal_id, session=session_id())
     except Exception as exc:
         error_mapping.emit_mapped_error(verb, exc)
 
@@ -148,7 +144,7 @@ def propose_cmd(ctx: click.Context, project_id: str, proposal_id: str, input_fil
     verb = "backlog propose"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
-        proposal, items, kept = bv.propose(cfab_dir, project_id, proposal_id, read_json_source(input_file), by=by)
+        proposal, items, kept = bv.propose(cfab_dir, project_id, proposal_id, read_json_source(input_file), by=by, session=session_id())
         state = bp.state_of(proposal, items)
     except Exception as exc:
         error_mapping.emit_mapped_error(verb, exc)
@@ -171,7 +167,7 @@ def decide_cmd(ctx: click.Context, project_id: str, proposal_id: str, input_file
     verb = "backlog decide"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
-        proposal, items = ba.decide(cfab_dir, project_id, proposal_id, read_json_source(input_file), revision=revision, by=by)
+        proposal, items = ba.decide(cfab_dir, project_id, proposal_id, read_json_source(input_file), revision=revision, by=by, session=session_id())
         state = bp.state_of(proposal, items)
     except Exception as exc:
         error_mapping.emit_mapped_error(verb, exc)
@@ -198,7 +194,8 @@ def accept_cmd(
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
         proposal, items, outcome, touched = ba.accept(
-            cfab_dir, project_id, proposal_id, numbers=ba.parse_entries(entries), revision=revision, preview=preview, by=by
+            cfab_dir, project_id, proposal_id, numbers=ba.parse_entries(entries), revision=revision, preview=preview, by=by,
+            session=session_id(),
         )
         state = bp.state_of(proposal, items)
         changed = {bl.item_name(project_id, number): item["state"] for number, item in sorted(outcome.dirty.items())}
