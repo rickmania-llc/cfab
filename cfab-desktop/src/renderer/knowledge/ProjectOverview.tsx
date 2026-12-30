@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { CheckCircle, Copy, Cpu, FileText, Folder, FolderSearch, GitBranch, Layers, Map as MapIcon, Waypoints, XCircle } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
 import type { ProjectTab } from '../../shared/backlog/backlogView'
-import { counted, rowNumber } from '../../shared/backlog/backlogText'
+import { backlogTabLabel, rowNumber } from '../../shared/backlog/backlogText'
 import {
   EmptyState,
   MarkdownSkeleton,
@@ -279,7 +279,7 @@ export function ProjectOverview({
           <Tab value="code-map">Code Map</Tab>
           <Tab value="systems">Systems</Tab>
           <Tab value="test-config">Test Config</Tab>
-          <Tab value="backlog" label={`Backlog, ${open ? open.label : counted(0, 'open item')}`}>Backlog {open && <span className="cfab-backlog-count">{open.count}</span>}</Tab>
+          <Tab value="backlog" label={backlogTabLabel(counts, projectId)}>Backlog {open && <span className="cfab-backlog-count">{open.count}</span>}</Tab>
         </TabsList>
         <TabPanel value="overview" className="cfab-project-overview__panel">
           <OverviewTab projectId={projectId} onOpenEntity={onOpenEntity} />

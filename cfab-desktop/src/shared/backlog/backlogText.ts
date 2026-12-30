@@ -210,7 +210,7 @@ export const DISMISS_REASONS = ['It works as intended', 'Not worth fixing', 'Not
 
 export function dismissReason(chosen: string, text: string): string | null {
   const words = text.trim()
-  if (chosen === 'Something else') return words || null
+  if (chosen === 'Something else' && !words) return null
   return words ? `${chosen}. ${words}` : chosen
 }
 
@@ -257,6 +257,13 @@ export function rowNumber(counts: ProjectCounts | undefined): { count: number; i
   if (!counts || hasProblem(counts) || counts.open === 0) return null
   const bad = counts.open_by_impact.critical + counts.open_by_impact.high
   return { count: counts.open, isBad: bad > 0, label: `${counted(counts.open, 'open item')}${bad > 0 ? `, ${bad} critical or high` : ''}` }
+}
+
+/** The name of a project's tab. A number that is not known is not said. */
+export function backlogTabLabel(all: readonly ProjectCounts[] | undefined, project: string): string {
+  const counts = all?.find((each) => each.project_id === project)
+  if (!all || (counts && hasProblem(counts))) return 'Backlog'
+  return `Backlog, ${rowNumber(counts)?.label ?? counted(0, 'open item')}`
 }
 
 /** The text of the dot at a project, or null when nothing waits for the user. */

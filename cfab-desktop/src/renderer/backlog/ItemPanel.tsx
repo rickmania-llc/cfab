@@ -216,20 +216,6 @@ export function ItemPanel(props: ItemPanelProps) {
           ))}
           {check?.note && <p>{check.note}</p>}
         </Section>
-        {feature && (
-          <Section title="Its feature">
-            {feature.link ? (
-              <button
-                type="button"
-                className="cfab-backlog-link"
-                onClick={() => feature.link && onOpenEntity({ entityType: 'feature', ref: { epic: feature.link.epic, feature: feature.link.feature } })}
-              >
-                {feature.text}
-              </button>
-            ) : <p>{feature.text}</p>}
-            {feature.canPutBack && <button type="button" className="cfab-backlog-btn" onClick={() => acts.reopen(item)}>Put back to open</button>}
-          </Section>
-        )}
         {item.merged_from.map((joined) => (
           <Section key={joined} title="Joined">
             <div className="cfab-backlog-panel__line">
@@ -248,6 +234,20 @@ export function ItemPanel(props: ItemPanelProps) {
             ))}
           </ul>
         </Section>
+        {feature && (
+          <Section title="Its feature">
+            {feature.link ? (
+              <button
+                type="button"
+                className="cfab-backlog-link"
+                onClick={() => feature.link && onOpenEntity({ entityType: 'feature', ref: { epic: feature.link.epic, feature: feature.link.feature } })}
+              >
+                {feature.text}
+              </button>
+            ) : <p>{feature.text}</p>}
+            {feature.canPutBack && <button type="button" className="cfab-backlog-btn" onClick={() => acts.reopen(item)}>Put back to open</button>}
+          </Section>
+        )}
       </div>
 
       <div className="cfab-backlog-panel__foot">

@@ -192,7 +192,7 @@ function itemChecks(): Definition[] {
     }],
     ['[R13-T25] something else needs a text', () => {
       assert.deepEqual(['', '   '].map((text) => dismissReason('Something else', text)), [null, null])
-      assert.equal(dismissReason('Something else', 'Twice in the list'), 'Twice in the list')
+      assert.equal(dismissReason('Something else', 'Twice in the list'), 'Something else. Twice in the list')
     }],
     ['[R13-T26] the planned one of a pair stays', () => {
       const [planned, open] = [aRow(8, { state: 'planned', plan: { epic: 'a', feature: 'x' } }), aRow(3)]
