@@ -1,0 +1,157 @@
+"""A store with one shop, its repository, its epic and its backlog, for the tests of planning with backlogs."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from tests.backlog_support import commit_changes, init_git_repo, invoke, register_project_entry, seed_store
+
+EPIC = "shop-upkeep"
+FEATURE = "export-fixes"
+RUN_A = "11111111-1111-4111-8111-111111111111"
+RUN_B = "22222222-2222-4222-8222-222222222222"
+
+FILES = {
+    "src/export.py": "def export_orders(orders):\n    return orders[:1000]\n",
+    "src/coupon.py": "def use_coupon(coupon):\n    apply(coupon)\n    coupon.used = True\n",
+    "src/address.py": 'def save_address(form):\n    return {"street": form["street"], "city": form["city"]}\n',
+    "src/search.py": "def search(items, words):\n    return [i for i in items for w in words if w in i.name]\n",
+    "src/total.py": "def total(prices):\n    return round(sum(prices))\n",
+    "src/rows.py": "def read_rows(lines):\n    rows = []\n    for line in lines:\n        if not line.strip():\n"
+                   "            break\n        rows.append(line)\n    return rows\n",
+}
+
+SIX = [
+    ("The order export stops after 1000 orders", "high", "src/export.py", 2, "export_orders",
+     "export_orders cuts the list with a fixed limit of 1000.", "Shops with more orders lose the rest without a message."),
+    ("A coupon can be used twice at the same moment", "high", "src/coupon.py", 2, "use_coupon",
+     "use_coupon applies the coupon first and marks it as used afterwards.", "Two orders get the same discount."),
+    ("The address form loses the country", "medium", "src/address.py", 2, "save_address",
+     "save_address stores street and city only.", "Parcels abroad cannot be sent."),
+    ("Search shows an article twice when two words fit", "medium", "src/search.py", 2, "search",
+     "The inner loop gives one hit for each word.", "The list of hits is hard to read."),
+    ("The total loses the cents", "critical", "src/total.py", 2, "total",
+     "total rounds the sum to a whole number.", "Customers pay a wrong amount."),
+    ("Reading stops at the first empty line", "low", "src/rows.py", 5, "read_rows",
+     "read_rows leaves the loop at an empty line.", "Rows behind an empty line are lost."),
+]
+
+
+def six_entries() -> list[dict[str, Any]]:
+    return [
+        {"title": title, "type": "bug", "impact": impact, "description": text, "consequence": consequence,
+         "place": {"path": path, "line": line, "symbol": symbol}}
+        for title, impact, path, line, symbol, text, consequence in SIX
+    ]
+
+
+class Shop:
+    """The store of one test, with short words for what the tests do again and again."""
+
+    def __init__(self, cfab_dir: Path, tmp_path: Path) -> None:
+        self.dir = cfab_dir
+        self.tmp = tmp_path
+        self.repo = tmp_path / "shop-api"
+        seed_store(cfab_dir)
+        self.start = init_git_repo(self.repo, FILES)
+        register_project_entry(cfab_dir, "shop-api", self.repo, name="Shop API")
+        self.ok("create-epic", EPIC, "Shop upkeep")
+
+    def run(self, *args: str, stdin: str | None = None, session: str | None = None) -> tuple[int, Any]:
+        return invoke(self.dir, list(args), stdin, {"CFAB_SESSION_ID": session} if session else None)
+
+    def ok(self, *args: str, stdin: str | None = None, session: str | None = None) -> dict[str, Any]:
+        code, env = self.run(*args, stdin=stdin, session=session)
+        assert code == 0 and env["ok"] is True, env
+        return env["data"] if "data" in env else env["post_cascade"]
+
+    def refused(self, *args: str, reason: str | None = None, code: str | None = None, stdin: str | None = None,
+                session: str | None = None) -> dict[str, Any]:
+        exit_code, env = self.run(*args, stdin=stdin, session=session)
+        assert exit_code != 0 and isinstance(env, dict) and env["ok"] is False, env
+        if reason is not None:
+            assert env["error"]["details"].get("reason") == reason, env
+        if code is not None:
+            assert env["error"]["code"] == code, env
+        return env["error"]
+
+    def add(self, entries: list[dict[str, Any]], project: str = "shop-api") -> None:
+        self.ok("backlog", "add", project, "--items-file", "-", "--as-new", stdin=json.dumps(entries))
+
+    def add_six(self) -> None:
+        self.add(six_entries())
+
+    def second_project(self, project: str = "cart-web") -> Path:
+        repo = self.tmp / project
+        init_git_repo(repo, {"src/cart.py": "def cart():\n    return []\n"})
+        register_project_entry(self.dir, project, repo)
+        self.add([{"title": "The cart forgets its articles", "type": "bug", "impact": "medium",
+                   "place": {"path": "src/cart.py", "line": 2}}], project)
+        return repo
+
+    def item_file(self, name: str) -> Path:
+        project, number = name.rsplit("-", 1)
+        return self.dir / "backlogs" / project / "items" / f"{number}.json"
+
+    def item(self, name: str | int) -> dict[str, Any]:
+        return json.loads(self.item_file(name if isinstance(name, str) else f"shop-api-{name}").read_text("utf-8"))
+
+    def edit_item(self, name: str | int, **changes: Any) -> None:
+        path = self.item_file(name if isinstance(name, str) else f"shop-api-{name}")
+        path.write_text(json.dumps({**json.loads(path.read_text("utf-8")), **changes}, indent=2) + "\n", "utf-8")
+
+    def states(self, *numbers: int) -> list[str]:
+        return [self.item(n)["state"] for n in numbers]
+
+    def note(self, name: str | int) -> str | None:
+        return self.item(name)["history"][-1]["note"]
+
+    def feature_dir(self, feature: str = FEATURE, epic: str = EPIC) -> Path:
+        return self.dir / "planning" / "epics" / epic / "features" / feature
+
+    def make_feature(self, *items: str, feature: str = FEATURE, name: str = "Export fixes", epic: str = EPIC,
+                     frd: str | None = None) -> dict[str, Any]:
+        args = ["create-feature", epic, feature, name, "--frd-file", "-"]
+        if items:
+            args += ["--backlog-items", ",".join(items)]
+        return self.ok(*args, stdin=frd if frd is not None else frd_naming(*items))
+
+    def plan(self, feature: str = FEATURE, *rds: str) -> None:
+        for rd in rds or ("1-export-fixes",):
+            self.ok("create-rd", EPIC, feature, rd, "Export fixes", "--body-file", "-", stdin="# RD\n")
+        for rd in rds or ("1-export-fixes",):
+            self.ok("create-plan", EPIC, feature, rd, "Export fixes", "--body-file", "-", stdin="# Plan\n")
+
+    def git(self, *args: str) -> str:
+        done = subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                              check=True, capture_output=True, text=True)
+        return done.stdout.strip()
+
+    def commit(self, path: str, text: str, message: str = "change") -> str:
+        target = self.repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        return commit_changes(self.repo, message)
+
+
+def frd_naming(*names: str, requirements: list[str] | None = None, criteria: list[str] | None = None) -> str:
+    """An FRD that names the items in both sections, or other ones where a test says so."""
+    wanted = [f"- Fix {name}." for name in (names if requirements is None else requirements)]
+    shown = [f"- {name} is gone." for name in (names if criteria is None else criteria)]
+    return "\n".join(["# Export fixes", "", "## Requirements", "", *wanted, "", "## Acceptance Criteria", "", *shown, ""])
+
+
+def fail_rename(monkeypatch, target: Path) -> None:
+    """Make the one rename onto *target* fail; the rollback's own renames still work."""
+    real = os.replace
+
+    def failing(src, dst, *args, **kwargs):
+        if str(src).endswith(".tmp") and os.fspath(dst) == str(target):
+            raise OSError("disk full")
+        return real(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", failing)

@@ -166,11 +166,12 @@ def advisory_lock(path: Path, timeout: float = _LOCK_TIMEOUT):
 
 
 @contextlib.contextmanager
-def shared_advisory_lock(path: Path, timeout: float = _LOCK_TIMEOUT):
+def shared_advisory_lock(path: Path, timeout: float | None = None):
     """Shared advisory flock on an existing ``{path}.lock`` sidecar without creating files.
 
     Re-entrant when the current thread already holds the exclusive lock.
     """
+    timeout = _LOCK_TIMEOUT if timeout is None else timeout
     lock_path = path.with_name(path.name + ".lock")
     key = _lock_key(lock_path)
     if _held_ex_locks().get(key, 0) > 0:

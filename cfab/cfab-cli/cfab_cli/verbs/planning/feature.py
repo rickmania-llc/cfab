@@ -25,12 +25,15 @@ Back-ref triangle (P3):
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
 import click
 
 from ...config import CFAB_DIR
+from ...engine import backlog as bl
+from ...engine.backlog_markdown import _is_fence_close, _match_fence_open
 from ...engine.frd_cascade import (
     build_complete_rows,
     build_pending_rows,
@@ -49,6 +52,7 @@ from ...io.markdown_ops import read_markdown_optional
 from ...validation.errors import PreconditionError, ValidationError
 from ... import envelope as env
 from ... import error_mapping
+from ..backlog.items import resolve_item_refs
 from .roadmap import check_roadmap_item, link_item
 
 # Feature size estimates persisted to feature.json (legacy sizing restored).
@@ -163,6 +167,72 @@ def _parse_size_details(verb: str, size_details_json: str | None) -> dict | None
     return parsed
 
 
+_HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
+_ITEM_SECTIONS = ("Requirements", "Acceptance Criteria")
+
+
+def _section_text(body: str, title: str) -> str:
+    """Return the text of every section with *title*, up to the next heading of its level or higher."""
+    kept: list[str] = []
+    level = 0
+    fence: tuple[str, int] | None = None
+    for line in body.splitlines():
+        if fence is not None:
+            if _is_fence_close(line, *fence):
+                fence = None
+        else:
+            fence = _match_fence_open(line)
+            heading = _HEADING_RE.match(line) if fence is None else None
+            if heading:
+                depth = len(heading.group(1))
+                name = re.sub(r"^\d+(\.\d+)*[.)]?\s+", "", heading.group(2)).rstrip(":").strip()
+                if name.casefold() == title.casefold():
+                    level = min(level or depth, depth)
+                elif level and depth <= level:
+                    level = 0
+        if level:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def _check_items_named(body: str, names: list[str]) -> None:
+    """Refuse an FRD that leaves an item out of its requirements or its acceptance criteria."""
+    missing = []
+    for section in _ITEM_SECTIONS:
+        text = _section_text(body, section)
+        for name in names:
+            if not re.search(rf"(?<![A-Za-z0-9-]){re.escape(name)}(?![A-Za-z0-9-])", text):
+                missing.append({"item": name, "section": section})
+    if missing:
+        listed = "; ".join(f"{m['item']} in \"{m['section']}\"" for m in missing)
+        raise PreconditionError(
+            f"create-feature: the FRD does not name {listed}",
+            details={"reason": "item_not_named", "missing": missing},
+        )
+
+
+def _check_backlog_items(cfab_dir: Path, csv: str, *, is_dev_frd: bool, frd: str | None) -> list[tuple[str, int]]:
+    """Resolve --backlog-items and refuse whatever cannot be planned; states are read again under the lock."""
+    refs = list(dict.fromkeys(r.strip() for r in csv.split(",") if r.strip()))
+    if not refs:
+        raise ValidationError("create-feature: --backlog-items names no item", details={"option": "--backlog-items"})
+    if is_dev_frd:
+        raise ValidationError(
+            "create-feature: --backlog-items does not go with --dev-frd", details={"option": "--backlog-items"}
+        )
+    if frd is None:
+        raise PreconditionError(
+            "create-feature: --backlog-items needs --frd-file, because the FRD has to name each item",
+            details={"reason": "frd_file_needed"},
+        )
+    resolved, cache = resolve_item_refs(cfab_dir, refs)
+    items = list(dict.fromkeys(resolved))
+    for project_id, number in items:
+        bl.require_open_item(project_id, cache[project_id].items, number)
+    _check_items_named(frd, [bl.item_name(*ref) for ref in items])
+    return items
+
+
 @click.command("create-feature")
 @click.argument("epic_slug")
 @click.argument("feature_slug")
@@ -237,6 +307,15 @@ def _parse_size_details(verb: str, size_details_json: str | None) -> dict | None
     default=None,
     help="Link this roadmap item (<roadmap>/<item>) to the new feature in the same write.",
 )
+@click.option(
+    "--backlog-items",
+    "backlog_items_csv",
+    default=None,
+    help=(
+        "Comma-separated open backlog items (names or unique IDs) that this feature fixes. They become planned "
+        "in the same write. The FRD has to name each in its Requirements and its Acceptance Criteria."
+    ),
+)
 @click.pass_context
 def create_feature(
     ctx: click.Context,
@@ -255,6 +334,7 @@ def create_feature(
     size: str | None,
     size_details_json: str | None,
     roadmap_item: str | None,
+    backlog_items_csv: str | None,
 ) -> None:
     """Create a new feature (standard or --dev-frd).
 
@@ -309,12 +389,16 @@ def create_feature(
         check_slug_unique_in_list(epic_data.get("features", []), feature_slug, "feature", "create-feature")
         link = check_roadmap_item(epic_dir, epic_slug, roadmap_item, "create-feature") if roadmap_item is not None else None
         linked: dict | None = None
+        items: list[tuple[str, int]] = []
+        if backlog_items_csv is not None:
+            items = _check_backlog_items(cfab_dir, backlog_items_csv, is_dev_frd=is_dev_frd, frd=authored_frd)
 
         now = now_utc()
         touched: list[str] = []
 
         # G17: project/system/integration linkage from comma-separated options.
         related_projects = [p.strip() for p in related_projects_csv.split(",") if p.strip()]
+        related_projects = list(dict.fromkeys([*related_projects, *(pid for pid, _ in items)])) if items else related_projects
         related_systems = [s.strip() for s in related_systems_csv.split(",") if s.strip()]
         related_integrations = [i.strip() for i in related_integrations_csv.split(",") if i.strip()]
 
@@ -468,7 +552,12 @@ def create_feature(
 
         touched = [str(feature_file), str(description_file), str(frd_file), str(epic_file)]
 
-        with Transaction(cfab_dir, lock_files=[epic_file]) as txn:
+        backlog_locks = [bl.backlog_meta_path(cfab_dir, pid) for pid in sorted({pid for pid, _ in items})]
+        with Transaction(cfab_dir, lock_files=[epic_file, *backlog_locks]) as txn:
+            if items:
+                touched.extend(
+                    bl.link_items_to_feature(txn, cfab_dir, items, epic_slug, feature_slug, by="create-feature", now=now)
+                )
             if link is not None:
                 roadmap_path, linked = link_item(txn, epic_dir, *link, feature_slug, now, "create-feature")
                 touched.append(str(roadmap_path))
@@ -533,13 +622,20 @@ def create_feature(
     except ValidationError as exc:
         env.error("create-feature", exc.code, exc.message, exc.details, exit_code=env.EXIT_VALIDATION)
     except Exception as exc:
+        if backlog_items_csv is not None:
+            error_mapping.emit_mapped_error("create-feature", exc)
         env.error("create-feature", env.EC_IO, str(exc), exit_code=env.EXIT_IO)
 
+    links: dict = {}
+    if roadmap_item is not None:
+        links["roadmap_item"] = linked
+    if backlog_items_csv is not None:
+        links["backlog_items"] = [bl.item_name(*ref) for ref in items]
     env.success(
         "create-feature",
         statuses={feature_slug: "dev_frd" if is_dev_frd else feature_data.get("status", "defined")},
         files_touched=touched,
-        extra={"extra": {"roadmap_item": linked}} if roadmap_item is not None else None,
+        extra={"extra": links} if links else None,
     )
 
 

@@ -187,6 +187,28 @@ def _read_checked_json(path: Path) -> dict[str, Any]:
     return data
 
 
+def read_backlog_unlocked(cfab_dir: Path, project_id: str) -> LoadedBacklog:
+    """Read a backlog without its lock, for a scan whose findings are checked again under the lock."""
+    bdir = project_backlog_dir(cfab_dir, project_id)
+    if not bdir.is_dir():
+        return LoadedBacklog(project_id=project_id, meta=None, items={}, exists=False)
+    meta_file = bdir / "backlog.json"
+    meta = _read_checked_json(meta_file) if meta_file.exists() else None
+    items: dict[int, dict[str, Any]] = {}
+    idir = bdir / "items"
+    if idir.is_dir():
+        for entry in sorted(idir.iterdir(), key=lambda p: p.name):
+            if not entry.is_file() or not entry.name.endswith(".json"):
+                continue
+            if not _ITEM_FILE_RE.fullmatch(entry.name):
+                raise PreconditionError(
+                    f"Unreadable backlog file {entry}: invalid item filename",
+                    details={"reason": "unreadable_backlog", "path": str(entry)},
+                )
+            items[int(entry.stem)] = _read_checked_json(entry)
+    return LoadedBacklog(project_id=project_id, meta=meta, items=items, exists=True)
+
+
 def load_backlog(cfab_dir: Path, project_id: str) -> LoadedBacklog:
     """Load one project's backlog without creating any directories or files."""
     bdir = project_backlog_dir(cfab_dir, project_id)
@@ -199,20 +221,7 @@ def load_backlog(cfab_dir: Path, project_id: str) -> LoadedBacklog:
     for attempt in range(3):
         with shared_advisory_lock(meta_file) as locked:
             try:
-                meta = _read_checked_json(meta_file) if meta_file.exists() else None
-                items: dict[int, dict[str, Any]] = {}
-                idir = bdir / "items"
-                if idir.is_dir():
-                    for entry in sorted(idir.iterdir(), key=lambda p: p.name):
-                        if not entry.is_file() or not entry.name.endswith(".json"):
-                            continue
-                        if not _ITEM_FILE_RE.fullmatch(entry.name):
-                            raise PreconditionError(
-                                f"Unreadable backlog file {entry}: invalid item filename",
-                                details={"reason": "unreadable_backlog", "path": str(entry)},
-                            )
-                        data = _read_checked_json(entry)
-                        items[int(entry.stem)] = data
+                loaded = read_backlog_unlocked(cfab_dir, project_id)
             except PreconditionError as exc:
                 # A writer may have started between checking lock_file and reading during _atomic_flush.
                 if not locked and attempt < 2 and isinstance(exc.__cause__, FileNotFoundError):
@@ -221,7 +230,7 @@ def load_backlog(cfab_dir: Path, project_id: str) -> LoadedBacklog:
             # If a writer created the lock file while we read unlocked, re-read under LOCK_SH.
             if not locked and lock_file.exists():
                 continue
-            return LoadedBacklog(project_id=project_id, meta=meta, items=items, exists=True)
+            return loaded
 
     raise PreconditionError(
         f"Backlog for project '{project_id}' kept changing while reading; run the command again",
@@ -424,6 +433,10 @@ def joined_numbers(items: dict[int, dict[str, Any]], number: int) -> list[int]:
     return out
 
 
+def is_plan_for(plan: Any, epic: str, feature: str) -> bool:
+    return isinstance(plan, dict) and plan.get("epic") == epic and plan.get("feature") == feature
+
+
 def _feature_missing(cfab_dir: Path, plan: Any) -> bool:
     if not isinstance(plan, dict):
         return False
@@ -505,6 +518,66 @@ def plan_item(item: dict[str, Any], epic: str, feature: str, *, by: str = "user"
     item["resolution"] = None
     _append_history(item, action="planned", by=by, from_state=state, to_state="planned", note=f"{epic}/{feature}", now=stamp)
     return True
+
+
+def link_items_to_feature(
+    txn: Transaction,
+    cfab_dir: Path,
+    refs: list[tuple[str, int]],
+    epic: str,
+    feature: str,
+    *,
+    by: str,
+    now: str,
+) -> list[str]:
+    """Stage open items as planned for a new feature; the caller's transaction holds their locks."""
+    touched: list[str] = []
+    for project_id in sorted({pid for pid, _ in refs}):
+        loaded = load_backlog(cfab_dir, project_id)
+        dirty: dict[int, dict[str, Any]] = {}
+        for number in sorted(num for pid, num in refs if pid == project_id):
+            require_open_item(project_id, loaded.items, number)
+            item = loaded.items[number]
+            plan_item(item, epic, feature, by=by, now=now)
+            dirty[number] = item
+        touched.extend(
+            stage_backlog_writes(txn, cfab_dir, project_id, loaded.meta, dirty, all_numbers=set(loaded.items), now=now)
+        )
+    return touched
+
+
+def require_open_item(project_id: str, items: dict[int, dict[str, Any]], number: int) -> None:
+    """Refuse an item that is gone, joined into another or not open."""
+    name = item_name(project_id, number)
+    item = items.get(number)
+    if item is None:
+        raise PreconditionError(f"Unknown backlog item(s): {name}", details={"reason": "unknown_item", "items": [name]})
+    _require_not_merged(project_id, items, item)
+    if item.get("state") != "open":
+        raise PreconditionError(
+            f"Item {name} is not open but {item.get('state')}",
+            details={"reason": "wrong_state", "item": name, "state": item.get("state")},
+        )
+
+
+def put_back_items_of_feature(
+    txn: Transaction,
+    cfab_dir: Path,
+    project_id: str,
+    epic: str,
+    feature: str,
+    *,
+    note: str,
+    by: str,
+    now: str,
+) -> tuple[list[str], list[str]]:
+    """Stage every item planned for a feature as open again; joined ones too, but only standing ones are named."""
+    loaded = load_backlog(cfab_dir, project_id)
+    dirty = {num: item for num, item in loaded.items.items() if is_plan_for(item.get("plan"), epic, feature)}
+    for item in dirty.values():
+        reopen_item(item, by=by, note=note, now=now)
+    touched = stage_backlog_writes(txn, cfab_dir, project_id, loaded.meta, dirty, all_numbers=set(loaded.items), now=now)
+    return [item_name(project_id, num) for num in sorted(dirty) if dirty[num].get("merged_into") is None], touched
 
 
 def close_item(
@@ -784,6 +857,14 @@ def join_items(
         raise PreconditionError(
             f"Cannot merge open item {src_num} into closed item {dst_num}",
             details={"reason": "merge_into_closed", "source": src_num, "target": dst_num},
+        )
+
+    if source_item.get("state") == "planned" and source_item.get("plan") != target_item.get("plan"):
+        plan = source_item.get("plan") or {}
+        raise PreconditionError(
+            f"Item {src_num} is planned for {plan.get('epic')}/{plan.get('feature')}, and item {dst_num} is not; "
+            f"take it out of the feature first or join {dst_num} into {src_num}",
+            details={"reason": "merge_loses_plan", "source": src_num, "target": dst_num, "plan": plan},
         )
 
     stamp = now or now_utc()

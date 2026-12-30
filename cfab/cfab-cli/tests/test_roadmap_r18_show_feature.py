@@ -10,7 +10,7 @@ from tests.roadmap_support import (
 
 FEATURE = ("slug", "name", "status", "type", "size", "size_details", "frd_content", "quest_refs", "related_projects",
            "related_systems", "related_integrations", "rds", "plans", "created_at", "updated_at", "executed_at",
-           "test_config", "factory_runs", "roadmap_items", "roadmap_issues")
+           "test_config", "factory_runs", "roadmap_items", "roadmap_issues", "backlog_items")
 ROADMAP_ITEM = ("roadmap", "roadmap_name", "item", "title", "lane", "lane_name", "horizon", "status", "column")
 ROADMAP_ISSUE = ("roadmap", "reason")
 

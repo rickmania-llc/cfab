@@ -33,6 +33,15 @@ def read_text_source(path_arg: str) -> str:
         raise ValidationError(f"Could not read file '{path_arg}': {exc}", details={"path": path_arg}) from exc
 
 
+def text_option(plain: str | None, file_arg: str | None, option: str) -> str | None:
+    """Take a text from its option or from its file, never from both."""
+    if file_arg is None:
+        return plain
+    if plain is not None:
+        raise ValidationError(f"Pass either --{option} or --{option}-file, not both", details={"option": option})
+    return read_text_source(file_arg).strip() or None
+
+
 def read_json_source(path_arg: str) -> Any:
     """Read and parse JSON from stdin ('-') or a file path."""
     raw = read_text_source(path_arg)
@@ -881,15 +890,19 @@ def change_cmd(
 
 @backlog_group.command("dismiss")
 @click.argument("item_refs", nargs=-1, required=True)
-@click.option("--reason", required=True)
+@click.option("--reason", default=None)
+@click.option("--reason-file", "reason_file", default=None)
 @click.option("--by", default="user")
 @click.pass_context
-def dismiss_cmd(ctx: click.Context, item_refs: tuple[str, ...], reason: str, by: str) -> None:
+def dismiss_cmd(
+    ctx: click.Context, item_refs: tuple[str, ...], reason: str | None, reason_file: str | None, by: str
+) -> None:
     """Dismiss one or more open or planned backlog items."""
     verb = "backlog dismiss"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
-        if not reason.strip():
+        reason = text_option(reason, reason_file, "reason")
+        if reason is None or not reason.strip():
             raise ValidationError("Dismiss reason cannot be empty", details={"reason": "reason_missing"})
         stamp = now_utc()
 
@@ -910,6 +923,7 @@ def dismiss_cmd(ctx: click.Context, item_refs: tuple[str, ...], reason: str, by:
 @click.option("--commit", default=None)
 @click.option("--feature", default=None)
 @click.option("--note", default=None)
+@click.option("--note-file", "note_file", default=None)
 @click.option("--by", default="user")
 @click.pass_context
 def close_cmd(
@@ -918,6 +932,7 @@ def close_cmd(
     commit: str | None,
     feature: str | None,
     note: str | None,
+    note_file: str | None,
     by: str,
 ) -> None:
     """Close one or more items as fixed with a commit or feature reference."""
@@ -925,6 +940,7 @@ def close_cmd(
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     commit_checked = True
     try:
+        note = text_option(note, note_file, "note")
         if commit is None and feature is None:
             raise ValidationError("close requires --commit or --feature")
         feature_obj = parse_feature_ref(cfab_dir, feature) if feature is not None else None
@@ -962,13 +978,17 @@ def close_cmd(
 @backlog_group.command("reopen")
 @click.argument("item_refs", nargs=-1, required=True)
 @click.option("--note", default=None)
+@click.option("--note-file", "note_file", default=None)
 @click.option("--by", default="user")
 @click.pass_context
-def reopen_cmd(ctx: click.Context, item_refs: tuple[str, ...], note: str | None, by: str) -> None:
+def reopen_cmd(
+    ctx: click.Context, item_refs: tuple[str, ...], note: str | None, note_file: str | None, by: str
+) -> None:
     """Reopen one or more fixed, dismissed, or planned backlog items."""
     verb = "backlog reopen"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
+        note = text_option(note, note_file, "note")
         stamp = now_utc()
 
         def mutate(pid: str, num: int, loaded: bl.LoadedBacklog, item: dict[str, Any]) -> tuple[bool, str]:

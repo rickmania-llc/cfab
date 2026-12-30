@@ -93,7 +93,8 @@ def test_R10_T5_fr12_unlinked_roadmap_untouched(cfab_dir, tmp_path):
 def test_R10_T6_fr12_no_roadmaps(cfab_dir):
     seed(cfab_dir, {"f": "ready"})
     code, env = delete(cfab_dir)
-    assert code == 0 and env["post_cascade"]["extra"] == {"unlinked_items": [], "roadmaps_skipped": []}
+    assert code == 0 and env["post_cascade"]["extra"] == {
+        "unlinked_items": [], "roadmaps_skipped": [], "reopened_items": [], "backlogs_skipped": []}
 
 
 def test_R10_T7_fr12_unparseable_roadmap_skipped(cfab_dir, tmp_path):
@@ -115,7 +116,9 @@ def _skipped(cfab_dir, tmp_path, breakage, reason):
     before = files(cfab_dir, "beta")
     code, env = delete(cfab_dir)
     assert code == 0
-    assert env["post_cascade"]["extra"] == {"unlinked_items": [], "roadmaps_skipped": [{"roadmap": "beta", "reason": reason}]}
+    assert env["post_cascade"]["extra"] == {
+        "unlinked_items": [], "roadmaps_skipped": [{"roadmap": "beta", "reason": reason}],
+        "reopened_items": [], "backlogs_skipped": []}
     assert files(cfab_dir, "beta") == before
 
 
