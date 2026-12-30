@@ -62,7 +62,7 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
   const canSubmit = Boolean(preparation && form && canSubmitAgentLaunch(form, preparation))
   const modelValues = useMemo(() => form?.capability?.models ?? [], [form?.capability])
 
-  useDialogFocus(dialogRef)
+  const isFocusHeld = useDialogFocus(dialogRef)
   useEffect(() => {
     dialogRef.current?.focus()
   }, [])
@@ -76,7 +76,8 @@ export function AgentLaunchDialog(props: AgentLaunchDialogProps) {
       composing: event.nativeEvent.isComposing,
       committing: Boolean(form?.committing),
       canSubmit,
-      interactiveTarget: isInteractiveControl,
+      // A second Enter on a button that its first one disabled must not launch.
+      interactiveTarget: isInteractiveControl || isFocusHeld(),
       isNameField: target.id === NAME_FIELD
     })
     if (action === 'cancel') {
