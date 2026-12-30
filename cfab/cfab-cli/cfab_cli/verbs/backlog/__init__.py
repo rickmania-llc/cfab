@@ -18,12 +18,24 @@ READING_VERBS = frozenset({
 PROPOSAL_VERBS = frozenset({"propose", "decide", "accept", "discard"})
 
 
+def _asks_for_help(ctx: click.Context, command: click.Command, args: list[str]) -> bool:
+    """Ask click's own parser, since --help can also stand as the value of an option."""
+    own = click.Context(command, info_name=command.name, parent=ctx)
+    asked = command.get_help_option(own)
+    try:
+        given, _rest, _order = command.make_parser(own).parse_args(list(args))
+    except click.UsageError:
+        return False
+    return asked is not None and bool(given.get(asked.name))
+
+
 class BacklogGroup(env.GatewayGroup):
     """The group, with a guard before every verb that writes."""
 
     def resolve_command(self, ctx: click.Context, args: list[str]) -> Any:
         name, command, rest = super().resolve_command(ctx, args)
         ctx.meta["cfab.backlog.arguments"] = rest
+        ctx.meta["cfab.backlog.help"] = _asks_for_help(ctx, command, rest)
         return name, command, rest
 
 
@@ -33,7 +45,7 @@ def backlog_group(ctx: click.Context) -> None:
     """Manage per-project backlogs of bugs, fixes, and vulnerabilities."""
     name, given = ctx.invoked_subcommand, ctx.meta.get("cfab.backlog.arguments", [])
     begins_a_proposal = name == "gather" and "--propose" in given
-    if "--help" in given or (name in READING_VERBS | PROPOSAL_VERBS and not begins_a_proposal):
+    if ctx.meta.get("cfab.backlog.help") or (name in READING_VERBS | PROPOSAL_VERBS and not begins_a_proposal):
         return
     refuse_reading_session(f"backlog {name}", ctx.obj.get("cfab_dir", CFAB_DIR))
 

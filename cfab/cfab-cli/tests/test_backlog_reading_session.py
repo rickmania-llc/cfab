@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import threading
+import time
 
 import pytest
 
@@ -238,3 +241,90 @@ def test_a_session_changes_no_proposal_that_it_has_not_read(shop):
     read_by(shop)
     other = shop.compare("- b")["id"]
     shop.refused("backlog", "discard", "shop-api", other, session="guard-1", reason="reading_a_list")
+
+
+@pytest.mark.parametrize("args", [
+    ("dismiss", "shop-api-1", "--reason", "--help"),
+    ("dismiss", "shop-api-1", "--reason", "Not wanted", "--by", "--help"),
+    ("close", "shop-api-1", "--note", "--help"),
+])
+def test_help_as_the_value_of_an_option_is_no_way_around(shop, args):
+    read_by(shop)
+    shop.refused("backlog", *args, session="guard-1", reason="reading_a_list")
+    assert shop.states(1) == ["open"]
+
+
+def test_a_reading_session_still_gets_help(shop):
+    read_by(shop)
+    code, text = shop.run("backlog", "dismiss", "--help", session="guard-1")
+    assert code == 0 and "--reason-file" in str(text)
+
+
+@pytest.mark.parametrize("mode", [("--decisions", '{"backlogs": "replace"}'), ("--replace-all",)])
+def test_an_import_replaces_no_backlog_for_a_reading_session(shop, mode):
+    bundle = shop.tmp / "all.zip"
+    shop.ok("export", "--full", "--out", str(bundle))
+    made = read_by(shop, "guard-1", "- a new thing", "--by", "desktop")
+    before = tree_bytes(shop.dir / "backlogs")
+    shop.refused("import", str(bundle), *mode, session="guard-1", reason="reading_a_list")
+    assert tree_bytes(shop.dir / "backlogs") == before
+    shop.ok("import", str(bundle), "--decisions", '{"backlogs": "skip"}', session="guard-1")
+    shop.ok("import", str(bundle), *mode)
+    assert made not in [path.stem for path in shop.proposal_files()]
+
+
+def test_a_commit_in_progress_hides_no_proposal(shop, monkeypatch):
+    """Everything that reads a proposal starts between the two renames of a commit that rewrites it."""
+    from cfab_cli.engine import backlog_proposal as bp
+    from cfab_cli.validation.errors import PreconditionError
+
+    made = read_by(shop)
+    path = shop.proposal_files()[0]
+    found, readers = {}, []
+
+    def note(name, read):
+        try:
+            found[name] = read()
+        except PreconditionError as exc:
+            found[name] = exc.details["reason"]
+
+    reads = {
+        "one": lambda: bp.read_proposal(shop.dir, "shop-api", made)["id"],
+        "all": lambda: [p["id"] for p in bp.read_proposals(shop.dir, "shop-api")[0]],
+        "guard": lambda: bp.require_no_open_list(shop.dir, "guard-1"),
+    }
+    real = os.replace
+
+    def replace(src, dst, *args, **kwargs):
+        real(src, dst, *args, **kwargs)
+        if str(src) == str(path) and not readers:
+            readers.extend(threading.Thread(target=note, args=each) for each in reads.items())
+            for reader in readers:
+                reader.start()
+            time.sleep(0.2)
+
+    monkeypatch.setattr(os, "replace", replace)
+    shop.propose(made, verdict(shop))
+    for reader in readers:
+        reader.join()
+    assert found == {"one": made, "all": [made], "guard": "reading_a_list"}
+
+
+def test_a_discard_waits_for_a_commit_in_progress(shop, monkeypatch):
+    from cfab_cli.engine import backlog_proposal as bp
+
+    made = shop.compare("- a")["id"]
+    path, gone, threads = shop.proposal_files()[0], [], []
+    real = os.replace
+
+    def replace(src, dst, *args, **kwargs):
+        real(src, dst, *args, **kwargs)
+        if str(src) == str(path) and not threads:
+            threads.append(threading.Thread(target=lambda: gone.append(bp.discard(shop.dir, "shop-api", made))))
+            threads[0].start()
+            time.sleep(0.2)
+
+    monkeypatch.setattr(os, "replace", replace)
+    shop.propose(made, verdict(shop))
+    threads[0].join()
+    assert gone == [path] and not path.exists()

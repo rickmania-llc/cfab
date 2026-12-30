@@ -17,12 +17,14 @@ from .. import envelope as env
 from .. import error_mapping
 from .. import local_config
 from ..config import CFAB_DIR
+from ..engine import backlog_proposal as bp
 from ..engine import bundle, bundle_crypto, store_gate
 from ..project_resolver import read_project_entries, resolve
 from ..validation.errors import PreconditionError, ValidationError
 from ..views.run_reader import RunReader
 from . import epic_import
 from .bundle_export import _parsed_time, ensure_migrated, latest_timestamp, portable_entry
+from .session_guard import session_id
 
 logger = logging.getLogger("cfab.verbs.import")
 
@@ -500,6 +502,9 @@ def _apply_bundle(given: Path, store: Path, opts: ImportOptions, vb: bundle.Vali
             tree_swap.read_registry(store)
         plan = classify_bundle(store, vb)
         project_actions, integration_actions, planning_action, backlogs_action = _effective(opts, decisions, plan, vb)
+        if backlogs_action == REPLACE:
+            # The swap also drops the proposal that binds a reading session.
+            bp.require_no_open_list(store, session_id())
         if planning_action == REPLACE:
             check_no_running_runs(store)
         elif backlogs_action == REPLACE:
