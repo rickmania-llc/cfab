@@ -8,6 +8,7 @@ import type { FirstFill as Fill } from '../../shared/backlogShapes'
 import { useSessions } from '../bots/botsStore'
 import { MarkdownViewer } from '../components/shared'
 import { cx } from '../components/shared/classNames'
+import { isOnRow } from './isOnRow'
 import { ImpactPill, TypeWord } from './BacklogPills'
 import { ProposalFrame } from './ProposalFrame'
 import { useProposalWrites } from './useProposals'
@@ -73,11 +74,12 @@ export function FirstFill({ project, proposal, readAgain, onBack, discard }: Fir
         <tbody>
           {shown.map((group) => {
             const isOpen = open.includes(group.group)
+            const toggle = (): void => setOpen(isOpen ? open.filter((each) => each !== group.group) : [...open, group.group])
             return (
-              <tr key={group.group}>
+              <tr key={group.group} className="cfab-backlog-plain__row--click" onClick={(event) => { if (isOnRow(event)) toggle() }}>
                 <td><input type="checkbox" aria-label={`Keep: ${group.title}`} checked={isKept(group)} disabled={!canTick(group)} onChange={() => choose(tickDecisions([group], !isKept(group)))} /></td>
                 <td>
-                  <button type="button" className="cfab-backlog-link cfab-backlog-link--plain" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? open.filter((each) => each !== group.group) : [...open, group.group])}>{group.title}</button>
+                  <button type="button" className="cfab-backlog-link cfab-backlog-link--plain" aria-expanded={isOpen} onClick={toggle}>{group.title}</button>
                   {group.place?.path && <div className="cfab-backlog-mono cfab-backlog-muted">{placeText(group.place)}</div>}
                   {isOpen && (
                     <div className="cfab-backlog-fill__more">
