@@ -19,6 +19,7 @@ export interface PlanContent {
 }
 
 const WHY_NOT: Record<string, string> = { fixed: 'It is fixed', dismissed: 'It is dismissed' }
+const whyNotOpen = ({ state, plan }: BacklogRow): string => (plan ? `It is planned for ${plan.epic}/${plan.feature}` : WHY_NOT[state] ?? 'It is not open')
 
 /** The CLI plans only open items. *changes* is missing while git is asked, or where the project is not on this computer. */
 export function planContent(rows: readonly BacklogRow[], marks: readonly string[], changes: BacklogChanges | undefined): PlanContent {
@@ -30,17 +31,14 @@ export function planContent(rows: readonly BacklogRow[], marks: readonly string[
       if (!row.last_check) return { row, notice: 'not checked yet' }
       return { row, notice: ['changed', 'moved'].includes(status) ? 'file changed' : status === 'gone' ? 'file gone' : null }
     }),
-    leftOut: marked.filter(({ state }) => state !== 'open').map((row) => ({
-      row, why: row.plan ? `It is planned for ${row.plan.epic}/${row.plan.feature}` : WHY_NOT[row.state] ?? 'It is not open'
-    }))
+    leftOut: marked.filter(({ state }) => state !== 'open').map((row) => ({ row, why: whyNotOpen(row) }))
   }
 }
 
-/** The CLI refuses all of them when one cannot be dismissed, so that one is left out. */
+/** The CLI refuses all of them when one cannot be dismissed, and a planned one first has to be taken out of its feature. */
 export function dismissContent(rows: readonly BacklogRow[], marks: readonly string[]): { toDismiss: BacklogRow[]; leftOut: { row: BacklogRow; why: string }[] } {
   const marked = rows.filter(({ item }) => marks.includes(item))
-  const canGo = ({ state }: BacklogRow): boolean => state === 'open' || state === 'planned'
-  return { toDismiss: marked.filter(canGo), leftOut: marked.filter((row) => !canGo(row)).map((row) => ({ row, why: WHY_NOT[row.state] ?? 'It is not open' })) }
+  return { toDismiss: marked.filter(({ state }) => state === 'open'), leftOut: marked.filter(({ state }) => state !== 'open').map((row) => ({ row, why: whyNotOpen(row) })) }
 }
 
 /** An empty value lets the planner ask. */
