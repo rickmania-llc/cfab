@@ -1603,6 +1603,15 @@ def gather_project_runs(
 
     for rec_at, run_id, epic_slug, feat_slug, rdir, feat_data, rentry in discovered:
         findings_path = rdir / "findings.json"
+        resolved_pid, foreign_root = _resolve_historical_run_project(rdir, feat_data, rentry, projects, target_names)
+        if resolved_pid is None:
+            # Not known, but the feature may still say that it cannot be this project.
+            related = {each for each in feat_data.get("related_projects") or [] if isinstance(each, str)}
+            is_other = bool(related) and not related & target_names
+        else:
+            is_other = resolved_pid not in target_names
+        if is_other:
+            continue
         if not findings_path.is_file():
             left_out.append({"run_id": run_id, "epic": epic_slug, "feature": feat_slug, "reason": "no_findings"})
             continue
@@ -1612,11 +1621,8 @@ def gather_project_runs(
             left_out.append({"run_id": run_id, "epic": epic_slug, "feature": feat_slug, "reason": "unreadable"})
             continue
 
-        resolved_pid, foreign_root = _resolve_historical_run_project(rdir, feat_data, rentry, projects, target_names)
         if resolved_pid is None:
             left_out.append({"run_id": run_id, "epic": epic_slug, "feature": feat_slug, "reason": "no_project"})
-            continue
-        if resolved_pid not in target_names:
             continue
 
         written_at = str(doc.get("written_at") or rec_at or "")

@@ -423,6 +423,23 @@ def test_R11_T8_gather_records_problematic_runs_in_left_out_without_aborting(cfa
     assert r1 in left_by_id and r2 in left_by_id and r3 in left_by_id
 
 
+def test_gather_does_not_name_the_runs_of_other_projects(cfab_dir: Path, tmp_path: Path) -> None:
+    seed_store(cfab_dir)
+    for name in ("inventory-service", "shop-api"):
+        register_project_entry(cfab_dir, name, tmp_path / name)
+    runs = {name: f"{number}" * 8 + "-1111-4111-8111-" + f"{number}" * 12 for number, name in enumerate(("mine", "other", "others", "nobody"), 1)}
+    related = {"mine": ["inventory-service"], "other": ["shop-api"], "others": ["shop-api", "billing"], "nobody": []}
+    for name, run_id in runs.items():
+        _seed_recorded_run(cfab_dir, epic_slug="store-ops", feature_slug=name, run_id=run_id, related_projects=related[name],
+                           include_findings=False, findings_items=[])
+
+    out = tmp_path / "g.json"
+    code, env = invoke(cfab_dir, ["backlog", "gather", "inventory-service", "--out", str(out)])
+    assert code == 0, env
+    left = {entry["run_id"] for entry in json.loads(out.read_text(encoding="utf-8"))["left_out"]}
+    assert left == {runs["mine"], runs["nobody"]}
+
+
 def test_R11_T9_fill_refuses_group_missing_not_checked_no_evidence_and_missing_repo(cfab_dir: Path, tmp_path: Path) -> None:
     seed_store(cfab_dir)
     repo = tmp_path / "inventory-service"
