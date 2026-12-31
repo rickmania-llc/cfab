@@ -31,6 +31,12 @@ pre-existing problems are already filed (no "backlog proposals" decision and no
 `cfab backlog dismiss` / `cfab backlog change --by cfab-review`; on version 1,
 undecided `B-n` proposals stay decisions.
 
+For `approved` only, before `cfab record-sign-off`, repeat the confirm check as the
+workflow says: `backlog-checker` in confirm mode as native subagents for items without a
+record, items not confirmed whose code changed, and items whose record is not of
+the present tip of the dev branch; then one `cfab backlog confirm {run_id}
+--checks-file -`. Show which items will be closed and which go back.
+
 At `finish`, record the sign-off with `cfab record-sign-off … --reports {factory_dir}`
 after running `record_outcomes`, checking `cfab backlog list --run {run_id}`
 (calling `cfab backlog file-run {run_id}` first if nothing is filed yet and the

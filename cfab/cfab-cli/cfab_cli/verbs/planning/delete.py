@@ -25,12 +25,17 @@ from pathlib import Path
 import click
 
 from ...config import CFAB_DIR
+from ...engine import backlog as bl
+from ...engine import backlog_trail
 from ...engine.hooks import now_utc
 from ...engine.preconditions import check_epic_exists
-from ...engine.transaction import Transaction
+from ...engine.problem_filing import MAX_LOCK_RETRIES, RetryWithFreshFacts
+from ...engine.transaction import LockTimeoutError, Transaction
 from ...io.json_ops import read_json_optional
 from ...validation.errors import PreconditionError
 from ... import envelope as env
+from ... import error_mapping
+from ..session_guard import refuse_reading_session
 from .roadmap import roadmap_slugs, unlink_feature
 
 
@@ -148,10 +153,12 @@ def delete_feature(ctx: click.Context, epic_slug: str, feature_slug: str) -> Non
 
     CASCADE:
       [×quest] EDIT quest.json back-refs
+      -> [×backlog item planned for it] back to open
       -> EDIT epic.json features[] (remove entry) -> EDIT epics.json
       -> RM feature dir.
     """
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    refuse_reading_session("delete-feature", cfab_dir)
     planning_dir = cfab_dir / "planning"
     epic_dir = planning_dir / "epics" / epic_slug
     epic_file = epic_dir / "epic.json"
@@ -210,13 +217,38 @@ def delete_feature(ctx: click.Context, epic_slug: str, feature_slug: str) -> Non
 
         touched.extend([str(feature_dir), str(epic_file), str(epics_file)])
 
-        with Transaction(cfab_dir, lock_files=[epic_file]) as txn:
-            staged, unlinked_items, roadmaps_skipped = unlink_feature(txn, epic_dir, feature_slug, now)
-            touched.extend(str(path) for path in staged)
-            for quest_json, q_data in quest_updates:
-                txn.write_json(quest_json, q_data)
-            txn.write_json(epic_file, epic_data)
-            txn.write_json(epics_file, registry)
+        note = f"Its feature {(feature_data or {}).get('name') or feature_slug} was deleted"
+        for attempt in range(MAX_LOCK_RETRIES + 1):
+            concerned, backlogs_skipped = backlog_trail.backlogs_planned_for(cfab_dir, epic_slug, feature_slug)
+            locks = [bl.backlog_meta_path(cfab_dir, pid) for pid in concerned]
+            reopened_items: list[str] = []
+            backlog_files: list[str] = []
+            try:
+                with Transaction(cfab_dir, lock_files=[epic_file, *locks]) as txn:
+                    # An item planned between the scan and the locks would otherwise keep a plan without a feature.
+                    now_concerned, _ = backlog_trail.backlogs_planned_for(cfab_dir, epic_slug, feature_slug)
+                    if attempt < MAX_LOCK_RETRIES and not set(now_concerned) <= set(concerned):
+                        raise RetryWithFreshFacts(feature_slug)
+                    for project_id in concerned:
+                        names, files = bl.put_back_items_of_feature(
+                            txn, cfab_dir, project_id, epic_slug, feature_slug, note=note, by="delete-feature", now=now
+                        )
+                        reopened_items.extend(names)
+                        backlog_files.extend(files)
+                    staged, unlinked_items, roadmaps_skipped = unlink_feature(txn, epic_dir, feature_slug, now)
+                    for quest_json, q_data in quest_updates:
+                        txn.write_json(quest_json, q_data)
+                    txn.write_json(epic_file, epic_data)
+                    txn.write_json(epics_file, registry)
+                break
+            except RetryWithFreshFacts:
+                continue
+            except LockTimeoutError as exc:
+                if concerned:
+                    error_mapping.emit_mapped_error("delete-feature", exc)
+                raise
+        touched.extend(str(path) for path in staged)
+        touched.extend(backlog_files)
 
         _rmtree_or_io_error("delete-feature", feature_dir)
 
@@ -229,7 +261,14 @@ def delete_feature(ctx: click.Context, epic_slug: str, feature_slug: str) -> Non
         "delete-feature",
         statuses={feature_slug: "deleted"},
         files_touched=touched,
-        extra={"extra": {"unlinked_items": unlinked_items, "roadmaps_skipped": roadmaps_skipped}},
+        extra={
+            "extra": {
+                "unlinked_items": unlinked_items,
+                "roadmaps_skipped": roadmaps_skipped,
+                "reopened_items": reopened_items,
+                "backlogs_skipped": backlogs_skipped,
+            }
+        },
     )
 
 

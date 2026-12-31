@@ -17,12 +17,14 @@ from .. import envelope as env
 from .. import error_mapping
 from .. import local_config
 from ..config import CFAB_DIR
+from ..engine import backlog_proposal as bp
 from ..engine import bundle, bundle_crypto, store_gate
 from ..project_resolver import read_project_entries, resolve
 from ..validation.errors import PreconditionError, ValidationError
 from ..views.run_reader import RunReader
 from . import epic_import
 from .bundle_export import _parsed_time, ensure_migrated, latest_timestamp, portable_entry
+from .session_guard import session_id
 
 logger = logging.getLogger("cfab.verbs.import")
 
@@ -163,6 +165,11 @@ def _local_backlogs_counts(store: Path) -> dict[str, int]:
     return {"projects": len(projects_seen), "items": items}
 
 
+def _local_proposals(store: Path) -> int:
+    folder = store / "backlogs"
+    return sum(bundle.count_proposals(folder, p.name) for p in folder.iterdir()) if folder.is_dir() else 0
+
+
 def _classify_backlogs(store: Path, vb: bundle.ValidatedBundle) -> Optional[dict[str, Any]]:
     if vb.manifest.backlogs is None:
         return None
@@ -172,6 +179,7 @@ def _classify_backlogs(store: Path, vb: bundle.ValidatedBundle) -> Optional[dict
             "items": vb.manifest.backlogs.item_count,
         },
         "local": _local_backlogs_counts(store),
+        **({"proposals_dropped": dropped} if (dropped := _local_proposals(store)) else {}),
     }
 
 
@@ -494,6 +502,9 @@ def _apply_bundle(given: Path, store: Path, opts: ImportOptions, vb: bundle.Vali
             tree_swap.read_registry(store)
         plan = classify_bundle(store, vb)
         project_actions, integration_actions, planning_action, backlogs_action = _effective(opts, decisions, plan, vb)
+        if backlogs_action == REPLACE:
+            # The swap also drops the proposal that binds a reading session.
+            bp.require_no_open_list(store, session_id())
         if planning_action == REPLACE:
             check_no_running_runs(store)
         elif backlogs_action == REPLACE:

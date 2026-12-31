@@ -1,6 +1,10 @@
-// The run monitor's body: header, artifact chips and the Progress, Live Log and Summary tabs.
+// The run monitor's body: header, artifact chips and the Progress, Live Log, Summary and Backlog tabs.
 import { useState } from 'react'
 import { Tab, TabPanel, Tabs, TabsList } from '../components/shared'
+import { NEEDS_NEWER, counted, tabNotice } from '../../shared/backlog/backlogText'
+import { trailCount } from '../../shared/backlog/trailText'
+import { RunBacklogTab } from '../backlog/RunBacklogTab'
+import { useBacklogTrail } from '../backlog/useBacklog'
 import { useFactoryStore } from './factoryStore'
 import { useLiveElapsedMs } from './useFactory'
 import { formatElapsed } from './formatElapsed'
@@ -35,6 +39,10 @@ export function RunDetailPane({ runId, cancel, isConnected }: RunDetailPaneProps
     run?.elapsed_ms ?? 0,
     run ? isPaused(run) : false
   )
+
+  const trail = useBacklogTrail({ run: runId })
+  const trailProblem = tabNotice(trail.read)
+  const items = trail.data ? trailCount(trail.data) : null
 
   if (!run && isMissing) {
     return (
@@ -76,6 +84,7 @@ export function RunDetailPane({ runId, cancel, isConnected }: RunDetailPaneProps
           <Tab value="progress">Progress</Tab>
           <Tab value="log">Live Log</Tab>
           <Tab value="summary">Summary</Tab>
+          {trailProblem !== NEEDS_NEWER && <Tab value="backlog" label={items === null ? 'Backlog' : `Backlog, ${counted(items, 'item')}`}>Backlog {items !== null && <span className="cfab-backlog-count">{items}</span>}</Tab>}
         </TabsList>
 
         <div className="cfab-run-detail-pane__tab-body">
@@ -104,6 +113,10 @@ export function RunDetailPane({ runId, cancel, isConnected }: RunDetailPaneProps
               isLive={!isTerminal(run.status)}
               legacy={isLegacyRun(run)}
             />
+          </TabPanel>
+
+          <TabPanel value="backlog" className="cfab-run-detail-pane__panel--scroll">
+            <RunBacklogTab trail={trail.data} problem={trail.data ? null : trailProblem} />
           </TabPanel>
         </div>
       </Tabs>

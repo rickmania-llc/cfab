@@ -4,6 +4,8 @@
 import { useState } from 'react'
 import { CheckCircle, Copy, Cpu, FileText, Folder, FolderSearch, GitBranch, Layers, Map as MapIcon, Waypoints, XCircle } from 'lucide-react'
 import type { EntityRef } from '../../shared/entity'
+import type { ProjectTab } from '../../shared/backlog/backlogView'
+import { backlogTabLabel, rowNumber } from '../../shared/backlog/backlogText'
 import {
   EmptyState,
   MarkdownSkeleton,
@@ -25,6 +27,8 @@ import { OverviewTab } from './tabs/OverviewTab'
 import { TechStackTab } from './tabs/TechStackTab'
 import { SystemsTab } from './tabs/SystemsTab'
 import { TestConfigTab } from './tabs/TestConfigTab'
+import { BacklogTab } from '../backlog/BacklogTab'
+import { useBacklogCounts } from '../backlog/useBacklog'
 import { CodeMapViewer } from './CodeMapViewer'
 import { openKnowledgeBoardPanel, openKnowledgeGraphPanel, openProjectSourceRoot } from '../workbench/openEntity'
 import { indexLaunchArgs } from '../../shared/projectIndexState'
@@ -32,7 +36,7 @@ import './projectOverview.css'
 
 const OVERRIDE_VERB = 'config override set'
 
-export type ProjectOverviewTabKey = 'overview' | 'tech-stack' | 'code-map' | 'systems' | 'test-config'
+export type ProjectOverviewTabKey = ProjectTab
 
 export interface ProjectOverviewProps {
   projectId: string
@@ -40,6 +44,10 @@ export interface ProjectOverviewProps {
   onTabChange: (tab: ProjectOverviewTabKey) => void
   systemSlug: string | null
   onSystemSlugChange: (slug: string | null) => void
+  backlogItem: string | null
+  onBacklogItemChange: (item: string | null) => void
+  backlogProposal: string | null
+  onBacklogProposalChange: (proposal: string | null) => void
   onOpenEntity: (ref: EntityRef) => void
 }
 
@@ -47,11 +55,15 @@ function toMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSystemSlugChange, onOpenEntity }: ProjectOverviewProps) {
+export function ProjectOverview({
+  projectId, tab, onTabChange, systemSlug, onSystemSlugChange, backlogItem, onBacklogItemChange, backlogProposal, onBacklogProposalChange, onOpenEntity
+}: ProjectOverviewProps) {
   const { data: project, isLoading, refetch } = useProject(projectId)
   const { data: projectsResponse } = useProjects()
   const { data: staleness, isLoading: stalenessLoading } = useStaleness(projectId)
   const isUpdating = useIsBeingUpdated(projectId)
+  const { data: counts } = useBacklogCounts()
+  const open = rowNumber(counts?.find((each) => each.project_id === projectId))
   const bots = useBotsOn({ kind: 'project', project: projectId })
   const sendBot = useSendBot()
   const { capabilities } = useCliCapabilities()
@@ -267,6 +279,7 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
           <Tab value="code-map">Code Map</Tab>
           <Tab value="systems">Systems</Tab>
           <Tab value="test-config">Test Config</Tab>
+          <Tab value="backlog" label={backlogTabLabel(counts, projectId)}>Backlog {open && <span className="cfab-backlog-count">{open.count}</span>}</Tab>
         </TabsList>
         <TabPanel value="overview" className="cfab-project-overview__panel">
           <OverviewTab projectId={projectId} onOpenEntity={onOpenEntity} />
@@ -287,6 +300,18 @@ export function ProjectOverview({ projectId, tab, onTabChange, systemSlug, onSys
         </TabPanel>
         <TabPanel value="test-config" className="cfab-project-overview__panel">
           <TestConfigTab projectId={projectId} />
+        </TabPanel>
+        <TabPanel value="backlog" className="cfab-project-overview__panel cfab-project-overview__panel--flush">
+          <BacklogTab
+            key={projectId}
+            project={projectId}
+            root={project.pathExists ? project.resolvedPath : null}
+            item={backlogItem}
+            onItemChange={onBacklogItemChange}
+            proposal={backlogProposal}
+            onProposalChange={onBacklogProposalChange}
+            onOpenEntity={onOpenEntity}
+          />
         </TabPanel>
       </Tabs>
     </div>

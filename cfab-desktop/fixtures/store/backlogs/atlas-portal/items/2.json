@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "number": 2,
+  "uid": "06295aa1d276bed98901dd25e0b0fa04",
+  "type": "bug",
+  "type_sure": true,
+  "impact": "high",
+  "title": "A coupon can be used twice",
+  "description": "Two open tabs send the same coupon.",
+  "consequence": "",
+  "place": {
+    "path": "src/cart/coupon.ts",
+    "line": 33,
+    "symbol": null,
+    "commit": "3f9c2ab14d075e6680f1a2b3c4d5e6f708192a3b"
+  },
+  "state": "open",
+  "resolution": null,
+  "plan": null,
+  "maybe_same_as": [],
+  "merged_into": null,
+  "last_check": null,
+  "sightings": [
+    {
+      "at": "2026-08-01T09:00:00Z",
+      "source": {
+        "kind": "person"
+      },
+      "how": "filed",
+      "check": null,
+      "title": "A coupon can be used twice",
+      "description": "Two open tabs send the same coupon.",
+      "impact": "high",
+      "place": {
+        "path": "src/cart/coupon.ts",
+        "line": 33,
+        "symbol": null,
+        "commit": "3f9c2ab14d075e6680f1a2b3c4d5e6f708192a3b"
+      },
+      "evidence": []
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-08-01T09:00:00Z",
+      "by": "user",
+      "action": "filed",
+      "from": null,
+      "to": "open",
+      "note": null
+    }
+  ],
+  "created_at": "2026-08-01T09:00:00Z",
+  "updated_at": "2026-08-07T16:20:00Z"
+}

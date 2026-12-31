@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import getpass
 import os
-import socket
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -16,52 +14,13 @@ from ... import error_mapping
 from ...config import CFAB_DIR
 from ...engine import backlog as bl
 from ...engine import backlog_markdown as bmd
-from ...engine import private_text as pt
 from ...engine import problem_place as pp
+from ...engine.backlog_rows import standing
+from ...engine.private_context import private_context
 from ...engine.transaction import atomic_write_text
-from ...index_engine import repo as git_repo
 from ...validation.errors import PreconditionError, ValidationError
 from . import backlog_group
 from .items import _parse_csv_enum, filter_backlog_views
-
-
-def _read_git_config(repo_dir: Path | None, key: str) -> str | None:
-    if repo_dir is None or not repo_dir.is_dir():
-        return None
-    try:
-        completed = git_repo.run_git(repo_dir, ["config", "--get", key], ok_codes=(0,))
-    except PreconditionError:
-        return None
-    raw = completed.stdout.decode("utf-8", errors="replace").strip() if isinstance(completed.stdout, bytes) else (completed.stdout or "").strip()
-    return raw or None
-
-
-def _collect_store_run_ids_and_plans(cfab_dir: Path) -> tuple[set[str], set[str]]:
-    run_ids: set[str] = set()
-    epic_features: set[str] = set()
-    runs_dir = cfab_dir / "factory" / "runs"
-    if runs_dir.is_dir():
-        for p in runs_dir.iterdir():
-            if p.is_dir() and not p.is_symlink():
-                run_ids.add(p.name)
-    epics_dir = cfab_dir / "planning" / "epics"
-    if epics_dir.is_dir():
-        for epic_dir in epics_dir.iterdir():
-            if not epic_dir.is_dir() or epic_dir.is_symlink():
-                continue
-            feats_dir = epic_dir / "features"
-            if not feats_dir.is_dir():
-                continue
-            for feat_dir in feats_dir.iterdir():
-                if not feat_dir.is_dir() or feat_dir.is_symlink():
-                    continue
-                epic_features.add(f"{epic_dir.name}/{feat_dir.name}")
-                fr_dir = feat_dir / "factory-runs"
-                if fr_dir.is_dir():
-                    for r in fr_dir.iterdir():
-                        if r.is_dir() and not r.is_symlink():
-                            run_ids.add(r.name)
-    return run_ids, epic_features
 
 
 def _check_out_path(cfab_dir: Path, out_raw: str, *, force: bool) -> Path:
@@ -91,10 +50,24 @@ def _atomic_write_text(path: Path, text: str) -> None:
     atomic_write_text(path, text)
 
 
+def _wanted_numbers(project_id: str, items: dict[int, dict[str, Any]], items_csv: str | None) -> set[int] | None:
+    """The named items; a joined one stands for the item that holds it now."""
+    if items_csv is None:
+        return None
+    names = [name.strip() for name in items_csv.split(",") if name.strip()]
+    numbers = {name: standing(project_id, items, name) for name in names}
+    if missing := [name for name, number in numbers.items() if number is None] or ([] if names else ["--items"]):
+        raise PreconditionError(
+            f"Unknown item(s) of '{project_id}': {', '.join(missing)}", details={"reason": "unknown_item", "items": missing}
+        )
+    return {number for number in numbers.values() if number is not None}
+
+
 @backlog_group.command("markdown")
 @click.argument("project_id")
 @click.option("--out", "out_path", required=True, help="Destination Markdown file outside the store.")
 @click.option("--force", is_flag=True, help="Overwrite an existing --out file.")
+@click.option("--items", "items_csv", default=None, help="Only these items, such as shop-api-1,shop-api-3; without a filter.")
 @click.option("--with-vulnerabilities", "with_vulnerabilities", is_flag=True, help="Include vulnerabilities and items with unsure type.")
 @click.option("--type", "types_csv", default=None, help="Comma-separated types (bug, fix, vulnerability).")
 @click.option("--impact", "impacts_csv", default=None, help="Comma-separated impacts (critical, high, medium, low).")
@@ -111,6 +84,7 @@ def markdown_cmd(
     project_id: str,
     out_path: str,
     force: bool,
+    items_csv: str | None,
     with_vulnerabilities: bool,
     types_csv: str | None,
     impacts_csv: str | None,
@@ -133,6 +107,11 @@ def markdown_cmd(
                 details={"reason": "unknown_project", "project_id": project_id},
             )
         out = _check_out_path(cfab_dir, out_path, force=force)
+        filters = (types_csv, impacts_csv, states_csv, file_filter, words, run_id, unchecked, maybe_only, merged_only)
+        if items_csv is not None:
+            if any(filters):
+                raise ValidationError("--items goes with no filter", details={"reason": "bad_input"})
+            states_csv = "all"
         types_set = _parse_csv_enum(types_csv, bl.TYPES, "type")
         impacts_set = _parse_csv_enum(impacts_csv, bl.IMPACTS, "impact")
         if states_csv is None:
@@ -143,6 +122,7 @@ def markdown_cmd(
             states_set = _parse_csv_enum(states_csv, bl.STATES, "state")
 
         loaded = bl.load_backlog(cfab_dir, project_id)
+        wanted = _wanted_numbers(project_id, loaded.items, items_csv)
         views = filter_backlog_views(
             cfab_dir,
             {project_id: loaded},
@@ -156,6 +136,9 @@ def markdown_cmd(
             maybe_only=maybe_only,
             merged_only=merged_only,
         )
+
+        if wanted is not None:
+            views = [view for view in views if view.get("number") in wanted]
 
         # Exclude vulnerabilities and unsure-type items unless explicitly requested.
         explicit_vuln_type = types_set is not None and "vulnerability" in types_set
@@ -182,44 +165,7 @@ def markdown_cmd(
         toplevel = pp.git_toplevel(project_root) if (project_root is not None and project_root.is_dir()) else None
         head_commit = pp.branch_tip(toplevel, "HEAD") if toplevel is not None else None
 
-        login_name = os.environ.get("USER") or os.environ.get("LOGNAME")
-        if not login_name:
-            try:
-                login_name = getpass.getuser()
-            except Exception:
-                login_name = None
-        try:
-            host = socket.gethostname()
-        except Exception:
-            host = ""
-        hostnames = [host] if host else []
-        if "." in host:
-            hostnames.append(host.split(".", 1)[0])
-
-        git_name = _read_git_config(toplevel, "user.name")
-        git_email = _read_git_config(toplevel, "user.email")
-        run_ids, epic_features = _collect_store_run_ids_and_plans(cfab_dir)
-        other_projects = {
-            p.project_id: (str(p.root) if p.root is not None else None)
-            for p in projects
-            if p.project_id != project_id
-        }
-        store_real = str(cfab_dir.resolve())
-        store_given = os.path.abspath(str(cfab_dir))
-        extra_store_roots = [store_given] if store_given != store_real else []
-        private_ctx = pt.PrivateTextContext(
-            project_id=project_id,
-            project_root=str(project_root) if project_root is not None else None,
-            other_projects=other_projects,
-            store_root=store_real,
-            extra_store_roots=extra_store_roots,
-            login_name=login_name,
-            git_user_name=git_name,
-            git_user_email=git_email,
-            hostnames=hostnames,
-            run_ids=run_ids,
-            epic_features=epic_features,
-        )
+        private_ctx = private_context(cfab_dir, project_id)
 
         utc_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         markdown_text, warnings = bmd.render_backlog_markdown(

@@ -17,8 +17,8 @@ export function SearchField({ value, onChange, placeholder = 'Filter…', classN
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-    if (event.key === 'Escape') {
-      // Stops here, so that a host's own Escape handling does not also run.
+    // An empty field has nothing to clear, so there the key is left to the host, such as a dialog that closes with it.
+    if (event.key === 'Escape' && value !== '') {
       event.stopPropagation()
       onChange('')
     }

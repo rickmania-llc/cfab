@@ -48,6 +48,8 @@
     "src/renderer/terminal/**/*.tsx",
     "src/renderer/bots/**/*.ts",
     "src/renderer/bots/**/*.tsx",
+    "src/renderer/backlog/**/*.ts",
+    "src/renderer/backlog/**/*.tsx",
     "src/renderer/knowledge/**/*.ts",
     "src/renderer/knowledge/**/*.tsx",
     "src/renderer/planning/**/*.ts",

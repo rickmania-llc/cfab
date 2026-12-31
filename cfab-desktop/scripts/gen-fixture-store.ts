@@ -1504,6 +1504,157 @@ async function genRoadmaps(root: string): Promise<void> {
   await writeJson(join(opsBacklog, 'log.json'), { schema_version: 1, entries: [] })
 }
 
+const HEAD_COMMIT = '3f9c2ab14d075e6680f1a2b3c4d5e6f708192a3b'
+const FIX_COMMIT = 'a81c0de94b17355e6680f1a2b3c4d5e6f7081920'
+
+interface BacklogItemSpec {
+  number: number
+  title: string
+  type?: string
+  typeSure?: boolean
+  impact: string
+  description: string
+  consequence?: string
+  path?: string
+  line?: number
+  state?: string
+  feature?: string
+  resolution?: Record<string, unknown>
+  maybe?: number[]
+  mergedInto?: number
+  check?: Record<string, unknown>
+  sources?: { at: string; source: Record<string, unknown> }[]
+  history?: Record<string, unknown>[]
+}
+
+const step = (at: string, action: string, from: string | null, to: string, note: string | null = null): Record<string, unknown> =>
+  ({ at, by: 'user', action, from, to, note })
+
+const seenByRun = (at: string, runId: string, found: string): { at: string; source: Record<string, unknown> } =>
+  ({ at, source: { kind: 'run', run_id: runId, finding: found, epic: EPIC, feature: 'cart-tax-rules', confidence: 'confirmed' } })
+
+function backlogItem(spec: BacklogItemSpec): Record<string, unknown> {
+  const place = { path: spec.path ?? null, line: spec.line ?? null, symbol: null, commit: spec.path ? HEAD_COMMIT : null }
+  const sources = spec.sources ?? [{ at: T0, source: { kind: 'person' } }]
+  const { at } = sources[0]
+  const { title, description, impact } = spec
+  return {
+    schema_version: 1, number: spec.number, uid: sha256(`atlas-portal-${spec.number}`).slice(0, 32),
+    type: spec.type ?? 'bug', type_sure: spec.typeSure ?? true, impact, title, description, consequence: spec.consequence ?? '', place,
+    state: spec.state ?? 'open', resolution: spec.resolution ?? null, plan: spec.feature ? { epic: EPIC, feature: spec.feature } : null,
+    maybe_same_as: spec.maybe ?? [], merged_into: spec.mergedInto ?? null, last_check: spec.check ?? null,
+    sightings: sources.map((each, index) => ({ ...each, how: index === 0 ? 'filed' : 'known', check: null, title, description, impact, place, evidence: [] })),
+    history: [step(at, 'filed', null, 'open'), ...(spec.history ?? [])],
+    created_at: at, updated_at: T6
+  }
+}
+
+const ATLAS_BACKLOG: readonly BacklogItemSpec[] = [
+  {
+    number: 1, title: 'The cart total loses the cents', impact: 'critical', path: 'src/cart/total.ts', line: 42,
+    description: 'The sum is rounded before the tax is added.', consequence: 'Customers pay up to one unit too much.',
+    sources: [
+      seenByRun(T1, 'run-0146', 'F-3'), seenByRun(T3, 'run-0150', 'F-1'),
+      { at: T5, source: { kind: 'person', name: 'Lee', their_number: 7, list: 'shop-findings.md' } }
+    ],
+    check: { at: T5, commit: HEAD_COMMIT, by: 'backlog-checker', result: 'still_there', note: 'The sum is still rounded first.', evidence: [{ ref: 'src/cart/total.ts:42', note: 'Math.round' }] }
+  },
+  { number: 2, title: 'A coupon can be used twice', impact: 'high', path: 'src/cart/coupon.ts', line: 33, description: 'Two open tabs send the same coupon.' },
+  {
+    number: 3, title: 'The export stops after 1000 orders', impact: 'high', path: 'src/orders/export.ts', line: 88, state: 'planned', feature: 'cart-promotions',
+    description: 'The list is cut with a fixed limit.', history: [step(T4, 'planned', 'open', 'planned', `${EPIC}/cart-promotions`)]
+  },
+  {
+    number: 4, title: 'The gift message is cut after 80 characters', type: 'fix', impact: 'low', path: 'src/cart/gift.ts', line: 12, state: 'planned',
+    feature: 'cart-promotions', description: 'The field takes 200.', history: [step(T4, 'planned', 'open', 'planned', `${EPIC}/cart-promotions`)]
+  },
+  {
+    number: 5, title: 'The address is saved without its country', impact: 'medium', path: 'src/account/address.ts', line: 20, state: 'fixed',
+    description: 'The form drops the field.', history: [step(T5, 'closed', 'open', 'fixed', 'Fixed with the new form')],
+    resolution: { kind: 'fixed', at: T5, by: 'user', commit: FIX_COMMIT, feature: null, note: 'Fixed with the new form', impact: 'medium' }
+  },
+  {
+    number: 6, title: 'Search ignores upper case', impact: 'low', state: 'dismissed', description: 'It finds both spellings.',
+    history: [step(T5, 'dismissed', 'open', 'dismissed', 'It is meant to be like this. See the manual')],
+    resolution: { kind: 'dismissed', at: T5, by: 'user', reason: 'It is meant to be like this. See the manual', impact: 'low' }
+  },
+  {
+    number: 7, title: 'Coupons can be used again in a second window', typeSure: false, impact: 'medium', path: 'src/cart/coupon.ts', line: 35, maybe: [2],
+    description: 'The same coupon goes through a second time.'
+  },
+  {
+    number: 8, title: 'Totals are rounded too early', impact: 'medium', path: 'src/cart/total.ts', line: 44, mergedInto: 1,
+    description: 'Rounding happens for each row.', history: [step(T5, 'merged', 'open', 'open', 'atlas-portal-1')]
+  }
+]
+
+const LEES_LIST = '# Findings of Lee\n\n1. [x] The address is saved without its country\n2. [ ] Coupons can be used twice when two tabs are open\n3. [ ] The menu flickers on small screens\n\nGreetings, Lee\n'
+
+function comparison(): Record<string, unknown> {
+  const entry = (n: number, ticked: boolean, here: Record<string, string> | null): Record<string, unknown> => ({
+    n, from: n + 2, to: n + 2, ticked, their_number: n, their_item: null, their_uid: null, own_uid: null, here, maybe: [], differs: []
+  })
+  return {
+    schema_version: 1, id: 'p-4be19c27', project_id: 'atlas-portal', kind: 'compare', revision: 2, created_at: T5, updated_at: T6, by: 'desktop', read_by: [],
+    sender: 'Lee', source: { name: 'shop-findings.md', form: 'free', text: LEES_LIST, sha256: sha256(LEES_LIST), removed_characters: 0 },
+    entries: [entry(1, true, null), entry(2, false, { item: 'atlas-portal-2', by: 'like' }), entry(3, false, null)],
+    other_lines: [[1, 1], [7, 7]], last_number: 8, commit: HEAD_COMMIT,
+    verdicts: {
+      1: { match: { is: 'same', item: 'atlas-portal-5', why: 'Both name the missing country.' }, by: 'backlog-checker', at: T6 },
+      2: { match: { is: 'maybe', item: 'atlas-portal-2', why: 'Both are about using a coupon twice.' }, by: 'backlog-checker', at: T6 },
+      3: {
+        match: { is: 'none' }, draft: { title: 'The menu flickers on small screens', type: 'bug', impact: 'low', consequence: '' },
+        check: { result: 'still_there', commit: HEAD_COMMIT, place: { path: 'src/ui/menu.ts', line: 9 }, note: 'The menu is drawn twice.', evidence: [] },
+        by: 'backlog-checker', at: T6
+      }
+    },
+    decisions: {}, done: {}, skipped: {}
+  }
+}
+
+function firstFill(): Record<string, unknown> {
+  const group = (name: string, title: string, runs: readonly string[]): Record<string, unknown> => {
+    const problem = {
+      title, description: `${title}.`, consequence: '', type: 'bug', impact: 'medium', check: null,
+      place: { path: 'src/gateway/retry.ts', line: 5, symbol: null, commit: null }
+    }
+    return {
+      group: name, proposed: problem, reviews: { filed: runs.length, dismissed: 0, notes: [] }, suggested_decision: 'open', maybe: [], backlog_matches: [],
+      members: runs.map((runId) => ({
+        run_id: runId, epic: EPIC, feature: 'cart-tax-rules', finding: name.replace('G', 'F'), recorded_at: T1, ...problem, evidence: [], outcome: null, review_note: null
+      }))
+    }
+  }
+  const check = (result: string, note: string): Record<string, unknown> => ({ result, commit: HEAD_COMMIT, note, evidence: [{ ref: 'src/gateway/retry.ts:5', note: 'seen' }] })
+  const checked = { type: 'bug', by: 'backlog-checker', at: T6 }
+  return {
+    schema_version: 1, id: 'p-91d0a3ce', project_id: 'helios-gateway', kind: 'fill', revision: 2, created_at: T5, updated_at: T6, by: 'desktop', read_by: [],
+    gathered: {
+      schema_version: 1, project_id: 'helios-gateway', already_there: 0, left_out: [],
+      groups: [
+        group('G-1', 'A retry waits forever', ['run-0146', 'run-0150']), group('G-2', 'The log names a wrong host', ['run-0146']),
+        group('G-3', 'The gateway answers without a header', ['run-0150']), group('G-4', 'A second retry may be lost', ['run-0150'])
+      ]
+    },
+    verdicts: {
+      'G-1': { decision: 'open', check: check('still_there', 'There is still no limit.'), ...checked },
+      'G-2': { decision: 'fixed', check: { ...check('gone', 'The host is read from the settings now.'), fixed_in: FIX_COMMIT }, ...checked },
+      'G-3': { decision: 'dismissed', reason: 'The header is optional', ...checked },
+      'G-4': { decision: 'open', check: check('unclear', 'It depends on the other side.'), ...checked }
+    },
+    decisions: {}, done: {}, skipped: {}
+  }
+}
+
+/** A backlog with every state and a comparison, one with only a first fill that waits, and a project without any. */
+async function genBacklogs(root: string): Promise<void> {
+  const atlas = join(root, 'backlogs', 'atlas-portal')
+  await writeJson(join(atlas, 'backlog.json'), { schema_version: 1, project_id: 'atlas-portal', next_number: 9, updated_at: T6 })
+  for (const spec of ATLAS_BACKLOG) await writeJson(join(atlas, 'items', `${spec.number}.json`), backlogItem(spec))
+  await writeJson(join(atlas, 'proposals', 'p-4be19c27.json'), comparison())
+  await writeJson(join(root, 'backlogs', 'helios-gateway', 'proposals', 'p-91d0a3ce.json'), firstFill())
+}
+
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2))
   const root = resolve(process.cwd(), options.out)
@@ -1519,6 +1670,7 @@ async function main(): Promise<void> {
   await genFactory(root)
   await genClosedLoopRuns(root)
   await genRoadmaps(root)
+  await genBacklogs(root)
   await genManifest(root, options.manifest)
 
   if (options.corrupt) {

@@ -187,6 +187,28 @@ def _read_checked_json(path: Path) -> dict[str, Any]:
     return data
 
 
+def read_backlog_unlocked(cfab_dir: Path, project_id: str) -> LoadedBacklog:
+    """Read a backlog without its lock, for a scan whose findings are checked again under the lock."""
+    bdir = project_backlog_dir(cfab_dir, project_id)
+    if not bdir.is_dir():
+        return LoadedBacklog(project_id=project_id, meta=None, items={}, exists=False)
+    meta_file = bdir / "backlog.json"
+    meta = _read_checked_json(meta_file) if meta_file.exists() else None
+    items: dict[int, dict[str, Any]] = {}
+    idir = bdir / "items"
+    if idir.is_dir():
+        for entry in sorted(idir.iterdir(), key=lambda p: p.name):
+            if not entry.is_file() or not entry.name.endswith(".json"):
+                continue
+            if not _ITEM_FILE_RE.fullmatch(entry.name):
+                raise PreconditionError(
+                    f"Unreadable backlog file {entry}: invalid item filename",
+                    details={"reason": "unreadable_backlog", "path": str(entry)},
+                )
+            items[int(entry.stem)] = _read_checked_json(entry)
+    return LoadedBacklog(project_id=project_id, meta=meta, items=items, exists=True)
+
+
 def load_backlog(cfab_dir: Path, project_id: str) -> LoadedBacklog:
     """Load one project's backlog without creating any directories or files."""
     bdir = project_backlog_dir(cfab_dir, project_id)
@@ -199,20 +221,7 @@ def load_backlog(cfab_dir: Path, project_id: str) -> LoadedBacklog:
     for attempt in range(3):
         with shared_advisory_lock(meta_file) as locked:
             try:
-                meta = _read_checked_json(meta_file) if meta_file.exists() else None
-                items: dict[int, dict[str, Any]] = {}
-                idir = bdir / "items"
-                if idir.is_dir():
-                    for entry in sorted(idir.iterdir(), key=lambda p: p.name):
-                        if not entry.is_file() or not entry.name.endswith(".json"):
-                            continue
-                        if not _ITEM_FILE_RE.fullmatch(entry.name):
-                            raise PreconditionError(
-                                f"Unreadable backlog file {entry}: invalid item filename",
-                                details={"reason": "unreadable_backlog", "path": str(entry)},
-                            )
-                        data = _read_checked_json(entry)
-                        items[int(entry.stem)] = data
+                loaded = read_backlog_unlocked(cfab_dir, project_id)
             except PreconditionError as exc:
                 # A writer may have started between checking lock_file and reading during _atomic_flush.
                 if not locked and attempt < 2 and isinstance(exc.__cause__, FileNotFoundError):
@@ -221,7 +230,7 @@ def load_backlog(cfab_dir: Path, project_id: str) -> LoadedBacklog:
             # If a writer created the lock file while we read unlocked, re-read under LOCK_SH.
             if not locked and lock_file.exists():
                 continue
-            return LoadedBacklog(project_id=project_id, meta=meta, items=items, exists=True)
+            return loaded
 
     raise PreconditionError(
         f"Backlog for project '{project_id}' kept changing while reading; run the command again",
@@ -424,6 +433,10 @@ def joined_numbers(items: dict[int, dict[str, Any]], number: int) -> list[int]:
     return out
 
 
+def is_plan_for(plan: Any, epic: str, feature: str) -> bool:
+    return isinstance(plan, dict) and plan.get("epic") == epic and plan.get("feature") == feature
+
+
 def _feature_missing(cfab_dir: Path, plan: Any) -> bool:
     if not isinstance(plan, dict):
         return False
@@ -434,6 +447,12 @@ def _feature_missing(cfab_dir: Path, plan: Any) -> bool:
     if not isinstance(epic, str) or not isinstance(feature, str) or not is_safe_id(epic) or not is_safe_id(feature):
         return True
     return not (cfab_dir / "planning" / "epics" / epic / "features" / feature / "feature.json").is_file()
+
+
+def _standing_maybes(items: dict[int, dict[str, Any]], item: dict[str, Any], hidden: set[int]) -> list[int]:
+    """The items that this one may be the same as; a joined one is named by the item that now stands for it."""
+    found = dict.fromkeys(standing_number(items, m) for m in item.get("maybe_same_as") or [])
+    return [number for number in found if number not in hidden]
 
 
 def resolved_item_view(
@@ -455,7 +474,7 @@ def resolved_item_view(
         standing = standing_number(items, number)
         view["merged_into_item"] = item_name(project_id, standing)
         hidden = {standing, *joined_numbers(items, standing)}
-        view["maybe_same_as"] = [m for m in view.get("maybe_same_as", []) if m not in hidden]
+        view["maybe_same_as"] = _standing_maybes(items, item, hidden)
         view["merged_from"] = []
     else:
         children = joined_numbers(items, number)
@@ -465,7 +484,7 @@ def resolved_item_view(
         view["sightings"] = combined
         view["merged_from"] = [item_name(project_id, c) for c in children]
         hidden = set(children) | {number}
-        view["maybe_same_as"] = [m for m in view.get("maybe_same_as", []) if m not in hidden]
+        view["maybe_same_as"] = _standing_maybes(items, item, hidden)
 
     return view
 
@@ -507,6 +526,66 @@ def plan_item(item: dict[str, Any], epic: str, feature: str, *, by: str = "user"
     return True
 
 
+def link_items_to_feature(
+    txn: Transaction,
+    cfab_dir: Path,
+    refs: list[tuple[str, int]],
+    epic: str,
+    feature: str,
+    *,
+    by: str,
+    now: str,
+) -> list[str]:
+    """Stage open items as planned for a new feature; the caller's transaction holds their locks."""
+    touched: list[str] = []
+    for project_id in sorted({pid for pid, _ in refs}):
+        loaded = load_backlog(cfab_dir, project_id)
+        dirty: dict[int, dict[str, Any]] = {}
+        for number in sorted(num for pid, num in refs if pid == project_id):
+            require_open_item(project_id, loaded.items, number)
+            item = loaded.items[number]
+            plan_item(item, epic, feature, by=by, now=now)
+            dirty[number] = item
+        touched.extend(
+            stage_backlog_writes(txn, cfab_dir, project_id, loaded.meta, dirty, all_numbers=set(loaded.items), now=now)
+        )
+    return touched
+
+
+def require_open_item(project_id: str, items: dict[int, dict[str, Any]], number: int) -> None:
+    """Refuse an item that is gone, joined into another or not open."""
+    name = item_name(project_id, number)
+    item = items.get(number)
+    if item is None:
+        raise PreconditionError(f"Unknown backlog item(s): {name}", details={"reason": "unknown_item", "items": [name]})
+    _require_not_merged(project_id, items, item)
+    if item.get("state") != "open":
+        raise PreconditionError(
+            f"Item {name} is not open but {item.get('state')}",
+            details={"reason": "wrong_state", "item": name, "state": item.get("state")},
+        )
+
+
+def put_back_items_of_feature(
+    txn: Transaction,
+    cfab_dir: Path,
+    project_id: str,
+    epic: str,
+    feature: str,
+    *,
+    note: str,
+    by: str,
+    now: str,
+) -> tuple[list[str], list[str]]:
+    """Stage every item planned for a feature as open again; joined ones too, but only standing ones are named."""
+    loaded = load_backlog(cfab_dir, project_id)
+    dirty = {num: item for num, item in loaded.items.items() if is_plan_for(item.get("plan"), epic, feature)}
+    for item in dirty.values():
+        reopen_item(item, by=by, note=note, now=now)
+    touched = stage_backlog_writes(txn, cfab_dir, project_id, loaded.meta, dirty, all_numbers=set(loaded.items), now=now)
+    return [item_name(project_id, num) for num in sorted(dirty) if dirty[num].get("merged_into") is None], touched
+
+
 def close_item(
     item: dict[str, Any],
     *,
@@ -515,6 +594,7 @@ def close_item(
     by: str = "user",
     note: str | None = None,
     now: str | None = None,
+    run_id: str | None = None,
 ) -> bool:
     """Transition an open or planned item to fixed, preserving any prior plan in resolution and history."""
     state = item.get("state")
@@ -552,8 +632,13 @@ def close_item(
         "at": stamp,
         "note": note,
     }
-    extra = {"plan": prior_plan} if prior_plan is not None else None
-    _append_history(item, action="closed", by=by, from_state=state, to_state="fixed", note=note, now=stamp, extra=extra)
+    extra = {"plan": prior_plan} if prior_plan is not None else {}
+    if run_id is not None:
+        item["resolution"]["run_id"] = run_id
+        extra["run_id"] = run_id
+    _append_history(
+        item, action="closed", by=by, from_state=state, to_state="fixed", note=note, now=stamp, extra=extra or None
+    )
     return True
 
 
@@ -603,6 +688,7 @@ def reopen_item(
     note: str | None = None,
     now: str | None = None,
     found_again: bool = False,
+    run_id: str | None = None,
 ) -> bool:
     """Transition fixed, dismissed, or planned back to open, keeping prior resolution in history."""
     state = item.get("state")
@@ -630,6 +716,8 @@ def reopen_item(
         extra["prior_resolution"] = prior_resolution
     if prior_plan is not None:
         extra["prior_plan"] = prior_plan
+    if run_id is not None:
+        extra["run_id"] = run_id
     _append_history(
         item,
         action="reopened",
@@ -784,6 +872,14 @@ def join_items(
         raise PreconditionError(
             f"Cannot merge open item {src_num} into closed item {dst_num}",
             details={"reason": "merge_into_closed", "source": src_num, "target": dst_num},
+        )
+
+    if source_item.get("state") == "planned" and source_item.get("plan") != target_item.get("plan"):
+        plan = source_item.get("plan") or {}
+        raise PreconditionError(
+            f"Item {src_num} is planned for {plan.get('epic')}/{plan.get('feature')}, and item {dst_num} is not; "
+            f"take it out of the feature first or join {dst_num} into {src_num}",
+            details={"reason": "merge_loses_plan", "source": src_num, "target": dst_num, "plan": plan},
         )
 
     stamp = now or now_utc()
@@ -1104,6 +1200,8 @@ def _validate_item_fields(project_id: str, file_num: int, item: dict[str, Any], 
 
 def validate_backlogs(cfab_dir: Path) -> list[str]:
     """Validate every backlog in the store and return human-readable drift lines."""
+    from .backlog_proposal import validate_proposals
+
     root = backlogs_root(cfab_dir)
     if not root.is_dir():
         return []
@@ -1179,6 +1277,8 @@ def validate_backlogs(cfab_dir: Path) -> list[str]:
                             )
                         else:
                             seen_sightings[pair] = num
+
+        issues.extend(validate_proposals(cfab_dir, project_id))
 
         # Check merged_into targets and cycles
         for num, data in sorted(parsed_items.items()):

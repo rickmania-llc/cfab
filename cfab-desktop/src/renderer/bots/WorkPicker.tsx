@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Ban, Folder, Lightbulb, Map as MapIcon, Mountain, type LucideIcon } from 'lucide-react'
-import type { WorkflowName, WorkRef } from '../../shared/ipc'
+import type { BotJob, WorkRef } from '../../shared/ipc'
 import { NO_WORK, keyOfWork, searchWork, workChoices, type WorkChoice, type WorkSources } from '../../shared/bots/workChoice'
 import { workForJob, type BuiltFeature } from '../../shared/bots/sendChoices'
 import { getEpic, getEpics, getRoadmaps } from '../planning/planningStore'
 
 const ICONS: Record<WorkRef['kind'], LucideIcon> = { epic: Mountain, feature: Lightbulb, roadmap: MapIcon, project: Folder }
 
-async function readWork(job: WorkflowName | undefined): Promise<WorkSources & { features: readonly BuiltFeature[] }> {
+async function readWork(job: BotJob | undefined): Promise<WorkSources & { features: readonly BuiltFeature[] }> {
   const needsFeatures = job === 'factory' || job === 'review'
   const [{ epics }, roadmaps, { projects }, features] = await Promise.all([
     getEpics(), getRoadmaps(), window.cfab.store.getProjects(), needsFeatures ? window.cfab.store.getFloor().then((floor) => floor.features) : []
@@ -27,7 +27,7 @@ export interface WorkPickerProps {
   /** Whether `No work` is offered; it is then always there, whatever is searched. */
   hasNone?: boolean
   /** Only the work that a bot of this job can do. */
-  job?: WorkflowName
+  job?: BotJob
 }
 
 /** A search over everything in the store that a bot can work on. */

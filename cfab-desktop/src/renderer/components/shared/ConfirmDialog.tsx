@@ -2,6 +2,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { AlertTriangle, Loader2, X } from 'lucide-react'
 import { cx } from './classNames'
+import { keepFocus } from './keepFocus'
+import { useDialogFocus } from './useDialogFocus'
 
 export interface ConfirmDialogProps {
   title: string
@@ -35,6 +37,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const previouslyFocusedRef = useRef<HTMLElement | null>(null)
+  useDialogFocus(dialogRef)
 
   // Escape is ignored while the action is pending.
   useEffect(() => {
@@ -56,10 +59,10 @@ export function ConfirmDialog({
     function handleTab(event: KeyboardEvent): void {
       if (event.key !== 'Tab' || !dialogRef.current) return
       const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-      if (focusable.length === 0) return
+      if (focusable.length === 0) return event.preventDefault()
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
         event.preventDefault()
         last.focus()
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -79,8 +82,8 @@ export function ConfirmDialog({
   const isDestructive = variant === 'destructive'
 
   return (
-    <div className="cfab-dialog-overlay">
-      <div ref={dialogRef} className="cfab-dialog" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="cfab-dialog-overlay" onMouseDown={keepFocus}>
+      <div ref={dialogRef} className="cfab-dialog" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <div className="cfab-dialog__header">
           <div className="cfab-dialog__title-row">
             {isDestructive && (

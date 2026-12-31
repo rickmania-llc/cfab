@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from .backlog_reader import items_of_feature
 from .roadmap_reader import RoadmapReader
 
 logger = logging.getLogger("cfab.views.planning_reader")
@@ -179,6 +180,7 @@ class Feature:
     factory_runs: list[dict] = field(default_factory=list)
     roadmap_items: list[dict] = field(default_factory=list)
     roadmap_issues: list[dict] = field(default_factory=list)
+    backlog_items: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -558,6 +560,7 @@ class PlanningReader:
             factory_runs=data.get("factory_runs", []),
             roadmap_items=roadmap_items,
             roadmap_issues=roadmap_issues,
+            backlog_items=items_of_feature(self.planning_dir.parent, epic_slug, feature_slug),
         )
 
     # ------------------------------------------------------------------

@@ -6,7 +6,7 @@ import type {
   LaunchChoice,
   NonShellAgentType
 } from './agentLaunch'
-import { cloneAgentChoices, initialClientFor } from './agentLaunch'
+import { cloneAgentChoices, initialClientFor, offeredClients } from './agentLaunch'
 import { CLIENT_NAMES } from './bots/botText'
 
 export interface AgentLaunchFormState {
@@ -25,7 +25,9 @@ export interface AgentLaunchFormState {
 
 export function initialAgentLaunchForm(preparation: AgentLaunchPreparation): AgentLaunchFormState {
   const original = preparation.context.originalClient
-  const client = original ?? initialClientFor(preparation.launchSettings, preparation.context.clients)
+  const { chosenClient: chosen, clients } = preparation.context
+  const isOffered = chosen && offeredClients(preparation.launchSettings, clients).includes(chosen)
+  const client = original ?? (isOffered ? chosen : initialClientFor(preparation.launchSettings, clients))
   const choices = preparation.context.originalChoices
     ? cloneAgentChoices(preparation.context.originalChoices)
     : cloneAgentChoices(preparation.launchSettings.defaults[client])

@@ -615,6 +615,7 @@ def _export_backlogs(zf: zipfile.ZipFile, state: _Bundle, store: Path) -> tuple[
             "file_count": 0,
             "bytes": 0,
             "latest_updated_at": None,
+            "proposals_left_out": 0,
         }, 0
 
     # Discover project folders from top-level entries only so unlocked walks never touch active project subtrees.
@@ -671,6 +672,7 @@ def _export_backlogs(zf: zipfile.ZipFile, state: _Bundle, store: Path) -> tuple[
         "file_count": file_count,
         "bytes": total_bytes,
         "latest_updated_at": latest_timestamp(timestamps),
+        "proposals_left_out": sum(bundle.count_proposals(backlogs_dir, pid) for pid in project_ids),
     }
     return meta, open_vulns
 
@@ -685,6 +687,7 @@ def _write_bundle(store: Path, selected: list[dict[str, Any]], opts: ExportOptio
         open_vulns = 0
         if opts.full:
             backlogs_meta, open_vulns = _export_backlogs(zf, state, store)
+            proposals_left_out = backlogs_meta.pop("proposals_left_out")
         manifest = bundle.build_manifest(
             projects=[bundle.project_item(p["entry"], p["content_hash"], p["files"]) for p in projects],
             integrations=integrations,
@@ -730,6 +733,7 @@ def _write_bundle(store: Path, selected: list[dict[str, Any]], opts: ExportOptio
         }
         out_data["holds"] = ["knowledge", "integrations", "planning", "backlogs"]
         out_data["leaves_out"] = ["factory run folders", "settings of this computer"]
+        out_data["proposals_left_out"] = proposals_left_out
         out_data["open_vulnerabilities"] = open_vulns
         if open_vulns > 0 and not opts.encrypt:
             out_data["hint"] = (

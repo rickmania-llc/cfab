@@ -110,6 +110,15 @@ Test configs (`knowledge/projects/*/test-config.json`):
 - `meridian-sync` -- every check off and empty, so `not_configured`.
 - `helios-gateway` -- no file, so `missing`.
 
+Backlogs (`backlogs/`), as `cfab backlog` stores them:
+
+- `atlas-portal` -- eight items in every state: one joined into another, a
+  pair that may be the same, one with an unsure type. `run-0146` filed one
+  and `run-0150` saw it again; `cart-promotions` is to fix two. The proposal
+  `p-4be19c27` is a compared list from Lee.
+- `helios-gateway` -- no item yet, and the first fill `p-91d0a3ce`.
+- `meridian-sync` -- no backlog at all.
+
 ## Regenerating, and the degraded-mode / resilience variants
 
 Regenerate the default fixture in place (requires a TypeScript runner --

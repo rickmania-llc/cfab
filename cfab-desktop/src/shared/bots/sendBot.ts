@@ -1,14 +1,14 @@
 // The one way in which a bot is started from a screen: the question about a second bot, the launch dialog, the end of
 // the bot that hands over, and the new desk.
 
-import type { AgentLaunchSource, BotJob, InitialIntent, SessionAttachment, SessionInfo, SessionSpawnArgs, WorkflowName } from '../ipc'
+import type { AgentClient, AgentLaunchSource, BotJob, InitialIntent, SessionAttachment, SessionInfo, SessionSpawnArgs } from '../ipc'
 import { isInTheMiddle } from './crew'
 import { handOverBox, handedOver, requestOf, secondBot, stepTitle, whoHandsOver, type HandedOver, type NextStep, type SecondBot, type StepFacts } from './nextStep'
 
 /** A bot for any work, or a plain shell. */
 export type BotToStart =
   | { agentType: 'shell'; cwd?: string }
-  | { agentType: WorkflowName; intent: InitialIntent; attachment?: SessionAttachment; cwd?: string; /** What its feature is called. */ on?: string }
+  | { agentType: BotJob; intent: InitialIntent; attachment?: SessionAttachment; cwd?: string; client?: AgentClient; /** A name to begin with. */ name?: string; /** What its feature is called. */ on?: string }
   | { restart: string }
 
 /** The bot that a feature needs next, asked for on the feature or on the card of *from*. */

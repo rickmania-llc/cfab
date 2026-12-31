@@ -775,3 +775,71 @@ def test_R9_T41_the_schema_names_the_session():
     text = (BOOKKEEPING / "run-state-schema.md").read_text()
     row, = [line for line in text.splitlines() if line.startswith("| `session`")]
     assert all(word in row for word in ("id", "agent", "conversation_id", "absent when"))
+
+
+SHOP_API = {"kind": "project", "project": "shop-api"}
+
+
+@pytest.fixture
+def shop_store(store):
+    store.projects("shop-api")
+    store.epic("shop-upkeep")
+    return store
+
+
+def test_R11_T24_a_backlog_command_names_job_and_project(lab, shop_store):
+    record = after(lab, "/cfab-backlog check shop-api shop-api-12")
+    assert (record["type"], named(record["link"]), record["link"]["source"]) == ("review", SHOP_API, "command")
+
+
+def test_R11_T25_every_working_job_of_the_skill(lab, shop_store):
+    for words in ("compare shop-api proposal p-4be19c27", "fill shop-api", "add shop-api", "check shop-api"):
+        record = after(lab, f"/cfab-backlog {words}")
+        assert (record["type"], named(record["link"])) == ("review", SHOP_API), words
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("plan", ("planner", None)), ("plan groups", ("planner", None)),
+    ("check", ("review", SHOP_API)), ("compare", ("review", SHOP_API)), ("fill", ("review", SHOP_API)),
+])
+def test_the_requests_of_the_app_are_known(lab, shop_store, name, expected):
+    requests = json.loads((Path(__file__).parent / "fixtures/backlog_names_1.json").read_text("utf-8"))["requests"]
+    record = after(lab, requests[name])
+    assert len(requests) == 5 and (record["type"], record["link"] and named(record["link"])) == expected
+
+
+def test_R11_T26_a_job_that_only_looks(lab, shop_store):
+    epic = work_in(lab).epic("shop-upkeep")
+    for words in ("list shop-api", "markdown shop-api --out x.md", "answer shop-api p-4be19c27"):
+        record = after(lab, f"/cfab-backlog {words}", epic)
+        assert (record["type"], named(record["link"])) == ("planner", {"kind": "epic", "epic": "shop-upkeep"}), words
+
+
+def test_R11_T27_codexs_first_character(lab, shop_store):
+    # No agent with this character is held yet, so the parts that a hook puts together are asked here.
+    command = commands.read("$cfab-backlog check shop-api", "$")
+    assert work.command_type(command, None) == "review"
+    assert named(work_in(lab).of_command(command)) == SHOP_API
+
+
+def test_R11_T28_an_unknown_project(lab, shop_store):
+    record = after(lab, "/cfab-backlog check nowhere")
+    assert (record["type"], record["link"]) == ("review", None)
+
+
+def test_R11_T29_every_verb_is_known(lab):
+    from cfab_cli.cli import cli
+
+    ours = {f"backlog {name}" for name in cli.commands["backlog"].commands}
+    assert {"backlog counts", "backlog compare", "backlog accept", "backlog answer"} <= ours
+    assert ours <= work.UNLINKED and not ours & set(work.VERBS)
+
+
+def test_R11_T30_a_backlog_verb_leaves_the_work(cli_lab, shop_store):
+    shop_store.run(RUN)
+    held = linked(cli_lab, work_in(cli_lab).run(RUN), "factory")
+    # They fail in this small store; what counts is that calling them says nothing about the work.
+    for call in (f"backlog confirm {RUN} --confirmations-file /dev/null", "backlog compare shop-api --from Lee --list-file /dev/null", "backlog accept shop-api p-4be19c27"):
+        cli_lab.ran(held, f"cfab {call}")
+    record = record_of(cli_lab, held)
+    assert (record["type"], named(record["link"])) == ("factory", run_link())

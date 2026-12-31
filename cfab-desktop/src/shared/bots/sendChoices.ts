@@ -1,6 +1,6 @@
 // What can be chosen when a bot is sent: the jobs, the work that each can do, and the start that comes of it.
 
-import type { WorkflowName, WorkRef } from '../ipc'
+import type { BotJob, WorkRef } from '../ipc'
 import type { Feature } from '../types/planning'
 import type { FactoryRunSummary } from '../types/factory'
 import { workflowIntent } from '../agentLaunch'
@@ -12,11 +12,11 @@ import type { BotToStart, StepToStart } from './sendBot'
 import { workChoices, type WorkChoice, type WorkSources } from './workChoice'
 
 export interface SendChoice {
-  agentType: WorkflowName | 'shell'
+  agentType: BotJob | 'shell'
   name: string
 }
 
-const JOBS: readonly WorkflowName[] = ['planner', 'factory', 'review', 'knowledge', 'index']
+const JOBS: readonly BotJob[] = ['planner', 'factory', 'review', 'knowledge', 'index']
 
 export const SEND_CHOICES: readonly SendChoice[] = [
   ...JOBS.map((agentType) => ({ agentType, name: JOB_NAMES[agentType] })),
@@ -24,7 +24,7 @@ export const SEND_CHOICES: readonly SendChoice[] = [
 ]
 
 /** Whether the job can also be started on nothing. */
-export function canWorkOnNothing(job: WorkflowName): boolean {
+export function canWorkOnNothing(job: BotJob): boolean {
   return job === 'planner' || job === 'knowledge'
 }
 
@@ -35,7 +35,7 @@ export interface BuiltFeature {
 }
 
 /** The work in the store that a bot of this job can do. */
-export function workForJob(job: WorkflowName, sources: WorkSources, features: readonly BuiltFeature[]): WorkChoice[] {
+export function workForJob(job: BotJob, sources: WorkSources, features: readonly BuiltFeature[]): WorkChoice[] {
   const known = new Map(features.map(({ epic, feature }) => [`${epic}/${feature.slug}`, feature]))
   return workChoices(sources).filter(({ work }) => {
     if (work?.kind === 'project') return job === 'knowledge' || job === 'index'
@@ -54,7 +54,7 @@ export interface StartDeps {
 }
 
 /** The start of the job on the work. Throws with the reason when the work cannot be done now. */
-export async function startOn({ feature: read, runs, project }: StartDeps, job: WorkflowName, work: WorkRef | null): Promise<BotToStart | StepToStart> {
+export async function startOn({ feature: read, runs, project }: StartDeps, job: BotJob, work: WorkRef | null): Promise<BotToStart | StepToStart> {
   if (job === 'index') {
     if (work?.kind !== 'project') throw new Error('An index bot needs a project')
     const known = await project(work.project)

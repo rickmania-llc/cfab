@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "number": 5,
+  "uid": "95551294d75433921e37efbb1568495d",
+  "type": "bug",
+  "type_sure": true,
+  "impact": "medium",
+  "title": "The address is saved without its country",
+  "description": "The form drops the field.",
+  "consequence": "",
+  "place": {
+    "path": "src/account/address.ts",
+    "line": 20,
+    "symbol": null,
+    "commit": "3f9c2ab14d075e6680f1a2b3c4d5e6f708192a3b"
+  },
+  "state": "fixed",
+  "resolution": {
+    "kind": "fixed",
+    "at": "2026-08-06T12:40:00Z",
+    "by": "user",
+    "commit": "a81c0de94b17355e6680f1a2b3c4d5e6f7081920",
+    "feature": null,
+    "note": "Fixed with the new form",
+    "impact": "medium"
+  },
+  "plan": null,
+  "maybe_same_as": [],
+  "merged_into": null,
+  "last_check": null,
+  "sightings": [
+    {
+      "at": "2026-08-01T09:00:00Z",
+      "source": {
+        "kind": "person"
+      },
+      "how": "filed",
+      "check": null,
+      "title": "The address is saved without its country",
+      "description": "The form drops the field.",
+      "impact": "medium",
+      "place": {
+        "path": "src/account/address.ts",
+        "line": 20,
+        "symbol": null,
+        "commit": "3f9c2ab14d075e6680f1a2b3c4d5e6f708192a3b"
+      },
+      "evidence": []
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-08-01T09:00:00Z",
+      "by": "user",
+      "action": "filed",
+      "from": null,
+      "to": "open",
+      "note": null
+    },
+    {
+      "at": "2026-08-06T12:40:00Z",
+      "by": "user",
+      "action": "closed",
+      "from": "open",
+      "to": "fixed",
+      "note": "Fixed with the new form"
+    }
+  ],
+  "created_at": "2026-08-01T09:00:00Z",
+  "updated_at": "2026-08-07T16:20:00Z"
+}

@@ -46,6 +46,8 @@ function describeEntity(ref: EntityRef): string {
       return `roadmap ${formatWithParents(ref)} updated`
     case 'run':
       return `run ${ref.id} updated`
+    case 'backlog':
+      return `backlog of ${ref.id} changed`
     case 'source-root':
       return `source root ${ref.id} changed`
     default:
@@ -61,6 +63,7 @@ function describeTopicRoot(topic: string): string {
   if (topic === 'knowledge/*') return 'knowledge base updated'
   if (topic === 'planning/*') return 'planning updated'
   if (topic === 'factory/runs/*') return 'factory runs updated'
+  if (topic === 'backlogs/*') return 'backlogs changed'
   if (topic === 'branch') return 'branch switched'
   return `${topic} updated`
 }

@@ -121,6 +121,12 @@ export function deskChecks(account: ThrowawayAccount): Definition[] {
       const jobs: BotJob[] = ['planner', 'factory', 'review', 'knowledge', 'index']
       assert.deepEqual(jobs.map((job) => firstTab(withJob(job))), ['document', 'run', 'tests', 'document', 'progress'])
     }],
+    ['[R11-T22] the desk of a review of a project begins with its document', () => {
+      assert.equal(firstTab(withJob('review', { link: onProject })), 'document')
+    }],
+    ['[R11-T23] the desk of a review of a feature stays', () => {
+      assert.deepEqual([firstTab(withJob('review', { link: onFeature })), firstTab(withJob('review'))], ['tests', 'tests'])
+    }],
     ['[R14-T2] a bot without a job and a shell have no side', () => {
       const shell = aBot({ job: null, agentType: 'shell' })
       for (const bot of [withJob(null), shell]) assert.deepEqual([firstTab(bot), deskTabs(bot, true)], [null, []])

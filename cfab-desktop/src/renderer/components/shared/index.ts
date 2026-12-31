@@ -5,7 +5,7 @@ import './shared.css'
 export { StatusBadge, ProgressBadge, statusConfig } from './StatusBadge'
 export type { StatusBadgeProps, StatusBadgeEntityType, ProgressBadgeProps } from './StatusBadge'
 
-export { StatusFilter } from './StatusFilter'
+export { JoinedButtons, StatusFilter } from './StatusFilter'
 export type { StatusFilterProps, StatusFilterMode } from './StatusFilter'
 
 export { Tabs, TabsList, Tab, TabPanel } from './Tabs'

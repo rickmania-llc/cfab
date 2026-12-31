@@ -481,6 +481,8 @@ If the user insists on proceeding, produce one large RD. Never split into multip
 6. **Trust the cascade** — `create-rd`/`refine-rd` own every metadata sync; you never hand-edit `feature.json` or `epic.json`
 7. **Refuse to chunk under pressure** — if a brief or FRD suggests N RDs, ignore the suggestion. If the feature is genuinely too large, surface it for human re-scoping; never resolve it by chunking the RD layer.
 
+8. **Keep the names of backlog items** — when the FRD names backlog items (`shop-api-1`), keep each name at the requirement that fixes it, and in the test scenario that shows the fix. The store follows the item by that name.
+
 ---
 
 *rd-writer subagent specification*

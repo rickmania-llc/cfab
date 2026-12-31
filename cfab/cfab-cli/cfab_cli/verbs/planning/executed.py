@@ -20,6 +20,7 @@ from typing import Any
 import click
 
 from ...config import CFAB_DIR
+from ...engine.backlog_trail import items_of_feature
 from ...engine.executed import blocking_run_summary, blocking_runs, promote_feature
 from ...engine.hooks import now_utc
 from ...engine.preconditions import require_feature_status
@@ -100,8 +101,11 @@ def mark_executed(
             files_touched=[],
             extra={"already_executed": True},
         )
+    # Without a run there is no evidence, so the items stay planned until somebody checks them.
+    planned = [row["item"] for row in items_of_feature(cfab_dir, epic_slug, feature_slug) if row["state"] == "planned"]
     env.success(
         "mark-executed",
         statuses={feature_slug: "executed"},
         files_touched=[str(feature_file), str(epic_file)],
+        extra={"backlog_still_planned": planned} if planned else None,
     )

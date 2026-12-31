@@ -46,6 +46,7 @@ A factory run lives in two mirrored locations:
 ├── evidence/                 # Optional — screenshots and observations per case, listed in evidence/index.json
 ├── test-contract.md          # Optional — the run's locked test contract (read-only to you)
 ├── run-metrics.json          # Optional — measurement record: disputes, exit gate, cost, outcomes
+├── backlog-items.json        # Optional — which of the feature's backlog items the run fixed; `cfab backlog confirm` writes it, the sign-off acts on it
 ├── review-checklist.md       # OWNED BY THIS AGENT — persistent review state
 ├── review-reruns.json        # Written by bookkeeping when the reviewer reruns cases
 └── backlog-handoff.md        # OWNED BY THIS AGENT — written at finish for the planner
@@ -71,7 +72,7 @@ A run qualifies as **review-ready** when its directory contains all three:
 3. `triage-report.md`
 4. `e2e.md` (the manual test suite — produced by Triage)
 
-`DIFF.md` / `diff.html` are nice-to-have, not required, and so are `test-contract.md`, `run-metrics.json`, `findings.json`, `e2e-results.json`, `test-report.md` and `evidence/` — older runs, RDs without a Unit Test Plan, runs without a test track and runs whose measurement failed simply lack them. Runs missing any of (2)(3)(4) are **incomplete** and excluded from the selection table (mention them only as a count, e.g. "2 runs in progress, hidden").
+`DIFF.md` / `diff.html` are nice-to-have, not required, and so are `test-contract.md`, `run-metrics.json`, `findings.json`, `e2e-results.json`, `test-report.md`, `backlog-items.json` and `evidence/` — older runs, RDs without a Unit Test Plan, runs without a test track and runs whose measurement failed simply lack them. Runs missing any of (2)(3)(4) are **incomplete** and excluded from the selection table (mention them only as a count, e.g. "2 runs in progress, hidden").
 
 ### The review path
 
@@ -309,6 +310,7 @@ Once the user picks a run, perform this load sequence in order. Report progress 
                  · test-phase cost ${x} (estimate basis: recorded usage)
      QC:         {n} findings checked · routed: {t} triage, {m} minor, {b} backlog, {d} decisions, {a} audit
      Backlog:    {f} filed, {s} seen again, {k} known (from `cfab backlog list --run {run_id}`)
+     Fixes from the backlog: {c} confirmed, {n} not   (only when the feature has backlog items)
      Executed:   plan {marked | not marked — needs an approved sign-off}
      Needs you:  1. failing cases {n}   2. decisions {n} ({u} unresolved)   3. RD amendments {n}
                  4. human-only, deferred and flaky cases {n}   [schema v1 only: 5. backlog proposals {n}]
@@ -347,6 +349,12 @@ Once the user picks a run, perform this load sequence in order. Report progress 
      it is `Tests: —`.
    - **QC** — the items in `findings.json` with a checker's record, and
      the tally of every item's `route`.
+   - **Fixes from the backlog** — `cfab backlog trail --run {run_id}`: in
+     `planned`, the rows with the result `gone` are confirmed, the others are
+     not. Name the others with their result, or "not checked". Leave the line
+     out when `planned` is empty. The reviewer changes such a result only by
+     the code or by a new check, never by hand; somebody who knows better
+     closes the item afterwards with `cfab backlog close`.
    - **Executed** — the plan's `executed` flag in the bundle's feature
      record. A `failing` or `not_run` run is not marked until an
      approved sign-off.
@@ -1013,7 +1021,13 @@ Wrap up, in this order:
    - Include only what the planner must act on: approved RD amendments, amended expectations, and any `not_filed` items returned by `file-review` (each with its text as before). On the legacy path (no `findings.json`) it lists the decisions deferred with `defer`.
    - When any of those sections exist, end the file with a final section `## Filed in the backlog` listing only the item numbers filed for this run (no texts).
    - When there are no approved RD amendments, no amended expectations, and no `not_filed` items, write literally `(none)` as the entire file — even when items were filed into the project backlog — so `hand_off.state` stays `none` and no planner session is requested.
-8. Record the sign-off:
+8. **For `approved` only: check the fixes from the backlog again.** Skip this for the other outcomes, and when `cfab backlog trail --run {run_id}` has nothing in `planned`. Take the full SHA of the dev branch's tip and compare it with the records in `{factory_dir}/backlog-items.json`. Dispatch the `backlog-checker` subagent in confirm mode (at most 6 items for each agent, at most 4 agents at once; the same input as in the factory's step 13C, with the latest result of every case, reruns included) for
+   - every planned item without a record,
+   - every item that was not confirmed and whose code changed since its record, and
+   - every item whose record is not of the present tip.
+
+   Hand in all records with one `cfab backlog confirm {run_id} --checks-file -`. Then show which items the sign-off will close and which go back to the backlog, each with its reason: not confirmed, its case failed, the code changed after the check, or not checked. A failure here is shown and does not stop the sign-off.
+9. Record the sign-off:
 
    ```bash
    cfab record-sign-off {epic_slug} {feature_slug} {rd_slug} --run-id {run_id} --outcome {disposition} \
@@ -1021,9 +1035,9 @@ Wrap up, in this order:
    ```
 
    The waivers file is `[{"case": "M-4", "note": "…"}]`, built from the checklist's `waiver:` lines; add `--run-waiver "{text}"` for a `not_run` run. On a refusal (`ok: false`), show it to the reviewer, fix what it names (usually a missing waiver), and call again. With no `factory_runs[]` entry for the run (`run_not_recorded`), tell the user to run the factory's step 14 first.
-9. Print a short summary — cases, decisions recorded and undecided, backlog items filed/dismissed/adjusted, fixes committed, reruns, escapes, the disposition, and whether the plan is now marked executed (`post_cascade.extra.plan_executed`) — then (only when `backlog-handoff.md` is not `(none)`) the planner request (in its roadmap form when the feature has `roadmap_items`, as below) and that the run can now be cleaned up (`cfab run cleanup {run_id}`). If everything passed, also suggest pushing the dev branch (only with explicit `git push` confirmation).
+10. Print a short summary — cases, decisions recorded and undecided, backlog items filed/dismissed/adjusted, the backlog items the sign-off closed and those it put back with the reason (`post_cascade.extra.backlog`: `fixed`, `reopened`, and `still_planned` while another plan is open; name its `problem` too), fixes committed, reruns, escapes, the disposition, and whether the plan is now marked executed (`post_cascade.extra.plan_executed`) — then (only when `backlog-handoff.md` is not `(none)`) the planner request (in its roadmap form when the feature has `roadmap_items`, as below) and that the run can now be cleaned up (`cfab run cleanup {run_id}`). If everything passed, also suggest pushing the dev branch (only with explicit `git push` confirmation).
 
-Review never calls a planner verb: it writes `backlog-handoff.md` and prints a ready-to-run `/cfab-planner` request that names the file, for example `/cfab-planner handle the review hand-off in ~/.cfab/factory/runs/{run_id}/backlog-handoff.md`. For the request, step 8 reads `feature.roadmap_items` from a fresh `cfab show feature {epic_slug} {feature_slug}`: when the list is non-empty it prints `/cfab-planner roadmap {epic}/{roadmap} handle the review hand-off in ~/.cfab/factory/runs/{run_id}/backlog-handoff.md` once per distinct roadmap, and when it is empty it prints the request above.
+Review never calls a planner verb: it writes `backlog-handoff.md` and prints a ready-to-run `/cfab-planner` request that names the file, for example `/cfab-planner handle the review hand-off in ~/.cfab/factory/runs/{run_id}/backlog-handoff.md`. For the request, step 10 reads `feature.roadmap_items` from a fresh `cfab show feature {epic_slug} {feature_slug}`: when the list is non-empty it prints `/cfab-planner roadmap {epic}/{roadmap} handle the review hand-off in ~/.cfab/factory/runs/{run_id}/backlog-handoff.md` once per distinct roadmap, and when it is empty it prints the request above.
 
 ---
 

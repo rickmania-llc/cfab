@@ -33,6 +33,15 @@ def read_text_source(path_arg: str) -> str:
         raise ValidationError(f"Could not read file '{path_arg}': {exc}", details={"path": path_arg}) from exc
 
 
+def text_option(plain: str | None, file_arg: str | None, option: str) -> str | None:
+    """Take a text from its option or from its file, never from both."""
+    if file_arg is None:
+        return plain
+    if plain is not None:
+        raise ValidationError(f"Pass either --{option} or --{option}-file, not both", details={"option": option})
+    return read_text_source(file_arg).strip() or None
+
+
 def read_json_source(path_arg: str) -> Any:
     """Read and parse JSON from stdin ('-') or a file path."""
     raw = read_text_source(path_arg)
@@ -314,6 +323,12 @@ def filter_backlog_views(
     return views
 
 
+def _texts_of(view: dict[str, Any]) -> dict[str, Any]:
+    sources = [sighting.get("source") or {} for sighting in view.get("sightings") or []]
+    senders = dict.fromkeys(source["name"] for source in sources if source.get("kind") == "person" and source.get("name"))
+    return {"description": view.get("description") or "", "senders": list(senders)}
+
+
 @backlog_group.command("list")
 @click.argument("project_id", required=False)
 @click.option("--all-projects", "all_projects", is_flag=True, default=False)
@@ -326,6 +341,7 @@ def filter_backlog_views(
 @click.option("--unchecked", is_flag=True, default=False)
 @click.option("--maybe", "maybe_only", is_flag=True, default=False)
 @click.option("--merged", "merged_only", is_flag=True, default=False)
+@click.option("--with-text", "with_text", is_flag=True, default=False, help="Also give each item's description and the people whose lists named it.")
 @click.pass_context
 def list_cmd(
     ctx: click.Context,
@@ -340,6 +356,7 @@ def list_cmd(
     unchecked: bool,
     maybe_only: bool,
     merged_only: bool,
+    with_text: bool,
 ) -> None:
     """List backlog items for one project or across all projects."""
     verb = "backlog list"
@@ -385,7 +402,7 @@ def list_cmd(
             maybe_only=maybe_only,
             merged_only=merged_only,
         )
-        rows = [list_row_from_view(v) for v in views]
+        rows = [{**list_row_from_view(v), **(_texts_of(v) if with_text else {})} for v in views]
     except Exception as exc:
         error_mapping.emit_mapped_error(verb, exc)
 
@@ -760,7 +777,15 @@ def _run_multi_item_mutation(
                     details={"reason": "unknown_item", "items": [bl.item_name(pid, num)]},
                 )
             item = loaded.items[num]
-            changed, label = mutate_fn(pid, num, loaded, item)
+            try:
+                changed, label = mutate_fn(pid, num, loaded, item)
+            except PreconditionError as exc:
+                # Of several items the refusal has to say which one it means.
+                if len(resolved) == 1 or bl.item_name(pid, num) in exc.message:
+                    raise
+                raise PreconditionError(
+                    f"{bl.item_name(pid, num)}: {exc.message}", details={**exc.details, "item": bl.item_name(pid, num)}
+                ) from exc
             statuses[bl.item_name(pid, num)] = label if changed else "unchanged"
             if changed:
                 dirty_by_proj[pid][num] = item
@@ -857,6 +882,8 @@ def change_cmd(
                 place_updates["symbol"] = symbol
             if pid in resolved_commits:
                 place_updates["commit"] = resolved_commits[pid]
+            given = not_same_nums_by_proj.get(pid) or []
+            joined = [m for m in item.get("maybe_same_as") or [] if bl.standing_number(loaded.items, m) in given]
             changed = bl.change_item(
                 item,
                 title=title,
@@ -865,7 +892,7 @@ def change_cmd(
                 description=desc_val,
                 consequence=consequence,
                 place_updates=place_updates or None,
-                not_same_as=not_same_nums_by_proj.get(pid),
+                not_same_as=[*given, *joined],
                 by=by,
                 now=stamp,
             )
@@ -881,15 +908,19 @@ def change_cmd(
 
 @backlog_group.command("dismiss")
 @click.argument("item_refs", nargs=-1, required=True)
-@click.option("--reason", required=True)
+@click.option("--reason", default=None)
+@click.option("--reason-file", "reason_file", default=None)
 @click.option("--by", default="user")
 @click.pass_context
-def dismiss_cmd(ctx: click.Context, item_refs: tuple[str, ...], reason: str, by: str) -> None:
+def dismiss_cmd(
+    ctx: click.Context, item_refs: tuple[str, ...], reason: str | None, reason_file: str | None, by: str
+) -> None:
     """Dismiss one or more open or planned backlog items."""
     verb = "backlog dismiss"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
-        if not reason.strip():
+        reason = text_option(reason, reason_file, "reason")
+        if reason is None or not reason.strip():
             raise ValidationError("Dismiss reason cannot be empty", details={"reason": "reason_missing"})
         stamp = now_utc()
 
@@ -910,6 +941,7 @@ def dismiss_cmd(ctx: click.Context, item_refs: tuple[str, ...], reason: str, by:
 @click.option("--commit", default=None)
 @click.option("--feature", default=None)
 @click.option("--note", default=None)
+@click.option("--note-file", "note_file", default=None)
 @click.option("--by", default="user")
 @click.pass_context
 def close_cmd(
@@ -918,15 +950,17 @@ def close_cmd(
     commit: str | None,
     feature: str | None,
     note: str | None,
+    note_file: str | None,
     by: str,
 ) -> None:
-    """Close one or more items as fixed with a commit or feature reference."""
+    """Close one or more items as fixed with a commit, a feature or a note that says how."""
     verb = "backlog close"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     commit_checked = True
     try:
-        if commit is None and feature is None:
-            raise ValidationError("close requires --commit or --feature")
+        note = text_option(note, note_file, "note")
+        if commit is None and feature is None and not (note or "").strip():
+            raise ValidationError("close requires --commit, --feature or --note")
         feature_obj = parse_feature_ref(cfab_dir, feature) if feature is not None else None
         resolved, _ = resolve_item_refs(cfab_dir, item_refs)
 
@@ -962,13 +996,17 @@ def close_cmd(
 @backlog_group.command("reopen")
 @click.argument("item_refs", nargs=-1, required=True)
 @click.option("--note", default=None)
+@click.option("--note-file", "note_file", default=None)
 @click.option("--by", default="user")
 @click.pass_context
-def reopen_cmd(ctx: click.Context, item_refs: tuple[str, ...], note: str | None, by: str) -> None:
+def reopen_cmd(
+    ctx: click.Context, item_refs: tuple[str, ...], note: str | None, note_file: str | None, by: str
+) -> None:
     """Reopen one or more fixed, dismissed, or planned backlog items."""
     verb = "backlog reopen"
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
     try:
+        note = text_option(note, note_file, "note")
         stamp = now_utc()
 
         def mutate(pid: str, num: int, loaded: bl.LoadedBacklog, item: dict[str, Any]) -> tuple[bool, str]:

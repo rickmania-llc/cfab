@@ -18,14 +18,17 @@ from typing import Iterable
 from ..validation.errors import PreconditionError
 from .transaction import Transaction
 
-RUN_RECORD_FILES = ("findings.json", "e2e-results.json", "test-report.md")
+RUN_RECORD_FILES = ("findings.json", "e2e-results.json", "test-report.md", "backlog-items.json")
 SIGN_OFF_FILES = (
     "review-checklist.md",
     "review-reruns.json",
     "backlog-handoff.md",
     "findings.json",
     "run-metrics.json",
+    "backlog-items.json",
 )
+# A damaged one must not stop a run from being recorded or signed off, so it is copied without being read as text.
+BYTE_FILES = ("backlog-items.json",)
 EVIDENCE_DIR = "evidence"
 EVIDENCE_INDEX = "evidence/index.json"
 
@@ -114,6 +117,12 @@ def plan_mirror(
     for name in dict.fromkeys(names):
         source = reports_path / name
         if not source.exists():
+            continue
+        if name in BYTE_FILES:
+            data = source.read_bytes()
+            plan.mirrored.append(name)
+            if not _unchanged(run_dir / name, data):
+                plan.byte_writes.append((run_dir / name, data))
             continue
         content = source.read_text(encoding="utf-8")
         plan.texts[name] = content

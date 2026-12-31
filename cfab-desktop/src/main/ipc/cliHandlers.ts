@@ -1,4 +1,5 @@
 import { ipcMain, BrowserWindow, dialog, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { stat } from 'node:fs/promises'
 import { IPC_CHANNELS, type CliProgressPayload } from '../../shared/ipc'
 import type {
   BranchInfo,
@@ -70,6 +71,8 @@ export function registerCliIpcHandlers(deps: RegisterCliIpcHandlersDeps): void {
     const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
     return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]
   })
+
+  ipcMain.handle(IPC_CHANNELS.cliFileSize, (_event, path: string) => stat(path).then(({ size }) => size, () => null))
 
   ipcMain.handle(IPC_CHANNELS.cliConfigShow, () => cliService.configShow())
 

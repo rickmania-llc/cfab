@@ -15,6 +15,7 @@ import {
   broadcastSessionStateToUnattachedViews
 } from './ipc/sessionHandlers'
 import { StoreReader } from './store/StoreReader'
+import { BacklogReader } from './store/backlogReader'
 import { hasCfabDirOverride, namedCfabDir, resolveCfabDir } from './store/readScope'
 import { WatcherService } from './watch/WatcherService'
 import { CliInvoker } from './cli/CliInvoker'
@@ -119,6 +120,10 @@ const storeReader = new StoreReader({
   contextStalenessSource: cliInvoker,
   testConfigViewSource: cliInvoker,
   roadmapViewSource: cliInvoker
+})
+const backlogReader = new BacklogReader({
+  getCfabDir: async () => resolveCfabDir(await settingsStore.get()),
+  source: cliInvoker
 })
 const systemNotices = makeSystemNotices({
   run: spawn,
@@ -366,6 +371,7 @@ const watcherService = new WatcherService({
   },
   onEntityInvalidate: (topic) => {
     storeReader.invalidate(topic)
+    backlogReader.dropForTopic(topic)
     if (topic.startsWith('factory/runs')) botDirectory.runsChanged()
     if (topic.startsWith('knowledge/')) botDirectory.knowledgeChanged(/^knowledge\/([^/*]+)\/\*$/.exec(topic)?.[1] ?? null)
     if (topic === 'branch' || topic.startsWith('planning/')) botDirectory.storeChanged()
@@ -373,6 +379,7 @@ const watcherService = new WatcherService({
   },
   onManualRefresh: () => {
     void storeReader.handleStoreReloaded()
+    backlogReader.dropAll()
     botDirectory.storeChanged()
     crewSince.storeChanged()
   },
@@ -469,7 +476,8 @@ app.whenReady().then(async () => {
       onChanged: () => void setupService.recheck().catch((error: unknown) => console.error('[setup] checking again failed:', error))
     }),
     systemService: setupService,
-    usage: usageWatch
+    usage: usageWatch,
+    backlogReader
   })
 
   // Not awaited, so it cannot delay the window; it never throws.

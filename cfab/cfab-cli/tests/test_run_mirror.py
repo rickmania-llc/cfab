@@ -140,13 +140,14 @@ def test_R4_T5_fr25_mirror_copies_reports_and_evidence_byte_for_byte(
 
 
 def test_R4_T6_fr32_file_lists_hold_exactly_the_documented_files(rm) -> None:
-    assert rm.RUN_RECORD_FILES == ("findings.json", "e2e-results.json", "test-report.md")
+    assert rm.RUN_RECORD_FILES == ("findings.json", "e2e-results.json", "test-report.md", "backlog-items.json")
     assert rm.SIGN_OFF_FILES == (
         "review-checklist.md",
         "review-reruns.json",
         "backlog-handoff.md",
         "findings.json",
         "run-metrics.json",
+        "backlog-items.json",
     )
 
 

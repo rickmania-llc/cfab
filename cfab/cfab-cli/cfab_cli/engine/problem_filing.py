@@ -815,7 +815,7 @@ def locate_run_reports(cfab_dir: Path, run_id: str) -> tuple[Path | None, str | 
     if mirrored is not None:
         return mirrored, epic_slug, feature_slug, recorded_project
 
-    return None, None, None, None
+    return None, epic_slug, feature_slug, recorded_project
 
 
 def execute_standalone_filing(
@@ -1551,6 +1551,7 @@ def gather_project_runs(
     *,
     also: list[str] | None = None,
     renames: list[tuple[str, str]] | None = None,
+    unlocked: bool = False,
 ) -> dict[str, Any]:
     """Scan all active and archived recorded runs for *project_id* and group eligible findings."""
     bl.require_safe_project_id(project_id)
@@ -1564,7 +1565,7 @@ def gather_project_runs(
     target_names = {project_id, *(a.strip() for a in (also or []) if a.strip())}
     rename_pairs = list(renames or [])
 
-    loaded = bl.load_backlog(cfab_dir, project_id)
+    loaded = bl.read_backlog_unlocked(cfab_dir, project_id) if unlocked else bl.load_backlog(cfab_dir, project_id)
     existing_pairs = _existing_sighting_pairs(loaded)
 
     epics_dir = cfab_dir / "planning" / "epics"
@@ -1863,8 +1864,12 @@ def execute_fill(
     preview: bool = False,
     by: str = "user",
     now: str | None = None,
+    stage: Callable[[Transaction, dict[int, dict[str, Any]]], list[str]] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
-    """Validate and atomically apply first-fill decisions for *project_id*."""
+    """Validate and atomically apply first-fill decisions for *project_id*.
+
+    *stage* adds the caller's own writes to the transaction, once the items are as they will be written.
+    """
     bl.require_safe_project_id(project_id)
     if not bl.project_exists_for_add(cfab_dir, project_id):
         raise PreconditionError(
@@ -2143,6 +2148,10 @@ def execute_fill(
         row for row in validated if row[2]["decision"] != "leave_out" and row[0] not in resolved_same_as_group
     ]
     if not active_entries:
+        if stage is not None:
+            with Transaction(cfab_dir, lock_files=[bl.backlog_meta_path(cfab_dir, project_id)]) as txn:
+                own = stage(txn, bl.load_backlog(cfab_dir, project_id).items)
+            return {"preview": False, "counts": counts, "already_there": 0, "backlog": bl.empty_backlog_summary()}, own
         return {"preview": False, "counts": counts, "already_there": 0, "backlog": bl.empty_backlog_summary()}, []
 
     # Pre-gather Git rename maps and fix-commit ancestry outside any lock.
@@ -2408,6 +2417,8 @@ def execute_fill(
                         all_numbers=set(loaded.items.keys()),
                         now=stamp,
                     )
+                if stage is not None:
+                    attempt_touched = [*attempt_touched, *stage(txn, loaded.items)]
             summary = attempt_summary
             touched = attempt_touched
             break

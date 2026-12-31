@@ -7,9 +7,9 @@ import { useDocument, useIntegration, useKnowledgeChanges, useSystemDocument } f
 import { useEpic, usePlan, useRD, useRoadmap } from '../planning/hooks/usePlanning'
 import { openEntity } from '../workbench/openEntity'
 
-/** The document that belongs to what a planner or a knowledge bot does. It is read again when it is saved. */
+/** The document that belongs to what a planner, a knowledge bot or a review of a project does. It is read again when it is saved. */
 export function DeskDocument({ bot, feature }: { bot: SessionInfo; feature: Feature | undefined }) {
-  if (bot.job === 'knowledge') return bot.link?.here && bot.link.project ? <OfProject bot={bot} project={bot.link.project} /> : <Page shown={null} />
+  if (bot.job === 'knowledge' || bot.job === 'review') return bot.link?.here && bot.link.project ? <OfProject bot={bot} project={bot.link.project} /> : <Page shown={null} />
   if (!bot.link?.here || !bot.link.epic) return <Page shown={null} />
   if (bot.link.feature) return feature ? <OfFeature bot={bot} feature={feature} epic={bot.link.epic} /> : <MarkdownSkeleton />
   return bot.link.roadmap ? <OfRoadmap bot={bot} epic={bot.link.epic} roadmap={bot.link.roadmap} /> : <OfEpic bot={bot} epic={bot.link.epic} />

@@ -30,6 +30,7 @@ BASE_FORMAT_VERSION = 1
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _BACKLOG_ITEM_FILE = re.compile(r"^([1-9][0-9]*)\.json$")
+_PROPOSAL_FILE = re.compile(r"proposals/p-[0-9a-f]{8}\.json")
 
 DEFAULT_MAX_BUNDLE_BYTES = 1_073_741_824
 DEFAULT_MAX_BUNDLE_ENTRIES = 100_000
@@ -498,6 +499,14 @@ def is_allow_listed_backlog(rel: str) -> bool:
     return False
 
 
+def count_proposals(backlogs_dir: Path, project_id: str) -> int:
+    """Proposals wait for a decision on this computer, so no bundle holds them."""
+    folder = Path(backlogs_dir) / project_id / "proposals"
+    if folder.is_symlink() or not folder.is_dir():
+        return 0
+    return sum(1 for path in folder.iterdir() if _PROPOSAL_FILE.fullmatch(f"proposals/{path.name}"))
+
+
 def walk_planning(planning_dir: Path) -> tuple[list[str], list[dict[str, str]]]:
     """Every regular planning file, minus runtime artifacts and symlinks."""
     return _walk(Path(planning_dir), lambda rel: True)
@@ -514,6 +523,8 @@ def walk_project_backlog(backlogs_dir: Path, project_id: str) -> tuple[list[str]
     if not is_safe_id(project_id) or proj_dir.is_symlink() or not proj_dir.is_dir():
         return [], []
     rel_files, rel_skipped = _walk(proj_dir, lambda rel: is_allow_listed_backlog(f"{project_id}/{rel}"))
+    # Left out on purpose and counted by count_proposals, so they are no skipped files.
+    rel_skipped = [s for s in rel_skipped if not _PROPOSAL_FILE.fullmatch(s["path"])]
     return (
         [f"{project_id}/{rel}" for rel in rel_files],
         [{"path": f"{project_id}/{s['path']}", "reason": s["reason"]} for s in rel_skipped],

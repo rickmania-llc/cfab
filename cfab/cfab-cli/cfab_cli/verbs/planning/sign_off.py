@@ -10,6 +10,9 @@ through ``engine.executed.mark_plan_executed``.
 ``approved`` needs a waiver note on every failing case (its last result,
 from the factory or a later review rerun, is ``fail``) and a run waiver on
 a ``not_run`` run. Nothing is ever unmarked.
+
+The same transaction settles the backlog items planned for the feature: an approved
+sign-off closes what the run confirmed and puts the rest back to open.
 """
 
 from __future__ import annotations
@@ -23,27 +26,24 @@ from typing import Any
 import click
 
 from ...config import CFAB_DIR
-from ...engine.executed import mark_plan_executed
+from ...engine.backlog_confirm import FILE_NAME, SignOffItems
+from ...engine.executed import canonical_case_id, mark_plan_executed
 from ...engine.hooks import now_utc
+from ...engine.problem_filing import MAX_LOCK_RETRIES, RetryWithFreshFacts
 from ...engine.run_mirror import SIGN_OFF_FILES, MirrorPlan, plan_mirror
-from ...engine.transaction import Transaction
+from ...engine.transaction import LockTimeoutError, Transaction
 from ...io.json_ops import read_json_optional
 from ...validation.errors import PreconditionError, ValidationError
 from ... import envelope as env
+from ... import error_mapping
+from ..session_guard import refuse_reading_session
 from .hand_off import HAND_OFF_FILE, mark, state_of
 from .record_run import check_run_id, recorded_entry, require_feature, resolve_run_target
 
 VERB = "record-sign-off"
 OUTCOMES = ("approved", "changes-requested", "blocked")
 SIGNED_BY = "cfab-review"
-_CASE_ID_RE = re.compile(r"^\s*M-(\d+)\s*$", re.IGNORECASE)
 _CASE_HEADING_RE = re.compile(r"^###\s+Test Case (M-\d+)", re.MULTILINE | re.IGNORECASE)
-
-
-def canonical_case_id(value: Any) -> str | None:
-    """``M-{int}`` for any spelling of a case id (``M-004`` → ``M-4``), else None."""
-    match = _CASE_ID_RE.match(value) if isinstance(value, str) else None
-    return f"M-{int(match.group(1))}" if match else None
 
 
 def _case_number(case_id: str) -> int:
@@ -198,6 +198,7 @@ def record_sign_off(
     run's ``factory_runs[]`` entry must all exist.
     """
     cfab_dir: Path = ctx.obj.get("cfab_dir", CFAB_DIR)
+    refuse_reading_session(VERB, cfab_dir)
     planning_dir = cfab_dir / "planning"
     epic_dir = planning_dir / "epics" / epic_slug
     epic_file = epic_dir / "epic.json"
@@ -236,43 +237,63 @@ def record_sign_off(
             "by": SIGNED_BY,
         }
 
-        with Transaction(cfab_dir, lock_files=[feature_file, epic_file]) as txn:
-            # Read under the lock so a run recorded or signed off meanwhile is never overwritten.
-            feature_data = require_feature(read_json_optional(feature_file), epic_file, VERB, epic_slug, feature_slug)
-            resolved_plan = resolve_run_target(
-                feature_data, epic_file, VERB, epic_slug, feature_slug, rd_slug, None
-            )
-            entry = recorded_entry(feature_data, run_id, VERB)
-            if outcome == "approved":
-                _check_approval(entry, last, waivers, run_waiver)
+        items = SignOffItems.gather(
+            cfab_dir, run_id, epic_slug, feature_slug, approved=outcome == "approved",
+            folders=[*([reports_path] if reports_path is not None else []), cfab_dir / "factory" / "runs" / run_id, run_dir],
+            last_results=last,
+        )
+        items_copy = plan_mirror(items.source.parent, run_dir, [FILE_NAME], include_evidence=False) if items.source else None
 
-            entry["sign_off"] = sign_off
-            entry["sign_off_history"] = [*(entry.get("sign_off_history") or []), dict(sign_off)]
-            mark(entry, state_of(_hand_off_text(mirror, run_dir)), signed_at)
-            now = now_utc()
-            feature_data["updated_at"] = now
-            plan_entry = next(
-                (p for p in feature_data["plans"] if p.get("slug") == entry.get("plan_slug")), resolved_plan
-            )
-            epic_data: dict[str, Any] = read_json_optional(epic_file) or {}
-            registry: dict[str, Any] = read_json_optional(epics_file) or {"version": "1.0", "epics": []}
-            if outcome == "approved":
-                promoted = mark_plan_executed(
-                    feature_data, epic_data, registry, plan_entry, feature_slug, epic_slug, now
-                )
-            if mirror is not None:
-                mirror.stage(txn)
-            txn.write_json(feature_file, feature_data)
-            if promoted:
-                txn.write_json(epic_file, epic_data)
-                txn.write_json(epics_file, registry)
+        for attempt in range(MAX_LOCK_RETRIES + 1):
+            try:
+                with Transaction(cfab_dir, lock_files=[feature_file, epic_file, *items.lock_files()]) as txn:
+                    if attempt < MAX_LOCK_RETRIES and items.grew():
+                        raise RetryWithFreshFacts(feature_slug)
+                    # Read under the lock so a run recorded or signed off meanwhile is never overwritten.
+                    feature_data = require_feature(read_json_optional(feature_file), epic_file, VERB, epic_slug, feature_slug)
+                    resolved_plan = resolve_run_target(
+                        feature_data, epic_file, VERB, epic_slug, feature_slug, rd_slug, None
+                    )
+                    entry = recorded_entry(feature_data, run_id, VERB)
+                    if outcome == "approved":
+                        _check_approval(entry, last, waivers, run_waiver)
+
+                    entry["sign_off"] = sign_off
+                    entry["sign_off_history"] = [*(entry.get("sign_off_history") or []), dict(sign_off)]
+                    mark(entry, state_of(_hand_off_text(mirror, run_dir)), signed_at)
+                    now = now_utc()
+                    feature_data["updated_at"] = now
+                    plan_entry = next(
+                        (p for p in feature_data["plans"] if p.get("slug") == entry.get("plan_slug")), resolved_plan
+                    )
+                    epic_data: dict[str, Any] = read_json_optional(epic_file) or {}
+                    registry: dict[str, Any] = read_json_optional(epics_file) or {"version": "1.0", "epics": []}
+                    if outcome == "approved":
+                        promoted = mark_plan_executed(
+                            feature_data, epic_data, registry, plan_entry, feature_slug, epic_slug, now
+                        )
+                    more_plans = any(plan.get("executed") is not True for plan in feature_data["plans"])
+                    backlog, backlog_files = items.apply(txn, more_plans=more_plans, by=SIGNED_BY, now=now)
+                    if mirror is not None:
+                        mirror.stage(txn)
+                    if items_copy is not None:
+                        items_copy.stage(txn)
+                    txn.write_json(feature_file, feature_data)
+                    if promoted:
+                        txn.write_json(epic_file, epic_data)
+                        txn.write_json(epics_file, registry)
+                break
+            except RetryWithFreshFacts:
+                continue
 
     except ValidationError as exc:
         env.error(VERB, exc.code, exc.message, exc.details, exit_code=env.EXIT_VALIDATION)
+    except LockTimeoutError as exc:
+        error_mapping.emit_mapped_error(VERB, exc)
     except Exception as exc:
         env.error(VERB, env.EC_IO, str(exc), exit_code=env.EXIT_IO)
 
-    files_touched = (mirror.files_touched if mirror is not None else []) + [str(feature_file)]
+    files_touched = (mirror.files_touched if mirror is not None else []) + [str(feature_file)] + backlog_files
     if promoted:
         files_touched += [str(epic_file), str(epics_file)]
 
@@ -286,6 +307,7 @@ def record_sign_off(
                 "promoted": promoted,
                 "mirrored": mirror.mirrored if mirror is not None else [],
                 "evidence_bytes": mirror.evidence_bytes if mirror is not None else 0,
+                "backlog": backlog,
             }
         },
     )

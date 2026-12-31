@@ -729,3 +729,24 @@ def test_R1_T19_unrelated_verbs_never_touch_backlogs_and_search_excludes_it(cfab
 
     after = snapshot_tree(cfab_dir / "backlogs" / "inventory-service")
     assert after == before
+
+
+def test_R5_T80_a_store_branch_has_the_proposals(setup_account) -> None:
+    from cfab_cli.branchlib import operations as ops
+    from cfab_cli.setup import engine as setup_engine
+
+    setup_engine.apply(setup_account.small_payload(), components=["store"], roots=setup_account.roots())
+    source = setup_account.roots().store_path / "backlogs" / "shop-api" / "proposals" / "p-4be19c27.json"
+    source.parent.mkdir(parents=True)
+    source.write_text('{"schema_version": 1, "id": "p-4be19c27"}\n', encoding="utf-8")
+    copied = ops.create_branch("second") / "backlogs" / "shop-api" / "proposals" / "p-4be19c27.json"
+    assert copied.read_bytes() == source.read_bytes()
+
+
+def test_R11_T8_names_as_the_desktop_judges_them() -> None:
+    from cfab_cli.engine.backlog import parse_item_ref
+    from cfab_cli.engine.backlog_proposal import _ID_RE
+
+    names = json.loads((Path(__file__).parent / "fixtures/backlog_names_1.json").read_text("utf-8"))
+    assert {name: parse_item_ref(name) is not None for name in names["items"]} == names["items"]
+    assert {name: _ID_RE.fullmatch(name) is not None for name in names["proposals"]} == names["proposals"]

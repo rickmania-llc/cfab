@@ -14,6 +14,7 @@ import type { TestConfig } from '../../shared/types/knowledge'
 import { executedHolds } from '../../shared/reviewState'
 import { asEpicExportData, asEpicImportPreviewData } from '../../shared/bundleShapes'
 import { getFeature } from '../store/loaders/planning'
+import { runBacklogChecks } from './backlogContract'
 import { asRoadmapItems, asRoadmapList, asRoadmapLog, asRoadmapView } from '../../shared/roadmapShapes'
 import { toRoadmapRead } from '../store/roadmapRead'
 
@@ -551,6 +552,7 @@ export async function runContractHarness(cfabDir: string): Promise<HarnessReport
   checks.push(await checkExecutedHold(cfabDir))
   checks.push(await checkEpicBundleShapes(cfabDir))
   checks.push(...(await checkRoadmaps(cfabDir)))
+  checks.push(...(await runBacklogChecks(cfabDir)))
 
   const capabilities = await probeCapabilities(cfabDir)
 

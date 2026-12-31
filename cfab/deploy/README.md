@@ -356,7 +356,8 @@ The `cfab-desktop` deb (built by `packaging/build-deb.sh`) carries a frozen
   `cfab-mcp` *binary* stays installed for non-agent consumers (the cfab-ui
   backend, the `cfab-branch` cache-clear signal).
 - **Per-branch `knowledge/`, `planning/`, and `backlogs/` are never clobbered or removed** —
-  not by `cfab setup`, not by `--uninstall`.
+  not by `cfab setup`, not by `--uninstall`. A project's folder in `backlogs/` also holds
+  `proposals/`, the comparisons and first fills that wait for the user; no export carries them.
 - **`~/.claude/skills` is a shared parent, never ours to delete.** It may
   hold unrelated skills alongside the CFAB ones, so
   `--uninstall` removes only the files the record lists and then each emptied

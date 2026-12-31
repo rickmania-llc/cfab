@@ -1,7 +1,7 @@
 // What a bot works on, as something that has a page.
 
 import type { EntityRef } from '../entity'
-import type { BotLink, BotStep, InitialIntent, SessionAttachment, SessionInfo, WorkflowName } from '../ipc'
+import type { BotLink, BotStep, InitialIntent, SessionAttachment, SessionInfo, BotJob } from '../ipc'
 import type { Feature, FeatureSummary } from '../types/planning'
 import { workflowIntent } from '../agentLaunch'
 import { executedHolds } from '../reviewState'
@@ -122,7 +122,7 @@ export interface BotForFeature {
   label: string
   /** Why it cannot be sent now. */
   reason: string | null
-  request: { agentType: WorkflowName; attachment: SessionAttachment; intent: InitialIntent }
+  request: { agentType: BotJob; attachment: SessionAttachment; intent: InitialIntent }
 }
 
 /** The jobs that a bot can be sent to do on a feature, with the requests of the feature's page. */
@@ -132,7 +132,7 @@ export function botsForFeature(
   runs?: readonly KnownRun[]
 ): BotForFeature[] {
   const attachment: SessionAttachment = { type: 'feature', ref: `${epic}/${feature.slug}` }
-  const send = (agentType: WorkflowName, label: string, reason: string | null, taskSuffix: string): BotForFeature =>
+  const send = (agentType: BotJob, label: string, reason: string | null, taskSuffix: string): BotForFeature =>
     ({ label, reason, request: { agentType, attachment, intent: workflowIntent(agentType, taskSuffix) } })
   const hasPlan = feature.plans.some((plan) => !plan.executed && (feature.status === 'complete' || plan.status === 'complete'))
   const noFactory = hasRunThatGoesOn({ epic, feature, runs: runs ?? [] }) ? 'A run of it is not over yet'

@@ -410,6 +410,30 @@ Each plan corresponds to exactly one RD (1 RD → 1 Plan).
 | `by` | string | No | `cfab-planner` or `roadmap:<slug>`, else `null` |
 | `note` | string | No | Free text, else `null` |
 
+### Backlog Items of a Run (`backlog-items.json`)
+
+Which backlog items of its feature a run fixed. `cfab backlog confirm` writes it into the run's folder and the recording mirrors it to `factory-runs/{run_id}/`. It changes no item: an approved `cfab record-sign-off` closes the items whose result is `gone` and puts the others back to open. A run whose feature has no backlog items has no such file.
+
+```json
+{"schema_version": 1, "run_id": "11111111-1111-4111-8111-111111111111",
+ "items": [{"item": "shop-api-12", "uid": "7f3c9a52b1e84d0c9b6a2f1d8e4c7a90", "result": "gone",
+            "commit": "<40 digits>", "fixed_in": "<40 digits>", "note": "The export reads every page.",
+            "evidence": [{"ref": "src/orders/export.ts:88", "note": "loop over pages"}],
+            "cases": ["M-3"], "by": "backlog-checker", "at": "2026-01-15T10:20:00Z"}]}
+```
+
+| Field of `items[]` | Type | Required | Description |
+|-------|------|----------|-------------|
+| `item`, `uid` | string | Yes | The item's name and its ID that never changes |
+| `result` | enum | Yes | `gone`, `still_there`, `unclear` |
+| `commit` | string | Yes | The commit that was looked at, contained in the run's dev branch |
+| `fixed_in` | string | No | The commit that brought the fix, else `null` |
+| `evidence` | array | For `gone` | `{ref, note}`; `ref` is a path inside the project with a line |
+| `cases` | array | No | The run's end-to-end cases that show the fix; one that failed keeps the item from being closed |
+| `note`, `by`, `at` | string | No | What was seen, by whom and when |
+
+A later record of the same item takes the place of the earlier one.
+
 ### Feature Status Values
 
 | Status | Description |

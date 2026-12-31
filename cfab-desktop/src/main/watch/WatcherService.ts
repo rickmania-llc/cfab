@@ -3,6 +3,7 @@
 
 import chokidar, { type FSWatcher } from 'chokidar'
 import type { WebContents } from 'electron'
+import { existsSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { classifyPath } from './topicMap'
 import { Coalescer, type CoalescedEmission, type CoalescerOptions } from './coalescer'
@@ -11,6 +12,7 @@ import { OpenFileWatcherManager, SourceWatcherManager } from './sourceWatcher'
 import { GitWatcherManager, type GitWatchDirs } from './gitWatcher'
 import { BranchWatcher } from './branchWatcher'
 import { reopenNeeded, snapshotTreeIdentity, type TreeIdentity } from './treeIdentity'
+import { watchForNewTrees } from './newTrees'
 import { ownActivityEntry, toCorrelationInput } from './activityClassifier'
 import { FactoryRunReleaseTracker, runScopedTopicRunId } from './factoryTopics'
 import { getRun as getFactoryRun } from '../store/loaders/factory'
@@ -24,7 +26,7 @@ import type {
 } from '../../shared/types/topics'
 
 /** `manifest.json` is left to `branchWatcher.ts`. */
-const WATCHED_SUBDIRS = ['planning', 'knowledge', 'factory'] as const
+const WATCHED_SUBDIRS = ['planning', 'knowledge', 'factory', 'backlogs'] as const
 
 /** A pause that lets a flapping filesystem, such as an unavailable mount, settle before the watch is retried. */
 const RECOVERY_BACKOFF_MS = 2000
@@ -56,7 +58,7 @@ export interface WatcherServiceDeps {
 const GIT_TOPIC_PREFIX = 'git:'
 
 /**
- * The watch over `{cfabDir}/{planning,knowledge,factory}`. The manifest and the on-demand source, file and git
+ * The watch over `{cfabDir}/{planning,knowledge,factory,backlogs}`. The manifest and the on-demand source, file and git
  * watches are separate instances.
  */
 export class WatcherService {
@@ -68,6 +70,7 @@ export class WatcherService {
   private readonly gitWatcher: GitWatcherManager
   private readonly branchWatcher: BranchWatcher
   private watcher: FSWatcher | null = null
+  private stopLooking: (() => void) | null = null
   private cfabDir: string | null = null
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null
   private treeIdentity: TreeIdentity | null = null
@@ -179,6 +182,8 @@ export class WatcherService {
 
   async stop(): Promise<void> {
     this.treeIdentity = null
+    this.stopLooking?.()
+    this.stopLooking = null
     if (this.recoveryTimer) {
       clearTimeout(this.recoveryTimer)
       this.recoveryTimer = null
@@ -200,8 +205,13 @@ export class WatcherService {
   private async openMainWatcher(): Promise<void> {
     if (!this.cfabDir) return
     const cfabDir = this.cfabDir
-    const watchPaths = WATCHED_SUBDIRS.map((dir) => join(cfabDir, dir))
+    this.stopLooking?.()
     this.treeIdentity = await snapshotTreeIdentity(cfabDir)
+    const missing = WATCHED_SUBDIRS.filter((dir) => !existsSync(join(cfabDir, dir)))
+    this.stopLooking = watchForNewTrees(
+      cfabDir, missing, (tree) => this.watcher?.add(tree), (paths) => paths.forEach((path) => this.handleRawEvent(path))
+    )
+    const watchPaths = WATCHED_SUBDIRS.filter((dir) => this.stopLooking === null || !missing.includes(dir)).map((dir) => join(cfabDir, dir))
 
     // Never rely on symlinks: chokidar sees nothing when the `~/.cfab` link is swapped atomically.
     // `ignoreInitial` keeps a (re)start from looking like a burst of writes.

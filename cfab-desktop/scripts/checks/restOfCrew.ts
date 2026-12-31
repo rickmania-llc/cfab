@@ -5,13 +5,13 @@ import { CrewSince } from '../../src/main/sessions/crewSince'
 import { SeenStops } from '../../src/main/sessions/seenStops'
 import { getRuns } from '../../src/main/store/loaders/factory'
 import { getEpic, getFeature } from '../../src/main/store/loaders/planning'
-import { clientsFor, initialClientFor, offeredClients, type NonShellAgentType, type WorkflowName } from '../../src/shared/agentLaunch'
+import { clientsFor, initialClientFor, offeredClients, type NonShellAgentType } from '../../src/shared/agentLaunch'
 import { countsText } from '../../src/shared/bots/botText'
 import { countBots, crewGroups, groupCount } from '../../src/shared/bots/crew'
 import { SEND_CHOICES, canWorkOnNothing, startOn, workForJob } from '../../src/shared/bots/sendChoices'
 import { pictureOf, sinceLine, type RunNow } from '../../src/shared/bots/sinceLine'
 import type { WorkSources } from '../../src/shared/bots/workChoice'
-import { DEFAULT_SETTINGS, type BotLink, type SessionInfo } from '../../src/shared/ipc'
+import { DEFAULT_SETTINGS, type BotJob, type BotLink, type SessionInfo } from '../../src/shared/ipc'
 import { indexLaunchArgs } from '../../src/shared/projectIndexState'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { HandClock } from './doubles'
@@ -239,7 +239,7 @@ export function restOfCrewChecks(account: ThrowawayAccount): Definition[] {
       const built = ([['a', ['pending', 'complete'], 0], ['b', ['complete'], 1], ['c', [], 0]] as const).map(([slug, plans, count]) => ({
         epic: EPIC, feature: { slug, plans: plans.map((status) => ({ status })), factory_runs: Array.from({ length: count }, () => ({ run_id: 'r' })) }
       })) as unknown as Parameters<typeof workForJob>[2]
-      const offered = (job: WorkflowName): string[] => [
+      const offered = (job: BotJob): string[] => [
         ...workForJob(job, STORE, built).map(({ title }) => title), ...(canWorkOnNothing(job) ? ['none'] : [])
       ]
       assert.deepEqual(offered('planner'), ['Store Ops', 'A', 'B', 'C', 'Launch', 'none'])

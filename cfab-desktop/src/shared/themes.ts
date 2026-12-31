@@ -35,6 +35,12 @@ export type ThemeColorKey =
   | 'accent-foreground'
   | 'destructive'
   | 'destructive-foreground'
+  /** Words that read well in every theme, also on a tint, on a card and on the main button. */
+  | 'text-strong'
+  | 'text-quiet'
+  | 'text-link'
+  | 'text-error'
+  | 'on-primary'
   | 'border'
   | 'ring'
   | 'sidebar'
@@ -253,6 +259,11 @@ const obsidian: Theme = {
     'accent-foreground': '#fafafa',
     destructive: '#ef4444',
     border: 'rgba(255, 255, 255, 0.1)',
+    'text-strong': '#fafafa',
+    'text-quiet': '#a1a1aa',
+    'text-link': '#7aaefc',
+    'text-error': '#f87171',
+    'on-primary': '#ffffff',
     ring: '#1c69e3',
     sidebar: '#0f0f14',
     'sidebar-foreground': '#fafafa',
@@ -296,6 +307,11 @@ const dracula: Theme = {
     'accent-foreground': '#f8f8f2',
     destructive: '#ff5555',
     border: '#44475a',
+    'text-strong': '#f8f8f2',
+    'text-quiet': '#c3cae0',
+    'text-link': '#cfb0fb',
+    'text-error': '#ff9a9a',
+    'on-primary': '#282a36',
     ring: '#bd93f9',
     sidebar: '#21222c',
     'sidebar-foreground': '#f8f8f2',
@@ -334,6 +350,11 @@ const nord: Theme = {
     'accent-foreground': '#d8dee9',
     destructive: '#bf616a',
     border: '#3b4252',
+    'text-strong': '#eceff4',
+    'text-quiet': '#c3cad8',
+    'text-link': '#9fd3e2',
+    'text-error': '#f5b0b5',
+    'on-primary': '#2e3440',
     ring: '#88c0d0',
     sidebar: '#2e3440',
     'sidebar-foreground': '#d8dee9',
@@ -372,6 +393,11 @@ const gruvboxDark: Theme = {
     'accent-foreground': '#ebdbb2',
     destructive: '#fb4934',
     border: '#504945',
+    'text-strong': '#fbf1c7',
+    'text-quiet': '#cbbca5',
+    'text-link': '#fe9a4a',
+    'text-error': '#ff9a8c',
+    'on-primary': '#282828',
     ring: '#fe8019',
     sidebar: '#1d2021',
     'sidebar-foreground': '#ebdbb2',
@@ -410,6 +436,11 @@ const solarizedDark: Theme = {
     'accent-foreground': '#93a1a1',
     destructive: '#dc322f',
     border: '#073642',
+    'text-strong': '#eee8d5',
+    'text-quiet': '#a9b6b6',
+    'text-link': '#6bb5ec',
+    'text-error': '#ff9d94',
+    'on-primary': '#001a21',
     ring: '#268bd2',
     sidebar: '#002b36',
     'sidebar-foreground': '#839496',
@@ -448,6 +479,11 @@ const githubLight: Theme = {
     'accent-foreground': '#1f2328',
     destructive: '#cf222e',
     border: '#d0d7de',
+    'text-strong': '#1f2328',
+    'text-quiet': '#59636e',
+    'text-link': '#0860c4',
+    'text-error': '#b91c1c',
+    'on-primary': '#ffffff',
     ring: '#0969da',
     sidebar: '#f6f8fa',
     'sidebar-foreground': '#1f2328',
@@ -488,6 +524,11 @@ const solarizedLight: Theme = {
     'accent-foreground': '#586e75',
     destructive: '#dc322f',
     border: '#ddd6c1',
+    'text-strong': '#073642',
+    'text-quiet': '#475a61',
+    'text-link': '#1a5f8f',
+    'text-error': '#a8231b',
+    'on-primary': '#001a21',
     ring: '#268bd2',
     sidebar: '#eee8d5',
     'sidebar-foreground': '#586e75',

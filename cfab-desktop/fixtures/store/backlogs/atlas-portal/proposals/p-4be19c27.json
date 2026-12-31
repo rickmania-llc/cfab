@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "id": "p-4be19c27",
+  "project_id": "atlas-portal",
+  "kind": "compare",
+  "revision": 2,
+  "created_at": "2026-08-06T12:40:00Z",
+  "updated_at": "2026-08-07T16:20:00Z",
+  "by": "desktop",
+  "read_by": [],
+  "sender": "Lee",
+  "source": {
+    "name": "shop-findings.md",
+    "form": "free",
+    "text": "# Findings of Lee\n\n1. [x] The address is saved without its country\n2. [ ] Coupons can be used twice when two tabs are open\n3. [ ] The menu flickers on small screens\n\nGreetings, Lee\n",
+    "sha256": "c2120c93d90bb983c80f02db9b6326a08f05fc0bfd7c2a2794f21553a57466ce",
+    "removed_characters": 0
+  },
+  "entries": [
+    {
+      "n": 1,
+      "from": 3,
+      "to": 3,
+      "ticked": true,
+      "their_number": 1,
+      "their_item": null,
+      "their_uid": null,
+      "own_uid": null,
+      "here": null,
+      "maybe": [],
+      "differs": []
+    },
+    {
+      "n": 2,
+      "from": 4,
+      "to": 4,
+      "ticked": false,
+      "their_number": 2,
+      "their_item": null,
+      "their_uid": null,
+      "own_uid": null,
+      "here": {
+        "item": "atlas-portal-2",
+        "by": "like"
+      },
+      "maybe": [],
+      "differs": []
+    },
+    {
+      "n": 3,
+      "from": 5,
+      "to": 5,
+      "ticked": false,
+      "their_number": 3,
+      "their_item": null,
+      "their_uid": null,
+      "own_uid": null,
+      "here": null,
+      "maybe": [],
+      "differs": []
+    }
+  ],
+  "other_lines": [
+    [
+      1,
+      1
+    ],
+    [
+      7,
+      7
+    ]
+  ],
+  "last_number": 8,
+  "commit": "3f9c2ab14d075e6680f1a2b3c4d5e6f708192a3b",
+  "verdicts": {
+    "1": {
+      "match": {
+        "is": "same",
+        "item": "atlas-portal-5",
+        "why": "Both name the missing country."
+      },
+      "by": "backlog-checker",
+      "at": "2026-08-07T16:20:00Z"
+    },
+    "2": {
+      "match": {
+        "is": "maybe",
+        "item": "atlas-portal-2",
+        "why": "Both are about using a coupon twice."
+      },
+      "by": "backlog-checker",
+      "at": "2026-08-07T16:20:00Z"
+    },
+    "3": {
+      "match": {
+        "is": "none"
+      },
+      "draft": {
+        "title": "The menu flickers on small screens",
+        "type": "bug",
+        "impact": "low",
+        "consequence": ""
+      },
+      "check": {
+        "result": "still_there",
+        "commit": "3f9c2ab14d075e6680f1a2b3c4d5e6f708192a3b",
+        "place": {
+          "path": "src/ui/menu.ts",
+          "line": 9
+        },
+        "note": "The menu is drawn twice.",
+        "evidence": []
+      },
+      "by": "backlog-checker",
+      "at": "2026-08-07T16:20:00Z"
+    }
+  },
+  "decisions": {},
+  "done": {},
+  "skipped": {}
+}
