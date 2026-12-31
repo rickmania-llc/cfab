@@ -561,7 +561,8 @@ class TestMarkExecutedDevFrd:
 
         assert _bytes(paths) == before
         assert json.loads(paths["feature"].read_text())["executed_at"] == "2021-05-05T00:00:00Z"
-        assert _store_files(cfab_dir) == files_before
+        assert _store_files(cfab_dir) - files_before <= {"planning/epics.json.lock"}
+        assert files_before <= _store_files(cfab_dir)
 
     def test_R7_T8_fr3_ac7_marking_dev_frd_twice_is_idempotent(self, cfab_dir: Path) -> None:
         paths = _seed_mark_executed(cfab_dir, "draft")

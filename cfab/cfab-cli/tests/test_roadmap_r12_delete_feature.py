@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
+import pytest
+
+from tests.index_engine_support import cli_process
 from tests.roadmap_support import (
     append_log, create, edit_roadmap, epic_dir, feature_file, invoke, item, lane, refine, roadmap_dir, seed, show,
 )
@@ -185,16 +189,24 @@ def test_R10_T14_fr12_no_relink_while_the_folder_is_being_removed(cfab_dir, tmp_
 
     seed(cfab_dir, {"f": "ready"})
     linked(cfab_dir, tmp_path, "main")
-    remove, answers = delete_verbs._rmtree_or_io_error, []
+    remove = delete_verbs._rmtree_or_io_error
 
-    def racing(verb, path):
-        assert path.is_dir()
-        answers.append(relink(cfab_dir, tmp_path))
-        remove(verb, path)
+    with ThreadPoolExecutor(max_workers=1) as other:
+        answers = []
 
-    monkeypatch.setattr(delete_verbs, "_rmtree_or_io_error", racing)
-    assert delete(cfab_dir)[0] == 0
-    (code, env), = answers
+        def racing(verb, path):
+            data = show(cfab_dir)
+            data["items"][0].update(stub_status=None, feature="f")
+            answers.append(other.submit(cli_process, "refine-roadmap", "E", "main", "--roadmap-file", "-",
+                                        input=json.dumps(data)))
+            # It waits for its turn, so it has no answer while the folder is still there.
+            with pytest.raises(FutureTimeout):
+                answers[0].result(timeout=1.5)
+            remove(verb, path)
+
+        monkeypatch.setattr(delete_verbs, "_rmtree_or_io_error", racing)
+        assert delete(cfab_dir)[0] == 0
+        code, env = answers[0].result(timeout=30)
     assert code == 1
     assert [p["reason"] for p in env["error"]["details"]["problems"]] == ["unknown_feature"]
     assert "feature" not in stored_item(cfab_dir, "F4b") and invoke(cfab_dir, ["validate"])[0] == 0
