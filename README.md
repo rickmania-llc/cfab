@@ -12,7 +12,7 @@ what they did.
 It works with the agent you already use in the terminal: Claude Code, Codex or Antigravity. There is a
 command-line tool, a set of skills for the agent, and a desktop app that shows it all in one place.
 
-> **Status:** 1.0. Tested on Ubuntu 22.04, 24.04 and 26.04.
+> **Status:** 1.2. Tested on Ubuntu 22.04, 24.04 and 26.04.
 
 ## How it works
 
@@ -22,7 +22,7 @@ command-line tool, a set of skills for the agent, and a desktop app that shows i
 | **Planning** | Takes an idea from a feature description, through requirements, to a plan with a list of checkable requirements. Larger topics can be researched first. | `/cfab-planner` |
 | **Factory** | Carries out a plan in a separate git worktree: builds it test by test, inspects the result for bugs, fixes what it finds, and can test the running product. | `/cfab-factory` |
 | **Review** | Walks you through what is left for a person: failing cases, open decisions and the final sign-off. | `/cfab-review` |
-| **Backlogs** | Keeps a per-project list of pre-existing bugs, fixes and vulnerabilities found in runs or reviews, checks them against HEAD and exports clean Markdown. | `/cfab-backlog` |
+| **Backlogs** | Keeps a per-project list of the bugs, fixes and vulnerabilities that runs and reviews find but do not fix. Checks them against your code, turns them into planned features, and compares them with a list from someone else. | `/cfab-backlog` |
 
 Everything is kept as plain files in `~/.cfab`. Agents read and write them through one command, `cfab`,
 which keeps the files consistent with each other.
