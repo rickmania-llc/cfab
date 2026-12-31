@@ -767,6 +767,11 @@
   border-collapse: collapse;
 }
 
+/* Below this width the page scrolls sideways, so that both text columns stay readable. */
+.cfab-backlog-plain--compare {
+  min-width: 820px;
+}
+
 .cfab-backlog-plain th {
   padding: 6px 10px;
   border-bottom: 1px solid var(--cfab-border);

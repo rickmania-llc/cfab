@@ -106,7 +106,7 @@ export function CompareResult({ project, root, proposal, rows: items, now, readA
         label="Entries" onChoose={setFilter}
         buttons={compareFilters(rows).map(({ filter: each, label, count }) => ({ value: each, label, count, isOn: filter === each }))}
       />
-      <table className="cfab-backlog-plain">
+      <table className="cfab-backlog-plain cfab-backlog-plain--compare">
         <thead><tr><th>Their list</th><th className="cfab-backlog-plain__what">What it is</th><th>Your backlog</th><th className="cfab-backlog-plain__choice">What to do</th></tr></thead>
         <tbody>
           {filteredRows(rows, filter).map((row) => {
