@@ -14,7 +14,7 @@ import type { SessionInfo } from '../../src/shared/ipc'
 import type { CliMutateArgsMap, CliResult } from '../../src/shared/types/cli'
 import type { ThrowawayAccount } from '../throwawayAccount'
 import { invokerLab } from './backlogCalls'
-import { aRow } from './backlogPage'
+import { aRow, daysAgo } from './backlogPage'
 import { cfab, fixtureStore } from './realCli'
 import type { Definition } from './runner'
 
@@ -211,6 +211,11 @@ function readerChecks(): Definition[] {
     ['[R15-T22] a choice that no longer fits is said to be gone', () => {
       const { remark, value, isToChoose } = compareRow({ ...entries.open(1), remark: 'Changed since you chose' }, false)
       assert.deepEqual([remark, value, isToChoose], ['Changed since you chose', '', true])
+    }],
+    ['a sentence of the bot that ends with a full stop gets no second one', () => {
+      const whyOf = (note: string): string | null =>
+        compareRow({ ...entries.note(1), differs: ['note'], verdict: { match: null, check: null, fix: { result: 'not_found', commit: null, at: daysAgo(1), by: null, note, fixed_in: null, evidence: [] } } }, false).why
+      for (const note of ['It is still applied', 'It is still applied.']) assert.equal(whyOf(note), 'No fix found in your code. It is still applied. Other note')
     }],
     ['[R15-T23] texts of a list are never made into links or HTML', () => {
       for (const text of ['<b>x</b>', '[a](https://example.com)', 'https://example.com']) {

@@ -121,16 +121,20 @@ function doneText({ done, row }: CompareEntry): string {
 
 const FOUND: Record<string, string> = { still_there: 'it is there', gone: 'not found', unclear: 'not clear' }
 
+/** A bot's own words may end with a full stop already. */
+const sentences = (parts: readonly (string | null | undefined)[]): string =>
+  parts.filter(Boolean).reduce<string>((text, part) => (text ? `${text}${/[.!?…]\s*$/.test(text) ? ' ' : '. '}${part}` : `${part}`), '')
+
 function checkText(check: BacklogCheck | null | undefined): string | null {
   if (!check) return null
   const seen = check.evidence.map(({ ref, note }) => [ref, note].filter(Boolean).join(' ')).filter(Boolean).join('; ')
-  return [`Checked: ${FOUND[check.result] ?? check.result}`, seen, check.note].filter(Boolean).join('. ')
+  return sentences([`Checked: ${FOUND[check.result] ?? check.result}`, seen, check.note])
 }
 
 function fixText({ verdict }: CompareEntry): string | null {
   const fix = verdict?.fix
   if (!fix) return null
-  if (fix.result !== 'there') return ['No fix found in your code', fix.note].filter(Boolean).join('. ')
+  if (fix.result !== 'there') return sentences(['No fix found in your code', fix.note])
   return `The fix is in your code${fix.fixed_in ?? fix.commit ? `, commit ${(fix.fixed_in ?? fix.commit ?? '').slice(0, 8)}` : ''}`
 }
 
@@ -192,7 +196,7 @@ export function compareRow(entry: CompareEntry, isBeingRead: boolean): CompareRo
     entry: entry.entry, title: entry.title, text: entry.text, isTicked: entry.ticked, theirs: [...their, ...(entry.ticked ? ['ticked'] : [])].join(', '),
     row: entry.row, label: entry.label, here,
     notHere: here.length > 0 || entry.row === 'no_entry' ? (entry.elsewhere ? `Item of ${itemOf(entry.elsewhere)?.project ?? entry.elsewhere}` : null) : 'Not in your backlog',
-    why: [verdict?.match?.why, fixText(entry), checkText(verdict?.check), entry.differs.length > 0 ? `Other ${entry.differs.join(', ')}` : null].filter(Boolean).join('. ') || null,
+    why: sentences([verdict?.match?.why, fixText(entry), checkText(verdict?.check), entry.differs.length > 0 ? `Other ${entry.differs.join(', ')}` : null]) || null,
     said: entry.done ? doneText(entry) : isWaiting ? 'being looked at' : isOnlyNothing ? 'Nothing to do' : null,
     choices: entry.done || isWaiting ? [] : choices, value: choice && !isWaiting ? keyOf(choice) : '',
     canTakeBack: entry.decision !== null && entry.default === null,
